@@ -21,6 +21,8 @@ enum class PlaybackState {
         fun of(playbackState: Int, playWhenReady: Boolean, failed: Boolean): PlaybackState = when {
             failed -> Failed
             !playWhenReady -> Stopped
+            // Player.stop() keeps playWhenReady and sets STATE_IDLE.
+            playbackState == Player.STATE_IDLE -> Stopped
             playbackState == Player.STATE_READY -> Playing
             playbackState == Player.STATE_ENDED -> Stopped
             else -> Connecting

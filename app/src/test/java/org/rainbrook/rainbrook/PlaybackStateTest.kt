@@ -21,6 +21,12 @@ class PlaybackStateTest {
     }
 
     @Test
+    fun anIdlePlayerWithAPlayRequestGivesStopped() {
+        // Player.stop() keeps the play request and sets STATE_IDLE.
+        assertEquals(PlaybackState.Stopped, PlaybackState.of(Player.STATE_IDLE, true, failed = false))
+    }
+
+    @Test
     fun aBufferingPlayerGivesConnecting() {
         assertEquals(PlaybackState.Connecting, PlaybackState.of(Player.STATE_BUFFERING, true, failed = false))
     }
