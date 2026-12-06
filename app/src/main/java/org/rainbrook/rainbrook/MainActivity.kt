@@ -1,0 +1,167 @@
+package org.rainbrook.rainbrook
+
+import android.content.ComponentName
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+
+/** The one screen of the app. It controls the player of [PlaybackService] through a Media3 controller. */
+class MainActivity : ComponentActivity() {
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var controller: MediaController? = null
+    private var state by mutableStateOf(PlaybackState.Stopped)
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            update(player)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            state = PlaybackState.Failed
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            RainbrookTheme {
+                PlayerScreen(state = state, onMainAction = ::onMainAction)
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        val future = MediaController.Builder(this, token).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            if (future.isCancelled) return@addListener
+            val connected = runCatching { future.get() }.getOrElse {
+                state = PlaybackState.Failed
+                return@addListener
+            }
+            controller = connected
+            connected.addListener(listener)
+            update(connected)
+        }, MoreExecutors.directExecutor())
+    }
+
+    override fun onStop() {
+        controller?.removeListener(listener)
+        controller = null
+        controllerFuture?.let(MediaController::releaseFuture)
+        controllerFuture = null
+        super.onStop()
+    }
+
+    private fun update(player: Player) {
+        state = PlaybackState.of(player.playbackState, player.playWhenReady, player.playerError != null)
+    }
+
+    private fun onMainAction() {
+        val player = controller ?: return
+        if (state.stops) {
+            player.stop()
+            player.clearMediaItems()
+            return
+        }
+        val item = MediaItem.Builder()
+            .setMediaId(Station.STREAM_URL)
+            .setUri(Station.STREAM_URL)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(getString(R.string.station_name))
+                    .setArtist(getString(R.string.app_name))
+                    .build(),
+            )
+            .build()
+        player.setMediaItem(item)
+        player.prepare()
+        player.play()
+    }
+}
+
+@Composable
+private fun RainbrookTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+        Surface(modifier = Modifier.fillMaxSize(), content = content)
+    }
+}
+
+@Composable
+fun PlayerScreen(state: PlaybackState, onMainAction: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = stringResource(R.string.station_name), style = MaterialTheme.typography.headlineLarge)
+        Text(
+            text = stringResource(
+                when (state) {
+                    PlaybackState.Stopped -> R.string.state_stopped
+                    PlaybackState.Connecting -> R.string.state_connecting
+                    PlaybackState.Playing -> R.string.state_playing
+                    PlaybackState.Failed -> R.string.state_failed
+                },
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        Button(
+            onClick = onMainAction,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp),
+        ) {
+            Text(
+                text = stringResource(if (state.stops) R.string.action_stop else R.string.action_play),
+                style = MaterialTheme.typography.titleLarge,
+            )
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun PlayerScreenPreview() {
+    RainbrookTheme { PlayerScreen(state = PlaybackState.Playing, onMainAction = {}) }
+}

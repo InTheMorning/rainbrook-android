@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Runs the checks that must pass before a commit. ADR 0001 R-ANDROID-7 owns this procedure.
+# Usage: scripts/check.sh
+#
+# It needs python3, a JDK, the Android SDK in ANDROID_HOME and the project-baseline skill.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+echo "==> ADR links (project-baseline skill)"
+adr_check="$HOME/.agents/skills/project-baseline/scripts/check_adr_links.py"
+[ -f "$adr_check" ] || fail "$adr_check is missing. Install the project-baseline skill, then run this script again."
+python3 "$adr_check" --bar-from 0001 "$root" || fail "project-baseline §A Binding Rule Lives In A Decision Record: \
+correct the ADR links, the Bar line or the AGENTS.md text that the lines above name."
+
+echo "==> Build, unit tests and lint (ADR 0001 R-ANDROID-7)"
+[ -n "${ANDROID_HOME:-}" ] || fail "ADR 0001 R-ANDROID-4: ANDROID_HOME is not set. Set it to the Android SDK folder, \
+then run this script again."
+./gradlew --console=plain assembleDebug testDebugUnitTest lintDebug </dev/null || fail "ADR 0001 R-ANDROID-7: the \
+build, a unit test or lint failed. Correct the error above, then run this script again."
+
+echo "==> All checks passed"

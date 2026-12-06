@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rainbrook</string>
+    <string name="station_name">HeyCitizen</string>
+    <string name="action_play">Play</string>
+    <string name="action_stop">Stop</string>
+    <string name="state_stopped">Stopped</string>
+    <string name="state_connecting">Connecting…</string>
+    <string name="state_playing">Playing</string>
+    <string name="state_failed">The stream does not play. Examine the network connection, then tap Play.</string>
+</resources>

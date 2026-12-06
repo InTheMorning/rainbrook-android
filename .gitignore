@@ -1,0 +1,18 @@
+# Build output
+.gradle/
+.kotlin/
+build/
+/local.properties
+*.apk
+*.aab
+
+# The binding that scripts/build-musicindex-ffi.sh writes (musicindex ADR 0117 R-CORE-3)
+/vendor/
+
+# IDE files
+.idea/
+*.iml
+
+# Sandbox mounts of the agent sessions
+/.claude/
+/.mcp.json

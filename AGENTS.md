@@ -1,0 +1,42 @@
+# Rainbrook For Android Agent Guidelines
+
+## The Project
+
+Rainbrook for Android is the Android app of Rainbrook, a streaming and music client. It is written in Kotlin with
+Jetpack Compose and Media3. The iPhone app at `~/build/xcode/rainbrook` is its example. The `project-baseline`
+skill, section "Rainbrook Is The Example Client App", owns this rule.
+
+The app name is Rainbrook, with the application ID `org.rainbrook.rainbrook` (ADR 0001 R-ANDROID-2 and
+R-ANDROID-3).
+
+## The Present Work
+
+- `docs/README.md` is the index of the current decisions of this app.
+- The app has one screen. It plays one Icecast stream through a Media3 session service (ADR 0001 R-ANDROID-6). The
+  visual criteria of ADR 0001 are open.
+- The app has no icon. The icon uses concept A, "Rainfall", in a subsequent task (ADR 0001 §What This Record Leaves Open).
+
+## The Design Rules
+
+- Client logic that more than one app uses is in the Rust crates of musicindex-lib (musicindex ADR 0117 R-CORE-1).
+  The app calls them through the Kotlin binding of `musicindex-ffi` (R-CORE-2 item 3). The app has no binding crate
+  (R-CORE-3 item 3).
+- The app keeps its own player, screens, background audio and key storage (musicindex ADR 0117 R-CORE-4).
+- musicindex ADR 0087 R-WORD-12 item 2 applies to this app. The app cites `~/build/musicindex/docs/glossary.md` for
+  each word that it shows for feed data or value data. A new shown word gets a glossary row before it ships
+  (musicindex ADR 0087 R-WORD-13).
+
+## The Working Rules
+
+- Load the `project-baseline` skill before a change. It gives the commit rules and the documentation rules.
+- Write prose in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+- Read `~/.agents/skills/drunk-user-design/SKILL.md` before a change to a screen.
+- The gate is `scripts/check.sh` (ADR 0001 R-ANDROID-7). It must pass before a commit. It needs `python3`, a JDK and
+  the Android SDK in `ANDROID_HOME`.
+- The gate runs `check_adr_links.py` of the `project-baseline` skill with `--bar-from 0001`. Each new ADR has a
+  `- Bar:` line and a row in `docs/README.md`.
+- The app uses AGPL-3.0-only with the app store permission in `LICENSE-EXCEPTION` (musicindex ADR 0116
+  R-APPLICENSE-2). `LICENSE` and `LICENSE-EXCEPTION` keep the same bytes as the files of musicindex-lib. Code of a
+  second author comes in only after that author agrees in writing to the permission (musicindex ADR 0116
+  R-APPLICENSE-4).
+- The operator does each push.
