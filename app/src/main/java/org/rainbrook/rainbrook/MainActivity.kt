@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var state by mutableStateOf(PlaybackState.Stopped)
+    private val debugLine by lazy { ValueProbe.line() }
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -59,7 +60,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             RainbrookTheme {
-                PlayerScreen(state = state, onMainAction = ::onMainAction)
+                PlayerScreen(state = state, debugLine = debugLine, onMainAction = ::onMainAction)
             }
         }
     }
@@ -124,7 +125,7 @@ private fun RainbrookTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun PlayerScreen(state: PlaybackState, onMainAction: () -> Unit) {
+fun PlayerScreen(state: PlaybackState, debugLine: String, onMainAction: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -157,11 +158,18 @@ fun PlayerScreen(state: PlaybackState, onMainAction: () -> Unit) {
                 style = MaterialTheme.typography.titleLarge,
             )
         }
+        // The result of one call of the musicindex-ffi binding (ValueProbe).
+        Text(
+            text = debugLine,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
 @Preview
 @Composable
 private fun PlayerScreenPreview() {
-    RainbrookTheme { PlayerScreen(state = PlaybackState.Playing, onMainAction = {}) }
+    RainbrookTheme { PlayerScreen(state = PlaybackState.Playing, debugLine = "95000 50000 | 812250 42750", onMainAction = {}) }
 }

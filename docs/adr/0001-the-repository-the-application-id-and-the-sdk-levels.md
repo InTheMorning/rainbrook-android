@@ -1,9 +1,10 @@
 # ADR 0001: The Repository, The Application ID And The SDK Levels
 
 - Status: Accepted on 2026-12-06. The operator made the choices of R-ANDROID-1 to R-ANDROID-3. The orchestrator
-  session relayed them in the start brief. This session selected R-ANDROID-4 to R-ANDROID-7 from the recommendation
+  session relayed them in the start brief. This session selected R-ANDROID-4 to R-ANDROID-8 from the recommendation
   of the brief. No test enforces each rule, so this record stays current.
 - Date: 2026-12-06
+- Revised: 2026-12-06. R-ANDROID-8 and the binding step of R-ANDROID-7 came with the Kotlin binding.
 - Owner: operator
 - Bar: difficult to change. Google Play does not let a developer change the application ID after the first release.
   A higher minimum Android version removes the app from the devices of existing users.
@@ -68,8 +69,20 @@ difficult to change after a release, because it removes the app from the devices
 ### R-ANDROID-7: The gate
 
 1. `scripts/check.sh` is the gate. It must pass before each commit.
-2. It runs the ADR link check of the `project-baseline` skill with `--bar-from 0001`, the Gradle build, the unit
-   tests and Android lint. Lint stops the gate on each warning.
+2. It runs the ADR link check of the `project-baseline` skill with `--bar-from 0001`. Then it runs
+   `scripts/build-musicindex-ffi.sh`, the Gradle build, the unit tests and Android lint.
+3. Lint stops the gate on each warning.
+
+### R-ANDROID-8: The binding build
+
+1. `scripts/build-musicindex-ffi.sh` builds `musicindex-ffi` from one musicindex-lib revision with `git archive`.
+   The script sets the revision in one line. A change in the musicindex-lib checkout does not change the build.
+2. The script uses the Rust toolchain 1.99.1, the same as Rainbrook. The toolchain 1.93.1 of musicindex-lib has no
+   Android targets on 2026-12-06.
+3. The script writes `vendor/musicindex-ffi/`, which Git ignores. Git holds no generated Kotlin file and no library.
+4. The generated Kotlin code calls the library through JNA. The APK uses the JNA AAR, and the JVM tests use the JNA
+   JAR with the host library.
+5. A JVM unit test runs each case of `value/cases/amounts.json` of the same revision through the binding.
 
 ### Durable And Situational Rules
 
@@ -84,11 +97,13 @@ Mechanical:
 - R-ANDROID-4 and R-ANDROID-6: `scripts/check.sh` builds the app with these values.
 - R-ANDROID-5: `unzip -l` of the debug APK shows `lib/arm64-v8a/` and `lib/x86_64/`. The report of the binding
   commit gives the result.
+- R-ANDROID-8 item 5: `AmountCasesTest` in `scripts/check.sh`. When a case differs, its message names that case.
 
 Visual. A person must examine these items. Each item stays open until a person completes the check:
 
 1. In the emulator, the app plays the stream, also when the screen is locked.
 2. The lock screen shows the play and stop controls.
+3. The debug line of the screen shows the same numbers as the Rainbrook probe: `95000 50000 | 812250 42750`.
 
 ## What This Record Leaves Open
 

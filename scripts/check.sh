@@ -2,7 +2,8 @@
 # Runs the checks that must pass before a commit. ADR 0001 R-ANDROID-7 owns this procedure.
 # Usage: scripts/check.sh
 #
-# It needs python3, a JDK, the Android SDK in ANDROID_HOME and the project-baseline skill.
+# It needs python3, a JDK, the Android SDK in ANDROID_HOME and the project-baseline skill. It also needs the tools
+# that scripts/build-musicindex-ffi.sh names.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,6 +19,10 @@ adr_check="$HOME/.agents/skills/project-baseline/scripts/check_adr_links.py"
 [ -f "$adr_check" ] || fail "$adr_check is missing. Install the project-baseline skill, then run this script again."
 python3 "$adr_check" --bar-from 0001 "$root" || fail "project-baseline §A Binding Rule Lives In A Decision Record: \
 correct the ADR links, the Bar line or the AGENTS.md text that the lines above name."
+
+echo "==> musicindex-ffi binding (musicindex ADR 0117 R-CORE-2 item 3)"
+scripts/build-musicindex-ffi.sh || fail "musicindex ADR 0117 R-CORE-3: the binding of musicindex-lib did not build. \
+Correct the error above, then run this script again."
 
 echo "==> Build, unit tests and lint (ADR 0001 R-ANDROID-7)"
 [ -n "${ANDROID_HOME:-}" ] || fail "ADR 0001 R-ANDROID-4: ANDROID_HOME is not set. Set it to the Android SDK folder, \

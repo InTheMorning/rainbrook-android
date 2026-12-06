@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Builds the Kotlin binding of musicindex-ffi (musicindex ADR 0117 R-CORE-2 item 3 and R-CORE-3 item 3).
+# Usage: scripts/build-musicindex-ffi.sh
+#
+# The script reads the revision below from the musicindex-lib checkout with `git archive`. A change in the checkout
+# does not change the build. The script writes vendor/musicindex-ffi/, which .gitignore excludes:
+# - jniLibs/arm64-v8a and jniLibs/x86_64: the shared library for the APK (ADR 0001 R-ANDROID-5).
+# - host/libmusicindex_ffi.so: the shared library for the JVM unit tests on Linux.
+# - kotlin/: the Kotlin file that UniFFI generates.
+# - cases/amounts.json: the amount case file of the same revision, for the unit tests.
+#
+# It needs a musicindex-lib checkout at ../musicindex-lib (or in MUSICINDEX_LIB), the Rust toolchain 1.99.1 with
+# the targets aarch64-linux-android and x86_64-linux-android, cargo-ndk, and the NDK in ANDROID_NDK_HOME.
+set -euo pipefail
+
+# The musicindex-lib revision of the binding. Change it only in this line.
+lib_revision=24413f0
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+lib="${MUSICINDEX_LIB:-$root/../musicindex-lib}"
+out="$root/vendor/musicindex-ffi"
+work="$root/build/musicindex-ffi"
+toolchain=1.99.1
+# ADR 0001 R-ANDROID-4: the minimum API level.
+min_api=26
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+[ -d "$lib/.git" ] || fail "musicindex ADR 0117 R-CORE-3: $lib is not a git checkout. Clone musicindex-lib next to \
+this repository, or set MUSICINDEX_LIB to its folder, then run this script again."
+commit="$(git -C "$lib" rev-parse --verify "$lib_revision^{commit}" 2>/dev/null)" || fail "musicindex ADR 0117 \
+R-CORE-3: musicindex-lib has no commit $lib_revision. Run git fetch in $lib, then run this script again."
+[ -n "${ANDROID_NDK_HOME:-}" ] && [ -d "$ANDROID_NDK_HOME" ] || fail "ADR 0001 R-ANDROID-4: ANDROID_NDK_HOME does \
+not name the NDK folder. Set it, then run this script again."
+cargo ndk --version >/dev/null 2>&1 || fail "ADR 0001 R-ANDROID-5: cargo-ndk is not installed. Run 'cargo install \
+cargo-ndk', then run this script again."
+for target in aarch64-linux-android x86_64-linux-android; do
+    rustup +"$toolchain" target list --installed 2>/dev/null | grep -qx "$target" || fail "ADR 0001 R-ANDROID-5: \
+the Rust toolchain $toolchain has no $target. Run 'rustup target add --toolchain $toolchain $target', then run this \
+script again."
+done
+
+stamp="$out/revision"
+if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$commit" ]; then
+    echo "musicindex-ffi at $commit is already built."
+    exit 0
+fi
+
+# Extract the revision into a clean folder. tar -m gives each file the current time, so cargo builds the new
+# revision. The cargo target folder stays, so the dependencies do not build again.
+src="$work/src"
+rm -rf "$src"
+mkdir -p "$src"
+git -C "$lib" archive "$commit" | tar -x -m -C "$src"
+export CARGO_TARGET_DIR="$work/target"
+
+jni="$work/jniLibs"
+rm -rf "$jni"
+# Android: only the shared library. Thus no static library links.
+(cd "$src" && cargo "+$toolchain" ndk -t arm64-v8a -t x86_64 -P "$min_api" -o "$jni" \
+    rustc --locked --release -p musicindex-ffi --lib --crate-type cdylib)
+# Linux: the host shared library for the JVM unit tests.
+(cd "$src" && cargo "+$toolchain" rustc --locked --release -p musicindex-ffi --lib --crate-type cdylib)
+(cd "$src" && cargo "+$toolchain" build --locked --release -p musicindex-ffi --features bindgen --bin uniffi-bindgen)
+
+host_lib="$CARGO_TARGET_DIR/release/libmusicindex_ffi.so"
+gen="$work/gen"
+rm -rf "$gen"
+# uniffi-bindgen reads cargo metadata, so it runs in the source folder.
+(cd "$src" && "$CARGO_TARGET_DIR/release/uniffi-bindgen" generate --library "$host_lib" --language kotlin --no-format \
+    --out-dir "$gen")
+
+for abi in arm64-v8a x86_64; do
+    [ -f "$jni/$abi/libmusicindex_ffi.so" ] || fail "ADR 0001 R-ANDROID-5: cargo-ndk wrote no \
+$jni/$abi/libmusicindex_ffi.so. Read the cargo output above."
+done
+rm -rf "$out"
+mkdir -p "$out/host" "$out/cases"
+cp -R "$jni" "$out/jniLibs"
+cp "$host_lib" "$out/host/"
+cp -R "$gen" "$out/kotlin"
+cp "$src/value/cases/amounts.json" "$out/cases/"
+echo "$commit" > "$stamp"
+echo "==> $out (musicindex-lib $commit)"

@@ -14,6 +14,9 @@ R-ANDROID-3).
 - `docs/README.md` is the index of the current decisions of this app.
 - The app has one screen. It plays one Icecast stream through a Media3 session service (ADR 0001 R-ANDROID-6). The
   visual criteria of ADR 0001 are open.
+- `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
+  (ADR 0001 R-ANDROID-8). The screen shows the result of one call in a debug line (`ValueProbe`).
+  `AmountCasesTest` runs the amount case file through the binding.
 - The app has no icon. The icon uses concept A, "Rainfall", in a subsequent task (ADR 0001 §What This Record Leaves Open).
 
 ## The Design Rules
@@ -31,8 +34,11 @@ R-ANDROID-3).
 - Load the `project-baseline` skill before a change. It gives the commit rules and the documentation rules.
 - Write prose in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 - Read `~/.agents/skills/drunk-user-design/SKILL.md` before a change to a screen.
-- The gate is `scripts/check.sh` (ADR 0001 R-ANDROID-7). It must pass before a commit. It needs `python3`, a JDK and
-  the Android SDK in `ANDROID_HOME`.
+- The gate is `scripts/check.sh` (ADR 0001 R-ANDROID-7). It must pass before a commit. It needs these items:
+  - `python3`, a JDK, and the Android SDK in `ANDROID_HOME`.
+  - The NDK in `ANDROID_NDK_HOME`, and `cargo-ndk`.
+  - The Rust toolchain 1.99.1 with the targets `aarch64-linux-android` and `x86_64-linux-android`.
+  - A musicindex-lib checkout at `../musicindex-lib`, or in `MUSICINDEX_LIB`.
 - The gate runs `check_adr_links.py` of the `project-baseline` skill with `--bar-from 0001`. Each new ADR has a
   `- Bar:` line and a row in `docs/README.md`.
 - The app uses AGPL-3.0-only with the app store permission in `LICENSE-EXCEPTION` (musicindex ADR 0116

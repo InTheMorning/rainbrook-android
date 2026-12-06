@@ -6,6 +6,8 @@ activity-compose = "1.13.0"
 core-ktx = "1.19.1"
 media3 = "1.11.1"
 junit = "4.13.2"
+jna = "5.19.1"
+org-json = "20260814"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx" }
@@ -18,6 +20,8 @@ compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 junit = { module = "junit:junit", version.ref = "junit" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+org-json = { module = "org.json:json", version.ref = "org-json" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

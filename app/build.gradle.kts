@@ -3,6 +3,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// scripts/build-musicindex-ffi.sh writes this folder (musicindex ADR 0117 R-CORE-2 item 3). Git ignores it.
+val ffi: Directory = rootProject.layout.projectDirectory.dir("vendor/musicindex-ffi")
+
 android {
     namespace = "org.rainbrook.rainbrook"
     // ADR 0001 R-ANDROID-4.
@@ -20,6 +23,31 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+
+        // ADR 0001 R-ANDROID-5. The JNA library has more ABIs, and this filter removes them from the APK.
+        ndk {
+            abiFilters += setOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    sourceSets {
+        getByName("main") {
+            kotlin.directories.add(ffi.dir("kotlin").asFile.path)
+            jniLibs.directories.add(ffi.dir("jniLibs").asFile.path)
+        }
+    }
+
+    testOptions {
+        unitTests.all {
+            // JNA loads the host library. JDK 24 and later warn about native access without this option.
+            it.jvmArgs("--enable-native-access=ALL-UNNAMED")
+            // The JVM tests load the host library of the binding and read the case file of the same revision.
+            it.systemProperty("jna.library.path", ffi.dir("host").asFile.path)
+            it.systemProperty("musicindex.amounts", ffi.file("cases/amounts.json").asFile.path)
+            // Gradle runs the tests again when the case file or the library changes.
+            it.inputs.file(ffi.file("cases/amounts.json")).withPathSensitivity(PathSensitivity.NONE)
+            it.inputs.dir(ffi.dir("host")).withPathSensitivity(PathSensitivity.RELATIVE)
+        }
     }
 
     buildTypes {
@@ -56,6 +84,11 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+    // The UniFFI Kotlin code calls the library through JNA. The AAR has the JNA library for Android.
+    implementation(libs.jna) { artifact { type = "aar" } }
+
+    testImplementation(libs.jna)
+    testImplementation(libs.org.json)
 
     testImplementation(libs.junit)
 }
