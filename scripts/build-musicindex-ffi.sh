@@ -7,14 +7,14 @@
 # - jniLibs/arm64-v8a and jniLibs/x86_64: the shared library for the APK (ADR 0001 R-ANDROID-5).
 # - host/libmusicindex_ffi.so: the shared library for the JVM unit tests on Linux.
 # - kotlin/: the Kotlin file that UniFFI generates.
-# - cases/amounts.json and cases/hls-cases.json: the case files of the same revision, for the unit tests.
+# - cases/amounts.json, cases/hls-cases.json and cases/nwc-cases.json: the case files of the same revision, for the unit tests.
 #
 # It needs a musicindex-lib checkout at ../musicindex-lib (or in MUSICINDEX_LIB), the Rust toolchain 1.99.1 with
 # the targets aarch64-linux-android and x86_64-linux-android, cargo-ndk, and the NDK in ANDROID_NDK_HOME.
 set -euo pipefail
 
 # The musicindex-lib revision of the binding. Change it only in this line.
-lib_revision=d6dc955
+lib_revision=dfc359e
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 lib="${MUSICINDEX_LIB:-$root/../musicindex-lib}"
@@ -48,7 +48,7 @@ stamp="$out/revision"
 config="$(cd "$(dirname "$0")" && pwd)/uniffi-android.toml"
 config_hash="$(sha256sum "$config" | cut -d' ' -f1)"
 # The case files that the unit tests read. A change of the list copies the files again.
-case_files="value/cases/amounts.json stream/cases/hls-cases.json"
+case_files="value/cases/amounts.json stream/cases/hls-cases.json nwc/cases/nwc-cases.json"
 if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$commit $config_hash $case_files" ]; then
     echo "musicindex-ffi at $commit is already built."
     exit 0

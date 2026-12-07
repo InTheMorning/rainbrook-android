@@ -16,7 +16,8 @@ R-ANDROID-3).
   The visual criteria of ADR 0001 are open.
 - `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
   (ADR 0001 R-ANDROID-8). The screen shows the result of one call in a debug line (`ValueProbe`).
-  `AmountCasesTest` runs the amount case file through the binding.
+  `AmountCasesTest` runs the amount case file through the binding. `NwcUriCaseTest` calls `parseNwcUri` with two
+  URI cases, so the gate proves that the NWC functions load. The app has no wallet screen and no NWC network client.
 - The package `relay` runs the two relay clients of the binding (musicindex ADR 0121).
   The crate decodes each payload and keeps the client state. The app has no Kotlin parser for a relay payload.
   `PlaybackService` runs the display feed and sets the Media3 metadata of the selected lines.
