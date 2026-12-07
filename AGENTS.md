@@ -12,7 +12,8 @@ R-ANDROID-3).
 ## The Present Work
 
 - `docs/README.md` is the index of the current decisions of this app.
-- The app has one screen. It plays the selected station through a Media3 session service (ADR 0001 R-ANDROID-6).- `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
+- The app has one screen. It plays the selected station through a Media3 session service (ADR 0001 R-ANDROID-6).
+- `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
   (ADR 0001 R-ANDROID-8). The screen shows the result of one call in a debug line (`ValueProbe`).
   `AmountCasesTest` runs the amount case file through the binding. `NwcUriCaseTest` calls `parseNwcUri` with two
   URI cases, so the gate proves that the NWC functions load. The app has no wallet screen and no NWC network client.
