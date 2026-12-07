@@ -112,8 +112,12 @@ class MainActivity : ComponentActivity() {
     private fun update(player: Player) {
         state = PlaybackState.of(player.playbackState, player.playWhenReady, player.playerError != null)
         val metadata = player.mediaMetadata
-        track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_RELAY_TRACK) == true) {
-            ShownTrack(metadata.artist?.toString().orEmpty(), metadata.title?.toString().orEmpty(), metadata.artworkUri?.toString())
+        track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_SHOWN_TRACK) == true) {
+            ShownTrack(
+                metadata.artist?.toString()?.ifEmpty { null },
+                metadata.title?.toString().orEmpty(),
+                metadata.artworkUri?.toString(),
+            )
         } else null
     }
 
@@ -180,13 +184,15 @@ fun PlayerScreen(state: PlaybackState, track: ShownTrack?, debugLine: String, on
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = track.artist,
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            track.artist?.let { artist ->
+                Text(
+                    text = artist,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Button(
             onClick = onMainAction,

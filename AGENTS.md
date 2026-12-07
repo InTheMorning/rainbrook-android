@@ -19,8 +19,14 @@ R-ANDROID-3).
   `AmountCasesTest` runs the amount case file through the binding.
 - The package `relay` runs the two relay clients of the binding (musicindex ADR 0121).
   The crate decodes each payload and keeps the client state. The app has no Kotlin parser for a relay payload.
-  `PlaybackService` runs the display feed and sets the Media3 metadata after the display delay.
-  The screen and the lock screen use this metadata for the artist, title and artwork (`docs/tasks/relay-task-002.md`).
+  `PlaybackService` runs the display feed and sets the Media3 metadata of the selected lines.
+  The screen, the notification and the lock screen use this metadata for the artist, title and artwork.
+- `IcyMetadataReader` reads the ICY text and the ID3 frames from `Player.Listener.onMetadata`. `TrackDisplayModel`
+  gives each ICY text and each relay state to the `IcySync` of the crate `musicindex-stream`. After the first ICY
+  text, the ICY text releases the state that agrees with the audio (Rainbrook ADR 0011). Before it, a state shows
+  after the display delay. The app has no Kotlin parser for ICY text, ID3 text or a playlist.
+- The app plays the Icecast stream of the test station. The HLS window and the HLS quality selection come with a
+  seek bar.
 - The app has no icon. The icon uses concept A, "Rainfall", in a subsequent task (ADR 0001 §What This Record Leaves Open).
 
 ## The Design Rules
