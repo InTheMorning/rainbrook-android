@@ -8,4 +8,4 @@ ADR has a `- Bar:` line or a `- Supersedes:` line.
 
 | ADR | Title | Status |
 | --- | --- | --- |
-| [ADR 0001](adr/0001-the-repository-the-application-id-and-the-sdk-levels.md) | The repository, the application ID and the SDK levels | accepted. The visual acceptance criteria are open. |
+| [ADR 0001](adr/0001-the-repository-the-application-id-and-the-sdk-levels.md) | The repository, the application ID and the SDK levels | accepted |

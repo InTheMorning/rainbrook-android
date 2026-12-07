@@ -30,7 +30,7 @@ R-ANDROID-3).
 - For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the
   variant with the Medium maximum, and an HLS item starts 30 seconds behind the live edge (Rainbrook ADR 0020). The
   app has no quality or HLS buffer setting. The HLS window and the seek bar are not in the app.
-- The app has no icon. The icon uses concept A, "Rainfall", in a subsequent task (ADR 0001 §What This Record Leaves Open).
+- The app icon is the iPhone icon, concept A, "Rainfall", as an adaptive icon (ADR 0001 §What This Record Leaves Open).
 
 ## The Design Rules
 

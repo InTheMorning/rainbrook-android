@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Rainbrook mark, concept A "Rainfall", from rainbrook-icon-square.svg of musicindex-research
+     research_notes/ui-design/rainbrook-logo (Rainbrook ADR 0029 Decision 6). The 1000 grid of the SVG fills the
+     72 dp visible area of the 108 dp adaptive icon, so the icon agrees with the iPhone icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1500"
+    android:viewportHeight="1500">
+    <group android:translateX="250" android:translateY="250">
+        <path android:pathData="M 190 478 L 306 420 L 306 783.0 A 58.0 58.0 0 0 1 190 783.0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="140" android:endX="0"
+                    android:endY="860">
+                    <item android:offset="0" android:color="#FF8FC1FF" />
+                    <item android:offset="0.55" android:color="#FF2D7BFF" />
+                    <item android:offset="1" android:color="#FF1F5FE0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M 442 288 L 558 230 L 558 783.0 A 58.0 58.0 0 0 1 442 783.0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="140" android:endX="0"
+                    android:endY="860">
+                    <item android:offset="0" android:color="#FF8FC1FF" />
+                    <item android:offset="0.55" android:color="#FF2D7BFF" />
+                    <item android:offset="1" android:color="#FF1F5FE0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M 694 558 L 810 500 L 810 783.0 A 58.0 58.0 0 0 1 694 783.0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="140" android:endX="0"
+                    android:endY="860">
+                    <item android:offset="0" android:color="#FF8FC1FF" />
+                    <item android:offset="0.55" android:color="#FF2D7BFF" />
+                    <item android:offset="1" android:color="#FF1F5FE0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M 752.0 140.0 C 754.2 204.4 791.3 253.1 812.5 314.0 A 64 64 0 1 1 691.5 314.0 C 712.7 253.1 749.8 204.4 752.0 140.0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="140" android:endX="0"
+                    android:endY="860">
+                    <item android:offset="0" android:color="#FF8FC1FF" />
+                    <item android:offset="0.55" android:color="#FF2D7BFF" />
+                    <item android:offset="1" android:color="#FF1F5FE0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>
