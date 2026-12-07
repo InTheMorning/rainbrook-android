@@ -105,6 +105,9 @@ Visual. A person must examine these items. Each item stays open until a person c
 2. The lock screen shows the play and stop controls.
 3. The debug line of the screen shows the same numbers as the Rainbrook probe: `95000 50000 | 812250 42750`.
 
+Result: the operator completed the three checks on the host emulator on 2026-12-07, with the debug APK of commit
+98123bd. Each check passed.
+
 ## What This Record Leaves Open
 
 1. The distribution path: Google Play, F-Droid or a direct APK. The operator decides it in a subsequent step.

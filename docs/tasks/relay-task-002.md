@@ -119,6 +119,9 @@ Visual (a person checks them on the host emulator):
 2. The lock screen and the media notification show the same title, artist and artwork.
 3. After the next track change of the relay, both change after the display delay.
 
+Result: the operator completed the three checks on the host emulator on 2026-12-07, with the debug APK of commit
+98123bd. Each check passed.
+
 ## Operator Choices
 
 - The display feed runs in `PlaybackService`, not in the screen. So the lock screen keeps the track when the

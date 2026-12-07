@@ -61,6 +61,9 @@ Visual (a person examines these on a device or on the emulator):
 1. The HLS station plays, and the screen shows the relay song.
 2. A song change changes the display at the time that the listener hears it.
 
+Result: the operator completed the two checks on the host emulator on 2026-12-07, with the debug APK of commit
+98123bd. Each check passed.
+
 ## Operator Choices
 
 - Operator choice: the variant maximum is Medium, 120000 bit/s, the default of ADR 0020. The app has no quality
