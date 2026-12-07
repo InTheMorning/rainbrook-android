@@ -1,0 +1,8 @@
+# The UniFFI Kotlin options of the Android binding. scripts/build-musicindex-ffi.sh gives this file to
+# uniffi-bindgen with --config.
+#
+# java_8_compatible: the generated code then uses no java.lang.ref.Reference.reachabilityFence (API 28) and no
+# java.lang.ref.Cleaner (API 33). It uses the JNA cleaner. Thus the binding runs on minSdk 26 (ADR 0001), and the
+# JVM tests need no android.os.Build. The option "android" is not used for that reason.
+[defaults.bindings.kotlin]
+java_8_compatible = true

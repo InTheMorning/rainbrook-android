@@ -14,7 +14,7 @@
 set -euo pipefail
 
 # The musicindex-lib revision of the binding. Change it only in this line.
-lib_revision=24413f0
+lib_revision=6b269f7
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 lib="${MUSICINDEX_LIB:-$root/../musicindex-lib}"
@@ -44,7 +44,10 @@ script again."
 done
 
 stamp="$out/revision"
-if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$commit" ]; then
+# The UniFFI options of the binding. A change of the file builds the binding again.
+config="$(cd "$(dirname "$0")" && pwd)/uniffi-android.toml"
+config_hash="$(sha256sum "$config" | cut -d' ' -f1)"
+if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$commit $config_hash" ]; then
     echo "musicindex-ffi at $commit is already built."
     exit 0
 fi
@@ -71,7 +74,7 @@ gen="$work/gen"
 rm -rf "$gen"
 # uniffi-bindgen reads cargo metadata, so it runs in the source folder.
 (cd "$src" && "$CARGO_TARGET_DIR/release/uniffi-bindgen" generate --library "$host_lib" --language kotlin --no-format \
-    --out-dir "$gen")
+    --config "$config" --out-dir "$gen")
 
 for abi in arm64-v8a x86_64; do
     [ -f "$jni/$abi/libmusicindex_ffi.so" ] || fail "ADR 0001 R-ANDROID-5: cargo-ndk wrote no \
@@ -83,5 +86,5 @@ cp -R "$jni" "$out/jniLibs"
 cp "$host_lib" "$out/host/"
 cp -R "$gen" "$out/kotlin"
 cp "$src/value/cases/amounts.json" "$out/cases/"
-echo "$commit" > "$stamp"
+echo "$commit $config_hash" > "$stamp"
 echo "==> $out (musicindex-lib $commit)"
