@@ -17,10 +17,10 @@ R-ANDROID-3).
 - `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
   (ADR 0001 R-ANDROID-8). The screen shows the result of one call in a debug line (`ValueProbe`).
   `AmountCasesTest` runs the amount case file through the binding.
-- The package `relay` runs the two relay clients of the binding: it does the network calls and the timers, and the
-  crate keeps the client state (musicindex ADR 0121). The app has no Kotlin parser for a relay payload. The screen
-  does not show the relay display yet, because musicindex-lib has no decoder for the display payload yet
-  (`docs/tasks/relay-task-001.md`).
+- The package `relay` runs the two relay clients of the binding (musicindex ADR 0121).
+  The crate decodes each payload and keeps the client state. The app has no Kotlin parser for a relay payload.
+  `PlaybackService` runs the display feed and sets the Media3 metadata after the display delay.
+  The screen and the lock screen use this metadata for the artist, title and artwork (`docs/tasks/relay-task-002.md`).
 - The app has no icon. The icon uses concept A, "Rainfall", in a subsequent task (ADR 0001 §What This Record Leaves Open).
 
 ## The Design Rules

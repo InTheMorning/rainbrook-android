@@ -1,17 +1,23 @@
 package org.rainbrook.rainbrook
 
 import android.content.ComponentName
+import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,11 +28,17 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
@@ -35,14 +47,21 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.common.util.UnstableApi
+import androidx.core.net.toUri
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.rainbrook.rainbrook.relay.ShownTrack
 
 /** The one screen of the app. It controls the player of [PlaybackService] through a Media3 controller. */
 class MainActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var state by mutableStateOf(PlaybackState.Stopped)
+    private var track by mutableStateOf<ShownTrack?>(null)
     private val debugLine by lazy { ValueProbe.line() }
 
     private val listener = object : Player.Listener {
@@ -60,7 +79,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             RainbrookTheme {
-                PlayerScreen(state = state, debugLine = debugLine, onMainAction = ::onMainAction)
+                PlayerScreen(state = state, track = track, debugLine = debugLine, onMainAction = ::onMainAction)
             }
         }
     }
@@ -92,6 +111,10 @@ class MainActivity : ComponentActivity() {
 
     private fun update(player: Player) {
         state = PlaybackState.of(player.playbackState, player.playWhenReady, player.playerError != null)
+        val metadata = player.mediaMetadata
+        track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_RELAY_TRACK) == true) {
+            ShownTrack(metadata.artist?.toString().orEmpty(), metadata.title?.toString().orEmpty(), metadata.artworkUri?.toString())
+        } else null
     }
 
     private fun onMainAction() {
@@ -125,11 +148,12 @@ private fun RainbrookTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun PlayerScreen(state: PlaybackState, debugLine: String, onMainAction: () -> Unit) {
+fun PlayerScreen(state: PlaybackState, track: ShownTrack?, debugLine: String, onMainAction: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -147,6 +171,23 @@ fun PlayerScreen(state: PlaybackState, debugLine: String, onMainAction: () -> Un
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
+        if (track != null) {
+            TrackArtwork(track.artworkUrl)
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = track.artist,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Button(
             onClick = onMainAction,
             modifier = Modifier
@@ -168,8 +209,41 @@ fun PlayerScreen(state: PlaybackState, debugLine: String, onMainAction: () -> Un
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun TrackArtwork(url: String?) {
+    val context = LocalContext.current
+    val loader = remember(context) { DataSourceBitmapLoader.Builder(context).build() }
+    val bitmap by produceState<Bitmap?>(null, url, loader) {
+        value = null
+        if (url == null) return@produceState
+        val future = runCatching { loader.loadBitmap(url.toUri()) }.getOrNull() ?: return@produceState
+        value = suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { future.cancel(true) }
+            future.addListener({
+                continuation.resume(runCatching { future.get() }.getOrNull())
+            }, MoreExecutors.directExecutor())
+        }
+    }
+    bitmap?.let {
+        Image(
+            bitmap = it.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.widthIn(max = 240.dp).fillMaxWidth().aspectRatio(1f),
+        )
+    }
+}
+
 @Preview
 @Composable
 private fun PlayerScreenPreview() {
-    RainbrookTheme { PlayerScreen(state = PlaybackState.Playing, debugLine = "95000 50000 | 812250 42750", onMainAction = {}) }
+    RainbrookTheme {
+        PlayerScreen(
+            state = PlaybackState.Playing,
+            track = ShownTrack("Miles Davis", "Pharaoh's Dance", null),
+            debugLine = "95000 50000 | 812250 42750",
+            onMainAction = {},
+        )
+    }
 }
