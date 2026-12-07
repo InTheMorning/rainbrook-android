@@ -20,6 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -62,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private var controller: MediaController? = null
     private var state by mutableStateOf(PlaybackState.Stopped)
     private var track by mutableStateOf<ShownTrack?>(null)
+    private var station by mutableStateOf(Station.all.first())
     private val debugLine by lazy { ValueProbe.line() }
 
     private val listener = object : Player.Listener {
@@ -79,7 +83,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             RainbrookTheme {
-                PlayerScreen(state = state, track = track, debugLine = debugLine, onMainAction = ::onMainAction)
+                PlayerScreen(
+                    station = station,
+                    state = state,
+                    track = track,
+                    debugLine = debugLine,
+                    onStation = ::onStation,
+                    onMainAction = ::onMainAction,
+                )
             }
         }
     }
@@ -110,6 +121,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun update(player: Player) {
+        Station.byId(player.currentMediaItem?.mediaId)?.let { station = it }
         state = PlaybackState.of(player.playbackState, player.playWhenReady, player.playerError != null)
         val metadata = player.mediaMetadata
         track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_SHOWN_TRACK) == true) {
@@ -121,6 +133,13 @@ class MainActivity : ComponentActivity() {
         } else null
     }
 
+    /** Rainbrook ADR 0017: a tap on a station selects it and starts its playback. */
+    private fun onStation(selected: Station) {
+        if (selected == station && state.stops) return
+        station = selected
+        play(selected)
+    }
+
     private fun onMainAction() {
         val player = controller ?: return
         if (state.stops) {
@@ -128,12 +147,17 @@ class MainActivity : ComponentActivity() {
             player.clearMediaItems()
             return
         }
+        play(station)
+    }
+
+    private fun play(station: Station) {
+        val player = controller ?: return
+        // The service resolves the stream from the media ID (PlaybackService.onAddMediaItems).
         val item = MediaItem.Builder()
-            .setMediaId(Station.STREAM_URL)
-            .setUri(Station.STREAM_URL)
+            .setMediaId(station.id)
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(getString(R.string.station_name))
+                    .setTitle(station.name)
                     .setArtist(getString(R.string.app_name))
                     .build(),
             )
@@ -152,7 +176,14 @@ private fun RainbrookTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun PlayerScreen(state: PlaybackState, track: ShownTrack?, debugLine: String, onMainAction: () -> Unit) {
+fun PlayerScreen(
+    station: Station,
+    state: PlaybackState,
+    track: ShownTrack?,
+    debugLine: String,
+    onStation: (Station) -> Unit,
+    onMainAction: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -162,7 +193,18 @@ fun PlayerScreen(state: PlaybackState, track: ShownTrack?, debugLine: String, on
         verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text = stringResource(R.string.station_name), style = MaterialTheme.typography.headlineLarge)
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            Station.all.forEachIndexed { index, item ->
+                SegmentedButton(
+                    selected = item == station,
+                    onClick = { onStation(item) },
+                    shape = SegmentedButtonDefaults.itemShape(index, Station.all.size),
+                ) {
+                    Text(text = item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Text(text = station.name, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
         Text(
             text = stringResource(
                 when (state) {
@@ -246,9 +288,11 @@ private fun TrackArtwork(url: String?) {
 private fun PlayerScreenPreview() {
     RainbrookTheme {
         PlayerScreen(
+            station = Station.all.first(),
             state = PlaybackState.Playing,
             track = ShownTrack("Miles Davis", "Pharaoh's Dance", null),
             debugLine = "95000 50000 | 812250 42750",
+            onStation = {},
             onMainAction = {},
         )
     }

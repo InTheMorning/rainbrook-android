@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Metadata
 import androidx.media3.common.Player
@@ -14,6 +15,8 @@ import androidx.core.net.toUri
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
@@ -37,6 +40,8 @@ class PlaybackService : MediaSessionService() {
         /** The extras key that tells the screen that the metadata holds the lines of a track. */
         const val EXTRA_SHOWN_TRACK = "org.rainbrook.rainbrook.SHOWN_TRACK"
         private const val TAG = "Rainbrook"
+        /** The HLS buffer of ADR 0020, the default of 30 seconds. The app has no HLS buffer setting. */
+        private const val HLS_LIVE_OFFSET_MILLISECONDS = 30_000L
     }
 
     private var session: MediaSession? = null
@@ -45,12 +50,19 @@ class PlaybackService : MediaSessionService() {
     private var model: TrackDisplayModel? = null
     private var client: RelayEventStreamClient? = null
     private var serial: ExecutorService? = null
+    /** The station of the running relay. */
+    private var relayStation: Station? = null
+    /** The reads of the master playlists, off the main thread (Rainbrook ADR 0006 is the example). */
+    private val resolver: ExecutorService = Executors.newSingleThreadExecutor()
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             // Player.stop() keeps the play request and the media item, and sets STATE_IDLE.
             // Rainbrook ADR 0011 and ADR 0035: a pause keeps the player state, so it also keeps the ICY session.
             val active = player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY
-            if (active && player.currentMediaItem != null) startRelay(player) else stopRelay()
+            val station = Station.byId(player.currentMediaItem?.mediaId)
+            // A new station starts a new relay and a new ICY session (Rainbrook ADR 0017 and ADR 0011).
+            if (station != relayStation) stopRelay()
+            if (active && station != null) startRelay(player, station) else stopRelay()
         }
 
         // The metadata renderer calls this at the play time of the group, on the main thread.
@@ -76,13 +88,63 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
-        session = MediaSession.Builder(this, player).build()
+        session = MediaSession.Builder(this, player).setCallback(callback).build()
         player.addListener(listener)
     }
 
-    private fun startRelay(player: Player) {
+    private val callback = object : MediaSession.Callback {
+        // The controller sends the station ID as the media ID. The service resolves the stream of the station.
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> {
+            val result = SettableFuture.create<MutableList<MediaItem>>()
+            resolver.execute {
+                val resolved = mediaItems.map { item ->
+                    val station = Station.byId(item.mediaId) ?: return@map item to null
+                    val text = MasterPlaylistReader.read(station.streamUrl)
+                    val stream = StreamResolver.resolve(
+                        station.streamUrl, text, StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)
+                    Log.i(TAG, "Stream of ${station.id}: ${stream.url}, maximum ${stream.maximumBitrate}")
+                    playbackItem(item, stream) to stream
+                }
+                handler.post {
+                    // ADR 0020 §Stream quality: a URL as it is gets the maximum of the quality.
+                    resolved.firstNotNullOfOrNull { it.second }?.let { stream ->
+                        mediaSession.player.trackSelectionParameters = mediaSession.player.trackSelectionParameters
+                            .buildUpon()
+                            .setMaxAudioBitrate(stream.maximumBitrate ?: Int.MAX_VALUE)
+                            .build()
+                    }
+                    result.set(resolved.map { it.first }.toMutableList())
+                }
+            }
+            return result
+        }
+    }
+
+    /** Gives the media item that plays [stream]. */
+    private fun playbackItem(item: MediaItem, stream: PlaybackStream): MediaItem {
+        val builder = item.buildUpon().setUri(stream.url)
+        if (stream.isHls) {
+            builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+            // ADR 0020 §The HLS live offset: 30 seconds behind the live edge at the start. A playback speed of 1.0
+            // stops the player from a move back to the offset after a stall.
+            builder.setLiveConfiguration(
+                MediaItem.LiveConfiguration.Builder()
+                    .setTargetOffsetMs(HLS_LIVE_OFFSET_MILLISECONDS)
+                    .setMinPlaybackSpeed(1f)
+                    .setMaxPlaybackSpeed(1f)
+                    .build(),
+            )
+        }
+        return builder.build()
+    }
+
+    private fun startRelay(player: Player, station: Station) {
         if (adapter != null) return
-        val event = parseRelayEvent(Station.RELAY_ADDRESS)
+        val event = parseRelayEvent(station.relayAddress)
         val display = TrackDisplayModel(
             event,
             bufferedAheadSeconds = { player.totalBufferedDuration / 1000.0 },
@@ -104,6 +166,7 @@ class PlaybackService : MediaSessionService() {
         val queue = Executors.newSingleThreadExecutor()
         model = display
         client = feed
+        relayStation = station
         serial = queue
         adapter = EventStreamAdapter(feed, listener = { update ->
             handler.post {
@@ -131,6 +194,7 @@ class PlaybackService : MediaSessionService() {
         val stoppedClient = checkNotNull(client)
         val queue = checkNotNull(serial)
         adapter = null
+        relayStation = null
         model?.close()
         model = null
         client = null
@@ -148,7 +212,7 @@ class PlaybackService : MediaSessionService() {
     private fun showTrack(player: Player, track: ShownTrack?) {
         val item = player.currentMediaItem ?: return
         val metadata = MediaMetadata.Builder()
-            .setTitle(track?.title ?: getString(R.string.station_name))
+            .setTitle(track?.title ?: Station.byId(item.mediaId)?.name ?: getString(R.string.app_name))
             // An empty artist, not null: Media3 fills a null field from the ID3 frames of the stream.
             .setArtist(if (track == null) getString(R.string.app_name) else track.artist.orEmpty())
         if (track != null) {
@@ -167,6 +231,7 @@ class PlaybackService : MediaSessionService() {
         session?.player?.removeListener(listener)
         stopRelay()
         handler.removeCallbacksAndMessages(null)
+        resolver.shutdownNow()
         session?.run {
             player.release()
             release()

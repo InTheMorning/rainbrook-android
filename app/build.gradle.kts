@@ -44,8 +44,10 @@ android {
             // The JVM tests load the host library of the binding and read the case file of the same revision.
             it.systemProperty("jna.library.path", ffi.dir("host").asFile.path)
             it.systemProperty("musicindex.amounts", ffi.file("cases/amounts.json").asFile.path)
+            it.systemProperty("musicindex.hlsCases", ffi.file("cases/hls-cases.json").asFile.path)
             // Gradle runs the tests again when the case file or the library changes.
             it.inputs.file(ffi.file("cases/amounts.json")).withPathSensitivity(PathSensitivity.NONE)
+            it.inputs.file(ffi.file("cases/hls-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.inputs.dir(ffi.dir("host")).withPathSensitivity(PathSensitivity.RELATIVE)
         }
     }
@@ -84,6 +86,7 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+    implementation(libs.media3.exoplayer.hls)
     // The UniFFI Kotlin code calls the library through JNA. The AAR has the JNA library for Android.
     implementation(libs.jna) { artifact { type = "aar" } }
 

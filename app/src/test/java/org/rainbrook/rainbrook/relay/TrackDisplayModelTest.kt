@@ -228,6 +228,24 @@ class TrackDisplayModelTest {
         assertEquals(listOf("One", "Two"), shown.map { it?.title })
     }
 
+    @Test fun theId3FramesOfAnHlsSegmentReleaseTheStateOfTheirPlayId() {
+        // Rainbrook ADR 0030 and task hls-001: the frames of a segment of the test station (TPE1, TIT2 and TXXX).
+        fun segment(artist: String, title: String, playId: String) = id3(
+            "TPE1" to artist,
+            "TIT2" to title,
+            "TXXX" to """{"schema":"musicindex.hls/2","playId":"$playId"}""",
+        )
+        sendEvent(state("Artist One", "One", playId = "ls-7-1"))
+        segment("Artist One", "One", "ls-7-1")
+        assertEquals(listOf(ShownTrack("Artist One", "One", null)), shown)
+        // The state of the next song arrives before the listener hears it. The display waits for its segment.
+        sendEvent(state("Artist Two", "Two", playId = "ls-7-2"))
+        segment("Artist One", "One", "ls-7-1")
+        assertEquals(listOf("One"), shown.map { it?.title })
+        segment("Artist Two", "Two", "ls-7-2")
+        assertEquals(listOf("One", "Two"), shown.map { it?.title })
+    }
+
     @Test fun closeIgnoresLateIcyTexts() {
         model.close()
         icy("Miles Davis - Pharaoh's Dance")

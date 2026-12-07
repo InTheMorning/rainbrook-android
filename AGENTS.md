@@ -12,8 +12,8 @@ R-ANDROID-3).
 ## The Present Work
 
 - `docs/README.md` is the index of the current decisions of this app.
-- The app has one screen. It plays one Icecast stream through a Media3 session service (ADR 0001 R-ANDROID-6). The
-  visual criteria of ADR 0001 are open.
+- The app has one screen. It plays the selected station through a Media3 session service (ADR 0001 R-ANDROID-6).
+  The visual criteria of ADR 0001 are open.
 - `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
   (ADR 0001 R-ANDROID-8). The screen shows the result of one call in a debug line (`ValueProbe`).
   `AmountCasesTest` runs the amount case file through the binding.
@@ -25,8 +25,11 @@ R-ANDROID-3).
   gives each ICY text and each relay state to the `IcySync` of the crate `musicindex-stream`. After the first ICY
   text, the ICY text releases the state that agrees with the audio (Rainbrook ADR 0011). Before it, a state shows
   after the display delay. The app has no Kotlin parser for ICY text, ID3 text or a playlist.
-- The app plays the Icecast stream of the test station. The HLS window and the HLS quality selection come with a
-  seek bar.
+- `Station.all` is the one station list: the HeyCitizen Icecast stream and the HLS test station (task hls-001). A
+  tap on a station selects it and starts its playback. Each station has its relay address.
+- For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the
+  variant with the Medium maximum, and an HLS item starts 30 seconds behind the live edge (Rainbrook ADR 0020). The
+  app has no quality or HLS buffer setting. The HLS window and the seek bar are not in the app.
 - The app has no icon. The icon uses concept A, "Rainfall", in a subsequent task (ADR 0001 §What This Record Leaves Open).
 
 ## The Design Rules
