@@ -30,6 +30,8 @@ R-ANDROID-3).
 - For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the
   variant with the Medium maximum, and an HLS item starts 30 seconds behind the live edge (Rainbrook ADR 0020). The
   app has no quality or HLS buffer setting. The HLS window and the seek bar are not in the app.
+- The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
+  Firebase (ADR 0002 R-FDROID-2). The signing key and the F-Droid build recipe are open.
 - The app icon is the iPhone icon, concept A, "Rainfall", as an adaptive icon (ADR 0001 §What This Record Leaves Open).
 
 ## The Design Rules

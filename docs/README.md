@@ -9,3 +9,4 @@ ADR has a `- Bar:` line or a `- Supersedes:` line.
 | ADR | Title | Status |
 | --- | --- | --- |
 | [ADR 0001](adr/0001-the-repository-the-application-id-and-the-sdk-levels.md) | The repository, the application ID and the SDK levels | accepted |
+| [ADR 0002](adr/0002-the-first-distribution-path-is-f-droid.md) | The first distribution path is F-Droid | accepted |

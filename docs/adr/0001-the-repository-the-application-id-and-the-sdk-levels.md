@@ -5,7 +5,7 @@
   of the brief. No test enforces each rule, so this record stays current.
 - Date: 2026-12-06
 - Revised: 2026-12-06. R-ANDROID-8 and the binding step of R-ANDROID-7 came with the Kotlin binding.
-- Revised: 2026-12-07. The operator closed open item 2, the app icon.
+- Revised: 2026-12-07. The operator closed open item 2, the app icon. ADR 0002 closed open item 1.
 - Owner: operator
 - Bar: difficult to change. Google Play does not let a developer change the application ID after the first release.
   A higher minimum Android version removes the app from the devices of existing users.
@@ -111,11 +111,11 @@ Result: the operator completed the three checks on the host emulator on 2026-12-
 
 ## What This Record Leaves Open
 
-1. The distribution path: Google Play, F-Droid or a direct APK. The operator decides it in a subsequent step.
+1. Closed on 2026-12-07. The first distribution path is F-Droid (ADR 0002).
 2. Closed on 2026-12-07. Operator choice: the app icon is the same as the iPhone icon, concept A, "Rainfall"
    (Rainbrook ADR 0029 Decision 6). `res/mipmap-anydpi/ic_launcher.xml` is an adaptive icon with the Ink background
    and the mark of `rainbrook-icon-square.svg` as a vector foreground and a monochrome layer.
-3. The signing key of a release build. The operator decides with the distribution path.
+3. The signing key of a release build. ADR 0002 §What This Record Leaves Open item 1 now owns it.
 
 ## Alternatives Considered
 
