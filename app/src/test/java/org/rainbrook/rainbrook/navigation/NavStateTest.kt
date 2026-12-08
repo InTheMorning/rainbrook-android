@@ -79,6 +79,16 @@ class NavStateTest {
         assertEquals(NavState(), NavState.decode(state.encode().dropLast(1)))
     }
 
+    @Test fun entityPagesRestoreArbitraryTitles() {
+        listOf("a,b", "line\nbreak", "").forEach { title ->
+            val pages = listOf(Page.Release("f", title), Page.Playlist("p", title),
+                Page.Curator("c", title), Page.ArtistPublisher("a", title))
+            val original = pages.fold(NavState().select(Destination.Search).state) { state, page -> state.push(page) }
+            assertEquals(original, NavState.decode(original.encode()))
+            assertEquals(pages, original.stacks.getValue(Destination.Search).drop(1))
+        }
+    }
+
     @Test fun settingsRootHasOnlyDiagnostics() {
         assertEquals(listOf(SettingsPage.Diagnostics), SettingsPage.SettingsRoot.rows)
         assertEquals(NavState().openSettings(), NavState().openSettings().openSettings())

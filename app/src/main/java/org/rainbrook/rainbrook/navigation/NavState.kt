@@ -8,6 +8,10 @@ enum class Destination {
 
 sealed interface Page {
     data class Root(val destination: Destination) : Page
+    data class Release(val feedGuid: String, val title: String) : Page
+    data class Playlist(val feedGuid: String, val title: String) : Page
+    data class Curator(val feedGuid: String, val name: String) : Page
+    data class ArtistPublisher(val feedGuid: String, val name: String) : Page
 }
 
 sealed interface SettingsPage {
@@ -72,13 +76,21 @@ data class NavState(
         if (selected == Destination.start) emptyList() else stacks.getValue(selected)
 
     fun encode(): List<String> = buildList {
-        add("nav1")
+        add("nav2")
         add(selected.name)
         add(playerOpen.toString())
         Destination.entries.forEach { destination ->
             val pages = stacks.getValue(destination)
             add(pages.size.toString())
-            pages.forEach { page -> add((page as Page.Root).destination.name) }
+            pages.forEach { page ->
+                when (page) {
+                    is Page.Root -> { add("root"); add(page.destination.name) }
+                    is Page.Release -> { add("release"); add(page.feedGuid); add(page.title) }
+                    is Page.Playlist -> { add("playlist"); add(page.feedGuid); add(page.title) }
+                    is Page.Curator -> { add("curator"); add(page.feedGuid); add(page.name) }
+                    is Page.ArtistPublisher -> { add("artistPublisher"); add(page.feedGuid); add(page.name) }
+                }
+            }
         }
         add(settings.size.toString())
         settings.forEach { add(if (it == SettingsPage.SettingsRoot) "settings" else "diagnostics") }
@@ -87,13 +99,22 @@ data class NavState(
     companion object {
         fun decode(values: List<String>): NavState = runCatching {
             val iterator = values.iterator()
-            require(iterator.next() == "nav1")
+            require(iterator.next() == "nav2")
             val selected = Destination.valueOf(iterator.next())
             val playerOpen = iterator.next().toBooleanStrict()
             val stacks = Destination.entries.associateWith {
                 val count = iterator.next().toInt()
                 require(count in 1..values.size)
-                List(count) { Page.Root(Destination.valueOf(iterator.next())) }
+                List(count) {
+                    when (iterator.next()) {
+                        "root" -> Page.Root(Destination.valueOf(iterator.next()))
+                        "release" -> Page.Release(iterator.next(), iterator.next())
+                        "playlist" -> Page.Playlist(iterator.next(), iterator.next())
+                        "curator" -> Page.Curator(iterator.next(), iterator.next())
+                        "artistPublisher" -> Page.ArtistPublisher(iterator.next(), iterator.next())
+                        else -> error("Unknown page")
+                    }
+                }
             }
             val count = iterator.next().toInt()
             require(count in 0..values.size)

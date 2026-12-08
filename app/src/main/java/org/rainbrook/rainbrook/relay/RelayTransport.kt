@@ -3,7 +3,7 @@ package org.rainbrook.rainbrook.relay
 import java.io.Closeable
 import java.io.IOException
 
-data class HttpResult(val status: Int, val body: ByteArray)
+data class HttpResult(val status: Int, val body: ByteArray, val retryAfter: String? = null)
 
 interface LineStream : Closeable {
     val status: Int

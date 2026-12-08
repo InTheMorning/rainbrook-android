@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -28,7 +29,13 @@ import org.rainbrook.rainbrook.R
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun TrackArtwork(url: String?, size: Dp = 240.dp) {
+fun TrackArtwork(
+    url: String?, size: Dp = 240.dp, shape: Shape = MaterialTheme.shapes.small,
+    placeholder: @Composable () -> Unit = {
+        Icon(painterResource(R.drawable.sensors_default), null,
+            modifier = Modifier.size(size), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    },
+) {
     val context = LocalContext.current
     val loader = remember(context) { DataSourceBitmapLoader.Builder(context).build() }
     val bitmap by produceState<Bitmap?>(null, url, loader) {
@@ -42,17 +49,14 @@ fun TrackArtwork(url: String?, size: Dp = 240.dp) {
             }, MoreExecutors.directExecutor())
         }
     }
-    Box(Modifier.size(size)) {
-        Icon(
-            painterResource(R.drawable.sensors_default), null,
-            modifier = Modifier.size(size), tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Box(Modifier.size(size).clip(shape)) {
+        placeholder()
         bitmap?.let {
             Image(
                 bitmap = it.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size).clip(MaterialTheme.shapes.small),
+                modifier = Modifier.size(size).clip(shape),
             )
         }
     }

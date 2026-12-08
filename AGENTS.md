@@ -36,7 +36,11 @@ R-ANDROID-3).
 - The app icon is the iPhone icon, concept A, "Rainfall", as an adaptive icon (ADR 0001 §What This Record Leaves Open).
 - ADR 0003 gives the navigation: the four top-level destinations, the mini player, the player screen, Settings and
   the back behavior. Each destination has its own saved stack. Diagnostics shows the binding probe.
-  Library, Playlists and Search have empty roots (ADR 0003 R-NAV-1 item 3).
+  Library and Playlists have empty roots (ADR 0003 R-NAV-1 item 3).
+- Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).
+  `SearchListRunner` runs its HTTP requests and timers.
+  `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.
+  The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0003 R-NAV-4).
 
 ## The Design Rules
 

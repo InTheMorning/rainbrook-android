@@ -39,7 +39,7 @@ class HttpUrlConnectionTransport : RelayTransport {
             if (body != null) connection.outputStream.use { it.write(body) }
             val status = connection.responseCode.coerceAtLeast(0)
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
-            return HttpResult(status, stream?.use { it.readBytes() } ?: byteArrayOf())
+            return HttpResult(status, stream?.use { it.readBytes() } ?: byteArrayOf(), connection.getHeaderField("Retry-After"))
         } finally {
             connection.disconnect()
         }

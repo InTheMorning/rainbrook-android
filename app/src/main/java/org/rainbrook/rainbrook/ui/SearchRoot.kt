@@ -1,0 +1,213 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.search.page
+import uniffi.musicindex_ffi.SearchListScope
+import uniffi.musicindex_ffi.SearchListScopeState
+import uniffi.musicindex_ffi.SearchListSort
+import uniffi.musicindex_ffi.exampleQueries
+
+private val SearchListScope.title: Int get() = when (this) {
+    SearchListScope.RELEASES -> R.string.scope_releases
+    SearchListScope.TRACKS -> R.string.scope_tracks
+    SearchListScope.ARTISTS -> R.string.scope_artists
+    SearchListScope.LABELS -> R.string.scope_labels
+}
+
+private val SearchListSort.title: Int get() = when (this) {
+    SearchListSort.RELEVANCE -> R.string.sort_relevance
+    SearchListSort.A_TO_Z -> R.string.sort_a_to_z
+    SearchListSort.Z_TO_A -> R.string.sort_z_to_a
+    SearchListSort.NEWEST -> R.string.sort_newest
+    SearchListSort.OLDEST -> R.string.sort_oldest
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SearchRoot(model: SearchModel, listState: LazyListState, onSettings: () -> Unit, onPage: (Page) -> Unit) {
+    val text by model.text.collectAsState()
+    val typingDelay by model.typingDelay.collectAsState()
+    val openedText by model.openedText.collectAsState()
+    val view by model.views.collectAsState()
+    val query = text.trim()
+    var selected by rememberSaveable { mutableStateOf<SearchListScope?>(null) }
+    var sortOpen by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val shown = if (selected == null) view.scopes else view.scopes.filter { it.scope == selected }
+    val scopeView = shown.firstOrNull()
+    val note = if (selected == null) view.all.note else scopeView?.note
+    val groups = if (selected == null) listOf(
+        R.string.scope_releases to view.all.releases,
+        R.string.scope_tracks to view.all.tracks,
+        R.string.group_publishers to view.all.publishers,
+    ) else listOf(selected!!.title to (scopeView?.rows ?: emptyList()))
+    val empty = groups.all { it.second.isEmpty() }
+    val failed = shown.mapNotNull { (it.state as? SearchListScopeState.Failed)?.text }.firstOrNull()
+    val examples = remember(model) { exampleQueries(model.options.plan) }
+    var scopeChanged by remember { mutableStateOf(false) }
+    // The crate gives canLoadMore = true also after a failure. The screen sends one LoadMore for each page key, so a
+    // failure does not start a retry loop. A row that shows again after a page or a rotation can send it again.
+    val canLoadMore = selected != null && scopeView?.canLoadMore == true
+    var sentPages by remember(openedText) { mutableStateOf(setOf<String>()) }
+    val requestMore: (String) -> Unit = { key ->
+        if (key !in sentPages) {
+            sentPages = sentPages + key
+            model.loadMore(selected!!)
+        }
+    }
+    LaunchedEffect(selected) {
+        if (scopeChanged) listState.scrollToItem(0)
+    }
+    // A new search starts at the top. A return from a page keeps the saved position.
+    var listedText by rememberSaveable { mutableStateOf(openedText) }
+    LaunchedEffect(openedText) {
+        if (openedText != listedText) {
+            listedText = openedText
+            listState.scrollToItem(0)
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        RootBar(R.string.destination_search, onSettings, actions = {
+            if (query.isNotEmpty()) {
+                Box {
+                    val sortTitle = stringResource(view.sort.title)
+                    IconButton(onClick = { sortOpen = true }, modifier = Modifier.semantics { stateDescription = sortTitle }) {
+                        Icon(painterResource(R.drawable.sort_default), stringResource(R.string.sort))
+                    }
+                    DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                        SearchListSort.entries.forEach { sort ->
+                            DropdownMenuItem(text = { Text(stringResource(sort.title)) }, onClick = {
+                                model.sort(sort); sortOpen = false
+                            }, leadingIcon = if (sort == view.sort) {
+                                { Icon(painterResource(R.drawable.check_default), null) }
+                            } else null)
+                        }
+                    }
+                }
+            }
+        })
+        TextField(value = text, onValueChange = model::onText, singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            placeholder = { Text(stringResource(R.string.search_field)) },
+            leadingIcon = { Icon(painterResource(R.drawable.search_default), null) },
+            trailingIcon = if (text.isNotEmpty()) { {
+                IconButton(onClick = { model.onText("") }) {
+                    Icon(painterResource(R.drawable.close_default), stringResource(R.string.clear))
+                }
+            } } else null,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { model.submit(text); keyboard?.hide() }),
+        )
+        if (query.isNotEmpty()) {
+            val index = if (selected == null) 0 else view.scopes.indexOfFirst { it.scope == selected } + 1
+            PrimaryScrollableTabRow(selectedTabIndex = index) {
+                Tab(selected = selected == null, onClick = { scopeChanged = true; selected = null },
+                    text = { Text(stringResource(R.string.scope_all)) })
+                view.scopes.forEach { part ->
+                    val title = stringResource(part.scope.title)
+                    val count = part.rows.size
+                    val noCount = count == 0 && part.hasMore
+                    val label = if (noCount) title else if (part.hasMore) stringResource(R.string.scope_count_more, title, count)
+                        else pluralStringResource(R.plurals.scope_count, count, title, count)
+                    Tab(selected = selected == part.scope, onClick = { scopeChanged = true; selected = part.scope },
+                        modifier = Modifier.semantics { contentDescription = label },
+                        text = { Text(if (noCount) title else "$title $count${if (part.hasMore) "+" else ""}") })
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(4.dp)) {
+                if (typingDelay || shown.any { it.state == SearchListScopeState.Loading }) {
+                    val searchLabel = stringResource(R.string.search_field)
+                    LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = searchLabel })
+                }
+            }
+        }
+        // Keep the list composed when the query is empty so its saved state remains available.
+        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+            if (query.isNotEmpty()) {
+                // The list keeps this fixed first item in view, so rows that arrive later go in below it.
+                item(key = "top") { Spacer(Modifier.fillMaxWidth().height(1.dp)) }
+                note?.let { value -> item(key = "note") {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(value.title, style = MaterialTheme.typography.titleMedium)
+                        Text(value.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } }
+                failed?.let { value -> item(key = "failure") {
+                    Text(value, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } }
+                groups.forEach { (title, rows) ->
+                    if (rows.isNotEmpty()) {
+                        if (selected == null) item(key = "heading:$title") {
+                            Text(stringResource(title), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                        }
+                        items(rows, key = { "$title:${it.id}" }) { row ->
+                            SearchRow(row) { onPage(row.target.page()) }
+                            // As on iPhone, the last row asks for the next page when it appears. The row count is
+                            // in the key because a sort can keep the same last row after a new page.
+                            if (selected != null && row.id == rows.last().id) {
+                                val key = "$selected:${view.sort}:${row.id}:${rows.size}"
+                                LaunchedEffect(key, canLoadMore) { if (canLoadMore) requestMore(key) }
+                            }
+                        }
+                    }
+                }
+                // A scope with no rows yet can have rows on the next page, because Artists and Labels share one request.
+                if (selected != null && empty) {
+                    val key = "$selected:${view.sort}::0"
+                    item(key = "more") { LaunchedEffect(key, canLoadMore) { if (canLoadMore) requestMore(key) } }
+                }
+                if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == SearchListScopeState.Idle } && empty && note == null) {
+                    item(key = "empty") { Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp)) }
+                    items(examples, key = { "example:$it" }) { example ->
+                        TextButton(onClick = { model.submit(example) }) { Text(example) }
+                    }
+                }
+            }
+        }
+    }
+}

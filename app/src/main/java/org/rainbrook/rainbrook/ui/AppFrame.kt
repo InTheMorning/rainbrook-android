@@ -22,6 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import org.rainbrook.rainbrook.search.SearchModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -73,7 +77,8 @@ fun AppFrame(
             onPlayerRequestHandled()
         }
     }
-    val liveList = rememberLazyListState()
+    val lists = Destination.entries.associateWith { rememberLazyListState() }
+    val searchModel: SearchModel = viewModel(factory = viewModelFactory { initializer { SearchModel.create() } })
     val scope = rememberCoroutineScope()
     val onBack: () -> Unit = { nav = nav.back().state }
     val onSettings: () -> Unit = { nav = nav.openSettings() }
@@ -83,9 +88,12 @@ fun AppFrame(
             entries = nav.stacks.getValue(destination).map { page ->
                 NavEntry(page, contentKey = "${destination.name}:$page") {
                     when (page) {
-                        is Page.Root -> if (page.destination == Destination.Live) {
-                            LiveRoot(station, liveList, onStation, onSettings)
-                        } else EmptyRoot(page.destination.title, onSettings)
+                        is Page.Root -> when (page.destination) {
+                            Destination.Live -> LiveRoot(station, lists.getValue(Destination.Live), onStation, onSettings)
+                            Destination.Search -> SearchRoot(searchModel, lists.getValue(Destination.Search), onSettings, { nav = nav.push(it) })
+                            else -> EmptyRoot(page.destination.title, onSettings)
+                        }
+                        else -> PageScreen(page, onBack)
                     }
                 }
             },
@@ -115,8 +123,10 @@ fun AppFrame(
                                 onClick = {
                                     val result = nav.select(destination)
                                     nav = result.state
-                                    if (NavEffect.ScrollToTop(Destination.Live) in result.effects) {
-                                        scope.launch { liveList.animateScrollToItem(0) }
+                                    result.effects.forEach { effect ->
+                                        when (effect) {
+                                            is NavEffect.ScrollToTop -> scope.launch { lists.getValue(effect.destination).animateScrollToItem(0) }
+                                        }
                                     }
                                 },
                                 icon = { Icon(painterResource(destination.icon(nav.selected == destination)), null) },

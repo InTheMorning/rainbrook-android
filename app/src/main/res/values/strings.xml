@@ -17,4 +17,36 @@
     <string name="open_player">Open player</string>
     <string name="close_player">Close player</string>
     <string name="back">Back</string>
+    <string name="search_field">Search</string>
+    <string name="clear">Clear</string>
+    <string name="sort">Sort</string>
+    <string name="sort_relevance">Relevance</string>
+    <string name="sort_a_to_z">A to Z</string>
+    <string name="sort_z_to_a">Z to A</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="scope_all">All</string>
+    <string name="scope_releases">Releases</string>
+    <string name="scope_tracks">Tracks</string>
+    <string name="scope_artists">Artists</string>
+    <string name="scope_labels">Labels</string>
+    <string name="group_publishers">Artists and labels</string>
+    <string name="no_results">No results for %1$s.</string>
+    <string name="scope_count_more">%1$s, %2$d or more results</string>
+    <plurals name="scope_count">
+        <item quantity="one">%1$s, %2$d result</item>
+        <item quantity="other">%1$s, %2$d results</item>
+    </plurals>
+    <plurals name="play_time_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="play_time_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="play_time_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
 </resources>

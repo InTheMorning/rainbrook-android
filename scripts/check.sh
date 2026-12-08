@@ -20,6 +20,11 @@ adr_check="$HOME/.agents/skills/project-baseline/scripts/check_adr_links.py"
 python3 "$adr_check" --bar-from 0001 "$root" || fail "project-baseline §A Binding Rule Lives In A Decision Record: \
 correct the ADR links, the Bar line or the AGENTS.md text that the lines above name."
 
+echo "==> Entity tokens (musicindex ADR 0032 R-DOT-2)"
+assets="${MUSICINDEX_ASSETS:-$root/../musicindex-assets}"
+[ -f "$assets/tokens/tokens.json" ] || fail "musicindex ADR 0032 R-DOT-2: tokens/tokens.json is missing. Clone musicindex-assets at $assets."
+cmp -s "$assets/tokens/tokens.json" app/src/test/resources/musicindex-assets/tokens.json || fail "musicindex ADR 0032 R-DOT-2: the tokens.json copy differs from musicindex-assets. Copy tokens/tokens.json of musicindex-assets to app/src/test/resources/musicindex-assets/tokens.json again, then update ui/EntityColors.kt."
+
 echo "==> musicindex-ffi binding (musicindex ADR 0117 R-CORE-2 item 3)"
 scripts/build-musicindex-ffi.sh || fail "musicindex ADR 0117 R-CORE-3: the binding of musicindex-lib did not build. \
 Correct the error above, then run this script again."

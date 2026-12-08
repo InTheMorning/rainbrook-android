@@ -71,6 +71,21 @@ class HttpUrlConnectionTransportTest {
         assertNull(requests.take().requestHeaders.getFirst("Last-Event-ID"))
     }
 
+    @Test fun searchReturnsRetryAfterAndNetworkFailure() = server { server, base ->
+        server.createContext("/") { exchange ->
+            exchange.responseHeaders.add("Retry-After", "7")
+            exchange.reply(429, "slow down")
+        }
+        val result = HttpUrlConnectionTransport().get(base, "application/json", 15.0)
+        assertEquals(429, result.status)
+        assertEquals("7", result.retryAfter)
+        assertEquals("slow down", String(result.body))
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        assertThrows(java.io.IOException::class.java) {
+            HttpUrlConnectionTransport().get("http://127.0.0.1:$port", "application/json", 15.0)
+        }
+    }
+
     @Test fun closeStopsABlockedRead() = server { server, base ->
         val release = CountDownLatch(1)
         server.createContext("/") { exchange ->

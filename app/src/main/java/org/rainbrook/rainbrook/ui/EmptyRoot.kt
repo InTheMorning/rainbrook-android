@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -15,8 +16,9 @@ import org.rainbrook.rainbrook.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RootBar(title: Int, onSettings: () -> Unit) {
+fun RootBar(title: Int, onSettings: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(title = { Text(stringResource(title)) }, actions = {
+        actions()
         IconButton(onClick = onSettings) {
             Icon(painterResource(R.drawable.settings_default), stringResource(R.string.settings))
         }

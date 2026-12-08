@@ -45,6 +45,8 @@ android {
             it.systemProperty("jna.library.path", ffi.dir("host").asFile.path)
             it.systemProperty("musicindex.amounts", ffi.file("cases/amounts.json").asFile.path)
             it.systemProperty("musicindex.hlsCases", ffi.file("cases/hls-cases.json").asFile.path)
+            it.systemProperty("musicindex.searchCases", ffi.file("cases/search-list-cases.json").asFile.path)
+            it.inputs.file(ffi.file("cases/search-list-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.nwcCases", ffi.file("cases/nwc-cases.json").asFile.path)
             // Gradle runs the tests again when the case file or the library changes.
             it.inputs.file(ffi.file("cases/amounts.json")).withPathSensitivity(PathSensitivity.NONE)
@@ -87,6 +89,8 @@ dependencies {
     implementation(libs.compose.material3.navigation.suite)
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
+    implementation(libs.lifecycle.process)
+    implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.media3.exoplayer)
@@ -99,4 +103,5 @@ dependencies {
     testImplementation(libs.org.json)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
