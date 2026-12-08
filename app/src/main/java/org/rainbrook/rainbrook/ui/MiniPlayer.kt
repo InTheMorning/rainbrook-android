@@ -1,0 +1,54 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.rainbrook.rainbrook.PlaybackState
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.Station
+import org.rainbrook.rainbrook.relay.ShownTrack
+
+@Composable
+fun MainControl(state: PlaybackState, onMainAction: () -> Unit) {
+    IconButton(onClick = onMainAction) {
+        Icon(
+            painterResource(if (state.stops) R.drawable.stop_fill1 else R.drawable.play_arrow_fill1),
+            stringResource(if (state.stops) R.string.action_stop else R.string.action_play),
+        )
+    }
+}
+
+@Composable
+fun MiniPlayer(station: Station, state: PlaybackState, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.open_player), onClick = onOpen),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TrackArtwork(track?.artworkUrl, 48.dp)
+                Column {
+                    Text(track?.title?.takeIf { it.isNotBlank() } ?: station.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    track?.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+            MainControl(state, onMainAction)
+        }
+    }
+}

@@ -1,0 +1,141 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.PlaybackState
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.Station
+import org.rainbrook.rainbrook.navigation.Destination
+import org.rainbrook.rainbrook.navigation.NavEffect
+import org.rainbrook.rainbrook.navigation.NavState
+import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.navigation.SettingsPage
+import org.rainbrook.rainbrook.relay.ShownTrack
+
+private enum class Layer { Frame, Player }
+
+private val navSaver = Saver<NavState, List<String>>(save = { it.encode() }, restore = { NavState.decode(it) })
+
+private val Destination.title: Int get() = when (this) {
+    Destination.Live -> R.string.destination_live
+    Destination.Library -> R.string.destination_library
+    Destination.Playlists -> R.string.destination_playlists
+    Destination.Search -> R.string.destination_search
+}
+
+private fun Destination.icon(selected: Boolean): Int = when (this) {
+    Destination.Live -> if (selected) R.drawable.sensors_fill1 else R.drawable.sensors_default
+    Destination.Library -> if (selected) R.drawable.library_music_fill1 else R.drawable.library_music_default
+    Destination.Playlists -> if (selected) R.drawable.queue_music_fill1 else R.drawable.queue_music_default
+    Destination.Search -> if (selected) R.drawable.search_fill1 else R.drawable.search_default
+}
+
+@Composable
+fun AppFrame(
+    station: Station,
+    state: PlaybackState,
+    track: ShownTrack?,
+    sourceLoaded: Boolean,
+    playerRequest: Boolean,
+    onPlayerRequestHandled: () -> Unit,
+    onStation: (Station) -> Unit,
+    onMainAction: () -> Unit,
+) {
+    var nav by rememberSaveable(stateSaver = navSaver) { mutableStateOf(NavState()) }
+    LaunchedEffect(playerRequest) {
+        if (playerRequest) {
+            nav = nav.openPlayer()
+            onPlayerRequestHandled()
+        }
+    }
+    val liveList = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val onBack: () -> Unit = { nav = nav.back().state }
+    val onSettings: () -> Unit = { nav = nav.openSettings() }
+    // Create new entries so each screen receives the current playback state.
+    val decorated = Destination.entries.associateWith { destination ->
+        rememberDecoratedNavEntries(
+            entries = nav.stacks.getValue(destination).map { page ->
+                NavEntry(page, contentKey = "${destination.name}:$page") {
+                    when (page) {
+                        is Page.Root -> if (page.destination == Destination.Live) {
+                            LiveRoot(station, liveList, onStation, onSettings)
+                        } else EmptyRoot(page.destination.title, onSettings)
+                    }
+                }
+            },
+            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<Page>()),
+        )
+    }
+    val entries = (decorated.getValue(Destination.start) +
+        if (nav.selected == Destination.start) emptyList() else decorated.getValue(nav.selected))
+    val layers = buildList<Any> {
+        add(Layer.Frame)
+        addAll(nav.settings)
+        if (nav.playerOpen) add(Layer.Player)
+    }
+    val outerEntries = rememberDecoratedNavEntries(
+        entries = layers.map { layer ->
+            val metadata = if (layer == Layer.Player) {
+                NavDisplay.transitionSpec { slideInVertically { it } togetherWith ExitTransition.None } +
+                    NavDisplay.popTransitionSpec { EnterTransition.None togetherWith slideOutVertically { it } } +
+                    NavDisplay.predictivePopTransitionSpec { EnterTransition.None togetherWith slideOutVertically { it } }
+            } else emptyMap()
+            NavEntry(layer, metadata = metadata) {
+                when (layer) {
+                    Layer.Frame -> NavigationSuiteScaffold(navigationSuiteItems = {
+                        Destination.entries.forEach { destination ->
+                            item(
+                                selected = nav.selected == destination,
+                                onClick = {
+                                    val result = nav.select(destination)
+                                    nav = result.state
+                                    if (NavEffect.ScrollToTop(Destination.Live) in result.effects) {
+                                        scope.launch { liveList.animateScrollToItem(0) }
+                                    }
+                                },
+                                icon = { Icon(painterResource(destination.icon(nav.selected == destination)), null) },
+                                label = { Text(stringResource(destination.title)) },
+                                alwaysShowLabel = true,
+                            )
+                        }
+                    }) {
+                        Column(Modifier.fillMaxSize()) {
+                            NavDisplay(entries = entries, onBack = onBack, modifier = Modifier.weight(1f))
+                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, onMainAction)
+                        }
+                    }
+                    Layer.Player -> PlayerScreen(station, state, track, { nav = nav.closePlayer() }, onMainAction)
+                    is SettingsPage -> SettingsScreen(layer, onBack, { nav = nav.pushSettings(SettingsPage.Diagnostics) })
+                }
+            }
+        },
+        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<Any>()),
+    )
+    NavDisplay(entries = outerEntries, onBack = onBack)
+}

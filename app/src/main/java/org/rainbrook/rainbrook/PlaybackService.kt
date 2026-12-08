@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook
 
+import android.app.PendingIntent
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -88,7 +90,11 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
-        session = MediaSession.Builder(this, player).setCallback(callback).build()
+        val activity = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_PLAYER, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        session = MediaSession.Builder(this, player).setCallback(callback).setSessionActivity(activity).build()
         player.addListener(listener)
     }
 

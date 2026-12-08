@@ -1,0 +1,111 @@
+package org.rainbrook.rainbrook.navigation
+
+enum class Destination {
+    Live, Library, Playlists, Search;
+
+    companion object { val start = Live }
+}
+
+sealed interface Page {
+    data class Root(val destination: Destination) : Page
+}
+
+sealed interface SettingsPage {
+    data object SettingsRoot : SettingsPage {
+        val rows: List<SettingsPage> = listOf(Diagnostics)
+    }
+    data object Diagnostics : SettingsPage
+}
+
+sealed interface NavEffect {
+    data class ScrollToTop(val destination: Destination) : NavEffect
+}
+
+data class NavResult(
+    val state: NavState,
+    val handled: Boolean = true,
+    val closedPages: List<Any> = emptyList(),
+    val effects: List<NavEffect> = emptyList(),
+)
+
+data class NavState(
+    val selected: Destination = Destination.start,
+    val stacks: Map<Destination, List<Page>> = Destination.entries.associateWith { listOf(Page.Root(it)) },
+    val settings: List<SettingsPage> = emptyList(),
+    val playerOpen: Boolean = false,
+) {
+    init {
+        require(stacks.keys == Destination.entries.toSet())
+        require(stacks.all { (destination, pages) -> pages.firstOrNull() == Page.Root(destination) })
+        require(settings.isEmpty() || settings.first() == SettingsPage.SettingsRoot)
+    }
+
+    fun select(destination: Destination): NavResult {
+        if (destination != selected) return NavResult(copy(selected = destination))
+        val stack = stacks.getValue(selected)
+        return if (stack.size > 1) NavResult(
+            copy(stacks = stacks + (selected to stack.take(1))), closedPages = stack.drop(1).reversed(),
+        ) else NavResult(this, effects = listOf(NavEffect.ScrollToTop(destination)))
+    }
+
+    fun push(page: Page) = copy(stacks = stacks + (selected to (stacks.getValue(selected) + page)))
+    fun openPlayer() = copy(playerOpen = true)
+    fun closePlayer() = copy(playerOpen = false)
+    fun openSettings() = if (settings.isEmpty()) copy(settings = listOf(SettingsPage.SettingsRoot)) else this
+    fun pushSettings(page: SettingsPage): NavState {
+        require(settings.isNotEmpty())
+        return copy(settings = settings + page)
+    }
+
+    fun back(): NavResult = when {
+        playerOpen -> NavResult(closePlayer())
+        settings.isNotEmpty() -> NavResult(copy(settings = settings.dropLast(1)), closedPages = listOf(settings.last()))
+        stacks.getValue(selected).size > 1 -> {
+            val stack = stacks.getValue(selected)
+            NavResult(copy(stacks = stacks + (selected to stack.dropLast(1))), closedPages = listOf(stack.last()))
+        }
+        selected != Destination.start -> NavResult(copy(selected = Destination.start))
+        else -> NavResult(this, handled = false)
+    }
+
+    fun visibleEntries(): List<Page> = stacks.getValue(Destination.start) +
+        if (selected == Destination.start) emptyList() else stacks.getValue(selected)
+
+    fun encode(): List<String> = buildList {
+        add("nav1")
+        add(selected.name)
+        add(playerOpen.toString())
+        Destination.entries.forEach { destination ->
+            val pages = stacks.getValue(destination)
+            add(pages.size.toString())
+            pages.forEach { page -> add((page as Page.Root).destination.name) }
+        }
+        add(settings.size.toString())
+        settings.forEach { add(if (it == SettingsPage.SettingsRoot) "settings" else "diagnostics") }
+    }
+
+    companion object {
+        fun decode(values: List<String>): NavState = runCatching {
+            val iterator = values.iterator()
+            require(iterator.next() == "nav1")
+            val selected = Destination.valueOf(iterator.next())
+            val playerOpen = iterator.next().toBooleanStrict()
+            val stacks = Destination.entries.associateWith {
+                val count = iterator.next().toInt()
+                require(count in 1..values.size)
+                List(count) { Page.Root(Destination.valueOf(iterator.next())) }
+            }
+            val count = iterator.next().toInt()
+            require(count in 0..values.size)
+            val settings = List(count) {
+                when (iterator.next()) {
+                    "settings" -> SettingsPage.SettingsRoot
+                    "diagnostics" -> SettingsPage.Diagnostics
+                    else -> error("Unknown settings page")
+                }
+            }
+            require(!iterator.hasNext())
+            NavState(selected, stacks, settings, playerOpen)
+        }.getOrElse { NavState() }
+    }
+}

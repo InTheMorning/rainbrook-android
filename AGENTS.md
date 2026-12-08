@@ -12,9 +12,10 @@ R-ANDROID-3).
 ## The Present Work
 
 - `docs/README.md` is the index of the current decisions of this app.
-- The app has one screen. It plays the selected station through a Media3 session service (ADR 0001 R-ANDROID-6).
+- The app plays the selected station through a Media3 session service (ADR 0001 R-ANDROID-6).
 - `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
-  (ADR 0001 R-ANDROID-8). The screen shows the result of one call in a debug line (`ValueProbe`).
+  (ADR 0001 R-ANDROID-8). The Diagnostics screen of Settings shows the result of one call in a debug line
+  (`ValueProbe`, ADR 0003 R-NAV-7 item 4).
   `AmountCasesTest` runs the amount case file through the binding. `NwcUriCaseTest` calls `parseNwcUri` with two
   URI cases, so the gate proves that the NWC functions load. The app has no wallet screen and no NWC network client.
 - The package `relay` runs the two relay clients of the binding (musicindex ADR 0121).
@@ -34,7 +35,8 @@ R-ANDROID-3).
   Firebase (ADR 0002 R-FDROID-2). The signing key and the F-Droid build recipe are open.
 - The app icon is the iPhone icon, concept A, "Rainfall", as an adaptive icon (ADR 0001 §What This Record Leaves Open).
 - ADR 0003 gives the navigation: the four top-level destinations, the mini player, the player screen, Settings and
-  the back behavior. The app has no navigation frame yet. The first navigation task builds it.
+  the back behavior. Each destination has its own saved stack. Diagnostics shows the binding probe.
+  Library, Playlists and Search have empty roots (ADR 0003 R-NAV-1 item 3).
 
 ## The Design Rules
 
