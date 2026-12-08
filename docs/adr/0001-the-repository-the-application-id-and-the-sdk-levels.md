@@ -6,6 +6,7 @@
 - Date: 2026-12-06
 - Revised: 2026-12-06. R-ANDROID-8 and the binding step of R-ANDROID-7 came with the Kotlin binding.
 - Revised: 2026-12-07. The operator closed open item 2, the app icon. ADR 0002 closed open item 1.
+- Changed by: [ADR 0003](0003-the-navigation-the-player-and-the-back-behavior.md)
 - Owner: operator
 - Bar: difficult to change. Google Play does not let a developer change the application ID after the first release.
   A higher minimum Android version removes the app from the devices of existing users.
@@ -104,7 +105,8 @@ Visual. A person must examine these items. Each item stays open until a person c
 
 1. In the emulator, the app plays the stream, also when the screen is locked.
 2. The lock screen shows the play and stop controls.
-3. The debug line of the screen shows the same numbers as the Rainbrook probe: `95000 50000 | 812250 42750`.
+3. The debug line on the **Diagnostics** screen of Settings shows the same numbers as the Rainbrook probe:
+   `95000 50000 | 812250 42750` (ADR 0003 R-NAV-7 item 4).
 
 Result: the operator completed the three checks on the host emulator on 2026-12-07, with the debug APK of commit
 98123bd. Each check passed.

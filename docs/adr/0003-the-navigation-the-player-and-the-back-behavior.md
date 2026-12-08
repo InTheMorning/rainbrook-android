@@ -1,6 +1,7 @@
 # ADR 0003: The Navigation, The Player And The Back Behavior
 
-- Status: Proposed on 2026-12-08. The operator has not accepted it. §Open Points gives the questions.
+- Status: Accepted on 2026-12-08. The orchestrator session relayed the operator answers. No test enforces each
+  rule, so this record stays current.
 - Date: 2026-12-08
 - Owner: operator
 - Bar: crosses modules. The record sets the frame of each screen of the app: the top-level destinations, the mini
@@ -11,6 +12,17 @@
 - Source: the orchestrator brief of 2026-12-08. The Rainbrook port status in `~/build/musicindex-research`
   (`research_notes/client-apps/rainbrook-port-status.md`). Its rows give the mini player defect of Rainbrook
   `8d2c686` and operator finding 11 of 2026-12-07.
+- Changes: ADR 0001 §How This Decision Is Checked, visual item 3. The debug line of `ValueProbe` is on the
+  **Diagnostics** screen of Settings (R-NAV-7 item 4).
+- Operator choice, 2026-12-08, open point 1: "My goal is parity, do what you have to do to get there cleanly and
+  thoroughly. Don't worry yourself with what the app looks like until it's ready to test by a human." The app gets
+  the four destinations and the final bar and rail now (R-NAV-1 item 3). This is not the recommendation of the
+  proposal.
+- Operator choice, 2026-12-08, open point 2: Navigation 3 (R-NAV-11 item 6).
+- Operator choice, 2026-12-08, open point 3: the mini player follows the iPhone decision of operator finding 11.
+  Until then, it shows while a source is loaded (R-NAV-5 item 6).
+- Operator choice, 2026-12-08, open point 4: Settings gets **Diagnostics** now, and the debug line of `ValueProbe`
+  moves there (R-NAV-7 item 4). This is not the recommendation of the proposal.
 - Class: situational. Supersede this record when the app gets a different set of top-level destinations, a different
   primary screen or a different player form.
 
@@ -70,8 +82,9 @@ put the mini player in the bottom inset of each page. This record takes that res
 1. The app has four top-level destinations, in this sequence: **Live**, **Library**, **Playlists** and **Search**.
    They are the tabs of Rainbrook ADR 0040 item 1.
 2. **Live** is the start destination. A cold start of the app opens the root of **Live**.
-3. A destination shows in the navigation bar only when its screen ships. The app shows no empty destination and no
-   "Coming soon" screen. §Open Points item 1 gives the first set.
+3. The four destinations show in the navigation bar from the first navigation task. During the work, a destination
+   with no content shows its root with its title and no rows. The bar and the rail do not change when the content
+   ships.
 4. The app keeps the sequence of item 1 when a destination ships. A new destination does not move the other
    destinations.
 
@@ -96,8 +109,8 @@ put the mini player in the bottom inset of each page. This record takes that res
 ### R-NAV-4: The top app bar
 
 1. The root screen of each destination has a top app bar with the title of the destination.
-2. When Settings exists, the top app bar of each root has the Settings action at its end: an icon with the TalkBack
-   label **Settings** (Rainbrook ADR 0040 item 3).
+2. The top app bar of each root has the Settings action at its end: an icon with the TalkBack label **Settings**
+   (Rainbrook ADR 0040 item 3).
 3. A page that the listener opened from a destination has the Up button in the place of the title start. The Up
    button removes the last page of the back stack of that destination. It gives the same result as the system back
    action on that page.
@@ -114,6 +127,8 @@ put the mini player in the bottom inset of each page. This record takes that res
    mini player covers no control of a page.
 5. The mini player shows on each destination and on each page of a destination. It does not show on the player screen
    and on Settings.
+6. The mini player shows while a source is loaded. The app has no control that closes it. When the operator decides
+   Rainbrook operator finding 11 of 2026-12-07 for the iPhone, the same decision applies to this app.
 
 ### R-NAV-6: The player screen
 
@@ -132,6 +147,9 @@ put the mini player in the bottom inset of each page. This record takes that res
 2. The root of Settings has the Up button and the title **Settings**. It has no **Done**, because each change applies
    at once (Rainbrook ADR 0040 items 13 and 16).
 3. The back action on the root of Settings closes Settings. The screen that opened Settings shows again.
+4. The root of Settings has the row **Diagnostics**. It opens the **Diagnostics** screen in the Settings back stack
+   (Rainbrook ADR 0040 item 30). That screen shows the debug line of `ValueProbe`. The other rows of Rainbrook
+   ADR 0040 item 12 come with their screens.
 
 ### R-NAV-8: The back action
 
@@ -175,7 +193,7 @@ The one screen of today goes into the frame of this record in the first navigati
 3. The mini player shows when a station is loaded (R-NAV-5).
 4. The other sections of the Live tab of Rainbrook ADR 0040 item 5 come with the Live tab list of `musicindex-api`
    (musicindex ADR 0125 R-VIEW-4 item 2).
-5. §Open Points item 4 gives the place of the debug line of `ValueProbe`.
+5. The debug line of `ValueProbe` moves to the **Diagnostics** screen (R-NAV-7 item 4).
 
 ### R-NAV-11: The owner of the navigation state
 
@@ -189,6 +207,9 @@ The one screen of today goes into the frame of this record in the first navigati
    screen leaves the back stack, and when the app goes to the background and comes back.
 5. Each library of the navigation comes from the Google Maven repository or from Maven Central (ADR 0002
    R-FDROID-2).
+6. The navigation library is Navigation 3 (`androidx.navigation3`). The navigation class of item 2 owns the back
+   stacks as lists, and the Navigation 3 display shows the last entry of the selected list. The task file pins the
+   version.
 
 ### R-NAV-12: The shown words
 
@@ -239,10 +260,10 @@ A Material 3 modal bottom sheet does not cover the full screen in a compact wind
 The listener cannot know the sequence of the changes. The Android rule of one fixed start destination gives one
 known result.
 
-### Show the four destinations from the start
+### Show a destination only when its screen ships
 
-A destination with no screen is a dead control. The drunk user design skill says that each control must do what it
-shows. The app adds a destination when its screen ships.
+The bar would change with each new screen, and a bar with 2 items is below the Material 3 minimum of 3. The operator
+selected the final structure now (operator choice of 2026-12-08, open point 1).
 
 ## Consequences
 
@@ -272,42 +293,12 @@ The glossary has no entry for them. This record does not add them, but the music
 
 ## Open Points
 
-1. The first set of destinations. The first browse screen is Search (musicindex ADR 0125 R-API-2 item 3). The
-   station list of today goes to **Live** (R-NAV-10).
-   - A: show **Live** and **Search** in the navigation bar. Good: each item works, and the frame of the four
-     destinations is ready. Bad: Material 3 asks for 3 to 5 items, and a bar with 2 items is a deviation until
-     **Library** ships.
-   - B: show the four destinations, with an empty state on **Library** and **Playlists**. Good: the bar is complete
-     from the start. Bad: two dead controls. This is against R-NAV-1 item 3.
-   - C: no bar until **Library** ships. **Live** has a search action in its top app bar. Good: no deviation. Bad:
-     the search action moves to the bar later, and the listener learns two places.
-   - Recommendation: A. **Library** comes third in the sequence of R-VIEW-4 item 2, so the deviation is short.
-2. The navigation library.
-   - A: Navigation 3 (`androidx.navigation3`). The app owns the back stack as a list, which R-NAV-11 item 2 needs.
-     Good: the state is plain data and a JVM test can run it. Bad: a newer API with fewer examples.
-   - B: Navigation Compose (`androidx.navigation:navigation-compose`) with a typed route for each screen. Good: an
-     old and known API, and the separate back stacks of R-NAV-3 come from `saveState` and `restoreState`. Bad: the
-     library owns the back stack. The plain class of R-NAV-11 item 2 must copy it or wrap it.
-   - C: no library, only the plain class and `AnimatedContent`. Good: no dependency. Bad: the app writes the saved
-     state, the predictive back animation and the list of each screen state.
-   - Recommendation: A. The task packet pins the version and confirms that it is stable on 2026-12-08.
-3. The dismiss of the mini player. Rainbrook operator finding 11 of 2026-12-07 is open: the iPhone app has no
-   control that closes the mini player.
-   - A: follow the iPhone decision when the operator makes it. Until then, the mini player shows while a source is
-     loaded. Good: one rule for the two apps. Bad: the Android listener can swipe away the media notification and
-     still see the mini player.
-   - B: a drag of the mini player to the side stops the playback and unloads the source, with **Undo** in the place of
-     the mini player. Good: a common Android pattern. Bad: the two apps differ until the iPhone decides.
-   - Recommendation: A, because finding 11 owns the subject. The swipe of the notification gets the same result as
-     the iPhone decision.
-4. The debug line of `ValueProbe`. Visual item 3 of ADR 0001 §How This Decision Is Checked reads it on the screen.
-   - A: move it to the end of the **Live** root, below **Stations**, until Settings has **Diagnostics** (Rainbrook
-     ADR 0040 item 30). Then it moves to **Diagnostics**. Good: the check of ADR 0001 stays possible, and the player
-     screen has no debug text. Bad: a debug line on the start screen for a time.
-   - B: keep it on the player screen. Good: no change. Bad: the main screen of the playback shows a debug number.
-   - C: delete it. `AmountCasesTest` and `NwcUriCaseTest` prove that the binding loads. Good: no debug text. Bad:
-     the check of ADR 0001 changes, and a person loses a fast sign that the native library loaded on a device.
-   - Recommendation: A.
+1. The dismiss of the mini player waits for the iPhone decision of operator finding 11 (R-NAV-5 item 6).
+2. The version line of musicindex ADR 0083 R-VERSION-4 at the end of the Settings root is not in this record. A
+   build time in the APK can stop a reproducible F-Droid build (ADR 0002 R-FDROID-3). A subsequent task examines
+   that before it adds the line.
+3. The four open points of the proposal closed on 2026-12-08. The operator choice lines at the top of this record
+   give each answer.
 
 ## Acceptance Criteria
 
@@ -315,8 +306,8 @@ The glossary has no entry for them. This record does not add them, but the music
 
 Each criterion is a JVM unit test of the navigation class of R-NAV-11 item 2, unless it names a different check.
 
-1. The navigation class gives the destinations of the first set, in the sequence of R-NAV-1 item 1, and **Live** is
-   selected after a cold start.
+1. The navigation class gives the four destinations in the sequence of R-NAV-1 item 1, and **Live** is selected
+   after a cold start.
 2. A change of destination and a change back give the same back stack as before (R-NAV-3 item 2).
 3. A tap on the selected destination with two pages in its back stack gives the root. A second tap gives the event
    "scroll to top" (R-NAV-3 item 3).
@@ -326,15 +317,17 @@ Each criterion is a JVM unit test of the navigation class of R-NAV-11 item 2, un
 5. No back step changes the playback state. The test gives a fake player and finds no call.
 6. When a page leaves the back stack, the class gives the event "closed" for its view model (R-NAV-11 item 4).
 7. The saved state of the class gives the same state after a restore (R-NAV-3 item 4).
-8. `grep` finds no `onBackPressed` and no `KEYCODE_BACK` in `app/src/main` (R-NAV-8). The gate runs this check.
-9. `scripts/check.sh` passes.
+8. The last review of the diff finds no `onBackPressed` and no `KEYCODE_BACK` in `app/src/main` (R-NAV-8). The rule
+   has not broken, so it gets no test (global `CLAUDE.md` §Prefer Guards To Prose).
+9. The Settings model gives the row **Diagnostics** (R-NAV-7 item 4).
+10. `scripts/check.sh` passes.
 
 ### Visual
 
 A person must examine these items on a device or on an emulator. Report each item as open until a person does that
 check.
 
-1. The navigation bar shows the first set of destinations, each with an icon and a label.
+1. The navigation bar shows **Live**, **Library**, **Playlists** and **Search**, each with an icon and a label.
 2. On a tablet emulator in landscape, the destinations are in a rail at the start side.
 3. A tap on a station plays it, and the mini player shows above the bar with the artwork, the title and the main
    control.

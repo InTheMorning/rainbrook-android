@@ -33,8 +33,8 @@ R-ANDROID-3).
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
   Firebase (ADR 0002 R-FDROID-2). The signing key and the F-Droid build recipe are open.
 - The app icon is the iPhone icon, concept A, "Rainfall", as an adaptive icon (ADR 0001 §What This Record Leaves Open).
-- ADR 0003 proposes the navigation: the top-level destinations, the mini player, the player screen and the back
-  behavior. It waits for the answers of the operator. The app has no navigation frame yet.
+- ADR 0003 gives the navigation: the four top-level destinations, the mini player, the player screen, Settings and
+  the back behavior. The app has no navigation frame yet. The first navigation task builds it.
 
 ## The Design Rules
 
