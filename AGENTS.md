@@ -15,7 +15,7 @@ R-ANDROID-3).
 - The app plays the selected station through a Media3 session service (ADR 0001 R-ANDROID-6).
 - `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
   (ADR 0001 R-ANDROID-8). The Diagnostics screen of Settings shows the result of one call in a debug line
-  (`ValueProbe`, ADR 0003 R-NAV-7 item 4).
+  (`ValueProbe`, ADR 0004 R-NAV-7 item 3).
   `AmountCasesTest` runs the amount case file through the binding. `NwcUriCaseTest` calls `parseNwcUri` with two
   URI cases, so the gate proves that the NWC functions load. The app has no wallet screen and no NWC network client.
 - The package `relay` runs the two relay clients of the binding (musicindex ADR 0121).
@@ -34,13 +34,15 @@ R-ANDROID-3).
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
   Firebase (ADR 0002 R-FDROID-2). The signing key and the F-Droid build recipe are open.
 - The app icon is the iPhone icon, concept A, "Rainfall", as an adaptive icon (ADR 0001 §What This Record Leaves Open).
-- ADR 0003 gives the navigation: the four top-level destinations, the mini player, the player screen, Settings and
-  the back behavior. Each destination has its own saved stack. Diagnostics shows the binding probe.
-  Library and Playlists have empty roots (ADR 0003 R-NAV-1 item 3).
+- ADR 0004 gives the navigation of design B: the destinations **Live**, **Library**, **Settings** and **Search**,
+  the mini player, the player screen and the back behavior. Each destination has its own saved stack. Diagnostics
+  shows the binding probe.
+- The Library root has the four segments and the Sort and View menu of ADR 0004 R-NAV-13. The app has no Library
+  content, no playlist and no queue. ADR 0004 R-NAV-14 gives the rules for that content.
 - Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).
   `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list and artist names list.
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.
-  The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0003 R-NAV-4).
+  The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0004 R-NAV-4).
 - The model reads the node options before it opens the search list. The empty search shows recent releases.
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).
 

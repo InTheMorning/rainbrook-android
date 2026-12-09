@@ -1,6 +1,6 @@
 # ADR 0003: The Navigation, The Player And The Back Behavior
 
-- Status: Accepted on 2026-12-08. The orchestrator session relayed the operator answers. No test enforces each
+- Status: Superseded by ADR 0004 on 2026-12-09. Accepted on 2026-12-08. The orchestrator session relayed the operator answers. No test enforces each
   rule, so this record stays current.
 - Date: 2026-12-08
 - Owner: operator
