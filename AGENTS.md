@@ -38,9 +38,11 @@ R-ANDROID-3).
   the back behavior. Each destination has its own saved stack. Diagnostics shows the binding probe.
   Library and Playlists have empty roots (ADR 0003 R-NAV-1 item 3).
 - Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).
-  `SearchListRunner` runs its HTTP requests and timers.
+  `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list and artist names list.
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.
   The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0003 R-NAV-4).
+- The model reads the node options before it opens the search list. The empty search shows recent releases.
+  The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).
 
 ## The Design Rules
 

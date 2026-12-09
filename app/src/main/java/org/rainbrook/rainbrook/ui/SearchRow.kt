@@ -19,38 +19,54 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.SearchListRow
 
 @Composable
 fun SearchRow(row: SearchListRow, onClick: () -> Unit) {
-    val color = EntityColors.color(row.dot, isSystemInDarkTheme())
+    EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, row.dot to row.hollow,
+        row.typeWord, row.durationSecs, onClick)
+}
+
+@Composable
+fun EntityRow(
+    title: String,
+    subtitle: String?,
+    subtitleIsFallback: Boolean,
+    imageUrl: String?,
+    dot: Pair<RowDotColor, Boolean>?,
+    typeWord: String?,
+    durationSecs: Long?,
+    onClick: () -> Unit,
+) {
+    val color = dot?.let { EntityColors.color(it.first, isSystemInDarkTheme()) }
     val resources = LocalResources.current
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
-            TrackArtwork(row.imageUrl, 48.dp, MaterialTheme.shapes.small) {
+            TrackArtwork(imageUrl, 48.dp, MaterialTheme.shapes.small) {
                 Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant))
             }
         },
         supportingContent = {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Canvas(Modifier.size(EntityColors.dotSize.dp)) {
-                    if (row.hollow) {
+                if (dot != null && color != null) Canvas(Modifier.size(EntityColors.dotSize.dp)) {
+                    if (dot.second) {
                         val width = EntityColors.ringWidth.dp.toPx()
                         drawCircle(color, radius = (size.minDimension - width) / 2, style = Stroke(width))
                     } else drawCircle(color)
                 }
-                row.typeWord?.let { Text(it, maxLines = 1) }
-                row.subtitle?.let {
-                    Text((if (row.typeWord != null) "· " else "") + it,
-                        color = if (row.subtitleIsFallback) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant,
+                typeWord?.let { Text(it, maxLines = 1) }
+                subtitle?.let {
+                    Text((if (typeWord != null) "· " else "") + it,
+                        color = if (subtitleIsFallback) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         },
-        trailingContent = row.durationSecs?.let { seconds -> {
+        trailingContent = durationSecs?.let { seconds -> {
             Text(PlayTimeText.text(seconds.toDouble()), style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.semantics { contentDescription = PlayTimeText.spoken(seconds.toDouble(), resources) })
         } },
-    ) { Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    ) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }

@@ -1,11 +1,14 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -33,24 +36,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.search.fieldPanelRows
 import org.rainbrook.rainbrook.search.page
+import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.SearchListScope
-import uniffi.musicindex_ffi.SearchListScopeState
 import uniffi.musicindex_ffi.SearchListSort
 import uniffi.musicindex_ffi.exampleQueries
+import uniffi.musicindex_ffi.nodeOptions
 
 private val SearchListScope.title: Int get() = when (this) {
     SearchListScope.RELEASES -> R.string.scope_releases
@@ -74,7 +85,19 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onSettings: () -> U
     val typingDelay by model.typingDelay.collectAsState()
     val openedText by model.openedText.collectAsState()
     val view by model.views.collectAsState()
+    val options by model.options.collectAsState()
+    val recent by model.recent.collectAsState()
+    val fields by model.fields.collectAsState()
+    val names by model.names.collectAsState()
+    val namesPrefix by model.namesPrefix.collectAsState()
     val query = text.trim()
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(text)) }
+    var focused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(text) {
+        // A collected text can be older than the last IME edit. Only the current model text replaces the field.
+        if (text == model.text.value && text != field.text) field = TextFieldValue(text, TextRange(text.length))
+    }
     var selected by rememberSaveable { mutableStateOf<SearchListScope?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -87,8 +110,8 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onSettings: () -> U
         R.string.group_publishers to view.all.publishers,
     ) else listOf(selected!!.title to (scopeView?.rows ?: emptyList()))
     val empty = groups.all { it.second.isEmpty() }
-    val failed = shown.mapNotNull { (it.state as? SearchListScopeState.Failed)?.text }.firstOrNull()
-    val examples = remember(model) { exampleQueries(model.options.plan) }
+    val failed = shown.mapNotNull { (it.state as? ListState.Failed)?.text }.firstOrNull()
+    val examples = remember(options) { exampleQueries((options ?: nodeOptions(0u, ByteArray(0))).list.plan) }
     var scopeChanged by remember { mutableStateOf(false) }
     // The crate gives canLoadMore = true also after a failure. The screen sends one LoadMore for each page key, so a
     // failure does not start a retry loop. A row that shows again after a page or a rotation can send it again.
@@ -131,8 +154,11 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onSettings: () -> U
                 }
             }
         })
-        TextField(value = text, onValueChange = model::onText, singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        TextField(value = field, onValueChange = {
+            field = it
+            model.onText(it.text, it.selection.end)
+        }, singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).onFocusChanged { focused = it.isFocused },
             placeholder = { Text(stringResource(R.string.search_field)) },
             leadingIcon = { Icon(painterResource(R.drawable.search_default), null) },
             trailingIcon = if (text.isNotEmpty()) { {
@@ -141,11 +167,48 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onSettings: () -> U
                 }
             } } else null,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { model.submit(text); keyboard?.hide() }),
+            keyboardActions = KeyboardActions(onSearch = {
+                // The model puts the cursor at the end on a submit. The field does the same.
+                field = TextFieldValue(field.text, TextRange(field.text.length))
+                model.submit(field.text); focusManager.clearFocus(); keyboard?.hide() }),
         )
+        if (focused) {
+            val panelRows = fieldPanelRows(fields, names, namesPrefix)
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                if (field.text.isEmpty()) {
+                    item { Text(stringResource(R.string.examples), Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall) }
+                    items(examples, key = { "example:$it" }) { example ->
+                        TextButton(onClick = {
+                            model.submit(example)
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                        }, modifier = Modifier.fillMaxWidth()) { Text(example, Modifier.fillMaxWidth()) }
+                    }
+                } else {
+                    items(panelRows, key = { it.id }) { row ->
+                        Column(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                            model.applyRow(row.choice)?.let { edit ->
+                                field = TextFieldValue(edit.text, TextRange(edit.cursor.toInt()))
+                            }
+                        }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp)
+                            .semantics(mergeDescendants = true) { contentDescription = row.spoken }) {
+                            Text(row.title, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleSmall)
+                            if (row.values.isNotEmpty()) Text(row.values, Modifier.clearAndSetSemantics {},
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (row.detail.isNotEmpty()) Text(row.detail, Modifier.clearAndSetSemantics {},
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    fields.error?.let { error -> item {
+                        Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } }
+                }
+            }
+        }
         if (query.isNotEmpty()) {
             val index = if (selected == null) 0 else view.scopes.indexOfFirst { it.scope == selected } + 1
-            PrimaryScrollableTabRow(selectedTabIndex = index) {
+            PrimaryScrollableTabRow(selectedTabIndex = index, edgePadding = 0.dp, minTabWidth = 0.dp) {
                 Tab(selected = selected == null, onClick = { scopeChanged = true; selected = null },
                     text = { Text(stringResource(R.string.scope_all)) })
                 view.scopes.forEach { part ->
@@ -160,15 +223,32 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onSettings: () -> U
                 }
             }
             Box(Modifier.fillMaxWidth().height(4.dp)) {
-                if (typingDelay || shown.any { it.state == SearchListScopeState.Loading }) {
+                if (typingDelay || shown.any { it.state == ListState.Loading }) {
                     val searchLabel = stringResource(R.string.search_field)
                     LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = searchLabel })
                 }
             }
         }
+        if (query.isEmpty()) {
+            Box(Modifier.fillMaxWidth().height(4.dp)) {
+                if (recent.state == ListState.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
         // Keep the list composed when the query is empty so its saved state remains available.
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-            if (query.isNotEmpty()) {
+            if (query.isEmpty()) {
+                (recent.state as? ListState.Failed)?.let { failure -> item(key = "recent-failure") {
+                    Text(failure.text, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } }
+                item(key = "recent-heading") {
+                    Text(stringResource(R.string.scope_releases), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                }
+                items(recent.rows, key = { "recent:${it.id}" }) { row ->
+                    EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, null, null, null) {
+                        onPage(Page.Release(row.feedGuid, row.title))
+                    }
+                }
+            } else {
                 // The list keeps this fixed first item in view, so rows that arrive later go in below it.
                 item(key = "top") { Spacer(Modifier.fillMaxWidth().height(1.dp)) }
                 note?.let { value -> item(key = "note") {
@@ -201,7 +281,7 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onSettings: () -> U
                     val key = "$selected:${view.sort}::0"
                     item(key = "more") { LaunchedEffect(key, canLoadMore) { if (canLoadMore) requestMore(key) } }
                 }
-                if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == SearchListScopeState.Idle } && empty && note == null) {
+                if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
                     item(key = "empty") { Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp)) }
                     items(examples, key = { "example:$it" }) { example ->
                         TextButton(onClick = { model.submit(example) }) { Text(example) }

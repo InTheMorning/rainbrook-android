@@ -1,13 +1,14 @@
 package org.rainbrook.rainbrook.search
 
 import androidx.lifecycle.*
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.rainbrook.rainbrook.relay.HttpResult
-import uniffi.musicindex_ffi.SearchListScopeState
+import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchModelTest {
@@ -15,53 +16,158 @@ class SearchModelTest {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
     }
 
-    @Test fun typingSubmitAndClearFollowTheOpenLifecycle() = runTest {
+    private val empty = """{"data":[],"pagination":{"has_more":false}}""".toByteArray()
+    private val base = "https://api.musicindex.org"
+
+    private fun TestScope.withModel(
+        started: Boolean = true,
+        get: (String) -> HttpResult = { HttpResult(200, empty) },
+        check: TestScope.(SearchModel, Owner) -> Unit,
+    ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val owner = Owner()
-        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        val urls = mutableListOf<String>()
+        owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
-        val model = SearchModel({ url, _ -> urls.add(url); HttpResult(200, """{"data":[],"pagination":{"has_more":false}}""".toByteArray()) },
-            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val model = SearchModel({ url, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
         store.put("search", model)
-        try {
+        try { check(model, owner) } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun typingSubmitAndClearFollowTheOpenLifecycle() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(get = { urls.add(it); HttpResult(200, empty) }) { model, _ ->
             model.onText("")
             runCurrent()
-            assertEquals(0, urls.size)
+            assertEquals(2, urls.size)
+            assertEquals(nodeOptionsUrl(base), urls.first())
             model.onText("rain")
-            runCurrent()
             advanceTimeBy(499)
-            assertEquals(0, urls.size)
+            runCurrent()
+            assertEquals(2, urls.size)
             assertTrue(model.typingDelay.value)
             model.onText("snow")
             advanceTimeBy(499)
-            assertEquals(0, urls.size)
+            assertEquals(2, urls.size)
             advanceTimeBy(1)
             runCurrent()
-            assertEquals(3, urls.size)
-            assertTrue(urls.all { it.contains("q=snow") })
+            assertEquals(5, urls.size)
+            assertTrue(urls.drop(2).all { it.contains("q=snow") })
             assertEquals("snow", model.openedText.value)
             assertFalse(model.typingDelay.value)
             model.onText(" snow ")
             advanceTimeBy(500)
             runCurrent()
-            assertEquals(3, urls.size)
+            assertEquals(5, urls.size)
             model.submit("rain")
             runCurrent()
-            assertEquals(6, urls.size)
+            assertEquals(8, urls.size)
             model.onText("")
             runCurrent()
             assertNull(model.openedText.value)
-            assertTrue(model.views.value.scopes.all { it.rows.isEmpty() && it.state == SearchListScopeState.Idle })
-            model.onText("")
-            runCurrent()
-            assertEquals(6, urls.size)
+            assertTrue(model.views.value.scopes.all { it.rows.isEmpty() && it.state == ListState.Idle })
             model.onText("pending")
             model.onText("")
             advanceTimeBy(500)
             runCurrent()
-            assertEquals(6, urls.size)
+            assertEquals(8, urls.size)
+        }
+    }
+
+    @Test fun processLifecyclePausesAllListsAndRecentOpensOnlyOnce() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(started = false, get = { urls.add(it); HttpResult(200, empty) }) { model, owner ->
+            model.submit("rain")
+            model.onText("artist:ab")
+            advanceTimeBy(500)
+            runCurrent()
+            assertEquals(listOf(nodeOptionsUrl(base)), urls)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertEquals(1, urls.count { it.contains("/feeds/recent") })
+            assertEquals(1, urls.count { it.contains("/artist-names") })
+            val count = urls.size
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            model.submit("snow")
+            runCurrent()
+            assertEquals(count, urls.size)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertEquals(count + 3, urls.size)
+            assertEquals(1, urls.count { it.contains("/feeds/recent") })
+        }
+    }
+
+    @Test fun nodeOptionsSetTheSearchPlan() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(get = { url ->
+            urls.add(url)
+            HttpResult(200, if (url == nodeOptionsUrl(base)) """{"capabilities":["search_medium"]}""".toByteArray() else empty)
+        }) { model, _ ->
+            assertNull(model.options.value)
+            model.submit("content:music")
+            runCurrent()
+            assertEquals(nodeOptionsUrl(base), urls.first())
+            assertTrue(model.options.value!!.list.plan.searchMedium)
+            assertTrue(urls.any { it.contains("/search?") })
+        }
+    }
+
+    @Test fun failedNodeOptionsKeepTheDefaultAndSearchOpens() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(get = { url ->
+            urls.add(url)
+            if (url == nodeOptionsUrl(base)) throw IOException("offline")
+            HttpResult(200, empty)
+        }) { model, _ ->
+            model.submit("rain")
+            runCurrent()
+            assertEquals(nodeOptions(0u, ByteArray(0)), model.options.value)
+            assertEquals(3, urls.count { it.contains("/search?") })
+        }
+    }
+
+    @Test fun queuedOpensKeepTheirOrderUntilOptionsArrive() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        var first = true
+        var held: Runnable? = null
+        val io = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                if (first) {
+                    first = false
+                    held = block
+                } else dispatcher.dispatch(context, block)
+            }
+        }
+        val urls = mutableListOf<String>()
+        val store = ViewModelStore()
+        val model = SearchModel({ url, _ -> urls.add(url); HttpResult(200, empty) },
+            { testScheduler.currentTime }, dispatcher, io, owner.lifecycle)
+        store.put("search", model)
+        try {
+            runCurrent()
+            assertNotNull(held)
+            model.onText("rain")
+            advanceTimeBy(500)
+            runCurrent()
+            model.submit("snow")
+            runCurrent()
+            assertNull(model.options.value)
+            assertTrue(urls.isEmpty())
+            dispatcher.dispatch(kotlin.coroutines.EmptyCoroutineContext, held!!)
+            runCurrent()
+            assertEquals(nodeOptionsUrl(base), urls.first())
+            val searches = urls.filter { it.contains("/search?") }
+            assertEquals(6, searches.size)
+            assertTrue(searches.take(3).all { it.contains("q=rain") })
+            assertTrue(searches.drop(3).all { it.contains("q=snow") })
         } finally {
             store.clear()
             runCurrent()
@@ -69,34 +175,50 @@ class SearchModelTest {
         }
     }
 
-    @Test fun processLifecyclePausesAndResumesRequests() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        Dispatchers.setMain(dispatcher)
-        val owner = Owner()
-        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-        var calls = 0
-        val store = ViewModelStore()
-        val model = SearchModel({ _, _ -> calls++; HttpResult(200, """{"data":[],"pagination":{"has_more":false}}""".toByteArray()) },
-            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
-        store.put("search", model)
-        try {
-            model.submit("rain")
+    @Test fun fieldEditsUseTheCursorAndAnInvalidChoiceChangesNothing() = runTest {
+        withModel { model, _ ->
             runCurrent()
-            assertEquals(0, calls)
-            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            model.onText("rain ar kind:album", 7)
+            val row = model.fields.value.rows.first { it is SearchFieldListRow.Field && it.field.token == "artist:" }
+            val edit = model.applyRow(SearchFieldChoice.Row(row))!!
+            assertEquals("rain artist: kind:album", edit.text)
+            assertEquals(12u, edit.cursor)
+            assertEquals(fieldListRows(edit.text, 12u, SearchLibrary.ABSENT, model.options.value!!.list.plan), model.fields.value)
+            model.onText("\"rain storm\"", 5)
+            val before = model.fields.value
+            assertNull(before.edit)
+            assertNull(model.applyRow(SearchFieldChoice.Name("No range")))
+            assertEquals("\"rain storm\"", model.text.value)
+            assertEquals(before, model.fields.value)
+        }
+    }
+
+    @Test fun namesWaitForTheLastChangeAndCloseOutsideArtist() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(get = { urls.add(it); HttpResult(200, empty) }) { model, _ ->
             runCurrent()
-            assertEquals(3, calls)
-            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-            model.submit("snow")
+            model.onText("artist:a")
+            advanceTimeBy(499)
             runCurrent()
-            assertEquals(3, calls)
-            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            assertFalse(urls.any { it.contains("/artist-names") })
+            model.onText("artist:ab")
+            advanceTimeBy(499)
             runCurrent()
-            assertEquals(6, calls)
-        } finally {
-            store.clear()
+            assertFalse(urls.any { it.contains("/artist-names") })
+            advanceTimeBy(1)
             runCurrent()
-            Dispatchers.resetMain()
+            assertEquals(1, urls.count { it.contains("/artist-names") })
+            assertEquals("ab", model.namesPrefix.value)
+            // A selection or composition change gives the same text and cursor. The names list stays open.
+            model.onText("artist:ab", 9)
+            advanceTimeBy(600)
+            runCurrent()
+            assertEquals(1, urls.count { it.contains("/artist-names") })
+            assertEquals("ab", model.namesPrefix.value)
+            model.onText("release:ab")
+            runCurrent()
+            assertNull(model.namesPrefix.value)
+            assertEquals(ListState.Idle, model.names.value.state)
         }
     }
 }

@@ -7,6 +7,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,15 +16,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
-import uniffi.musicindex_ffi.SearchList
-import uniffi.musicindex_ffi.SearchListEvent
-import uniffi.musicindex_ffi.SearchListOptions
-import uniffi.musicindex_ffi.SearchListScope
-import uniffi.musicindex_ffi.SearchListSort
-import uniffi.musicindex_ffi.SearchPlanOptions
+import uniffi.musicindex_ffi.*
 
 class SearchModel(
     get: (String, Abort) -> HttpResult,
@@ -41,42 +40,131 @@ class SearchModel(
         }
     }
 
-    val options = SearchListOptions(SearchPlanOptions(false, false, false), false)
-    private val runner = SearchListRunner(SearchList("https://api.musicindex.org", options), get, clock,
+    private val base = "https://api.musicindex.org"
+    private val defaults = nodeOptions(0u, ByteArray(0))
+    private val optionsState = MutableStateFlow<NodeOptions?>(null)
+    val options = optionsState.asStateFlow()
+    private var runner: ListRunner<SearchListEvent, SearchListView>? = null
+    private val pending = ArrayDeque<SearchListEvent>()
+    private val recentRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), get, clock,
         viewModelScope, events, io)
+    private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), get, clock,
+        viewModelScope, events, io)
+    val recent = recentRunner.views
+    val names = namesRunner.views
+    private val namesPrefixState = MutableStateFlow<String?>(null)
+    val namesPrefix = namesPrefixState.asStateFlow()
     private val textState = MutableStateFlow("")
     val text = textState.asStateFlow()
+    private var cursor = 0
+    private val fieldsState = MutableStateFlow(fieldListRows("", 0u, SearchLibrary.ABSENT, defaults.list.plan))
+    val fields = fieldsState.asStateFlow()
     private val delayState = MutableStateFlow(false)
     val typingDelay = delayState.asStateFlow()
     private val openedState = MutableStateFlow<String?>(null)
     val openedText = openedState.asStateFlow()
-    val views = runner.views
+    private val viewState = MutableStateFlow(SearchList(base, defaults.list).use { it.view() })
+    val views = viewState.asStateFlow()
     private var typing: Job? = null
+    private var naming: Job? = null
+    private var namesRequest: SearchNameRequest? = null
+    private val optionsAbort = Abort()
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
-            Lifecycle.Event.ON_STOP -> runner.send(SearchListEvent.AppPaused)
-            Lifecycle.Event.ON_START -> runner.send(SearchListEvent.AppResumed(clock().toULong()))
+            Lifecycle.Event.ON_STOP -> {
+                runner?.pause()
+                recentRunner.pause()
+                namesRunner.pause()
+            }
+            Lifecycle.Event.ON_START -> {
+                runner?.resume()
+                recentRunner.resume()
+                namesRunner.resume()
+            }
             else -> Unit
         }
     }
 
     init {
-        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) runner.send(SearchListEvent.AppPaused)
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            recentRunner.pause()
+            namesRunner.pause()
+        }
         lifecycle.addObserver(observer)
+        val optionsStarted = CompletableDeferred<Unit>()
+        viewModelScope.launch {
+            val loaded = withContext(io) {
+                optionsStarted.complete(Unit)
+                try {
+                    val result = runInterruptible { get(nodeOptionsUrl(base), optionsAbort) }
+                    nodeOptions(result.status.toUShort(), result.body)
+                } catch (_: IOException) {
+                    nodeOptions(0u, ByteArray(0))
+                } finally {
+                    optionsAbort.abort()
+                }
+            }
+            optionsState.value = loaded
+            updateFields()
+            val current = ListRunner(SearchListBinding(SearchList(base, loaded.list)), get, clock,
+                viewModelScope, events, io)
+            runner = current
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
+            pending.forEach(current::send)
+            pending.clear()
+            current.views.collect { viewState.value = it }
+        }
+        viewModelScope.launch {
+            optionsStarted.await()
+            recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
+        }
     }
 
-    fun onText(value: String) = change(value, false)
-    fun submit(value: String) = change(value, true)
+    fun onText(value: String, cursor: Int = value.length) = change(value, cursor, false)
+    fun submit(value: String) = change(value, value.length, true)
 
-    private fun change(value: String, submit: Boolean) {
+    private fun updateFields() {
+        fieldsState.value = fieldListRows(textState.value, cursor.toUInt(), SearchLibrary.ABSENT,
+            (optionsState.value ?: defaults).list.plan)
+    }
+
+    private fun updateNames() {
+        val request = fieldsState.value.names?.takeIf { it.token == "artist:" }
+        // A selection or composition change keeps the same request, so the list stays open.
+        if (request == namesRequest) return
+        namesRequest = request
+        naming?.cancel()
+        // Close the current list before the rows for a new prefix can show.
+        if (namesPrefixState.value != null) namesRunner.send(ArtistNamesEvent.Closed)
+        namesPrefixState.value = null
+        if (request != null) {
+            naming = viewModelScope.launch {
+                delay(500)
+                namesPrefixState.value = request.prefix
+                namesRunner.send(ArtistNamesEvent.Open(request.prefix))
+            }
+        }
+    }
+
+    fun applyRow(choice: SearchFieldChoice): SearchTextEdit? {
+        val edit = applyFieldRow(textState.value, cursor.toUInt(), choice) ?: return null
+        onText(edit.text, edit.cursor.toInt())
+        return edit
+    }
+
+    private fun change(value: String, position: Int, submit: Boolean) {
+        if (!submit && value == textState.value && position == cursor) return
         textState.value = value
+        cursor = position
+        updateFields()
+        updateNames()
         typing?.cancel()
         delayState.value = false
         val query = value.trim()
         if (query.isEmpty()) {
             if (openedState.value != null) {
                 openedState.value = null
-                runner.send(SearchListEvent.Closed)
+                send(SearchListEvent.Closed)
             }
         } else if (submit || query != openedState.value) {
             if (submit) open(query) else {
@@ -86,17 +174,25 @@ class SearchModel(
         }
     }
 
+    private fun send(event: SearchListEvent) {
+        val current = runner
+        if (current == null) pending.addLast(event) else current.send(event)
+    }
+
     private fun open(query: String) {
-        runner.send(SearchListEvent.Open(query))
+        send(SearchListEvent.Open(query))
         openedState.value = query
         delayState.value = false
     }
 
-    fun sort(value: SearchListSort) = runner.send(SearchListEvent.Sort(value))
-    fun loadMore(scope: SearchListScope) = runner.send(SearchListEvent.LoadMore(scope))
+    fun sort(value: SearchListSort) = send(SearchListEvent.Sort(value))
+    fun loadMore(scope: SearchListScope) = send(SearchListEvent.LoadMore(scope))
 
     override fun onCleared() {
         lifecycle.removeObserver(observer)
-        runner.close()
+        optionsAbort.abort()
+        runner?.close()
+        recentRunner.close()
+        namesRunner.close()
     }
 }

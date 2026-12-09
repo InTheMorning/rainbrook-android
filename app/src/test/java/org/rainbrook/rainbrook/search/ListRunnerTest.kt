@@ -1,0 +1,321 @@
+package org.rainbrook.rainbrook.search
+
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.rainbrook.rainbrook.relay.HttpResult
+import uniffi.musicindex_ffi.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ListRunnerTest {
+    private fun list() = SearchList("https://node.example", SearchListOptions(SearchPlanOptions(false, false, false), false))
+    private val empty = """{"data":[],"pagination":{"has_more":false},"meta":{"api_version":"v1","node_pubkey":"node"}}""".toByteArray()
+
+    @Test fun sendsEffectUrlsAndPublishesTheCaseRows() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val case = JSONObject(File(requireNotNull(System.getProperty("musicindex.searchCases"))).readText()).getJSONArray("cases").getJSONObject(0)
+        val steps = case.getJSONArray("steps")
+        val effects = steps.getJSONObject(0).getJSONArray("effects")
+        val responses = (1 until steps.length()).associate { index ->
+            val event = steps.getJSONObject(index).getJSONObject("event")
+            event.getLong("request") to event.getJSONObject("body").toString().toByteArray()
+        }
+        val urls = mutableListOf<String>()
+        val runner = ListRunner(SearchListBinding(list()), { url, _ ->
+            urls.add(url)
+            val request = (0 until effects.length()).first { effects.getJSONObject(it).getString("url") == url } + 1L
+            HttpResult(200, responses.getValue(request))
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        runner.send(SearchListEvent.Open("rain"))
+        runCurrent()
+        assertEquals((0 until effects.length()).map { effects.getJSONObject(it).getString("url") }, urls)
+        val expected = steps.getJSONObject(steps.length() - 1).getJSONObject("view")
+        runner.views.value.scopes.forEach { scope ->
+            val rows = expected.optJSONObject(scope.scope.name.lowercase())?.optJSONArray("rows")
+            assertEquals(if (rows == null) emptyList<String>() else (0 until rows.length()).map { rows.getString(it) }, scope.rows.map { it.id })
+        }
+        runner.close()
+        runCurrent()
+    }
+
+    @Test fun pauseDefersOpenAndLoadUntilResume() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var calls = 0
+        val runner = ListRunner(SearchListBinding(list()), { _, _ -> calls++; HttpResult(200, empty) },
+            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        runner.send(SearchListEvent.AppPaused)
+        runner.send(SearchListEvent.Open("rain"))
+        runner.send(SearchListEvent.LoadMore(SearchListScope.TRACKS))
+        runCurrent()
+        assertEquals(0, calls)
+        runner.send(SearchListEvent.AppResumed(0u))
+        runCurrent()
+        assertEquals(3, calls)
+        runner.send(SearchListEvent.AppPaused)
+        runner.send(SearchListEvent.Open("snow"))
+        runCurrent()
+        assertEquals(3, calls)
+        runner.send(SearchListEvent.AppResumed(0u))
+        runCurrent()
+        assertEquals(6, calls)
+        runner.close()
+        runCurrent()
+    }
+
+    @Test fun pauseDefersAnAvailableNextPage() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cases = JSONObject(File(requireNotNull(System.getProperty("musicindex.searchCases"))).readText())
+        val page = cases.getJSONArray("cases").getJSONObject(1).getJSONArray("steps")
+            .getJSONObject(3).getJSONObject("event").getJSONObject("body").toString().toByteArray()
+        var calls = 0
+        val runner = ListRunner(SearchListBinding(list()), { url, _ ->
+            calls++
+            HttpResult(200, if (url.contains("type=feed") && calls <= 3) page else empty)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        runner.send(SearchListEvent.Open("rain"))
+        runCurrent()
+        assertEquals(3, calls)
+        assertTrue(runner.views.value.scopes.first().canLoadMore)
+        runner.send(SearchListEvent.AppPaused)
+        runner.send(SearchListEvent.LoadMore(SearchListScope.RELEASES))
+        runCurrent()
+        assertEquals(3, calls)
+        runner.send(SearchListEvent.AppResumed(0u))
+        runCurrent()
+        assertEquals(4, calls)
+        runner.close()
+        runCurrent()
+    }
+
+    @Test fun retryAfterUsesTheWakeTime() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var calls = 0
+        val runner = ListRunner(SearchListBinding(list()), { url, _ ->
+            calls++
+            if (calls <= 3 && url.contains("type=feed")) HttpResult(429, empty, "5") else HttpResult(200, empty)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        runner.send(SearchListEvent.Open("rain"))
+        runCurrent()
+        assertEquals(3, calls)
+        assertTrue(runner.views.value.scopes.first().state is ListState.Paused)
+        advanceTimeBy(4999)
+        runCurrent()
+        assertEquals(3, calls)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(4, calls)
+        assertEquals(ListState.Idle, runner.views.value.scopes.first().state)
+        runner.close()
+        runCurrent()
+    }
+
+    @Test fun ioFailureBecomesNetworkFailed() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val runner = ListRunner(SearchListBinding(list()), { _, _ -> throw IOException("offline") },
+            { 0 }, backgroundScope, dispatcher, dispatcher)
+        runner.send(SearchListEvent.Open("rain"))
+        runCurrent()
+        assertTrue(runner.views.value.scopes.all { it.state is ListState.Failed })
+        runner.close()
+        runCurrent()
+    }
+
+    @Test fun closedAbortsRequestsAndIgnoresALateResponse() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val started = CountDownLatch(3)
+        val aborted = CountDownLatch(3)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(3)
+        val runner = ListRunner(SearchListBinding(list()), { _, abort ->
+            abort.register { aborted.countDown(); release.countDown() }
+            started.countDown()
+            try { release.await(5, TimeUnit.SECONDS) } catch (_: InterruptedException) { }
+            finished.countDown()
+            HttpResult(200, empty)
+        }, { 0 }, backgroundScope, dispatcher, Dispatchers.IO)
+        try {
+            runner.send(SearchListEvent.Open("rain"))
+            runCurrent()
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            runner.send(SearchListEvent.Closed)
+            runCurrent()
+            assertTrue(aborted.await(5, TimeUnit.SECONDS))
+            val closed = runner.views.value
+            assertTrue(finished.await(5, TimeUnit.SECONDS))
+            runner.send(SearchListEvent.Response(1u, 200u, null, empty, 0u))
+            runCurrent()
+            assertEquals(closed, runner.views.value)
+            assertTrue(closed.scopes.all { it.rows.isEmpty() && it.state == ListState.Idle })
+        } finally {
+            release.countDown()
+            runner.close()
+            runCurrent()
+        }
+    }
+    @Test fun recentFeedsCasesRunThroughTheTransport() = runTest {
+        replayCases("musicindex.recentFeedsCases", { RecentFeedsBinding(RecentFeedsList(it)) }, ::recentEvent) { view ->
+            JSONObject().put("rows", org.json.JSONArray(view.rows.map { row ->
+                JSONObject().put("id", row.id).put("feed_guid", row.feedGuid).put("title", row.title)
+                    .put("image_url", row.imageUrl ?: JSONObject.NULL).put("release_date", row.releaseDate ?: JSONObject.NULL)
+                    .put("subtitle", row.subtitle ?: JSONObject.NULL).put("subtitle_is_fallback", row.subtitleIsFallback)
+                    .put("confirmed_publisher", publisher(row.confirmedPublisher))
+                    .put("unconfirmed_publisher", publisher(row.unconfirmedPublisher))
+            })).put("state", stateText(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
+        }
+    }
+
+    @Test fun artistNamesCasesRunThroughTheTransport() = runTest {
+        replayCases("musicindex.artistNamesCases", { ArtistNamesBinding(ArtistNamesList(it)) }, ::artistEvent) { view ->
+            JSONObject().put("rows", org.json.JSONArray(view.rows.map { row ->
+                JSONObject().put("id", row.id).put("name", row.name)
+                    .put("feed_guid", row.feedGuid ?: JSONObject.NULL).put("image_url", row.imageUrl ?: JSONObject.NULL)
+            })).put("state", stateText(view.state))
+        }
+    }
+
+    private fun publisher(link: PublisherLink?): Any = link?.let {
+        JSONObject().put("feed_guid", it.feedGuid).put("title", it.title ?: JSONObject.NULL)
+            .put("role", it.role ?: JSONObject.NULL).put("role_agreement", it.roleAgreement ?: JSONObject.NULL)
+    } ?: JSONObject.NULL
+
+    private fun stateText(state: ListState): String = when (state) {
+        ListState.Idle -> "idle"
+        ListState.Loading -> "loading"
+        is ListState.Paused -> "paused:${state.untilMs}"
+        is ListState.Failed -> "failed:${state.text}"
+    }
+
+    private fun JSONObject.nullableString(key: String): String? = if (isNull(key)) null else getString(key)
+    private fun JSONObject.body(): ByteArray = (if (has("body_text")) getString("body_text") else getJSONObject("body").toString()).toByteArray()
+
+    private fun recentEvent(event: JSONObject): RecentFeedsEvent = when (event.getString("type")) {
+        "open" -> {
+            val q = event.getJSONObject("query")
+            RecentFeedsEvent.Open(RecentFeedsQuery(q.nullableString("artist_key"), q.nullableString("medium"),
+                if (q.isNull("limit")) null else q.getInt("limit").toUInt()))
+        }
+        "load_more" -> RecentFeedsEvent.LoadMore
+        "response" -> RecentFeedsEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
+            event.nullableString("retry_after"), event.body(), event.optLong("now_ms").toULong())
+        "network_failed" -> RecentFeedsEvent.NetworkFailed(event.getLong("request").toULong())
+        "clock" -> RecentFeedsEvent.Clock(event.getLong("now_ms").toULong())
+        "closed" -> RecentFeedsEvent.Closed
+        "app_paused" -> RecentFeedsEvent.AppPaused
+        "app_resumed" -> RecentFeedsEvent.AppResumed(event.getLong("now_ms").toULong())
+        else -> error(event.toString())
+    }
+
+    private fun artistEvent(event: JSONObject): ArtistNamesEvent = when (event.getString("type")) {
+        "open" -> ArtistNamesEvent.Open(event.getString("prefix"))
+        "response" -> ArtistNamesEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
+            event.nullableString("retry_after"), event.body(), event.optLong("now_ms").toULong())
+        "network_failed" -> ArtistNamesEvent.NetworkFailed(event.getLong("request").toULong())
+        "clock" -> ArtistNamesEvent.Clock(event.getLong("now_ms").toULong())
+        "closed" -> ArtistNamesEvent.Closed
+        "app_paused" -> ArtistNamesEvent.AppPaused
+        "app_resumed" -> ArtistNamesEvent.AppResumed(event.getLong("now_ms").toULong())
+        else -> error(event.toString())
+    }
+
+    private fun jsonValue(value: Any?): Any? = when (value) {
+        is JSONObject -> value.keys().asSequence().associateWith { jsonValue(value.get(it)) }
+        is org.json.JSONArray -> (0 until value.length()).map { jsonValue(value.get(it)) }
+        is Number -> value.toString()
+        JSONObject.NULL -> null
+        else -> value
+    }
+
+    private class Request(val url: String) {
+        val answer = java.util.concurrent.CompletableFuture<HttpResult>()
+        val started = CountDownLatch(1)
+        val assigned = java.util.concurrent.atomic.AtomicBoolean(false)
+        @Volatile var aborted = false
+    }
+
+    private fun <E, V> TestScope.replayCases(
+        property: String,
+        binding: (String) -> ListBinding<E, V>,
+        eventFrom: (JSONObject) -> E,
+        viewJson: (V) -> JSONObject,
+    ) {
+        val data = JSONObject(File(requireNotNull(System.getProperty(property))).readText())
+        val cases = data.getJSONArray("cases")
+        for (caseIndex in 0 until cases.length()) {
+            val case = cases.getJSONObject(caseIndex)
+            val requests = java.util.concurrent.ConcurrentHashMap<ULong, Request>()
+            val effects = mutableListOf<ListEffect>()
+            val updates = java.util.concurrent.atomic.AtomicInteger(0)
+            val original = binding(data.getString("base_url"))
+            val recording = object : ListBinding<E, V> by original {
+                override fun update(event: E): List<ListEffect> {
+                    val result = original.update(event)
+                    effects.addAll(result)
+                    result.forEach { if (it is ListEffect.Send) requests[it.request] = Request(it.url) }
+                    updates.incrementAndGet()
+                    // The case file supplies each clock event. The timer test checks WakeAt.
+                    return result.filterIsInstance<ListEffect.Send>()
+                }
+            }
+            var now = 0L
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val urls = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val runner = ListRunner(recording, { url, abort ->
+                val request = requests.values.first { it.url == url && it.assigned.compareAndSet(false, true) }
+                abort.register { request.aborted = true }
+                urls.add(url)
+                request.started.countDown()
+                try { request.answer.get(5, TimeUnit.SECONDS) } catch (error: java.util.concurrent.ExecutionException) {
+                    throw error.cause!!
+                }
+            }, { now }, backgroundScope, dispatcher, Dispatchers.IO)
+            fun settle(predicate: () -> Boolean) {
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                do {
+                    runCurrent()
+                    if (predicate()) return
+                    Thread.sleep(1)
+                } while (System.nanoTime() < deadline)
+                fail("${case.getString("name")}: event did not finish")
+            }
+            try {
+                val steps = case.getJSONArray("steps")
+                for (index in 0 until steps.length()) {
+                    val step = steps.getJSONObject(index)
+                    val event = step.getJSONObject("event")
+                    val context = "${case.getString("name")} step $index"
+                    if (event.has("now_ms")) now = event.getLong("now_ms")
+                    effects.clear()
+                    urls.clear()
+                    val previous = updates.get()
+                    val kind = event.getString("type")
+                    val request = if (event.has("request")) requests[event.getLong("request").toULong()] else null
+                    if (request != null && !request.aborted && !request.answer.isDone && (kind == "response" || kind == "network_failed")) {
+                        if (kind == "response") request.answer.complete(HttpResult(event.getInt("status"), event.body(), event.nullableString("retry_after")))
+                        else request.answer.completeExceptionally(IOException("offline"))
+                    } else runner.send(eventFrom(event))
+                    settle { updates.get() > previous }
+                    val sends = effects.filterIsInstance<ListEffect.Send>()
+                    settle { sends.all { requests.getValue(it.request).started.count == 0L } }
+                    val expectedEffects = step.getJSONArray("effects")
+                    val expectedUrls = (0 until expectedEffects.length()).map { expectedEffects.getJSONObject(it) }
+                        .filter { it.getString("type") == "send" }.map { it.getString("url") }
+                    assertEquals(context, expectedUrls, urls.toList())
+                    val expected = step.getJSONObject("view")
+                    val actual = viewJson(runner.views.value)
+                    assertEquals(context, jsonValue(expected), jsonValue(actual))
+                }
+            } finally {
+                runner.close()
+                runCurrent()
+                requests.values.forEach { it.answer.complete(HttpResult(200, empty)) }
+            }
+        }
+    }
+
+}

@@ -14,7 +14,7 @@
 set -euo pipefail
 
 # The musicindex-lib revision of the binding. Change it only in this line.
-lib_revision=c2da563
+lib_revision=854a365
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 lib="${MUSICINDEX_LIB:-$root/../musicindex-lib}"
@@ -48,7 +48,7 @@ stamp="$out/revision"
 config="$(cd "$(dirname "$0")" && pwd)/uniffi-android.toml"
 config_hash="$(sha256sum "$config" | cut -d' ' -f1)"
 # The case files that the unit tests read. A change of the list copies the files again.
-case_files="value/cases/amounts.json stream/cases/hls-cases.json nwc/cases/nwc-cases.json api/cases/search-list-cases.json"
+case_files="value/cases/amounts.json stream/cases/hls-cases.json nwc/cases/nwc-cases.json api/cases/search-list-cases.json api/cases/recent-feeds-cases.json api/cases/artist-names-cases.json api/cases/node-options-cases.json"
 if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$commit $config_hash $case_files" ]; then
     echo "musicindex-ffi at $commit is already built."
     exit 0

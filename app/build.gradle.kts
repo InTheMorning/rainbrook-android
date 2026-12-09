@@ -47,6 +47,12 @@ android {
             it.systemProperty("musicindex.hlsCases", ffi.file("cases/hls-cases.json").asFile.path)
             it.systemProperty("musicindex.searchCases", ffi.file("cases/search-list-cases.json").asFile.path)
             it.inputs.file(ffi.file("cases/search-list-cases.json")).withPathSensitivity(PathSensitivity.NONE)
+            it.systemProperty("musicindex.recentFeedsCases", ffi.file("cases/recent-feeds-cases.json").asFile.path)
+            it.inputs.file(ffi.file("cases/recent-feeds-cases.json")).withPathSensitivity(PathSensitivity.NONE)
+            it.systemProperty("musicindex.artistNamesCases", ffi.file("cases/artist-names-cases.json").asFile.path)
+            it.inputs.file(ffi.file("cases/artist-names-cases.json")).withPathSensitivity(PathSensitivity.NONE)
+            it.systemProperty("musicindex.nodeOptionsCases", ffi.file("cases/node-options-cases.json").asFile.path)
+            it.inputs.file(ffi.file("cases/node-options-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.nwcCases", ffi.file("cases/nwc-cases.json").asFile.path)
             // Gradle runs the tests again when the case file or the library changes.
             it.inputs.file(ffi.file("cases/amounts.json")).withPathSensitivity(PathSensitivity.NONE)

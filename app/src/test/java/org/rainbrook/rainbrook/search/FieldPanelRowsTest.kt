@@ -1,0 +1,41 @@
+package org.rainbrook.rainbrook.search
+
+import org.junit.Assert.*
+import org.junit.Test
+import uniffi.musicindex_ffi.*
+
+class FieldPanelRowsTest {
+    private val plan = nodeOptions(0u, ByteArray(0)).list.plan
+    private val names = ArtistNamesView(listOf(ArtistNameListRow("name:ab", "Ab Artist", null, null)), ListState.Idle)
+
+    @Test fun fieldAndValueRowsKeepTheirTextAndChoices() {
+        val fields = fieldListRows("ar", 2u, SearchLibrary.ABSENT, plan)
+        val row = fields.rows.first() as SearchFieldListRow.Field
+        val panel = fieldPanelRows(fields, names, null).first()
+        assertEquals("field:${row.field.token}", panel.id)
+        assertEquals(row.field.token, panel.title)
+        assertEquals(row.field.valuesText, panel.values)
+        assertEquals(row.field.description, panel.detail)
+        assertEquals("${panel.title}, ${panel.values}, ${panel.detail}", panel.spoken)
+        assertEquals(SearchFieldChoice.Row(row), panel.choice)
+        val values = fieldListRows("kind:", 5u, SearchLibrary.ABSENT, plan)
+        val value = values.rows.first() as SearchFieldListRow.Value
+        val item = fieldPanelRows(values, names, null).first()
+        assertEquals("value:${value.token}:${value.value.word}", item.id)
+        assertEquals(value.value.word, item.title)
+        assertEquals("", item.values)
+        assertEquals(value.value.description, item.detail)
+        assertEquals("${item.title}, ${item.detail}", item.spoken)
+        assertEquals(SearchFieldChoice.Row(value), item.choice)
+    }
+
+    @Test fun namesRequireTheMatchingArtistPrefix() {
+        val fields = fieldListRows("artist:ab", 9u, SearchLibrary.ABSENT, plan)
+        assertFalse(fieldPanelRows(fields, names, "a").any { it.id.startsWith("name:") })
+        assertFalse(fieldPanelRows(fields, names, null).any { it.id.startsWith("name:") })
+        val row = fieldPanelRows(fields, names, "ab").last()
+        assertEquals(FieldPanelRow("name:name:ab", "Ab Artist", "", "", "Ab Artist", SearchFieldChoice.Name("Ab Artist")), row)
+        val releases = fieldListRows("release:ab", 10u, SearchLibrary.ABSENT, plan)
+        assertFalse(fieldPanelRows(releases, names, "ab").any { it.id.startsWith("name:") })
+    }
+}

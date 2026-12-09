@@ -1,0 +1,153 @@
+package org.rainbrook.rainbrook.search
+
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.rainbrook.rainbrook.relay.Abort
+import org.rainbrook.rainbrook.relay.HttpResult
+import uniffi.musicindex_ffi.*
+
+class ListRunner<E, V>(
+    private val list: ListBinding<E, V>,
+    private val get: (url: String, abort: Abort) -> HttpResult,
+    private val clock: () -> Long,
+    private val scope: CoroutineScope,
+    private val events: CoroutineDispatcher,
+    private val io: CoroutineDispatcher,
+) {
+    private val state = MutableStateFlow(list.view())
+    val views: StateFlow<V> = state.asStateFlow()
+    private val closed = AtomicBoolean(false)
+    private val jobs = mutableMapOf<Job, Abort?>()
+
+    fun send(event: E) {
+        scope.launch(events) {
+            if (closed.get()) return@launch
+            val effects = list.update(event)
+            if (list.isClosed(event)) cancelJobs()
+            effects.forEach(::perform)
+            state.value = list.view()
+        }
+    }
+
+    fun pause() = send(list.paused())
+    fun resume() = send(list.resumed(clock().toULong()))
+
+    private fun perform(effect: ListEffect) {
+        val abort = if (effect is ListEffect.Send) Abort() else null
+        val job = scope.launch(events, start = CoroutineStart.LAZY) {
+            when (effect) {
+                is ListEffect.Send -> {
+                    try {
+                        val result = suspendCancellableCoroutine<HttpResult> { continuation ->
+                            val worker = scope.launch(io) {
+                                try {
+                                    continuation.resume(runInterruptible { get(effect.url, abort!!) })
+                                } catch (error: Exception) {
+                                    continuation.resumeWithException(error)
+                                }
+                            }
+                            continuation.invokeOnCancellation { abort!!.abort(); worker.cancel() }
+                        }
+                        ensureActive()
+                        send(list.response(effect.request, result.status.toUShort(), result.retryAfter,
+                            result.body, clock().toULong()))
+                    } catch (_: IOException) {
+                        ensureActive()
+                        send(list.networkFailed(effect.request))
+                    } finally {
+                        abort!!.abort()
+                    }
+                }
+                is ListEffect.WakeAt -> {
+                    val now = clock().toULong()
+                    val wait = if (effect.atMs > now) effect.atMs - now else 0uL
+                    delay(wait.coerceAtMost(Long.MAX_VALUE.toULong()).toLong())
+                    send(list.clock(clock().toULong()))
+                }
+            }
+        }
+        jobs[job] = abort
+        job.invokeOnCompletion { scope.launch(events) { jobs.remove(job) } }
+        job.start()
+    }
+
+    private fun cancelJobs() {
+        jobs.forEach { (job, abort) -> abort?.abort(); job.cancel() }
+        jobs.clear()
+    }
+
+    fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        // This scope must also close when the owner scope has been canceled.
+        scope.launch(events + NonCancellable) {
+            cancelJobs()
+            list.close()
+        }
+    }
+}
+
+interface ListBinding<E, V> {
+    fun update(event: E): List<ListEffect>
+    fun view(): V
+    fun close()
+    fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong): E
+    fun networkFailed(request: ULong): E
+    fun clock(nowMs: ULong): E
+    fun paused(): E
+    fun resumed(nowMs: ULong): E
+    fun isClosed(event: E): Boolean
+}
+
+class SearchListBinding(private val list: SearchList) : ListBinding<SearchListEvent, SearchListView> {
+    override fun update(event: SearchListEvent) = list.update(event)
+    override fun view() = list.view()
+    override fun close() = list.close()
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        SearchListEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = SearchListEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = SearchListEvent.Clock(nowMs)
+    override fun paused() = SearchListEvent.AppPaused
+    override fun resumed(nowMs: ULong) = SearchListEvent.AppResumed(nowMs)
+    override fun isClosed(event: SearchListEvent) = event == SearchListEvent.Closed
+}
+
+class RecentFeedsBinding(private val list: RecentFeedsList) : ListBinding<RecentFeedsEvent, RecentFeedsView> {
+    override fun update(event: RecentFeedsEvent) = list.update(event)
+    override fun view() = list.view()
+    override fun close() = list.close()
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        RecentFeedsEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = RecentFeedsEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = RecentFeedsEvent.Clock(nowMs)
+    override fun paused() = RecentFeedsEvent.AppPaused
+    override fun resumed(nowMs: ULong) = RecentFeedsEvent.AppResumed(nowMs)
+    override fun isClosed(event: RecentFeedsEvent) = event == RecentFeedsEvent.Closed
+}
+
+class ArtistNamesBinding(private val list: ArtistNamesList) : ListBinding<ArtistNamesEvent, ArtistNamesView> {
+    override fun update(event: ArtistNamesEvent) = list.update(event)
+    override fun view() = list.view()
+    override fun close() = list.close()
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        ArtistNamesEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = ArtistNamesEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = ArtistNamesEvent.Clock(nowMs)
+    override fun paused() = ArtistNamesEvent.AppPaused
+    override fun resumed(nowMs: ULong) = ArtistNamesEvent.AppResumed(nowMs)
+    override fun isClosed(event: ArtistNamesEvent) = event == ArtistNamesEvent.Closed
+}

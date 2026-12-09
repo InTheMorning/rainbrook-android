@@ -49,4 +49,5 @@
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
     </plurals>
+    <string name="examples">Examples</string>
 </resources>
