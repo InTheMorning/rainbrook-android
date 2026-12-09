@@ -1,23 +1,38 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -25,13 +40,36 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.ValueProbe
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.navigation.SettingsRows
+import org.rainbrook.rainbrook.search.SavedFilterEditor
+import org.rainbrook.rainbrook.search.savedFilterRowValue
 
 @Composable
-fun SettingsRoot(listState: LazyListState, onDiagnostics: () -> Unit) {
+fun SettingsRoot(
+    listState: LazyListState,
+    savedFilterText: String,
+    onSavedFilter: () -> Unit,
+    onDiagnostics: () -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.settings)
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             items(SettingsRows.rows) { row ->
+                if (row == Page.SavedFilter) ListItem(
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                savedFilterRowValue(savedFilterText) ?: stringResource(R.string.saved_filter_off),
+                                modifier = Modifier.widthIn(max = 180.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(painterResource(R.drawable.chevron_right_default), null)
+                        }
+                    },
+                    modifier = Modifier.clickable(onClick = onSavedFilter),
+                ) { Text(stringResource(R.string.saved_filter)) }
                 if (row == Page.Diagnostics) ListItem(
                     trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
                     modifier = Modifier.clickable(onClick = onDiagnostics),
@@ -53,6 +91,51 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                 },
             )
             Text(remember { ValueProbe.line() }, Modifier.padding(24.dp), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
+    val state by editor.state.collectAsState()
+    DisposableEffect(editor) { onDispose { editor.save() } }
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.saved_filter)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back)) }
+                },
+            )
+            OutlinedTextField(
+                value = state.text,
+                onValueChange = editor::edit,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.saved_filter_example)) },
+                isError = state.errors.isNotEmpty(),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { editor.save() }),
+            )
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.errors.forEach { error ->
+                    Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+                state.warnings.forEach { warning ->
+                    Text(warning, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
+                Text(
+                    stringResource(R.string.saved_filter_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

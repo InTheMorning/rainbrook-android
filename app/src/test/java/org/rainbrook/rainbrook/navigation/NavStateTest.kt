@@ -130,7 +130,15 @@ class NavStateTest {
         }
     }
 
-    @Test fun settingsRootHasOnlyDiagnostics() {
-        assertEquals(listOf(Page.Diagnostics), SettingsRows.rows)
+    @Test fun savedFilterPageRestoresAndReturnsToSettings() {
+        val root = NavState().select(Destination.Settings).state
+        val state = root.push(Page.SavedFilter)
+        assertTrue("savedFilter" in state.encode())
+        assertEquals(state, NavState.decode(state.encode()))
+        assertEquals(root, NavState.decode(state.encode()).back().state)
+    }
+
+    @Test fun settingsRootHasSavedFilterThenDiagnostics() {
+        assertEquals(listOf(Page.SavedFilter, Page.Diagnostics), SettingsRows.rows)
     }
 }

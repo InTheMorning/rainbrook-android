@@ -29,6 +29,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.search.SavedFilterEditor
 import org.rainbrook.rainbrook.search.SavedFilterStore
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
@@ -92,6 +93,7 @@ fun AppFrame(
     val lists = Destination.entries.associateWith { rememberLazyListState() }
     val context = LocalContext.current.applicationContext
     val savedFilter = remember(context) { SavedFilterStore.create(context) }
+    val savedFilterText by savedFilter.text.collectAsState()
     val searchModel: SearchModel = viewModel(factory = viewModelFactory { initializer { SearchModel.create(savedFilter.text) } })
     val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create() } })
     val scope = rememberCoroutineScope()
@@ -109,7 +111,11 @@ fun AppFrame(
                         is Page.Root -> when (page.destination) {
                             Destination.Live -> LiveRoot(station, lists.getValue(Destination.Live), onStation)
                             Destination.Search -> SearchRoot(searchModel, lists.getValue(Destination.Search), { nav = nav.push(it) })
-                            Destination.Settings -> SettingsRoot(lists.getValue(Destination.Settings), onDiagnostics = { nav = nav.push(Page.Diagnostics) })
+                            Destination.Settings -> SettingsRoot(
+                                lists.getValue(Destination.Settings), savedFilterText,
+                                onSavedFilter = { nav = nav.push(Page.SavedFilter) },
+                                onDiagnostics = { nav = nav.push(Page.Diagnostics) },
+                            )
                             Destination.Library -> LibraryRoot(library, lists.getValue(Destination.Library), { library = it }, { nav = nav.push(it) })
                         }
                         is Page.Release, is Page.Playlist -> {
@@ -118,6 +124,7 @@ fun AppFrame(
                             FeedPageScreen(view.screenState(), onBack, model::retry,
                                 { nav = nav.push(it) }, onPlayQueue)
                         }
+                        Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
                         Page.Diagnostics -> DiagnosticsScreen(onBack)
                         else -> PageScreen(page, onBack)
                     }

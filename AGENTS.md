@@ -50,9 +50,8 @@ R-ANDROID-3).
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).
 - `SavedFilterStore` keeps the saved filter text (musicindex ADR 0128 R-QUERY-24). `SearchModel` gives it with the
   `filterFields` of the node to the search, recent feeds and artist names lists. Search shows the note of a
-  `Partial` or `TooManyExclusions` state. The app has no settings field for the text yet. An app ADR gives its
-  place, label and help text after the operator selects a layout (musicindex ADR 0128 "What This Record Leaves
-  Open" item 2).
+  `Partial` or `TooManyExclusions` state. The row **Saved filter** of **Settings** opens the page with the field
+  (ADR 0005).
 
 ## The Design Rules
 

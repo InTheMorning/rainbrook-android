@@ -9,6 +9,7 @@ enum class Destination {
 sealed interface Page {
     data object AddPrivateFeed : Page
     data object NewPlaylist : Page
+    data object SavedFilter : Page
     data object Diagnostics : Page
     data class Root(val destination: Destination) : Page
     data class Release(val feedGuid: String, val title: String) : Page
@@ -18,7 +19,7 @@ sealed interface Page {
 }
 
 object SettingsRows {
-    val rows: List<Page> = listOf(Page.Diagnostics)
+    val rows: List<Page> = listOf(Page.SavedFilter, Page.Diagnostics)
 }
 
 sealed interface NavEffect {
@@ -77,6 +78,7 @@ data class NavState(
                 when (page) {
                     Page.AddPrivateFeed -> add("addPrivateFeed")
                     Page.NewPlaylist -> add("newPlaylist")
+                    Page.SavedFilter -> add("savedFilter")
                     Page.Diagnostics -> add("diagnostics")
                     is Page.Root -> { add("root"); add(page.destination.name) }
                     is Page.Release -> { add("release"); add(page.feedGuid); add(page.title) }
@@ -101,6 +103,7 @@ data class NavState(
                     when (iterator.next()) {
                         "addPrivateFeed" -> Page.AddPrivateFeed
                         "newPlaylist" -> Page.NewPlaylist
+                        "savedFilter" -> Page.SavedFilter
                         "diagnostics" -> Page.Diagnostics
                         "root" -> Page.Root(Destination.valueOf(iterator.next()))
                         "release" -> Page.Release(iterator.next(), iterator.next())

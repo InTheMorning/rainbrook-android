@@ -11,5 +11,6 @@ ADR has a `- Bar:` line or a `- Supersedes:` line.
 | [ADR 0001](adr/0001-the-repository-the-application-id-and-the-sdk-levels.md) | The repository, the application ID and the SDK levels | accepted |
 | [ADR 0002](adr/0002-the-first-distribution-path-is-f-droid.md) | The first distribution path is F-Droid | accepted |
 | [ADR 0004](adr/0004-design-b-the-tabs-the-library-and-the-back-behavior.md) | Design B: the tabs, the Library and the back behavior | accepted |
+| [ADR 0005](adr/0005-the-saved-filter-setting.md) | The saved filter setting | accepted |
 
 The archive `adr/archive/` holds the superseded decisions. Read them for research only.

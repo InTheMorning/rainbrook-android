@@ -207,9 +207,6 @@ The emulator checks remain open for the primary session, as this task specifies.
 
 ### Main Session Check
 
-- Operator choice: the saved text is in SharedPreferences, file `saved_filter`, key `text`. The choice is
-  situational. It holds until the app ADR of the settings field (musicindex ADR 0128 "What This Record Leaves
-  Open" item 2) states the storage.
 - The main session read the diff. The gate passed with the command above after the main session removed the
   temporary layout mockups. `testDebugUnitTest --rerun` passed: 112 tests, 0 failures, 0 errors.
 - Emulator walk `walk-p5.sh` with the candidate APK and the saved text `-host:wavlake.com`, in dark and light:

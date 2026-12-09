@@ -6,6 +6,7 @@
 - Revised: 2026-12-09. R-NAV-14 item 2 puts the Library section of Search in the search view model now, and
   mechanical criterion 13 tests it. The orchestrator session asked for design B item P-9 on 2026-12-09.
 - Owner: operator
+- Changed by: [ADR 0005](0005-the-saved-filter-setting.md)
 - Supersedes: [ADR 0003](archive/0003-the-navigation-the-player-and-the-back-behavior.md). This record restates each
   live rule of ADR 0003 with the destinations of design B. The class line of ADR 0003 tells to supersede it when the
   app gets a different set of top-level destinations.
