@@ -7,6 +7,8 @@ enum class Destination {
 }
 
 sealed interface Page {
+    data object AddPrivateFeed : Page
+    data object NewPlaylist : Page
     data object Diagnostics : Page
     data class Root(val destination: Destination) : Page
     data class Release(val feedGuid: String, val title: String) : Page
@@ -73,6 +75,8 @@ data class NavState(
             add(pages.size.toString())
             pages.forEach { page ->
                 when (page) {
+                    Page.AddPrivateFeed -> add("addPrivateFeed")
+                    Page.NewPlaylist -> add("newPlaylist")
                     Page.Diagnostics -> add("diagnostics")
                     is Page.Root -> { add("root"); add(page.destination.name) }
                     is Page.Release -> { add("release"); add(page.feedGuid); add(page.title) }
@@ -95,6 +99,8 @@ data class NavState(
                 require(count in 1..values.size)
                 List(count) {
                     when (iterator.next()) {
+                        "addPrivateFeed" -> Page.AddPrivateFeed
+                        "newPlaylist" -> Page.NewPlaylist
                         "diagnostics" -> Page.Diagnostics
                         "root" -> Page.Root(Destination.valueOf(iterator.next()))
                         "release" -> Page.Release(iterator.next(), iterator.next())

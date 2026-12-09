@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.PlaybackState
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.Station
+import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.navigation.NavEffect
 import org.rainbrook.rainbrook.navigation.NavState
@@ -41,6 +42,8 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 private enum class Layer { Frame, Player }
+
+private val librarySaver = Saver<LibraryState, List<String>>(save = { it.encode() }, restore = { LibraryState.decode(it) })
 
 private val navSaver = Saver<NavState, List<String>>(save = { it.encode() }, restore = { NavState.decode(it) })
 
@@ -69,6 +72,7 @@ fun AppFrame(
     onStation: (Station) -> Unit,
     onMainAction: () -> Unit,
 ) {
+    var library by rememberSaveable(stateSaver = librarySaver) { mutableStateOf(LibraryState()) }
     var nav by rememberSaveable(stateSaver = navSaver) { mutableStateOf(NavState()) }
     LaunchedEffect(playerRequest) {
         if (playerRequest) {
@@ -90,7 +94,7 @@ fun AppFrame(
                             Destination.Live -> LiveRoot(station, lists.getValue(Destination.Live), onStation)
                             Destination.Search -> SearchRoot(searchModel, lists.getValue(Destination.Search), { nav = nav.push(it) })
                             Destination.Settings -> SettingsRoot(lists.getValue(Destination.Settings), onDiagnostics = { nav = nav.push(Page.Diagnostics) })
-                            Destination.Library -> EmptyRoot(page.destination.title)
+                            Destination.Library -> LibraryRoot(library, lists.getValue(Destination.Library), { library = it }, { nav = nav.push(it) })
                         }
                         Page.Diagnostics -> DiagnosticsScreen(onBack)
                         else -> PageScreen(page, onBack)

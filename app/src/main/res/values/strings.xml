@@ -49,4 +49,24 @@
         <item quantity="other">%d seconds</item>
     </plurals>
     <string name="examples">Examples</string>
+    <string name="library_playlists">Playlists</string>
+    <string name="select">Select</string>
+    <string name="sort_and_view">Sort and View</string>
+    <string name="menu_show">Show</string>
+    <string name="menu_view">View</string>
+    <string name="show_all_releases">All releases</string>
+    <string name="show_downloaded_only">Downloaded only</string>
+    <string name="show_private_feeds_only">Private feeds only</string>
+    <string name="view_rows">Rows</string>
+    <string name="view_tiles">Tiles</string>
+    <string name="add_private_feed_row">Add Private Feed…</string>
+    <string name="add_private_feed">Add Private Feed</string>
+    <string name="your_playlists">Your playlists</string>
+    <string name="curators_you_follow">Curators you follow</string>
+    <string name="public_playlists">Public playlists</string>
+    <string name="new_action">New</string>
+    <string name="new_playlist">New Playlist</string>
+    <string name="note_releases">The releases that you added. A release streams. The icon shows a release that you downloaded for offline play.</string>
+    <string name="note_artists">The artists of the items in your Library and the artists that you follow.</string>
+    <string name="note_tracks">The tracks that you added, alone or with their release. A tap plays the track. A gray track cannot play.</string>
 </resources>

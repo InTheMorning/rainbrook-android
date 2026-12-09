@@ -18,6 +18,8 @@ import org.rainbrook.rainbrook.navigation.Page
 @Composable
 fun PageScreen(page: Page, onBack: () -> Unit) {
     val title = when (page) {
+        Page.AddPrivateFeed -> stringResource(R.string.add_private_feed)
+        Page.NewPlaylist -> stringResource(R.string.new_playlist)
         is Page.Release -> page.title
         is Page.Playlist -> page.title
         is Page.Curator -> page.name

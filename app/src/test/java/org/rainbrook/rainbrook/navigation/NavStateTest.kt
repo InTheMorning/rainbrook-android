@@ -117,6 +117,19 @@ class NavStateTest {
         }
     }
 
+    @Test fun libraryActionPagesRestoreAndReturnToLibrary() {
+        listOf(Page.AddPrivateFeed to "addPrivateFeed", Page.NewPlaylist to "newPlaylist").forEach { (page, tag) ->
+            val root = NavState().select(Destination.Library).state
+            val state = root.push(page)
+            assertTrue(tag in state.encode())
+            assertEquals(listOf(Page.Root(Destination.Library), page), state.stacks[Destination.Library])
+            assertEquals(state, NavState.decode(state.encode()))
+            assertEquals(root, NavState.decode(state.encode()).back().state)
+            val away = state.select(Destination.Search).state
+            assertEquals(state, NavState.decode(away.encode()).select(Destination.Library).state)
+        }
+    }
+
     @Test fun settingsRootHasOnlyDiagnostics() {
         assertEquals(listOf(Page.Diagnostics), SettingsRows.rows)
     }
