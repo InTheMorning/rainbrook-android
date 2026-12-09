@@ -21,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
@@ -54,7 +55,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.search.AllSection
 import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.search.allSections
 import org.rainbrook.rainbrook.search.fieldPanelRows
 import org.rainbrook.rainbrook.search.page
 import uniffi.musicindex_ffi.ListState
@@ -85,6 +88,7 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onPage: (Page) -> U
     val typingDelay by model.typingDelay.collectAsState()
     val openedText by model.openedText.collectAsState()
     val view by model.views.collectAsState()
+    val libraryRows by model.libraryRows.collectAsState()
     val options by model.options.collectAsState()
     val recent by model.recent.collectAsState()
     val fields by model.fields.collectAsState()
@@ -104,12 +108,14 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onPage: (Page) -> U
     val shown = if (selected == null) view.scopes else view.scopes.filter { it.scope == selected }
     val scopeView = shown.firstOrNull()
     val note = if (selected == null) view.all.note else scopeView?.note
-    val groups = if (selected == null) listOf(
-        R.string.scope_releases to view.all.releases,
-        R.string.scope_tracks to view.all.tracks,
-        R.string.group_publishers to view.all.publishers,
-    ) else listOf(selected!!.title to (scopeView?.rows ?: emptyList()))
-    val empty = groups.all { it.second.isEmpty() }
+    val groups = if (selected == null) allSections(libraryRows, view.all)
+        else listOf(AllSection.Index(selected!!.title, scopeView?.rows ?: emptyList()))
+    val empty = groups.all { section ->
+        when (section) {
+            is AllSection.Library -> section.rows.isEmpty()
+            is AllSection.Index -> section.rows.isEmpty()
+        }
+    }
     val failed = shown.mapNotNull { (it.state as? ListState.Failed)?.text }.firstOrNull()
     val examples = remember(options) { exampleQueries((options ?: nodeOptions(0u, ByteArray(0))).list.plan) }
     var scopeChanged by remember { mutableStateOf(false) }
@@ -260,18 +266,34 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onPage: (Page) -> U
                 failed?.let { value -> item(key = "failure") {
                     Text(value, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } }
-                groups.forEach { (title, rows) ->
-                    if (rows.isNotEmpty()) {
-                        if (selected == null) item(key = "heading:$title") {
-                            Text(stringResource(title), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                groups.forEach { section ->
+                    when (section) {
+                        is AllSection.Library -> {
+                            item(key = "heading:library") {
+                                Text(stringResource(R.string.search_in_library), Modifier.padding(16.dp),
+                                    style = MaterialTheme.typography.titleMedium)
+                            }
+                            items(section.rows, key = { "library:${it.id}" }) { row ->
+                                ListItem(headlineContent = { Text(row.title) },
+                                    supportingContent = { Text(row.artist) })
+                            }
                         }
-                        items(rows, key = { "$title:${it.id}" }) { row ->
-                            SearchRow(row) { onPage(row.target.page()) }
-                            // As on iPhone, the last row asks for the next page when it appears. The row count is
-                            // in the key because a sort can keep the same last row after a new page.
-                            if (selected != null && row.id == rows.last().id) {
-                                val key = "$selected:${view.sort}:${row.id}:${rows.size}"
-                                LaunchedEffect(key, canLoadMore) { if (canLoadMore) requestMore(key) }
+                        is AllSection.Index -> {
+                            val title = section.title
+                            val rows = section.rows
+                            if (rows.isNotEmpty()) {
+                                if (selected == null) item(key = "heading:$title") {
+                                    Text(stringResource(title), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                                }
+                                items(rows, key = { "$title:${it.id}" }) { row ->
+                                    SearchRow(row) { onPage(row.target.page()) }
+                                    // As on iPhone, the last row asks for the next page when it appears. The row count
+                                    // is in the key because a sort can keep the same last row after a new page.
+                                    if (selected != null && row.id == rows.last().id) {
+                                        val key = "$selected:${view.sort}:${row.id}:${rows.size}"
+                                        LaunchedEffect(key, canLoadMore) { if (canLoadMore) requestMore(key) }
+                                    }
+                                }
                             }
                         }
                     }

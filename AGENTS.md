@@ -39,6 +39,9 @@ R-ANDROID-3).
   shows the binding probe.
 - The Library root has the four segments and the Sort and View menu of ADR 0004 R-NAV-13. The app has no Library
   content, no playlist and no queue. ADR 0004 R-NAV-14 gives the rules for that content.
+- Under the scope **All**, `SearchModel` matches the Library rows with `libraryMatch` of the binding, and the
+  Library section goes first (ADR 0004 R-NAV-14 item 2). The Library source gives no rows until the Library content
+  ships.
 - Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).
   `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list and artist names list.
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.

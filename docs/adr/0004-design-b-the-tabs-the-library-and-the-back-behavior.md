@@ -3,6 +3,8 @@
 - Status: Accepted on 2026-12-09. The operator selected design B on 2026-12-09. The orchestrator session relayed the
   selection and the brief. No test enforces each rule, so this record stays current.
 - Date: 2026-12-09
+- Revised: 2026-12-09. R-NAV-14 item 2 puts the Library section of Search in the search view model now, and
+  mechanical criterion 13 tests it. The orchestrator session asked for design B item P-9 on 2026-12-09.
 - Owner: operator
 - Supersedes: [ADR 0003](archive/0003-the-navigation-the-player-and-the-back-behavior.md). This record restates each
   live rule of ADR 0003 with the destinations of design B. The class line of ADR 0003 tells to supersede it when the
@@ -231,8 +233,10 @@ These rules apply when the content ships. A task that adds the content cites the
 1. A personal playlist shows a lock icon and "Your playlist · on this phone". Its rows have a drag handle. A public
    playlist shows the playlist dot, **Follow** and **Support**, and the listener cannot change it. **Add to Playlist**
    shows only the personal playlists (design B item P-4).
-2. Under the scope **All**, Search shows the section **In your Library** first, then the results of the index (design
-   B item P-9). The app has no Library content on 2026-12-09, so Search shows no Library section.
+2. Under the scope **All**, the search view model gives the section **In your Library** first, then the sections of
+   the index (design B item P-9). `libraryMatch` of the binding selects the Library rows (musicindex ADR 0117
+   R-CORE-1). The screen shows the section only when it has rows. The app has no Library content on 2026-12-09, so
+   the Library source gives no rows and Search shows no Library section.
 3. Auto-boost follows design B §Auto-boost items 1 to 6, and the Boost heart follows design B item P-8. The app has no
    auto-boost on 2026-12-09.
 
@@ -276,9 +280,11 @@ paths to one screen.
 Design B gives one menu for a phone, because a phone has less width (design B §The desktop and web apps). Three
 buttons do not fit in the top app bar with the title.
 
-### A Library section in Search with no Library content
+### The Library section of Search only when the Library content ships
 
-A section that always has no rows is code that no listener can reach. R-NAV-14 item 2 waits for the Library content.
+The iPhone app has the Library content and builds P-9 at the same time. The order rule of P-9 is in the search view
+model now, and a test with test rows proves it, so design B check 5 has a guard before the content ships. The screen
+shows the section only when it has rows, so no listener sees an empty section.
 
 ## Consequences
 
@@ -310,6 +316,7 @@ The musicindex session adds them. The iPhone app shows the same words for design
 | Add Private Feed…, Add Private Feed | Last row of **Releases**, title of its page | Rainbrook ADR 0045 names the private feed. |
 | Your playlists, Curators you follow, Public playlists | Section headings of **Playlists** | No entry. |
 | New, New Playlist | Action of **Your playlists**, title of its page | No entry. |
+| In your Library | Section heading of Search under **All** | No entry. The iPhone app shows the same words. |
 | The notes of R-NAV-13 item 8 | Below the rows of three segments | The text of the iPhone app. |
 
 ## Open Points
@@ -356,9 +363,12 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
     of item 5. A selection changes only its group (design B check 3).
 12. The Library model gives **Add Private Feed…** as the last row of **Releases** (R-NAV-13 item 6). It gives the
     three sections of **Playlists** in sequence, with **New** on **Your playlists** (R-NAV-13 item 7).
-13. `scripts/check.sh` passes.
+13. Under the scope **All**, the sections of the search model start with the Library section, then the releases,
+    the tracks and the publishers. A section with no rows is not in the list. The search model gives only the Library
+    rows that `libraryMatch` gives, in the sequence of the Library source (R-NAV-14 item 2, design B check 5).
+14. `scripts/check.sh` passes.
 
-Design B check 4 (auto-boost) and check 5 (the Library section of Search) wait for R-NAV-14 items 2 and 3.
+Design B check 4 (auto-boost) waits for R-NAV-14 item 3.
 
 ### Visual
 

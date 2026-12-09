@@ -30,6 +30,7 @@ class SearchModel(
     io: CoroutineDispatcher,
     // The app supplies the process lifecycle. Tests supply a LifecycleRegistry.
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
+    private val library: () -> List<SearchLibraryItem> = { emptyList() },
 ) : ViewModel() {
     companion object {
         fun create(): SearchModel {
@@ -56,6 +57,8 @@ class SearchModel(
     val namesPrefix = namesPrefixState.asStateFlow()
     private val textState = MutableStateFlow("")
     val text = textState.asStateFlow()
+    private val libraryRowsState = MutableStateFlow<List<SearchLibraryItem>>(emptyList())
+    val libraryRows = libraryRowsState.asStateFlow()
     private var cursor = 0
     private val fieldsState = MutableStateFlow(fieldListRows("", 0u, SearchLibrary.ABSENT, defaults.list.plan))
     val fields = fieldsState.asStateFlow()
@@ -158,6 +161,13 @@ class SearchModel(
         cursor = position
         updateFields()
         updateNames()
+        libraryRowsState.value = if (value.trim().isEmpty()) emptyList() else {
+            val items = library()
+            if (items.isEmpty()) emptyList() else {
+                val matches = libraryMatch(value, items).toSet()
+                items.filter { it.id in matches }
+            }
+        }
         typing?.cancel()
         delayState.value = false
         val query = value.trim()

@@ -1,0 +1,44 @@
+package org.rainbrook.rainbrook.search
+
+import org.junit.Assert.*
+import org.junit.Test
+import org.rainbrook.rainbrook.R
+import uniffi.musicindex_ffi.*
+
+class SearchSectionsTest {
+    private fun row(id: String, entity: SearchRowEntity, dot: RowDotColor) = SearchListRow(
+        id = id, entity = entity, entityId = id, feedGuid = "feed:$id", feedTitle = null,
+        title = id, typeWord = null, dot = dot, hollow = false, subtitle = null,
+        subtitleIsFallback = false, imageUrl = null, pubDate = null, durationSecs = null,
+        target = SearchListRowTarget.Release("feed:$id", id),
+    )
+
+    private val releases = listOf(row("release", SearchRowEntity.FEED, RowDotColor.FEED))
+    private val tracks = listOf(row("track", SearchRowEntity.TRACK, RowDotColor.TRACK))
+    private val publishers = listOf(row("publisher", SearchRowEntity.PUBLISHER, RowDotColor.ARTIST))
+    private val all = SearchListAllView(releases, tracks, publishers, null)
+
+    @Test fun libraryPrecedesReleasesTracksAndPublishers() {
+        val library = listOf(SearchLibraryItem("release:local", "Local release", "Local artist", ""))
+        assertEquals(listOf(
+            AllSection.Library(library),
+            AllSection.Index(R.string.scope_releases, releases),
+            AllSection.Index(R.string.scope_tracks, tracks),
+            AllSection.Index(R.string.group_publishers, publishers),
+        ), allSections(library, all))
+    }
+
+    @Test fun absentLibraryKeepsOnlyIndexSections() {
+        assertEquals(listOf(
+            AllSection.Index(R.string.scope_releases, releases),
+            AllSection.Index(R.string.scope_tracks, tracks),
+            AllSection.Index(R.string.group_publishers, publishers),
+        ), allSections(emptyList(), all))
+    }
+
+    @Test fun emptySectionsAreOmitted() {
+        assertTrue(allSections(emptyList(), SearchListAllView(emptyList(), emptyList(), emptyList(), null)).isEmpty())
+        assertEquals(listOf(AllSection.Index(R.string.scope_tracks, tracks)),
+            allSections(emptyList(), SearchListAllView(emptyList(), tracks, emptyList(), null)))
+    }
+}

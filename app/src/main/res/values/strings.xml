@@ -16,6 +16,7 @@
     <string name="open_player">Open player</string>
     <string name="close_player">Close player</string>
     <string name="back">Back</string>
+    <string name="search_in_library">In your Library</string>
     <string name="search_field">Search</string>
     <string name="clear">Clear</string>
     <string name="sort">Sort</string>
