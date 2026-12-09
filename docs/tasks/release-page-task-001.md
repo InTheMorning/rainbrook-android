@@ -237,6 +237,9 @@ The correction puts a strip of the page background below the status bar when the
 The walk also showed a hard edge of the glow across the first track row. After the correction, the glow has the height of the header,
 and the header clips it.
 
+Open item, orchestrator choice 2026-12-09: Play is a filled accent button with an on-accent label.
+The iPhone page has the same button. No ADR owns the token `shape/primary-in-glow-header`, and this task writes no ADR for it.
+
 ## Report
 
 Give the list of changed files, the test names, the last lines of the gate and each point where the design of this
