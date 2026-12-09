@@ -20,7 +20,7 @@ class FeedPageModel(
     io: CoroutineDispatcher,
     initiallyPaused: Boolean = false,
 ) {
-    private val open = FeedPageEvent.Open(kind, feedGuid)
+    private val open = FeedPageEvent.Open(kind, feedGuid, null)
     private val runner = ListRunner(FeedPageBinding(FeedPage("https://api.musicindex.org")),
         get, clock, scope, events, io)
     val views = runner.views

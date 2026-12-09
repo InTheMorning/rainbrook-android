@@ -133,7 +133,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 PageArtwork(row.imageUrl, 44, entity)
                 Column(Modifier.weight(1f)) {
                     Text(row.title, style = MaterialTheme.typography.bodyLarge,
-                        color = if (unavailable) secondary else SuiteColors.value("text", dark),
+                        color = if (unavailable || row.titleIsFallback) secondary else SuiteColors.value("text", dark),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     row.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                         color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }

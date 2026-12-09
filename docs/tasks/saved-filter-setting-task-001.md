@@ -173,8 +173,8 @@ The delegate (ChatGPT, `gpt-6.1-sol -e medium`) made the change. It also added `
 - Emulator walk `p12.sh` with the gate APK, in dark and light mode, after `pm clear`:
   - The row shows **Off**. After the save, it shows `-host:wavlake.com`.
   - The page shows the field, the example and the help text.
-  - `rain` gives the error "The saved filter cannot use the word or phrase rain without -", and the field shows the
-    error state.
+  - `rain` gives the error "The saved filter cannot use "rain". Put - before it to hide it.", and the field shows
+    the error state. This is the text of musicindex-lib `367b723`.
   - `-host:wavlake` gives the warning "Use a full host name for wavlake, for example wavlake.com".
   - `shared_prefs/saved_filter.xml` holds `-host:wavlake.com` with the key `text`.
   - The Search root shows no note. On 2026-12-09 the node gives `not_host` in `list_filters` for `feeds/recent`, so
@@ -190,3 +190,4 @@ The delegate (ChatGPT, `gpt-6.1-sol -e medium`) made the change. It also added `
 - Each warning has the icon `warning_default` and the warning color of musicindex ADR 0068 R-STATUS-1: `#ff9f0a` in
   dark mode and `#a05a00` in light mode. `SuiteColorsTest` compares the two values with `tokens.json`.
 - ADR 0005 open item 2 says that the iPhone app builds the same place in its own ADR.
+- The lib pin moves to `367b723`. The error text for a positive word comes from that commit.
