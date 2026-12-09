@@ -12,6 +12,15 @@ import androidx.compose.ui.graphics.Color
 object SuiteColors {
     fun value(name: String, dark: Boolean): Color = Color(if (dark) darkValues.getValue(name) else lightValues.getValue(name))
 
+    /**
+     * The warning color of `status` in `tokens.json` for an icon and a text (musicindex ADR 0068 R-STATUS-1): `dark`
+     * in the dark theme and `light-icon-and-text` in the light theme.
+     */
+    fun warning(dark: Boolean): Color = Color(if (dark) WARNING_DARK else WARNING_LIGHT_TEXT)
+
+    const val WARNING_DARK = 0xFFFF9F0AL
+    const val WARNING_LIGHT_TEXT = 0xFFA05A00L
+
     // The values of the Material roles with no token. The commit body lists them.
     private const val OUTLINE_DARK = 0xFF8E8E93L
     private const val OUTLINE_LIGHT = 0xFF6E6E73L

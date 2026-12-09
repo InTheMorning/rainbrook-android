@@ -1,6 +1,8 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -127,8 +129,18 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
                 state.errors.forEach { error ->
                     Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
+                // The warning color with an icon, so the color is not the only sign (musicindex ADR 0068 R-STATUS-1).
+                val warningColor = SuiteColors.warning(isSystemInDarkTheme())
                 state.warnings.forEach { warning ->
-                    Text(warning, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(
+                            painterResource(R.drawable.warning_default),
+                            stringResource(R.string.warning),
+                            Modifier.size(20.dp),
+                            tint = warningColor,
+                        )
+                        Text(warning, style = MaterialTheme.typography.bodyMedium, color = warningColor)
+                    }
                 }
                 Text(
                     stringResource(R.string.saved_filter_help),

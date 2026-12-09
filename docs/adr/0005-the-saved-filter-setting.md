@@ -23,8 +23,7 @@
 musicindex ADR 0128 gives the saved filter text, its errors and its warning. The crate makes the check, and the app
 stores the text. Before this record, the app read the text from SharedPreferences and had no field to change it.
 
-The iPhone app has no field for the saved filter on 2026-12-09. Rainbrook ADR 0040 item 13 and ADR 0004 R-NAV-7 item
-1 of this app give a Settings screen with no **Save** and no **Done**. Each change applies immediately.
+Rainbrook ADR 0040 item 13 and ADR 0004 R-NAV-7 item 1 of this app give a Settings screen with no **Save** and no **Done**. Each change applies immediately.
 
 The operator selected option A of three layouts. In option A, a row in the root of **Settings** shows the current
 text. The row opens a page with the field and its help text.
@@ -42,15 +41,16 @@ text. The row opens a page with the field and its help text.
 
 1. The page has the title **Saved filter** and a back button. It has one text field on one line, with no automatic
    correction and no automatic capital letter. The empty field shows the example `-host:wavlake.com`.
-2. The help text below the field is: "Search hides each result that this filter removes. Use a minus sign before
-   each term. Example: -host:wavlake.com hides the releases from wavlake.com. Clear the field to show all results."
+2. The help text below the field is: "Search and Library hide each result that this filter removes. Use a minus
+   sign before each term. Example: -host:wavlake.com hides the releases from wavlake.com. Clear the field to show all results."
 3. The page has no **Save** button. The app saves the text when the person presses the keyboard key **Done**, and
    when the person leaves the page. The app removes the spaces at the start and the end before the check.
 4. When the check gives an error, the app keeps the previous saved text (musicindex ADR 0128 R-QUERY-24 item 4).
    The page shows each error below the field in the error color, and the field shows the error state. When the
    person leaves the page with an error, the page closes and the row shows the previous saved text.
 5. When the check gives a warning, the app saves the text and the page shows each warning below the field
-   (musicindex ADR 0128 R-QUERY-24 item 5).
+   (musicindex ADR 0128 R-QUERY-24 item 5). Each warning has the warning icon and the warning color of musicindex
+   ADR 0068 R-STATUS-1 for an icon and a text.
 6. A change of the text in the field removes the errors and the warnings that the page shows.
 
 ### R-FILTER-3: The storage
@@ -73,12 +73,14 @@ Mechanical:
    a warning and gives the warning, removes the spaces at the ends, and removes the shown errors after a change of
    the text (R-FILTER-2 items 3 to 6).
 4. The navigation state encodes and decodes the page **Saved filter** (R-FILTER-1 item 3).
+5. The warning color has the `status` warning values of `tokens.json` (R-FILTER-2 item 5).
 
 Visual, for the operator, in dark and in light mode:
 
 1. The row shows **Off** with no saved text, and `-host:wavlake.com` after a save.
 2. The page shows the field, the example and the help text.
-3. The page shows an error for the text `rain`, and a warning for the text `-host:wavlake`.
+3. The page shows an error for the text `rain`, and a warning for the text `-host:wavlake`. The warning has the
+   warning icon and the orange warning color, and it looks different from the help text.
 4. After a save of `-host:wavlake.com`, the recent releases of the Search root have no release from wavlake.com.
    The root shows the note of musicindex ADR 0128 R-QUERY-26 item 5 only when the node does not apply `not_host` to
    `feeds/recent`.
@@ -87,5 +89,4 @@ Visual, for the operator, in dark and in light mode:
 
 1. The glossary row for **Saved filter** and **Off** (musicindex ADR 0087 R-WORD-13). The glossary is in the
    musicindex repository.
-2. The iPhone app has no saved filter field. When it gets one, the two apps can share one layout through a
-   musicindex ADR.
+2. The iPhone app builds the same place, a Settings row before **Diagnostics**, and records it in its own ADR.

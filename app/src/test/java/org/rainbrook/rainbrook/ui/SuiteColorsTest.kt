@@ -29,6 +29,15 @@ class SuiteColorsTest {
         }
     }
 
+    @Test fun warningHasTheStatusValueOfTheTokenFile() {
+        val status = javaClass.getResourceAsStream("/musicindex-assets/tokens.json")!!.bufferedReader()
+            .use { JSONObject(it.readText()) }.getJSONObject("status")
+        val message = "tokens.json of musicindex-assets: status warning differs (musicindex ADR 0068 R-STATUS-1). " +
+            "Copy tokens.json again, then update SuiteColors.warning."
+        assertEquals(message, argb(status.getJSONObject("dark").getString("warning")), SuiteColors.WARNING_DARK)
+        assertEquals(message, argb(status.getJSONObject("light-icon-and-text").getString("warning")), SuiteColors.WARNING_LIGHT_TEXT)
+    }
+
     @Test fun schemeTakesItsRolesFromTheTokens() {
         listOf(true, false).forEach { dark ->
             val scheme = SuiteColors.scheme(dark)

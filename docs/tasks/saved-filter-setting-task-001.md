@@ -182,3 +182,11 @@ The delegate (ChatGPT, `gpt-6.1-sol -e medium`) made the change. It also added `
     `/v1/feeds/recent?not_host=wavlake.com`. The first row with no filter is a release from wavlake.com.
   - The crash log of the app had no lines.
 - The visual criteria stay open until the orchestrator and then the operator examine the shots.
+
+### Orchestrator Review Corrections
+
+- The help text starts "Search and Library hide each result". The saved filter also removes the Library rows in the
+  app (musicindex ADR 0128 R-QUERY-27). The task text above keeps the first help text.
+- Each warning has the icon `warning_default` and the warning color of musicindex ADR 0068 R-STATUS-1: `#ff9f0a` in
+  dark mode and `#a05a00` in light mode. `SuiteColorsTest` compares the two values with `tokens.json`.
+- ADR 0005 open item 2 says that the iPhone app builds the same place in its own ADR.

@@ -15,7 +15,8 @@
     <string name="saved_filter">Saved filter</string>
     <string name="saved_filter_off">Off</string>
     <string name="saved_filter_example" translatable="false">-host:wavlake.com</string>
-    <string name="saved_filter_help">Search hides each result that this filter removes. Use a minus sign before each term. Example: -host:wavlake.com hides the releases from wavlake.com. Clear the field to show all results.</string>
+    <string name="warning">Warning</string>
+    <string name="saved_filter_help">Search and Library hide each result that this filter removes. Use a minus sign before each term. Example: -host:wavlake.com hides the releases from wavlake.com. Clear the field to show all results.</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="open_player">Open player</string>
     <string name="close_player">Close player</string>
