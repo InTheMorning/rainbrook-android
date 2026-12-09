@@ -5,7 +5,10 @@ import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** musicindex ADR 0130 R-ACT-13: the label of a tinted button has 4.5:1 or more on each tint background. */
+/**
+ * musicindex ADR 0130 R-ACT-13 and ADR 0131 R-ACT-14 item 2: the label of a tinted button has 4.5:1 or more on each
+ * tint background, at rest and with the state tint (alpha + .03).
+ */
 class TintContrastTest {
     private fun rgb(hex: String) = listOf(1, 3, 5).map { hex.substring(it, it + 2).toInt(16).toDouble() }
 
@@ -26,12 +29,15 @@ class TintContrastTest {
             val tint = Regex("""[\d.]+""").findAll(colors.getString("accent-tint")).map { it.value.toDouble() }.toList()
             val label = rgb(colors.getString("accent-on-tint"))
             listOf("background", "sidebar", "surface", "surface-raised").forEach { name ->
-                val below = rgb(colors.getString(name))
-                val background = below.indices.map { tint[it] * tint[3] + below[it] * (1 - tint[3]) }
-                val value = ratio(label, background)
-                assertTrue("musicindex ADR 0130 R-ACT-13: accent-on-tint on accent-tint over $name ($theme) gives " +
-                    "%.2f:1. Copy tokens.json from musicindex-assets again, or report the value to musicindex."
-                        .format(value), value >= 4.5)
+                listOf(0.0, 0.03).forEach { added ->
+                    val alpha = tint[3] + added
+                    val below = rgb(colors.getString(name))
+                    val background = below.indices.map { tint[it] * alpha + below[it] * (1 - alpha) }
+                    val value = ratio(label, background)
+                    assertTrue("musicindex ADR 0130 R-ACT-13, ADR 0131 R-ACT-14 item 2: accent-on-tint on accent-tint " +
+                        "with alpha %.2f over $name ($theme) gives %.2f:1. Copy tokens.json from musicindex-assets again, "
+                            .format(alpha, value) + "or report the value to musicindex.", value >= 4.5)
+                }
             }
         }
     }
