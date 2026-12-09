@@ -9,7 +9,6 @@
     <string name="state_failed">The stream does not play. Examine the network connection, then tap Play.</string>
     <string name="destination_live">Live</string>
     <string name="destination_library">Library</string>
-    <string name="destination_playlists">Playlists</string>
     <string name="destination_search">Search</string>
     <string name="stations">Stations</string>
     <string name="settings">Settings</string>

@@ -22,7 +22,7 @@ fun PageScreen(page: Page, onBack: () -> Unit) {
         is Page.Playlist -> page.title
         is Page.Curator -> page.name
         is Page.ArtistPublisher -> page.name
-        is Page.Root -> error("A root has its own screen")
+        is Page.Root, Page.Diagnostics -> error("This page has its own screen")
     }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(title) }, navigationIcon = {

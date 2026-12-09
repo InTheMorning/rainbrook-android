@@ -20,9 +20,9 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.Station
 
 @Composable
-fun LiveRoot(station: Station, listState: LazyListState, onStation: (Station) -> Unit, onSettings: () -> Unit) {
+fun LiveRoot(station: Station, listState: LazyListState, onStation: (Station) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        RootBar(R.string.destination_live, onSettings)
+        RootBar(R.string.destination_live)
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             item { Text(stringResource(R.string.stations), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium) }
             items(Station.all, key = { it.id }) { item ->

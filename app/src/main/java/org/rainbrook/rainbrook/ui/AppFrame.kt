@@ -38,7 +38,6 @@ import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.navigation.NavEffect
 import org.rainbrook.rainbrook.navigation.NavState
 import org.rainbrook.rainbrook.navigation.Page
-import org.rainbrook.rainbrook.navigation.SettingsPage
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 private enum class Layer { Frame, Player }
@@ -48,14 +47,14 @@ private val navSaver = Saver<NavState, List<String>>(save = { it.encode() }, res
 private val Destination.title: Int get() = when (this) {
     Destination.Live -> R.string.destination_live
     Destination.Library -> R.string.destination_library
-    Destination.Playlists -> R.string.destination_playlists
+    Destination.Settings -> R.string.settings
     Destination.Search -> R.string.destination_search
 }
 
 private fun Destination.icon(selected: Boolean): Int = when (this) {
     Destination.Live -> if (selected) R.drawable.sensors_fill1 else R.drawable.sensors_default
     Destination.Library -> if (selected) R.drawable.library_music_fill1 else R.drawable.library_music_default
-    Destination.Playlists -> if (selected) R.drawable.queue_music_fill1 else R.drawable.queue_music_default
+    Destination.Settings -> if (selected) R.drawable.settings_fill1 else R.drawable.settings_default
     Destination.Search -> if (selected) R.drawable.search_fill1 else R.drawable.search_default
 }
 
@@ -81,7 +80,6 @@ fun AppFrame(
     val searchModel: SearchModel = viewModel(factory = viewModelFactory { initializer { SearchModel.create() } })
     val scope = rememberCoroutineScope()
     val onBack: () -> Unit = { nav = nav.back().state }
-    val onSettings: () -> Unit = { nav = nav.openSettings() }
     // Create new entries so each screen receives the current playback state.
     val decorated = Destination.entries.associateWith { destination ->
         rememberDecoratedNavEntries(
@@ -89,10 +87,12 @@ fun AppFrame(
                 NavEntry(page, contentKey = "${destination.name}:$page") {
                     when (page) {
                         is Page.Root -> when (page.destination) {
-                            Destination.Live -> LiveRoot(station, lists.getValue(Destination.Live), onStation, onSettings)
-                            Destination.Search -> SearchRoot(searchModel, lists.getValue(Destination.Search), onSettings, { nav = nav.push(it) })
-                            else -> EmptyRoot(page.destination.title, onSettings)
+                            Destination.Live -> LiveRoot(station, lists.getValue(Destination.Live), onStation)
+                            Destination.Search -> SearchRoot(searchModel, lists.getValue(Destination.Search), { nav = nav.push(it) })
+                            Destination.Settings -> SettingsRoot(lists.getValue(Destination.Settings), onDiagnostics = { nav = nav.push(Page.Diagnostics) })
+                            Destination.Library -> EmptyRoot(page.destination.title)
                         }
+                        Page.Diagnostics -> DiagnosticsScreen(onBack)
                         else -> PageScreen(page, onBack)
                     }
                 }
@@ -102,9 +102,8 @@ fun AppFrame(
     }
     val entries = (decorated.getValue(Destination.start) +
         if (nav.selected == Destination.start) emptyList() else decorated.getValue(nav.selected))
-    val layers = buildList<Any> {
+    val layers = buildList<Layer> {
         add(Layer.Frame)
-        addAll(nav.settings)
         if (nav.playerOpen) add(Layer.Player)
     }
     val outerEntries = rememberDecoratedNavEntries(
@@ -141,11 +140,10 @@ fun AppFrame(
                         }
                     }
                     Layer.Player -> PlayerScreen(station, state, track, { nav = nav.closePlayer() }, onMainAction)
-                    is SettingsPage -> SettingsScreen(layer, onBack, { nav = nav.pushSettings(SettingsPage.Diagnostics) })
                 }
             }
         },
-        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<Any>()),
+        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<Layer>()),
     )
     NavDisplay(entries = outerEntries, onBack = onBack)
 }

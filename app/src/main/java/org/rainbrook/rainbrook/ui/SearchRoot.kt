@@ -80,7 +80,7 @@ private val SearchListSort.title: Int get() = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchRoot(model: SearchModel, listState: LazyListState, onSettings: () -> Unit, onPage: (Page) -> Unit) {
+fun SearchRoot(model: SearchModel, listState: LazyListState, onPage: (Page) -> Unit) {
     val text by model.text.collectAsState()
     val typingDelay by model.typingDelay.collectAsState()
     val openedText by model.openedText.collectAsState()
@@ -135,7 +135,7 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onSettings: () -> U
         }
     }
     Column(Modifier.fillMaxSize()) {
-        RootBar(R.string.destination_search, onSettings, actions = {
+        RootBar(R.string.destination_search, actions = {
             if (query.isNotEmpty()) {
                 Box {
                     val sortTitle = stringResource(view.sort.title)

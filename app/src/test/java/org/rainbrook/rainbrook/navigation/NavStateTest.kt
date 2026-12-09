@@ -6,7 +6,7 @@ import org.junit.Test
 class NavStateTest {
     @Test fun startStateHasFourOrderedRoots() {
         val state = NavState()
-        assertEquals(listOf(Destination.Live, Destination.Library, Destination.Playlists, Destination.Search), Destination.entries)
+        assertEquals(listOf(Destination.Live, Destination.Library, Destination.Settings, Destination.Search), Destination.entries)
         assertEquals(Destination.Live, Destination.start)
         assertEquals(Destination.start, state.selected)
         Destination.entries.forEach { assertEquals(listOf(Page.Root(it)), state.stacks[it]) }
@@ -14,45 +14,52 @@ class NavStateTest {
     }
 
     @Test fun destinationChangesKeepAllStacks() {
-        val original = NavState().push(Page.Root(Destination.Library))
-        val search = original.select(Destination.Search).state.push(Page.Root(Destination.Playlists))
-        val live = search.select(Destination.Live).state
-        assertEquals(original.stacks[Destination.Live], live.stacks[Destination.Live])
-        assertEquals(search.stacks, live.stacks)
-        assertEquals(search, live.select(Destination.Search).state)
-        assertEquals(search.stacks.getValue(Destination.Live) + search.stacks.getValue(Destination.Search), search.visibleEntries())
+        var state = NavState()
+        Destination.entries.forEach { destination ->
+            state = state.select(destination).state.push(
+                if (destination == Destination.Settings) Page.Diagnostics else Page.Release(destination.name, destination.name),
+            )
+        }
+        val original = state
+        Destination.entries.forEach { destination ->
+            state = state.select(destination).state
+            assertEquals(original.stacks, state.stacks)
+        }
+        assertEquals(original, state)
+        assertEquals(state.stacks.getValue(Destination.Live) + state.stacks.getValue(Destination.Search), state.visibleEntries())
     }
 
     @Test fun reselectClosesPagesThenScrollsToTop() {
-        val first = Page.Root(Destination.Library)
-        val second = Page.Root(Destination.Search)
-        val original = NavState().push(first).push(second)
-        val result = original.select(Destination.Live)
-        assertEquals(NavState(), result.state)
-        assertEquals(listOf(second, first), result.closedPages)
-        assertTrue(result.effects.isEmpty())
-        assertEquals(3, original.stacks.getValue(Destination.Live).size)
-        val again = result.state.select(Destination.Live)
-        assertEquals(listOf(NavEffect.ScrollToTop(Destination.Live)), again.effects)
-        assertTrue(again.closedPages.isEmpty())
+        Destination.entries.forEach { destination ->
+            val first = if (destination == Destination.Settings) Page.Diagnostics else Page.Release("f", "Release")
+            val second = Page.ArtistPublisher("a", "Artist")
+            val root = NavState().select(destination).state
+            val original = root.push(first).push(second)
+            val result = original.select(destination)
+            assertEquals(root, result.state)
+            assertEquals(listOf(second, first), result.closedPages)
+            assertTrue(result.effects.isEmpty())
+            assertEquals(3, original.stacks.getValue(destination).size)
+            val again = result.state.select(destination)
+            assertEquals(listOf(NavEffect.ScrollToTop(destination)), again.effects)
+            assertTrue(again.closedPages.isEmpty())
+        }
     }
 
-    @Test fun backClosesLayersThenPagesThenReturnsHome() {
-        val page = Page.Root(Destination.Library)
-        val base = NavState().select(Destination.Search).state.push(page)
-        var state = base.openSettings().pushSettings(SettingsPage.Diagnostics).openPlayer()
-        var result = state.back()
-        assertEquals(state.closePlayer(), result.state)
-        assertTrue(result.closedPages.isEmpty())
-        state = result.state
-        result = state.back()
-        assertEquals(listOf(SettingsPage.Diagnostics), result.closedPages)
-        assertEquals(listOf(SettingsPage.SettingsRoot), result.state.settings)
-        result = result.state.back()
-        assertEquals(listOf(SettingsPage.SettingsRoot), result.closedPages)
+    @Test fun backClosesPlayerThenPagesThenReturnsHome() {
+        val first = Page.Release("f", "Release")
+        val second = Page.ArtistPublisher("a", "Artist")
+        val base = NavState().select(Destination.Search).state.push(first).push(second)
+        var result = base.openPlayer().back()
+        assertTrue(result.handled)
         assertEquals(base, result.state)
+        assertTrue(result.closedPages.isEmpty())
         result = result.state.back()
-        assertEquals(listOf(page), result.closedPages)
+        assertEquals(listOf(second), result.closedPages)
+        assertEquals(listOf(Page.Root(Destination.Search), first), result.state.stacks[Destination.Search])
+        result = result.state.back()
+        assertEquals(listOf(first), result.closedPages)
+        assertEquals(listOf(Page.Root(Destination.Search)), result.state.stacks[Destination.Search])
         val searchRoot = result.state
         result = searchRoot.back()
         assertTrue(result.handled)
@@ -65,18 +72,39 @@ class NavStateTest {
         assertTrue(result.closedPages.isEmpty())
     }
 
-    @Test fun savedStateRestoresAllStacksAndLayers() {
-        val state = NavState().push(Page.Root(Destination.Library)).select(Destination.Search).state
-            .push(Page.Root(Destination.Playlists)).openSettings().pushSettings(SettingsPage.Diagnostics).openPlayer()
+    @Test fun backClosesDiagnosticsThenReturnsHome() {
+        val root = NavState().select(Destination.Settings).state
+        var result = root.push(Page.Diagnostics).back()
+        assertTrue(result.handled)
+        assertEquals(listOf(Page.Diagnostics), result.closedPages)
+        assertEquals(root, result.state)
+        result = result.state.back()
+        assertTrue(result.handled)
+        assertEquals(Destination.Live, result.state.selected)
+        assertEquals(root.stacks, result.state.stacks)
+        assertTrue(result.closedPages.isEmpty())
+    }
+
+    @Test fun savedStateRestoresAllStacksAndPlayer() {
+        val state = NavState().push(Page.Release("f", "Release"))
+            .select(Destination.Settings).state.push(Page.Diagnostics)
+            .select(Destination.Search).state.push(Page.Curator("c", "Curator")).openPlayer()
+        assertEquals("nav3", state.encode().first())
         assertEquals(state, NavState.decode(state.encode()))
         assertEquals(NavState(), NavState.decode(emptyList()))
         assertEquals(NavState(), NavState.decode(listOf("unknown")))
-        state.encode().indices.forEach { index ->
-            val invalid = state.encode().toMutableList().also { it[index] = "unknown" }
+        assertEquals(NavState(), NavState.decode(state.encode().toMutableList().also { it[0] = "nav2" }))
+        assertEquals(NavState(), NavState.decode(listOf("nav2", "Live", "false", "1", "root", "Live",
+            "1", "root", "Library", "1", "root", "Playlists", "1", "root", "Search", "0")))
+        val rootState = NavState().select(Destination.Settings).state.push(Page.Diagnostics).openPlayer()
+        rootState.encode().indices.forEach { index ->
+            val invalid = rootState.encode().toMutableList().also { it[index] = "unknown" }
             assertEquals(NavState(), NavState.decode(invalid))
         }
         assertEquals(NavState(), NavState.decode(state.encode() + "extra"))
         assertEquals(NavState(), NavState.decode(state.encode().dropLast(1)))
+        assertEquals(NavState(), NavState.decode(rootState.encode().toMutableList().also { it[3] = "0" }))
+        assertEquals(NavState(), NavState.decode(rootState.encode().toMutableList().also { it[5] = "Search" }))
     }
 
     @Test fun entityPagesRestoreArbitraryTitles() {
@@ -90,7 +118,6 @@ class NavStateTest {
     }
 
     @Test fun settingsRootHasOnlyDiagnostics() {
-        assertEquals(listOf(SettingsPage.Diagnostics), SettingsPage.SettingsRoot.rows)
-        assertEquals(NavState().openSettings(), NavState().openSettings().openSettings())
+        assertEquals(listOf(Page.Diagnostics), SettingsRows.rows)
     }
 }
