@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +43,9 @@ import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.navigation.NavEffect
 import org.rainbrook.rainbrook.navigation.NavState
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.page.PageModels
+import org.rainbrook.rainbrook.page.PageQueue
+import org.rainbrook.rainbrook.page.screenState
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 private enum class Layer { Frame, Player }
@@ -70,10 +74,12 @@ fun AppFrame(
     state: PlaybackState,
     track: ShownTrack?,
     sourceLoaded: Boolean,
+    stationSource: Boolean,
     playerRequest: Boolean,
     onPlayerRequestHandled: () -> Unit,
     onStation: (Station) -> Unit,
     onMainAction: () -> Unit,
+    onPlayQueue: (PageQueue) -> Unit,
 ) {
     var library by rememberSaveable(stateSaver = librarySaver) { mutableStateOf(LibraryState()) }
     var nav by rememberSaveable(stateSaver = navSaver) { mutableStateOf(NavState()) }
@@ -87,8 +93,13 @@ fun AppFrame(
     val context = LocalContext.current.applicationContext
     val savedFilter = remember(context) { SavedFilterStore.create(context) }
     val searchModel: SearchModel = viewModel(factory = viewModelFactory { initializer { SearchModel.create(savedFilter.text) } })
+    val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create() } })
     val scope = rememberCoroutineScope()
-    val onBack: () -> Unit = { nav = nav.back().state }
+    val onBack: () -> Unit = {
+        val result = nav.back()
+        pageModels.close(result.closedPages)
+        nav = result.state
+    }
     // Create new entries so each screen receives the current playback state.
     val decorated = Destination.entries.associateWith { destination ->
         rememberDecoratedNavEntries(
@@ -100,6 +111,12 @@ fun AppFrame(
                             Destination.Search -> SearchRoot(searchModel, lists.getValue(Destination.Search), { nav = nav.push(it) })
                             Destination.Settings -> SettingsRoot(lists.getValue(Destination.Settings), onDiagnostics = { nav = nav.push(Page.Diagnostics) })
                             Destination.Library -> LibraryRoot(library, lists.getValue(Destination.Library), { library = it }, { nav = nav.push(it) })
+                        }
+                        is Page.Release, is Page.Playlist -> {
+                            val model = pageModels.model(page)
+                            val view by model.views.collectAsState()
+                            FeedPageScreen(view.screenState(), onBack, model::retry,
+                                { nav = nav.push(it) }, onPlayQueue)
                         }
                         Page.Diagnostics -> DiagnosticsScreen(onBack)
                         else -> PageScreen(page, onBack)
@@ -130,6 +147,7 @@ fun AppFrame(
                                 selected = nav.selected == destination,
                                 onClick = {
                                     val result = nav.select(destination)
+                                    pageModels.close(result.closedPages)
                                     nav = result.state
                                     result.effects.forEach { effect ->
                                         when (effect) {
@@ -145,10 +163,10 @@ fun AppFrame(
                     }) {
                         Column(Modifier.fillMaxSize()) {
                             NavDisplay(entries = entries, onBack = onBack, modifier = Modifier.weight(1f))
-                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, onMainAction)
+                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, onMainAction, stationSource)
                         }
                     }
-                    Layer.Player -> PlayerScreen(station, state, track, { nav = nav.closePlayer() }, onMainAction)
+                    Layer.Player -> PlayerScreen(station, state, track, { nav = nav.closePlayer() }, onMainAction, stationSource)
                 }
             }
         },

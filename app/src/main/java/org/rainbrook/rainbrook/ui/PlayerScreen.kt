@@ -43,7 +43,7 @@ import org.rainbrook.rainbrook.relay.ShownTrack
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerScreen(station: Station, state: PlaybackState, track: ShownTrack?, onClose: () -> Unit, onMainAction: () -> Unit) {
+fun PlayerScreen(station: Station, state: PlaybackState, track: ShownTrack?, onClose: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true) {
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
     val scrollState = rememberScrollState()
@@ -76,7 +76,7 @@ fun PlayerScreen(station: Station, state: PlaybackState, track: ShownTrack?, onC
         }
     }) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopAppBar(title = { Text(station.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
+            TopAppBar(title = { Text(if (stationSource) station.name else track?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.keyboard_arrow_down_default), stringResource(R.string.close_player)) }
             })
             Column(

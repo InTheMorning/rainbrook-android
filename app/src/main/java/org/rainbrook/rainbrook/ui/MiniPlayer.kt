@@ -34,7 +34,7 @@ fun MainControl(state: PlaybackState, onMainAction: () -> Unit) {
 }
 
 @Composable
-fun MiniPlayer(station: Station, state: PlaybackState, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit) {
+fun MiniPlayer(station: Station, state: PlaybackState, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -42,9 +42,9 @@ fun MiniPlayer(station: Station, state: PlaybackState, track: ShownTrack?, onOpe
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TrackArtwork(track?.artworkUrl, 48.dp)
+                TrackArtwork(track?.artworkUrl, size = 48.dp)
                 Column {
-                    Text(track?.title?.takeIf { it.isNotBlank() } ?: station.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (stationSource) track?.title?.takeIf { it.isNotBlank() } ?: station.name else track?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     track?.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }

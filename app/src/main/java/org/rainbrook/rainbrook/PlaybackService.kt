@@ -108,7 +108,8 @@ class PlaybackService : MediaSessionService() {
             val result = SettableFuture.create<MutableList<MediaItem>>()
             resolver.execute {
                 val resolved = mediaItems.map { item ->
-                    val station = Station.byId(item.mediaId) ?: return@map item to null
+                    val station = Station.byId(item.mediaId) ?: return@map (
+                        (item.requestMetadata.mediaUri?.let { item.buildUpon().setUri(it).build() } ?: item) to null)
                     val text = MasterPlaylistReader.read(station.streamUrl)
                     val stream = StreamResolver.resolve(
                         station.streamUrl, text, StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)

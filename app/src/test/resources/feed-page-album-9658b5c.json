@@ -1,0 +1,152 @@
+{
+  "1": {
+    "data": {
+      "feed_guid": "f",
+      "title": "Album",
+      "feed_url": "https://feed.example/rss",
+      "copy_count": 0,
+      "created_at": 0,
+      "updated_at": 0,
+      "explicit": false,
+      "release_kind": "album",
+      "release_artist": "Band",
+      "release_artist_source": "itunes_author",
+      "publisher_feed_guid": "artist",
+      "image_url": "https://img.example/album",
+      "tracks": [
+        {
+          "track_guid": "a",
+          "title": "Entry a",
+          "duration_secs": 10,
+          "image_url": "https://img.example/a"
+        },
+        {
+          "track_guid": "b",
+          "title": "Entry b",
+          "duration_secs": 10,
+          "image_url": "https://img.example/b"
+        }
+      ],
+      "source_links": [
+        {
+          "entity_id": "f",
+          "entity_type": "feed",
+          "extraction_path": "funding",
+          "link_type": "funding",
+          "observed_at": 0,
+          "position": 4,
+          "source": "rss",
+          "url_scheme_added": false,
+          "url": "https://four.example",
+          "label": "Support 4"
+        },
+        {
+          "entity_id": "f",
+          "entity_type": "feed",
+          "extraction_path": "funding",
+          "link_type": "funding",
+          "observed_at": 0,
+          "position": 1,
+          "source": "rss",
+          "url_scheme_added": false,
+          "url": "ftp://bad.example",
+          "label": "Support 1"
+        },
+        {
+          "entity_id": "f",
+          "entity_type": "feed",
+          "extraction_path": "funding",
+          "link_type": "funding",
+          "observed_at": 0,
+          "position": 3,
+          "source": "rss",
+          "url_scheme_added": false,
+          "url": "https://three.example",
+          "label": "Support 3"
+        },
+        {
+          "entity_id": "f",
+          "entity_type": "feed",
+          "extraction_path": "funding",
+          "link_type": "funding",
+          "observed_at": 0,
+          "position": 0,
+          "source": "rss",
+          "url_scheme_added": false,
+          "url": "https://zero.example",
+          "label": "Support 0"
+        },
+        {
+          "entity_id": "f",
+          "entity_type": "feed",
+          "extraction_path": "funding",
+          "link_type": "funding",
+          "observed_at": 0,
+          "position": 2,
+          "source": "rss",
+          "url_scheme_added": false,
+          "url": "https://two.example",
+          "label": "Support 2"
+        }
+      ]
+    },
+    "pagination": {
+      "has_more": false,
+      "cursor": null
+    },
+    "meta": {
+      "api_version": "1",
+      "node_pubkey": "node"
+    }
+  },
+  "2": {
+    "data": {
+      "feed_guid": "f",
+      "track_guid": "a",
+      "title": "A",
+      "feed_title": "Album",
+      "created_at": 0,
+      "updated_at": 0,
+      "explicit": false,
+      "track_artist": "Singer",
+      "release_artist": "Wrong artist",
+      "duration_secs": 60,
+      "enclosure_url": "https://audio.example/a",
+      "track_image_url": "https://img.example/track",
+      "image_url": "ignored",
+      "feed_image_url": "ignored"
+    },
+    "pagination": {
+      "has_more": false,
+      "cursor": null
+    },
+    "meta": {
+      "api_version": "1",
+      "node_pubkey": "node"
+    }
+  },
+  "3": {
+    "data": {
+      "feed_guid": "f",
+      "track_guid": "b",
+      "title": "B",
+      "feed_title": "Album",
+      "created_at": 0,
+      "updated_at": 0,
+      "explicit": false,
+      "track_artist": null,
+      "release_artist": "Wrong artist",
+      "duration_secs": 60,
+      "enclosure_url": "https://audio.example/b",
+      "feed_image_url": "https://img.example/feed"
+    },
+    "pagination": {
+      "has_more": false,
+      "cursor": null
+    },
+    "meta": {
+      "api_version": "1",
+      "node_pubkey": "node"
+    }
+  }
+}

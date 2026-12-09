@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.ui
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -30,7 +31,11 @@ import org.rainbrook.rainbrook.R
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun TrackArtwork(
-    url: String?, size: Dp = 240.dp, shape: Shape = MaterialTheme.shapes.small,
+    url: String?,
+    modifier: Modifier = Modifier,
+    size: Dp = 240.dp,
+    shape: Shape = MaterialTheme.shapes.small,
+    colorFilter: ColorFilter? = null,
     placeholder: @Composable () -> Unit = {
         Icon(painterResource(R.drawable.sensors_default), null,
             modifier = Modifier.size(size), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -49,14 +54,15 @@ fun TrackArtwork(
             }, MoreExecutors.directExecutor())
         }
     }
-    Box(Modifier.size(size).clip(shape)) {
+    Box(modifier.size(size).clip(shape)) {
         placeholder()
         bitmap?.let {
             Image(
                 bitmap = it.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size).clip(shape),
+                modifier = Modifier.matchParentSize().clip(shape),
+                colorFilter = colorFilter,
             )
         }
     }

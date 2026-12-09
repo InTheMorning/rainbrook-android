@@ -151,3 +151,16 @@ class ArtistNamesBinding(private val list: ArtistNamesList) : ListBinding<Artist
     override fun resumed(nowMs: ULong) = ArtistNamesEvent.AppResumed(nowMs)
     override fun isClosed(event: ArtistNamesEvent) = event == ArtistNamesEvent.Closed
 }
+
+class FeedPageBinding(private val page: FeedPage) : ListBinding<FeedPageEvent, FeedPageView> {
+    override fun update(event: FeedPageEvent) = page.update(event)
+    override fun view() = page.view()
+    override fun close() = page.close()
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        FeedPageEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = FeedPageEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = FeedPageEvent.Clock(nowMs)
+    override fun paused() = FeedPageEvent.AppPaused
+    override fun resumed(nowMs: ULong) = FeedPageEvent.AppResumed(nowMs)
+    override fun isClosed(event: FeedPageEvent) = event == FeedPageEvent.Closed
+}

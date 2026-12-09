@@ -2,6 +2,8 @@ package org.rainbrook.rainbrook
 
 import android.content.ComponentName
 import android.os.Bundle
+import androidx.core.net.toUri
+import org.rainbrook.rainbrook.page.PageQueue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,6 +30,7 @@ class MainActivity : ComponentActivity() {
     private var track by mutableStateOf<ShownTrack?>(null)
     private var station by mutableStateOf(Station.all.first())
     private var sourceLoaded by mutableStateOf(false)
+    private var stationSource by mutableStateOf(true)
     private var playerRequest by mutableStateOf(false)
 
     companion object { const val OPEN_PLAYER = "org.rainbrook.rainbrook.OPEN_PLAYER" }
@@ -54,10 +57,12 @@ class MainActivity : ComponentActivity() {
                     state = state,
                     track = track,
                     sourceLoaded = sourceLoaded,
+                    stationSource = stationSource,
                     playerRequest = playerRequest,
                     onPlayerRequestHandled = { playerRequest = false },
                     onStation = ::onStation,
                     onMainAction = ::onMainAction,
+                    onPlayQueue = ::playQueue,
                 )
             }
         }
@@ -103,6 +108,7 @@ class MainActivity : ComponentActivity() {
 
     private fun update(player: Player) {
         sourceLoaded = player.currentMediaItem != null
+        stationSource = !sourceLoaded || Station.byId(player.currentMediaItem?.mediaId) != null
         Station.byId(player.currentMediaItem?.mediaId)?.let { station = it }
         state = PlaybackState.of(player.playbackState, player.playWhenReady, player.playerError != null)
         val metadata = player.mediaMetadata
@@ -117,7 +123,7 @@ class MainActivity : ComponentActivity() {
 
     /** Rainbrook ADR 0017: a tap on a station selects it and starts its playback. */
     private fun onStation(selected: Station) {
-        if (selected == station && state.stops) return
+        if (Station.byId(controller?.currentMediaItem?.mediaId) == selected && state.stops) return
         station = selected
         play(selected)
     }
@@ -129,7 +135,29 @@ class MainActivity : ComponentActivity() {
             player.clearMediaItems()
             return
         }
-        play(station)
+        if (player.currentMediaItem != null && Station.byId(player.currentMediaItem?.mediaId) == null) {
+            player.prepare()
+            player.play()
+        } else play(station)
+    }
+
+    private fun playQueue(queue: PageQueue) {
+        val player = controller ?: return
+        val items = queue.items.map { item ->
+            MediaItem.Builder()
+                .setMediaId("track:" + item.feedGuid + "/" + item.trackGuid)
+                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(item.audioUrl.toUri()).build())
+                .setMediaMetadata(MediaMetadata.Builder()
+                    .setTitle(item.title)
+                    .setArtist(item.artist.orEmpty())
+                    .setArtworkUri(item.imageUrl?.toUri())
+                    .setExtras(Bundle().apply { putBoolean(PlaybackService.EXTRA_SHOWN_TRACK, true) })
+                    .build())
+                .build()
+        }
+        player.setMediaItems(items, queue.start, 0)
+        player.prepare()
+        player.play()
     }
 
     private fun play(station: Station) {

@@ -44,7 +44,7 @@ fun EntityRow(
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
-            TrackArtwork(imageUrl, 48.dp, MaterialTheme.shapes.small) {
+            TrackArtwork(imageUrl, size = 48.dp, shape = MaterialTheme.shapes.small) {
                 Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant))
             }
         },

@@ -70,4 +70,6 @@
     <string name="note_releases">The releases that you added. A release streams. The icon shows a release that you downloaded for offline play.</string>
     <string name="note_artists">The artists of the items in your Library and the artists that you follow.</string>
     <string name="note_tracks">The tracks that you added, alone or with their release. A tap plays the track. A gray track cannot play.</string>
+    <string name="support_links">Support links</string>
+    <string name="try_again">Try Again</string>
 </resources>
