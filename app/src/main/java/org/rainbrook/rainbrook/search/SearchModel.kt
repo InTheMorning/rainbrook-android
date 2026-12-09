@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -31,13 +32,14 @@ class SearchModel(
     // The app supplies the process lifecycle. Tests supply a LifecycleRegistry.
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
     private val library: () -> List<SearchLibraryItem> = { emptyList() },
+    private val savedFilter: StateFlow<String> = MutableStateFlow(""),
 ) : ViewModel() {
     companion object {
-        fun create(): SearchModel {
+        fun create(savedFilter: StateFlow<String>): SearchModel {
             val transport = HttpUrlConnectionTransport()
             return SearchModel({ url, abort -> transport.get(url, "application/json", 15.0, abort) },
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle)
+                ProcessLifecycleOwner.get().lifecycle, savedFilter = savedFilter)
         }
     }
 
@@ -51,6 +53,7 @@ class SearchModel(
         viewModelScope, events, io)
     private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), get, clock,
         viewModelScope, events, io)
+    private var recentFilter: ListFilter? = null
     val recent = recentRunner.views
     val names = namesRunner.views
     private val namesPrefixState = MutableStateFlow<String?>(null)
@@ -95,6 +98,8 @@ class SearchModel(
         }
         lifecycle.addObserver(observer)
         val optionsStarted = CompletableDeferred<Unit>()
+        val waitForFilter = savedFilter.value.trim().isNotEmpty()
+        if (!waitForFilter) recentRunner.send(RecentFeedsEvent.Filter(null))
         viewModelScope.launch {
             val loaded = withContext(io) {
                 optionsStarted.complete(Unit)
@@ -113,18 +118,42 @@ class SearchModel(
                 viewModelScope, events, io)
             runner = current
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
+            var lastSent = savedFilter.value
+            sendFilter(lastSent, loaded)
+            if (waitForFilter) recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
             pending.forEach(current::send)
             pending.clear()
+            launch {
+                savedFilter.collect { text ->
+                    if (text != lastSent) {
+                        sendFilter(text, loaded)
+                        lastSent = text
+                    }
+                }
+            }
             current.views.collect { viewState.value = it }
         }
         viewModelScope.launch {
             optionsStarted.await()
-            recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
+            if (!waitForFilter) {
+                recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
+            }
         }
     }
 
     fun onText(value: String, cursor: Int = value.length) = change(value, cursor, false)
     fun submit(value: String) = change(value, value.length, true)
+
+    private fun sendFilter(text: String, options: NodeOptions) {
+        val filter = if (text.trim().isEmpty()) null else ListFilter(text, options.filterFields)
+        runner?.send(SearchListEvent.Filter(filter))
+        // The recent list can open before options load. An unchanged filter must not open its first page again.
+        if (filter != recentFilter) {
+            recentRunner.send(RecentFeedsEvent.Filter(filter))
+            recentFilter = filter
+        }
+        namesRunner.send(ArtistNamesEvent.Filter(filter))
+    }
 
     private fun updateFields() {
         fieldsState.value = fieldListRows(textState.value, cursor.toUInt(), SearchLibrary.ABSENT,

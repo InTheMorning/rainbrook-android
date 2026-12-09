@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import org.rainbrook.rainbrook.search.shownNote
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.AllSection
@@ -108,6 +109,7 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onPage: (Page) -> U
     val shown = if (selected == null) view.scopes else view.scopes.filter { it.scope == selected }
     val scopeView = shown.firstOrNull()
     val note = if (selected == null) view.all.note else scopeView?.note
+    val filterNote = if (selected == null) view.all.filter.shownNote() else scopeView?.filter?.shownNote()
     val groups = if (selected == null) allSections(libraryRows, view.all)
         else listOf(AllSection.Index(selected!!.title, scopeView?.rows ?: emptyList()))
     val empty = groups.all { section ->
@@ -243,6 +245,10 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onPage: (Page) -> U
         // Keep the list composed when the query is empty so its saved state remains available.
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             if (query.isEmpty()) {
+                recent.filter.shownNote()?.let { value -> item(key = "recent-filter") {
+                    Text(value, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } }
                 (recent.state as? ListState.Failed)?.let { failure -> item(key = "recent-failure") {
                     Text(failure.text, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } }
@@ -257,6 +263,10 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onPage: (Page) -> U
             } else {
                 // The list keeps this fixed first item in view, so rows that arrive later go in below it.
                 item(key = "top") { Spacer(Modifier.fillMaxWidth().height(1.dp)) }
+                filterNote?.let { value -> item(key = "filter") {
+                    Text(value, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } }
                 note?.let { value -> item(key = "note") {
                     Column(Modifier.padding(16.dp)) {
                         Text(value.title, style = MaterialTheme.typography.titleMedium)

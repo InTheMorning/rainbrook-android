@@ -4,6 +4,8 @@ import androidx.lifecycle.*
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -22,6 +24,7 @@ class SearchModelTest {
     private fun TestScope.withModel(
         started: Boolean = true,
         library: () -> List<SearchLibraryItem> = { emptyList() },
+        savedFilter: StateFlow<String> = MutableStateFlow(""),
         get: (String) -> HttpResult = { HttpResult(200, empty) },
         check: TestScope.(SearchModel, Owner) -> Unit,
     ) {
@@ -30,7 +33,8 @@ class SearchModelTest {
         val owner = Owner()
         owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
-        val model = SearchModel({ url, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, library)
+        val model = SearchModel({ url, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
+            owner.lifecycle, library, savedFilter)
         store.put("search", model)
         try { check(model, owner) } finally {
             store.clear()
@@ -141,6 +145,45 @@ class SearchModelTest {
             assertEquals(nodeOptionsUrl(base), urls.first())
             assertTrue(model.options.value!!.list.plan.searchMedium)
             assertTrue(urls.any { it.contains("/search?") })
+        }
+    }
+
+    @Test fun savedFilterAppliesBeforeSearchAndReopensAllListsWhenCleared() = runTest {
+        val urls = mutableListOf<String>()
+        val saved = MutableStateFlow("-host:wavlake.com")
+        val capabilities = """{"search_filters":{"feed":["not_host"],"track":["not_host"],"publisher":["not_host"]}}""".toByteArray()
+        withModel(savedFilter = saved, get = { url ->
+            urls.add(url)
+            HttpResult(200, if (url == nodeOptionsUrl(base)) capabilities else empty)
+        }) { model, _ ->
+            model.submit("rain")
+            runCurrent()
+            val searches = urls.filter { it.contains("/search?") }
+            assertEquals(3, searches.size)
+            assertTrue(searches.all { it.contains("not_host=wavlake.com") })
+            assertEquals(1, urls.count { it.contains("/feeds/recent") })
+            assertTrue(model.recent.value.filter is FilterState.Partial)
+            assertTrue(model.views.value.all.filter == FilterState.Full)
+            model.onText("artist:ab")
+            advanceTimeBy(500)
+            runCurrent()
+            assertEquals(1, urls.count { it.contains("/artist-names") })
+            assertTrue(model.names.value.filter is FilterState.Partial)
+            val count = urls.size
+            saved.value = ""
+            runCurrent()
+            val reopened = urls.drop(count)
+            assertEquals(3, reopened.count { it.contains("/search?") })
+            assertEquals(1, reopened.count { it.contains("/feeds/recent") })
+            assertEquals(1, reopened.count { it.contains("/artist-names") })
+            assertTrue(reopened.none { it.contains("not_host") })
+            assertEquals(FilterState.Off, model.recent.value.filter)
+            assertEquals(FilterState.Off, model.names.value.filter)
+            assertEquals(FilterState.Off, model.views.value.all.filter)
+            val clearedCount = urls.size
+            saved.value = ""
+            runCurrent()
+            assertEquals(clearedCount, urls.size)
         }
     }
 

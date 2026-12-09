@@ -15,17 +15,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.search.SavedFilterStore
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -81,7 +84,9 @@ fun AppFrame(
         }
     }
     val lists = Destination.entries.associateWith { rememberLazyListState() }
-    val searchModel: SearchModel = viewModel(factory = viewModelFactory { initializer { SearchModel.create() } })
+    val context = LocalContext.current.applicationContext
+    val savedFilter = remember(context) { SavedFilterStore.create(context) }
+    val searchModel: SearchModel = viewModel(factory = viewModelFactory { initializer { SearchModel.create(savedFilter.text) } })
     val scope = rememberCoroutineScope()
     val onBack: () -> Unit = { nav = nav.back().state }
     // Create new entries so each screen receives the current playback state.

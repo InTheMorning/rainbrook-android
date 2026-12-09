@@ -48,6 +48,11 @@ R-ANDROID-3).
   The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0004 R-NAV-4).
 - The model reads the node options before it opens the search list. The empty search shows recent releases.
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).
+- `SavedFilterStore` keeps the saved filter text (musicindex ADR 0128 R-QUERY-24). `SearchModel` gives it with the
+  `filterFields` of the node to the search, recent feeds and artist names lists. Search shows the note of a
+  `Partial` or `TooManyExclusions` state. The app has no settings field for the text yet. An app ADR gives its
+  place, label and help text after the operator selects a layout (musicindex ADR 0128 "What This Record Leaves
+  Open" item 2).
 
 ## The Design Rules
 
