@@ -40,6 +40,7 @@ import org.rainbrook.rainbrook.PlaybackState
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.Station
 import org.rainbrook.rainbrook.library.LibraryState
+import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.navigation.NavEffect
 import org.rainbrook.rainbrook.navigation.NavState
@@ -94,7 +95,13 @@ fun AppFrame(
     val context = LocalContext.current.applicationContext
     val savedFilter = remember(context) { SavedFilterStore.create(context) }
     val savedFilterText by savedFilter.text.collectAsState()
-    val searchModel: SearchModel = viewModel(factory = viewModelFactory { initializer { SearchModel.create(savedFilter.text) } })
+    lateinit var libraryContent: LibraryContent
+    val searchModel: SearchModel = viewModel(factory = viewModelFactory { initializer {
+        SearchModel.create(savedFilter.text) { libraryContent.search(it) }
+    } })
+    libraryContent = viewModel(factory = viewModelFactory { initializer {
+        LibraryContent.create(context, savedFilter.text, searchModel.options)
+    } })
     val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create() } })
     val scope = rememberCoroutineScope()
     val onBack: () -> Unit = {
@@ -110,23 +117,23 @@ fun AppFrame(
                     when (page) {
                         is Page.Root -> when (page.destination) {
                             Destination.Live -> LiveRoot(station, lists.getValue(Destination.Live), onStation)
-                            Destination.Search -> SearchRoot(searchModel, lists.getValue(Destination.Search), { nav = nav.push(it) })
+                            Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), { nav = nav.push(it) })
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText,
                                 onSavedFilter = { nav = nav.push(Page.SavedFilter) },
                                 onDiagnostics = { nav = nav.push(Page.Diagnostics) },
                             )
-                            Destination.Library -> LibraryRoot(library, lists.getValue(Destination.Library), { library = it }, { nav = nav.push(it) })
+                            Destination.Library -> LibraryRoot(library, libraryContent, lists.getValue(Destination.Library), { library = it }, { nav = nav.push(it) })
                         }
                         is Page.Release, is Page.Playlist -> {
                             val model = pageModels.model(page)
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(), onBack, model::retry,
-                                { nav = nav.push(it) }, onPlayQueue)
+                                { nav = nav.push(it) }, onPlayQueue, libraryContent, (page as? Page.Release)?.feedGuid)
                         }
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
                         Page.Diagnostics -> DiagnosticsScreen(onBack)
-                        else -> PageScreen(page, onBack)
+                        else -> PageScreen(page, onBack, libraryContent)
                     }
                 }
             },

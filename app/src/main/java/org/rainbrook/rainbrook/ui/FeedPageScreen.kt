@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageScreenState
@@ -45,7 +46,8 @@ import uniffi.musicindex_ffi.*
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Unit,
-    onOpen: (Page) -> Unit, onPlay: (PageQueue) -> Unit) {
+    onOpen: (Page) -> Unit, onPlay: (PageQueue) -> Unit, library: LibraryContent, feedGuid: String?) {
+    val containsFeed by remember(library, feedGuid) { library.containsFeed(feedGuid.orEmpty()) }.collectAsState(false)
     val dark = isSystemInDarkTheme()
     val resources = LocalResources.current
     val background = SuiteColors.value("background", dark)
@@ -101,6 +103,11 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                                             Spacer(Modifier.width(8.dp))
                                             Text(stringResource(R.string.action_play))
                                         }
+                                        PageAction.LIBRARY -> if (feedGuid != null) {
+                                            LibraryHeaderAction(containsFeed, state.canPlay,
+                                                { state.source?.let { library.add(LibraryAddTarget.ReleaseFeed(feedGuid), it) } },
+                                                { library.removeRelease(feedGuid) }, dark)
+                                        }
                                         PageAction.SUPPORT_LINKS -> SupportLinks(header.fundingLinks, dark)
                                         else -> Unit
                                     }
@@ -142,6 +149,12 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 else row.durationSecs?.let { seconds ->
                     Text(PlayTimeText.text(seconds.toDouble()), style = MaterialTheme.typography.bodySmall, color = secondary,
                         modifier = Modifier.semantics { contentDescription = PlayTimeText.spoken(seconds.toDouble(), resources) })
+                }
+                if (feedGuid != null) row.item?.let { track ->
+                    val containsTrack by remember(library, track.trackGuid) { library.containsTrack(track.trackGuid) }.collectAsState(false)
+                    LibraryTrackMenu(containsTrack,
+                        { state.source?.let { library.add(LibraryAddTarget.Track(track.feedGuid, track.trackGuid), it) } },
+                        { library.removeTrack(track.trackGuid) })
                 }
             }
         }
@@ -200,3 +213,37 @@ private fun HeaderGlow(url: String?, dark: Boolean, modifier: Modifier) {
     }
 }
 
+
+@Composable
+private fun LibraryHeaderAction(contains: Boolean, canAdd: Boolean, add: () -> Unit, remove: () -> Unit, dark: Boolean) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        if (contains) TintedButton({ expanded = true }, dark, plate = true) {
+            Icon(painterResource(R.drawable.check_default), null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.library_in))
+        } else Button(onClick = add, enabled = canAdd) {
+            Icon(painterResource(R.drawable.add_default), null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.library_add))
+        }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) },
+                onClick = { expanded = false; remove() })
+        }
+    }
+}
+
+@Composable
+private fun LibraryTrackMenu(contains: Boolean, add: () -> Unit, remove: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more))
+        }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text(stringResource(if (contains) R.string.library_remove else R.string.library_add)) },
+                onClick = { expanded = false; if (contains) remove() else add() })
+        }
+    }
+}

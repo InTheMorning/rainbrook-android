@@ -23,7 +23,7 @@ class SearchModelTest {
 
     private fun TestScope.withModel(
         started: Boolean = true,
-        library: () -> List<SearchLibraryItem> = { emptyList() },
+        onLibrarySearch: (String) -> Unit = {},
         savedFilter: StateFlow<String> = MutableStateFlow(""),
         get: (String) -> HttpResult = { HttpResult(200, empty) },
         check: TestScope.(SearchModel, Owner) -> Unit,
@@ -34,7 +34,7 @@ class SearchModelTest {
         owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
         val model = SearchModel({ url, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
-            owner.lifecycle, library, savedFilter)
+            owner.lifecycle, onLibrarySearch, savedFilter)
         store.put("search", model)
         try { check(model, owner) } finally {
             store.clear()
@@ -43,29 +43,14 @@ class SearchModelTest {
         }
     }
 
-    @Test fun libraryMatchesKeepSourceOrderAndClearWithTheQuery() = runTest {
-        val rows = listOf(
-            SearchLibraryItem("release:second", "Snow", "Beyoncé", ""),
-            SearchLibraryItem("track:other", "Rain", "Other Artist", "Storm"),
-            SearchLibraryItem("releaseTrack:first:one", "Wind", "Beyoncé", "First"),
-        )
-        withModel(library = { rows }) { model, _ ->
-            assertTrue(model.libraryRows.value.isEmpty())
+    @Test fun sendsLibrarySearchTextForTypingSubmitAndClear() = runTest {
+        val texts = mutableListOf<String>()
+        withModel(onLibrarySearch = { texts.add(it) }) { model, _ ->
             model.onText("  artist:Beyonce  ")
-            assertEquals(listOf(rows[0], rows[2]), model.libraryRows.value)
             model.onText("")
-            assertTrue(model.libraryRows.value.isEmpty())
             model.submit("Beyonce")
-            assertEquals(listOf(rows[0], rows[2]), model.libraryRows.value)
             model.onText("   ")
-            assertTrue(model.libraryRows.value.isEmpty())
-        }
-    }
-
-    @Test fun absentLibrarySourceHasNoMatches() = runTest {
-        withModel { model, _ ->
-            model.onText("artist:Beyonce")
-            assertTrue(model.libraryRows.value.isEmpty())
+            assertEquals(listOf("  artist:Beyonce  ", "", "Beyonce", "   "), texts)
         }
     }
 

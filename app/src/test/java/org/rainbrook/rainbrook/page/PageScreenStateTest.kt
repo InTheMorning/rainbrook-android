@@ -24,6 +24,6 @@ class PageScreenStateTest {
         assertEquals("An unusual artist fallback", screen.rows.first().artist)
         assertEquals(view.state, screen.state)
         assertEquals(view.canPlay, screen.canPlay)
-        assertEquals(listOf(PageAction.SUPPORT_LINKS, PageAction.PLAY), screen.actions)
+        assertEquals(listOf(PageAction.LIBRARY, PageAction.SUPPORT_LINKS, PageAction.PLAY), screen.actions)
     }
 }

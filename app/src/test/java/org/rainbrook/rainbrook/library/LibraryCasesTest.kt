@@ -1,0 +1,394 @@
+// Runs the shared Library cases through the Kotlin binding.
+// Uses ffi/tests/kotlin/library/LibraryCases.kt of musicindex-lib at 6db8dff.
+package org.rainbrook.rainbrook.library
+
+import java.io.File
+import org.junit.Test
+import org.junit.Assert.*
+import org.json.JSONArray
+import org.json.JSONObject
+import uniffi.musicindex_ffi.*
+
+private fun JSONObject.optional(key: String): Any? = if (isNull(key)) null else get(key)
+private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+private fun kind(value: String): FollowKind = when (value) {
+    "artistName" -> FollowKind.ARTIST_NAME
+    "artistPublisher" -> FollowKind.ARTIST_PUBLISHER
+    "playlist" -> FollowKind.PLAYLIST
+    "curator" -> FollowKind.CURATOR
+    else -> error("Unknown follow kind: $value")
+}
+private fun kindText(value: FollowKind): String = when (value) {
+    FollowKind.ARTIST_NAME -> "artistName"
+    FollowKind.ARTIST_PUBLISHER -> "artistPublisher"
+    FollowKind.PLAYLIST -> "playlist"
+    FollowKind.CURATOR -> "curator"
+}
+private fun follow(v: JSONObject) = Follow(kind(v.getString("kind")), v.getString("key"), v.getString("name"))
+private fun obj(v: Follow): JSONObject = JSONObject().put("kind", kindText(v.kind)).put("key", v.key).put("name", v.name)
+private fun opaque(v: Any?): String? = when (v) {
+    null -> null
+    is String -> JSONObject.quote(v)
+    else -> v.toString()
+}
+private fun parsed(v: String?): Any? = v?.let { org.json.JSONTokener(it).nextValue() }
+private fun libraryPublisher(v: JSONObject) = LibraryPublisher(
+    publisherFeedGuid = v.optional("publisher_feed_guid") as? String,
+    remoteFeedTitle = v.optional("remote_feed_title") as? String,
+    direction = v.optional("direction") as? String,
+    musicFeedGuid = v.optional("music_feed_guid") as? String,
+    remoteReleaseArtist = v.optional("remote_release_artist") as? String,
+    remoteReleaseArtistSource = v.optional("remote_release_artist_source") as? String,
+    twoWayValidated = v.optional("two_way_validated") as? Boolean,
+    roleAgreement = v.optional("role_agreement") as? String,
+    publisherRel = v.optional("publisher_rel") as? String,
+    musicRel = v.optional("music_rel") as? String,
+)
+private fun obj(v: LibraryPublisher): JSONObject = JSONObject().apply {
+    put("publisher_feed_guid", v.publisherFeedGuid)
+    put("remote_feed_title", v.remoteFeedTitle)
+    put("direction", v.direction)
+    put("music_feed_guid", v.musicFeedGuid)
+    put("remote_release_artist", v.remoteReleaseArtist)
+    put("remote_release_artist_source", v.remoteReleaseArtistSource)
+    put("two_way_validated", v.twoWayValidated)
+    put("role_agreement", v.roleAgreement)
+    put("publisher_rel", v.publisherRel)
+    put("music_rel", v.musicRel)
+}
+private fun libraryArtistInputs(v: JSONObject) = LibraryArtistInputs(
+    releaseArtist = v.optional("releaseArtist") as? String,
+    releaseArtistSource = v.optional("releaseArtistSource") as? String,
+    publishers = v.getJSONArray("publishers").objects().map(::libraryPublisher),
+)
+private fun obj(v: LibraryArtistInputs): JSONObject = JSONObject().apply {
+    put("releaseArtist", v.releaseArtist)
+    put("releaseArtistSource", v.releaseArtistSource)
+    put("publishers", JSONArray(v.publishers.map(::obj)))
+}
+private fun libraryTrack(v: JSONObject) = LibraryTrack(
+    feedGuid = v.getString("feedGuid"),
+    trackGuid = v.getString("trackGuid"),
+    title = v.getString("title"),
+    artist = v.getString("artist"),
+    artistInputs = (v.optional("artistInputs") as? JSONObject)?.let(::libraryArtistInputs),
+    releaseTitle = v.getString("releaseTitle"),
+    typeWord = v.getString("typeWord"),
+    releaseKind = v.optional("releaseKind") as? String,
+    trackCount = (v.optional("trackCount") as? Number)?.toLong(),
+    source = opaque(v.optional("source")),
+    medium = v.optional("medium") as? String,
+    podcastGuid = v.optional("podcastGuid") as? String,
+    valueBlocks = opaque(v.optional("valueBlocks")),
+    releaseDate = (v.optional("releaseDate") as? Number)?.toLong(),
+    artworkUrl = v.optional("artworkURL") as? String,
+    durationSeconds = (v.optional("durationSeconds") as? Number)?.toLong(),
+    audioUrl = v.getString("audioURL"),
+    match = v.optional("match") as? String,
+    itemGuid = v.optional("itemGuid") as? String,
+    channelValueBlocks = opaque(v.optional("channelValueBlocks")),
+)
+private fun obj(v: LibraryTrack): JSONObject = JSONObject().apply {
+    put("feedGuid", v.feedGuid)
+    put("trackGuid", v.trackGuid)
+    put("title", v.title)
+    put("artist", v.artist)
+    put("artistInputs", v.artistInputs?.let(::obj))
+    put("releaseTitle", v.releaseTitle)
+    put("typeWord", v.typeWord)
+    put("releaseKind", v.releaseKind)
+    put("trackCount", v.trackCount)
+    put("source", parsed(v.source))
+    put("medium", v.medium)
+    put("podcastGuid", v.podcastGuid)
+    put("valueBlocks", parsed(v.valueBlocks))
+    put("releaseDate", v.releaseDate)
+    put("artworkURL", v.artworkUrl)
+    put("durationSeconds", v.durationSeconds)
+    put("audioURL", v.audioUrl)
+    put("match", v.match)
+    put("itemGuid", v.itemGuid)
+    put("channelValueBlocks", parsed(v.channelValueBlocks))
+}
+private fun libraryRelease(v: JSONObject) = LibraryRelease(
+    feedGuid = v.getString("feedGuid"),
+    title = v.getString("title"),
+    artist = v.getString("artist"),
+    artistInputs = (v.optional("artistInputs") as? JSONObject)?.let(::libraryArtistInputs),
+    typeWord = v.getString("typeWord"),
+    releaseKind = v.optional("releaseKind") as? String,
+    trackCount = (v.optional("trackCount") as? Number)?.toLong(),
+    source = opaque(v.optional("source")),
+    medium = v.optional("medium") as? String,
+    podcastGuid = v.optional("podcastGuid") as? String,
+    valueBlocks = opaque(v.optional("valueBlocks")),
+    releaseDate = (v.optional("releaseDate") as? Number)?.toLong(),
+    artworkUrl = v.optional("artworkURL") as? String,
+    tracks = v.getJSONArray("tracks").objects().map(::libraryTrack),
+)
+private fun obj(v: LibraryRelease): JSONObject = JSONObject().apply {
+    put("feedGuid", v.feedGuid)
+    put("title", v.title)
+    put("artist", v.artist)
+    put("artistInputs", v.artistInputs?.let(::obj))
+    put("typeWord", v.typeWord)
+    put("releaseKind", v.releaseKind)
+    put("trackCount", v.trackCount)
+    put("source", parsed(v.source))
+    put("medium", v.medium)
+    put("podcastGuid", v.podcastGuid)
+    put("valueBlocks", parsed(v.valueBlocks))
+    put("releaseDate", v.releaseDate)
+    put("artworkURL", v.artworkUrl)
+    put("tracks", JSONArray(v.tracks.map(::obj)))
+}
+private fun bytes(v: JSONObject, key: String, root: File): ByteArray? = when {
+    v.has(key + "_fixture") -> File(root, v.getString(key + "_fixture")).readBytes()
+    v.has(key + "_text") -> (v.optional(key + "_text") as? String)?.toByteArray()
+    v.has(key) -> v.get(key).toString().toByteArray()
+    else -> null
+}
+private fun event(v: JSONObject, root: File): LibraryEvent = when (v.getString("type")) {
+    "node_options" -> LibraryEvent.NodeOptions(nodeOptions(200u, v.getJSONObject("body").toString().toByteArray()))
+    "read_artist_facts" -> LibraryEvent.ReadArtistFacts(v.getLong("now_ms").toULong(), v.getLong("unix_secs"), v.getBoolean("refresh"))
+    "read_public_data" -> LibraryEvent.ReadPublicData(v.getLong("now_ms").toULong(), v.getLong("unix_secs"))
+    "filter" -> LibraryEvent.Filter(v.optJSONObject("filter")?.let { value ->
+        val fields = value.getJSONObject("fields")
+        val search = fields.getJSONObject("search")
+        val lists = fields.getJSONObject("lists")
+        ListFilter(value.getString("text"), FilterFields(
+            search.keys().asSequence().associateWith { key ->
+                search.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }
+            },
+            lists.keys().asSequence().associateWith { route ->
+                val types = lists.getJSONObject(route)
+                types.keys().asSequence().associateWith { key ->
+                    types.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }
+                }
+            }))
+    })
+    "read_followed_feeds" -> LibraryEvent.ReadFollowedFeeds(v.getLong("now_ms").toULong(), v.getLong("unix_secs"), v.getBoolean("refresh"))
+    "response" -> LibraryEvent.Response(v.getLong("request").toULong(), v.getInt("status").toUShort(), v.optional("retry_after") as? String, v.getJSONObject("body").toString().toByteArray(), v.getLong("now_ms").toULong())
+    "network_failed" -> LibraryEvent.NetworkFailed(v.getLong("request").toULong())
+    "clock" -> LibraryEvent.Clock(v.getLong("now_ms").toULong(), v.getLong("unix_secs"))
+    "add" -> LibraryEvent.Add(addItems(v.getJSONObject("items")))
+    "load" -> LibraryEvent.Load(bytes(v, "library", root), bytes(v, "follows", root))
+    "add_release" -> LibraryEvent.AddRelease(libraryRelease(v.getJSONObject("release")))
+    "add_track" -> LibraryEvent.AddTrack(libraryTrack(v.getJSONObject("track")))
+    "remove_release" -> LibraryEvent.RemoveRelease(v.getString("feed_guid"))
+    "remove_track" -> LibraryEvent.RemoveTrack(v.getString("track_guid"))
+    "set_artist_inputs" -> LibraryEvent.SetArtistInputs(v.getString("feed_guid"), libraryArtistInputs(v.getJSONObject("inputs")))
+    "follow" -> LibraryEvent.Follow(follow(v.getJSONObject("follow")))
+    "unfollow" -> LibraryEvent.Unfollow(kind(v.getString("kind")), v.getString("key"))
+    "sort" -> LibraryEvent.Sort(libraryList(v.getString("list")), sort(v.getString("sort")))
+    "saved_filter" -> LibraryEvent.SavedFilter(v.getString("text"))
+    "search" -> LibraryEvent.Search(v.getString("text"))
+    "search_message" -> LibraryEvent.SearchMessage(v.getBoolean("shown"))
+    "closed" -> LibraryEvent.Closed
+    "app_paused" -> LibraryEvent.AppPaused
+    "app_resumed" -> LibraryEvent.AppResumed
+    else -> error("Unknown Library event: $v")
+}
+private fun obj(e: LibraryEffect): JSONObject = when (e) {
+    is LibraryEffect.Send -> JSONObject().put("type", "send").put("request", e.request.toLong()).put("url", e.url)
+    is LibraryEffect.WakeAt -> JSONObject().put("type", "wake_at").put("at_ms", e.atMs.toLong())
+    is LibraryEffect.SaveLibrary -> JSONObject().put("type", "save_library").put("json", JSONObject(String(e.json)))
+    is LibraryEffect.SaveFollows -> JSONObject().put("type", "save_follows").put("json", JSONObject(String(e.json)))
+}
+private fun normalized(v: Any?): Any? = when (v) {
+    is JSONObject -> v.keys().asSequence().associateWith { normalized(v.get(it)) }
+    is JSONArray -> (0 until v.length()).map { normalized(v.get(it)) }
+    is Number -> java.math.BigDecimal(v.toString()).stripTrailingZeros()
+    JSONObject.NULL -> null
+    else -> v
+}
+private fun libraryList(s: String): LibraryList = when(s) {
+    "Artists" -> LibraryList.ARTISTS; "Releases" -> LibraryList.RELEASES; "Tracks" -> LibraryList.TRACKS; "Playlists" -> LibraryList.PLAYLISTS; else -> error(s)
+}
+private fun sort(s: String): ListSort = when(s) {
+    "Newest" -> ListSort.NEWEST; "Oldest" -> ListSort.OLDEST; "AToZ" -> ListSort.A_TO_Z; "ZToA" -> ListSort.Z_TO_A; else -> error(s)
+}
+private fun sortText(s: ListSort): String = when(s) {
+    ListSort.NEWEST -> "Newest"; ListSort.OLDEST -> "Oldest"; ListSort.A_TO_Z -> "AToZ"; ListSort.Z_TO_A -> "ZToA"
+}
+private fun obj(r: LibraryArtistRow): JSONObject = JSONObject().apply {
+    put("id", r.id); put("title", r.title); put("artwork_url", r.artworkUrl ?: JSONObject.NULL)
+    put("kind", when(r.kind) { LibraryArtistKind.STATED -> "Stated"; LibraryArtistKind.INFERRED -> "Inferred"; LibraryArtistKind.NAMES -> "Names"; LibraryArtistKind.OTHER -> "Other"; LibraryArtistKind.NO_ARTIST -> "NoArtist" })
+    put("route", when(val route = r.route) {
+        null -> JSONObject.NULL
+        is LibraryArtistRoute.Name -> JSONObject().put("Name", JSONObject().put("key", route.key).put("name", route.name))
+        is LibraryArtistRoute.Publisher -> JSONObject().put("Publisher", JSONObject().put("feed_guid", route.feedGuid).put("name", route.name))
+    })
+    put("sort_date", r.sortDate ?: JSONObject.NULL)
+    put("feed_guids", JSONArray(r.feedGuids)); put("release_ids", JSONArray(r.releaseIds)); put("single_track_ids", JSONArray(r.singleTrackIds))
+}
+private fun obj(r: LibrarySearchRow): JSONObject = when(r) {
+    is LibrarySearchRow.Release -> JSONObject().put("kind", "release").put("id", r.id).put("release", obj(r.release)).put("matched_track", r.matchedTrack ?: JSONObject.NULL)
+    is LibrarySearchRow.Track -> JSONObject().put("kind", "track").put("id", r.id).put("track", obj(r.track))
+}
+private fun obj(v: LibraryListsView): JSONObject = JSONObject().apply {
+    put("sorts", JSONArray(v.sorts.map(::sortText))); put("releases", JSONArray(v.releases.map(::obj)))
+    put("public_rows", JSONArray(v.publicRows.map(::obj)))
+    put("tracks", JSONArray(v.tracks.map(::obj))); put("artists", JSONArray(v.artists.map(::obj)))
+    put("sections", JSONArray(v.sections.map { rows -> JSONArray(rows.map { JSONObject().put("letter", it.letter).put("ids", JSONArray(it.ids)) }) }))
+    put("missing", JSONArray(v.missing)); put("search", JSONArray(v.search.map(::obj))); put("search_missing", JSONArray(v.searchMissing))
+    put("needs_facts", v.needsFacts); put("missing_feed_guids", JSONArray(v.missingFeedGuids))
+}
+class LibraryCasesTest {
+    @Test fun sharedModelAndAddCases() {
+        check(libraryListSorts(LibraryList.ARTISTS).map(::sortText) == listOf("AToZ", "ZToA", "Newest", "Oldest"))
+        for (list in listOf(LibraryList.RELEASES, LibraryList.TRACKS)) check(libraryListSorts(list).map(::sortText) == listOf("Newest", "Oldest", "AToZ", "ZToA"))
+        val file = File(requireNotNull(System.getProperty("musicindex.libraryCases")))
+        val cases = JSONObject(file.readText()).getJSONArray("cases").objects() +
+            JSONObject(File(requireNotNull(file.parentFile), "library-list-cases.json").readText()).getJSONArray("cases").objects() +
+            JSONObject(File(requireNotNull(file.parentFile), "library-read-add-cases.json").readText()).getJSONArray("cases").objects() +
+            JSONObject(File(requireNotNull(file.parentFile), "library-public-cases.json").readText()).getJSONArray("cases").objects()
+        for (c in cases) {
+            LibraryModel.withBaseUrl("https://node.example").use { model ->
+                for ((index, step) in c.getJSONArray("steps").objects().withIndex()) {
+                    val effects = JSONArray(model.update(event(step.getJSONObject("event"), requireNotNull(file.parentFile))).map(::obj))
+                    val v = model.view()
+                    val actual = JSONObject().put("releases", JSONArray(v.releases.map(::obj)))
+                        .put("singleTracks", JSONArray(v.singleTracks.map(::obj))).put("follows", JSONArray(v.follows.map(::obj)))
+                        .put("allTracks", JSONArray(v.allTracks.map(::obj)))
+                    if (step.getJSONObject("view").has("followed_feeds_by_follow")) {
+                        actual.put("followed_feeds_by_follow", JSONArray(v.followedFeedsByFollow.map { JSONObject().put("kind", kindText(it.kind)).put("key", it.key).put("feed_guids", JSONArray(it.feedGuids)) }))
+                    }
+                    if (step.getJSONObject("view").has("followed_feeds")) {
+                        actual.put("followed_feeds", JSONArray(v.followedFeeds)).put("followed_feeds_state", state(v.followedFeedsState))
+                            .put("followed_feeds_read_at", v.followedFeedsReadAt ?: JSONObject.NULL).put("followed_feeds_is_due", v.followedFeedsIsDue)
+                    }
+                    if (step.getJSONObject("view").has("has_artist_facts")) {
+                        actual.put("has_artist_facts", v.hasArtistFacts).put("artist_facts_read_at", v.artistFactsReadAt ?: JSONObject.NULL)
+                            .put("artist_facts_state", state(v.artistFactsState)).put("has_public_data", v.hasPublicData)
+                            .put("curator_filter", filterState(v.curatorFilter)).put("public_filter", filterState(v.publicFilter))
+                    }
+                    if (step.getJSONObject("view").has("lists")) actual.put("lists", obj(v.lists))
+                    check(normalized(effects) == normalized(step.getJSONArray("effects"))) { "${c.getString("name")} step $index effects: $effects" }
+                    check(normalized(actual) == normalized(step.getJSONObject("view"))) { "${c.getString("name")} step $index view: $actual" }
+                    v.releases.forEach { check(model.containsFeed(it.feedGuid)) }
+                    v.allTracks.forEach { check(model.containsTrack(it.trackGuid)) }
+                    v.follows.forEach { check(model.isFollowed(it.kind, it.key)) }
+                    check(!model.containsFeed("absent-guid"))
+                    check(!model.containsTrack("absent-guid"))
+                    check(!model.isFollowed(FollowKind.CURATOR, "absent-guid"))
+                }
+            }
+        }
+        println("Library: ${cases.size} cases passed")
+        runAdds(JSONObject(File(requireNotNull(file.parentFile), "library-read-add-cases.json").readText()).getJSONArray("add_cases").objects())
+    }
+
+    @Test fun sharedTrackCases() {
+        val cases = JSONObject(File(requireNotNull(System.getProperty("musicindex.libraryTrackCases"))).readText()).getJSONArray("cases").objects()
+        for (case in cases) {
+            val v = case.getJSONObject("release")
+            val publishers = v.getJSONArray("publishers").objects().map { p ->
+                ReleasePublisherLink(p.getString("feed_guid"), p.optional("remote_feed_title") as? String,
+                    p.optional("remote_release_artist") as? String, p.optional("remote_release_artist_source") as? String,
+                    p.getBoolean("two_way_validated"), p.optional("role_agreement") as? String,
+                    p.optional("publisher_rel") as? String, p.optional("music_rel") as? String)
+            }
+            val release = FeedPageRelease(v.getString("feed_guid"), v.getString("title"),
+                (v.optional("release_date") as? Number)?.toLong(), v.optional("image_url") as? String,
+                v.optional("release_kind") as? String, v.getLong("track_count").toULong(),
+                v.getString("type_word"), v.optional("release_artist") as? String,
+                v.optional("release_artist_source") as? String, publishers)
+            val actual = feedPageLibraryTrack(queueItem(case.getJSONObject("item")), release)
+            val expected = case.getJSONObject("expected")
+            assertEquals(case.getString("name"), queueItem(expected), FeedPageItem(actual.feedGuid,
+                actual.trackGuid, actual.title, actual.artist, actual.imageUrl, actual.audioUrl, actual.durationSecs))
+        }
+    }
+
+}
+
+private fun state(s: ListState): JSONObject = when(s) {
+    ListState.Idle -> JSONObject().put("type", "idle")
+    ListState.Loading -> JSONObject().put("type", "loading")
+    is ListState.Paused -> JSONObject().put("type", "paused").put("until_ms", s.untilMs.toLong())
+    is ListState.Failed -> JSONObject().put("type", "failed").put("text", s.text)
+}
+private fun addItems(v: JSONObject): LibraryAddItems = if (v.getString("type") == "release")
+    LibraryAddItems.Release(libraryRelease(v.getJSONObject("release"))) else LibraryAddItems.Tracks(v.getJSONArray("tracks").objects().map(::libraryTrack))
+private fun obj(v: LibraryAddItems): JSONObject = when(v) {
+    is LibraryAddItems.Release -> JSONObject().put("type", "release").put("release", obj(v.release))
+    is LibraryAddItems.Tracks -> JSONObject().put("type", "tracks").put("tracks", JSONArray(v.tracks.map(::obj)))
+}
+private fun page(script: JSONObject): FeedPageView = FeedPage("https://node.example").use { page ->
+    var effects = page.update(FeedPageEvent.Open(FeedPageKind.RELEASE, script.getString("feed_guid"), script.optional("track_guid") as? String))
+    for (response in script.getJSONArray("responses").objects()) {
+        val request = effects.single() as ListEffect.Send
+        if (response.has("url")) check(request.url == response.getString("url"))
+        val body = response.optJSONObject("body") ?: response
+        effects = page.update(FeedPageEvent.Response(request.request, response.optInt("status", 200).toUShort(), null, body.toString().toByteArray(), 0u))
+    }
+    check(effects.isEmpty())
+    page.view()
+}
+private fun queueItem(v: JSONObject) = FeedPageItem(v.getString("feed_guid"), v.getString("track_guid"), v.getString("title"), v.optional("artist") as? String,
+    v.optional("image_url") as? String, v.getString("audio_url"), (v.optional("duration_secs") as? Number)?.toLong())
+private fun runAdds(cases: List<JSONObject>) {
+    for (c in cases) {
+        val pages = c.getJSONArray("pages").objects().map(::page)
+        val v = c.getJSONObject("target")
+        try {
+            val result = if (v.getString("type") == "queue") LibraryAddItems.Tracks(libraryAddTracks(c.getJSONArray("queue").objects().map(::queueItem), pages))
+            else {
+                val target = when(v.getString("type")) {
+                    "release" -> LibraryAddTarget.Release(libraryRelease(v.getJSONObject("release")))
+                    "tracks" -> LibraryAddTarget.Tracks(v.getJSONArray("tracks").objects().map(::libraryTrack))
+                    "release_feed" -> LibraryAddTarget.ReleaseFeed(v.getString("feed_guid"))
+                    "track" -> LibraryAddTarget.Track(v.getString("feed_guid"), v.getString("track_guid"))
+                    else -> error("Unknown add target")
+                }
+                libraryAddItems(target, pages.firstOrNull())
+            }
+            check(!c.has("error"))
+            check(normalized(obj(result)) == normalized(c.getJSONObject("expected"))) { "Add case: $c, result: ${obj(result)}" }
+        } catch (error: LibraryAddException) {
+            val name = when(error) {
+                is LibraryAddException.UnplayableRelease -> "unplayable_release"
+                is LibraryAddException.UnresolvedTrack -> "unresolved_track"
+                else -> throw error
+            }
+            check(name == c.getString("error")) { "Add error: $c" }
+        }
+    }
+    println("Library add: ${cases.size} cases passed")
+}
+
+private fun obj(v: LibraryCuratorData): JSONObject = JSONObject().apply {
+    put("roles", JSONArray(v.roles)); put("feed_guid", v.feedGuid); put("title", v.title); put("label", v.label)
+    put("role", v.role ?: JSONObject.NULL); put("count", v.count ?: JSONObject.NULL)
+    put("count_text", v.countText ?: JSONObject.NULL); put("newest_playlist_at", v.newestPlaylistAt ?: JSONObject.NULL)
+}
+private fun obj(v: LibraryFollowRow): JSONObject = JSONObject().apply {
+    put("id", v.id); put("follow", obj(v.follow)); put("title", v.title); put("sort_name", v.sortName)
+    put("sort_date", v.sortDate ?: JSONObject.NULL); put("curator", v.curator?.let(::obj) ?: JSONObject.NULL)
+    put("note", v.note ?: JSONObject.NULL); put("artwork_url", v.artworkUrl ?: JSONObject.NULL); put("is_followed", v.isFollowed)
+    put("route", JSONObject().put("kind", kindText(v.route.kind)).put("key", v.route.key).put("name", v.route.name))
+}
+private fun filterState(v: FilterState): JSONObject = when(v) {
+    FilterState.Off -> JSONObject().put("type", "off")
+    FilterState.Full -> JSONObject().put("type", "full")
+    is FilterState.Partial -> JSONObject().put("type", "partial").put("missing", JSONArray(v.missing)).put("note", v.note)
+    FilterState.NoRow -> JSONObject().put("type", "no_row")
+    is FilterState.TooManyExclusions -> JSONObject().put("type", "too_many_exclusions").put("note", v.note)
+}
+
+
+class LibraryCompatibilityTest {
+    @Test fun loadsCurrentIphoneLibraryWithoutLosingIdentities() {
+        val bytes = File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes()
+        val json = JSONObject(String(bytes))
+        LibraryModel().use { model ->
+            model.update(LibraryEvent.Load(bytes, null))
+            val view = model.view()
+            assertEquals(json.getJSONArray("releases").objects().map { it.getString("feedGuid") },
+                view.releases.map { it.feedGuid })
+            assertEquals(json.getJSONArray("singleTracks").objects().map { it.getString("trackGuid") },
+                view.singleTracks.map { it.trackGuid })
+        }
+    }
+}

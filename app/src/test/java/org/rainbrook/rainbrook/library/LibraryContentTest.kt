@@ -1,0 +1,140 @@
+package org.rainbrook.rainbrook.library
+
+import androidx.lifecycle.*
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.rainbrook.rainbrook.relay.HttpResult
+import uniffi.musicindex_ffi.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LibraryContentTest {
+    @get:Rule val temporary = TemporaryFolder()
+    private class Owner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this)
+    }
+
+    @Test fun loadsSearchesSortsAndPersistsEditsThroughOneOwner() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val files = LibraryFiles(temporary.root)
+        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val store = ViewModelStore()
+        val options = MutableStateFlow<NodeOptions?>(null)
+        val filter = MutableStateFlow("")
+        val model = LibraryContent(files, { _, _ -> error("No request was expected") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
+            owner.lifecycle, filter, options)
+        store.put("library", model)
+        try {
+            runCurrent()
+            val release = model.views.value.releases.first()
+            val memberships = mutableListOf<Boolean>()
+            val collecting = backgroundScope.launch { model.containsFeed(release.feedGuid).collect { memberships.add(it) } }
+            model.search(release.title)
+            runCurrent()
+            assertTrue(model.views.value.lists.search.isNotEmpty())
+            assertTrue(memberships.isNotEmpty())
+            assertTrue(memberships.all { it })
+            model.sort(LibraryList.RELEASES, ListSort.Z_TO_A)
+            runCurrent()
+            assertEquals(ListSort.Z_TO_A, model.views.value.lists.sorts[1])
+            options.value = nodeOptions(200u, "{}".toByteArray())
+            filter.value = "-artist:\"${release.artist}\""
+            runCurrent()
+            LibraryModel.withBaseUrl("https://api.musicindex.org").use { expected ->
+                expected.update(LibraryEvent.Load(files.readLibrary(), files.readFollows()))
+                expected.update(LibraryEvent.SavedFilter(filter.value))
+                expected.update(LibraryEvent.Sort(LibraryList.RELEASES, ListSort.Z_TO_A))
+                assertEquals(expected.view().lists.releases, model.views.value.lists.releases)
+            }
+            model.removeRelease(release.feedGuid)
+            runCurrent()
+            assertEquals(false, memberships.last())
+            LibraryModel().use { restored ->
+                restored.update(LibraryEvent.Load(files.readLibrary(), files.readFollows()))
+                assertFalse(restored.containsFeed(release.feedGuid))
+            }
+            collecting.cancel()
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun followMembershipUsesBindingKeyRulesAndChangesWithTheView() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val store = ViewModelStore()
+        val model = LibraryContent(LibraryFiles(temporary.root), { _, _ -> HttpResult(200, "{}".toByteArray()) },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
+            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null))
+        store.put("library", model)
+        try {
+            val follow = Follow(FollowKind.CURATOR, "café", "Curator")
+            val values = mutableListOf<Boolean>()
+            val collecting = backgroundScope.launch { model.isFollowed(follow.copy(key = "cafe\u0301")).collect { values.add(it) } }
+            runCurrent()
+            assertEquals(false, values.last())
+            model.follow(follow)
+            runCurrent()
+            assertEquals(true, values.last())
+            model.unfollow(follow)
+            runCurrent()
+            assertEquals(false, values.last())
+            collecting.cancel()
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+    @Test fun processPauseDefersPublicReadsUntilResume() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        val store = ViewModelStore()
+        val urls = mutableListOf<String>()
+        val model = LibraryContent(LibraryFiles(temporary.root), { url, _ ->
+            urls.add(url)
+            HttpResult(200, "{\"data\":[],\"pagination\":{\"has_more\":false}}".toByteArray())
+        }, { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
+            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(nodeOptions(200u,
+                """{"capabilities":["playlist_links"],"include_params":{"feed_list":["link_facts"]}}""".toByteArray())))
+        store.put("library", model)
+        try {
+            model.shown(LibrarySegment.Playlists)
+            runCurrent()
+            assertTrue(urls.isEmpty())
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertTrue(urls.isNotEmpty())
+            val count = urls.size
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            model.shown(LibrarySegment.Playlists)
+            runCurrent()
+            assertEquals(count, urls.size)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertTrue(urls.size > count)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+}

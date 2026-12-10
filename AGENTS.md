@@ -37,11 +37,16 @@ R-ANDROID-3).
 - ADR 0004 gives the navigation of design B: the destinations **Live**, **Library**, **Settings** and **Search**,
   the mini player, the player screen and the back behavior. Each destination has its own saved stack. Diagnostics
   shows the binding probe.
-- The Library root has the four segments and the Sort and View menu of ADR 0004 R-NAV-13. The app has no Library
-  content, no playlist and no queue. ADR 0004 R-NAV-14 gives the rules for that content.
-- Under the scope **All**, `SearchModel` matches the Library rows with `libraryMatch` of the binding, and the
-  Library section goes first (ADR 0004 R-NAV-14 item 2). The Library source gives no rows until the Library content
-  ships.
+- `LibraryContent` owns one `LibraryModel` of the binding for the app (musicindex ADR 0117 and ADR 0125).
+  `LibraryBinding` uses `ListRunner` for requests and timers. `LibraryFiles` writes `library.json` and `follows.json`
+  atomically in `filesDir` (musicindex ADR 0121 R-IO-1).
+- The Library root shows the release, artist, track and public follow lists of `LibraryView` in model sequence.
+  The model owns sorting and the saved filter (musicindex ADR 0128 R-QUERY-27). The Show and View selections stay
+  in `LibraryState` (ADR 0004 R-NAV-13). The app has no downloads, private feed content, personal playlist or queue editor.
+- The release page adds and removes releases and tracks through the binding. Curator and artist publisher title
+  pages have the Follow button. Their full page content is not in the app.
+- In **All**, Search shows `LibraryView.lists.search` first when it has rows (ADR 0004 R-NAV-14 item 2).
+  `SearchModel` sends the text to `LibraryContent`. The binding selects the Library rows.
 - Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).
   `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list and artist names list.
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.

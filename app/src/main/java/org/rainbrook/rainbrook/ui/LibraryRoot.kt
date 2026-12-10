@@ -37,12 +37,18 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
-import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryShow
-import org.rainbrook.rainbrook.library.LibrarySort
+import uniffi.musicindex_ffi.ListSort
 import org.rainbrook.rainbrook.library.LibraryState
-import org.rainbrook.rainbrook.library.LibraryView
+import org.rainbrook.rainbrook.library.LibraryLayout
+import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.list
+import org.rainbrook.rainbrook.library.listIndex
+import uniffi.musicindex_ffi.LibraryArtistRoute
+import uniffi.musicindex_ffi.FollowKind
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import org.rainbrook.rainbrook.library.MenuEntry
 import org.rainbrook.rainbrook.library.MenuGroup
 import org.rainbrook.rainbrook.library.PlaylistSection
@@ -52,20 +58,30 @@ import org.rainbrook.rainbrook.navigation.Page
 @Composable
 fun LibraryRoot(
     state: LibraryState,
+    content: LibraryContent,
     listState: LazyListState,
     onState: (LibraryState) -> Unit,
     onPage: (Page) -> Unit,
 ) {
+    val view by content.views.collectAsState()
+    val rows = view.lists
+    LaunchedEffect(state.segment) { content.shown(state.segment) }
     var menuOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.destination_library, actions = {
-            if (state.hasRows) TextButton(onClick = {}) { Text(stringResource(R.string.select)) }
+            val hasRows = when (state.segment) {
+                LibrarySegment.Releases -> rows.releases.isNotEmpty()
+                LibrarySegment.Artists -> rows.artists.isNotEmpty()
+                LibrarySegment.Tracks -> rows.tracks.isNotEmpty()
+                LibrarySegment.Playlists -> rows.publicRows.isNotEmpty()
+            }
+            if (hasRows) TextButton(onClick = {}) { Text(stringResource(R.string.select)) }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(painterResource(R.drawable.sort_default), stringResource(R.string.sort_and_view))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    state.menu.forEachIndexed { index, group ->
+                    state.menu(rows.sorts[state.segment.listIndex]).forEachIndexed { index, group ->
                         if (index > 0) HorizontalDivider()
                         Text(
                             stringResource(group.group.title),
@@ -77,7 +93,8 @@ fun LibraryRoot(
                             DropdownMenuItem(
                                 text = { Text(stringResource(entry.title)) },
                                 onClick = {
-                                    onState(state.choose(entry))
+                                    if (entry is MenuEntry.Sort) content.sort(state.segment.list, entry.value)
+                                    else onState(state.choose(entry))
                                     menuOpen = false
                                 },
                                 leadingIcon = if (entry == group.selected) {
@@ -100,39 +117,72 @@ fun LibraryRoot(
             }
         }
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-            items(state.items) { item ->
-                when (item) {
-                    LibraryItem.AddPrivateFeed -> ListItem(
-                        modifier = Modifier.clickable(role = Role.Button) { onPage(Page.AddPrivateFeed) },
-                        headlineContent = {
-                            Text(stringResource(R.string.add_private_feed_row), color = MaterialTheme.colorScheme.primary)
-                        },
-                    )
-                    is LibraryItem.SectionHeading -> Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(item.section.title),
-                            modifier = Modifier.weight(1f).semantics { heading() },
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        if (item.hasNew) TextButton(onClick = { onPage(Page.NewPlaylist) }) {
-                            Icon(painterResource(R.drawable.add_default), null)
-                            Text(stringResource(R.string.new_action))
+            fun letter(id: String): String = rows.sections.getOrNull(state.segment.listIndex)
+                ?.firstOrNull { it.ids.firstOrNull() == id }?.letter.orEmpty()
+            fun androidx.compose.foundation.lazy.LazyListScope.heading(text: String) {
+                if (text.isNotEmpty()) item { Text(text, Modifier.padding(16.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium) }
+            }
+            fun androidx.compose.foundation.lazy.LazyListScope.note(empty: Boolean) {
+                if (empty && state.segment != LibrarySegment.Playlists) item {
+                    Text(stringResource(when (state.segment) {
+                        LibrarySegment.Releases -> R.string.note_releases
+                        LibrarySegment.Artists -> R.string.note_artists
+                        else -> R.string.note_tracks
+                    }), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            when (state.segment) {
+                LibrarySegment.Releases -> {
+                    item { ListItem(modifier = Modifier.clickable(role = Role.Button) { onPage(Page.AddPrivateFeed) }) {
+                        Text(stringResource(R.string.add_private_feed_row), color = MaterialTheme.colorScheme.primary)
+                    } }
+                    rows.releases.forEach { row ->
+                        heading(letter(row.feedGuid))
+                        item(key = row.feedGuid) { LibraryReleaseRow(row) { onPage(Page.Release(row.feedGuid, row.title)) } }
+                    }
+                    note(rows.releases.isEmpty())
+                }
+                LibrarySegment.Tracks -> {
+                    rows.tracks.forEach { row ->
+                        heading(letter(row.trackGuid))
+                        item(key = row.trackGuid) { LibraryTrackRow(row) { onPage(Page.Release(row.feedGuid, row.releaseTitle)) } }
+                    }
+                    note(rows.tracks.isEmpty())
+                }
+                LibrarySegment.Artists -> {
+                    rows.artists.forEach { row ->
+                        heading(letter(row.id))
+                        item(key = row.id) { EntityRow(row.title, null, false, row.artworkUrl, null, null, null) {
+                            (row.route as? LibraryArtistRoute.Publisher)?.let { onPage(Page.ArtistPublisher(it.feedGuid, it.name)) }
+                        } }
+                    }
+                    note(rows.artists.isEmpty())
+                }
+                LibrarySegment.Playlists -> {
+                    PlaylistSection.entries.forEach { section ->
+                        item { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(section.title), Modifier.weight(1f).semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium)
+                            if (section == PlaylistSection.YourPlaylists) TextButton(onClick = { onPage(Page.NewPlaylist) }) {
+                                Icon(painterResource(R.drawable.add_default), null)
+                                Text(stringResource(R.string.new_action))
+                            }
+                        } }
+                        val publicRows = when (section) {
+                            PlaylistSection.YourPlaylists -> emptyList()
+                            PlaylistSection.CuratorsYouFollow -> rows.publicRows.filter { it.follow.kind == FollowKind.CURATOR }
+                            PlaylistSection.PublicPlaylists -> rows.publicRows.filter { it.follow.kind == FollowKind.PLAYLIST }
+                        }
+                        items(publicRows, key = { it.id }) { row ->
+                            EntityRow(row.title, row.note, false, row.artworkUrl, null, row.curator?.label, null) {
+                                onPage(if (row.route.kind == FollowKind.CURATOR) Page.Curator(row.route.key, row.route.name)
+                                    else Page.Playlist(row.route.key, row.route.name))
+                            }
                         }
                     }
-                    is LibraryItem.Note -> Text(
-                        stringResource(when (item.segment) {
-                            LibrarySegment.Releases -> R.string.note_releases
-                            LibrarySegment.Artists -> R.string.note_artists
-                            LibrarySegment.Tracks -> R.string.note_tracks
-                            LibrarySegment.Playlists -> error("Playlists has no note")
-                        }),
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }
@@ -154,10 +204,10 @@ private val MenuGroup.title: Int get() = when (this) {
 
 private val MenuEntry.title: Int get() = when (this) {
     is MenuEntry.Sort -> when (value) {
-        LibrarySort.Newest -> R.string.sort_newest
-        LibrarySort.Oldest -> R.string.sort_oldest
-        LibrarySort.AToZ -> R.string.sort_a_to_z
-        LibrarySort.ZToA -> R.string.sort_z_to_a
+        ListSort.NEWEST -> R.string.sort_newest
+        ListSort.OLDEST -> R.string.sort_oldest
+        ListSort.A_TO_Z -> R.string.sort_a_to_z
+        ListSort.Z_TO_A -> R.string.sort_z_to_a
     }
     is MenuEntry.Show -> when (value) {
         LibraryShow.AllReleases -> R.string.show_all_releases
@@ -165,8 +215,8 @@ private val MenuEntry.title: Int get() = when (this) {
         LibraryShow.PrivateFeedsOnly -> R.string.show_private_feeds_only
     }
     is MenuEntry.View -> when (value) {
-        LibraryView.Rows -> R.string.view_rows
-        LibraryView.Tiles -> R.string.view_tiles
+        LibraryLayout.Rows -> R.string.view_rows
+        LibraryLayout.Tiles -> R.string.view_tiles
     }
 }
 

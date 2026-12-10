@@ -31,15 +31,15 @@ class SearchModel(
     io: CoroutineDispatcher,
     // The app supplies the process lifecycle. Tests supply a LifecycleRegistry.
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
-    private val library: () -> List<SearchLibraryItem> = { emptyList() },
+    private val onLibrarySearch: (String) -> Unit = {},
     private val savedFilter: StateFlow<String> = MutableStateFlow(""),
 ) : ViewModel() {
     companion object {
-        fun create(savedFilter: StateFlow<String>): SearchModel {
+        fun create(savedFilter: StateFlow<String>, onLibrarySearch: (String) -> Unit): SearchModel {
             val transport = HttpUrlConnectionTransport()
             return SearchModel({ url, abort -> transport.get(url, "application/json", 15.0, abort) },
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, savedFilter = savedFilter)
+                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter)
         }
     }
 
@@ -60,8 +60,6 @@ class SearchModel(
     val namesPrefix = namesPrefixState.asStateFlow()
     private val textState = MutableStateFlow("")
     val text = textState.asStateFlow()
-    private val libraryRowsState = MutableStateFlow<List<SearchLibraryItem>>(emptyList())
-    val libraryRows = libraryRowsState.asStateFlow()
     private var cursor = 0
     private val fieldsState = MutableStateFlow(fieldListRows("", 0u, SearchLibrary.ABSENT, defaults.list.plan))
     val fields = fieldsState.asStateFlow()
@@ -145,7 +143,7 @@ class SearchModel(
     fun submit(value: String) = change(value, value.length, true)
 
     private fun sendFilter(text: String, options: NodeOptions) {
-        val filter = if (text.trim().isEmpty()) null else ListFilter(text, options.filterFields)
+        val filter = catalogFilter(text, options)
         runner?.send(SearchListEvent.Filter(filter))
         // The recent list can open before options load. An unchanged filter must not open its first page again.
         if (filter != recentFilter) {
@@ -190,13 +188,7 @@ class SearchModel(
         cursor = position
         updateFields()
         updateNames()
-        libraryRowsState.value = if (value.trim().isEmpty()) emptyList() else {
-            val items = library()
-            if (items.isEmpty()) emptyList() else {
-                val matches = libraryMatch(value, items).toSet()
-                items.filter { it.id in matches }
-            }
-        }
+        onLibrarySearch(value)
         typing?.cancel()
         delayState.value = false
         val query = value.trim()

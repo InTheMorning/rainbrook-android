@@ -19,7 +19,12 @@ class SearchSectionsTest {
     private val all = SearchListAllView(FilterState.Off, releases, tracks, publishers, null)
 
     @Test fun libraryPrecedesReleasesTracksAndPublishers() {
-        val library = listOf(SearchLibraryItem("release:local", "Local release", "Local artist", ""))
+        val library = LibraryModel().use { model ->
+            model.update(LibraryEvent.Load(java.io.File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
+            model.update(LibraryEvent.Search(model.view().releases.first().title))
+            model.view().lists.search
+        }
+        assertTrue(library.isNotEmpty())
         assertEquals(listOf(
             AllSection.Library(library),
             AllSection.Index(R.string.scope_releases, releases),

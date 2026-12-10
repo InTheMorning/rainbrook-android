@@ -77,4 +77,10 @@
     <string name="note_tracks">The tracks that you added, alone or with their release. A tap plays the track. A gray track cannot play.</string>
     <string name="support_links">Support links</string>
     <string name="try_again">Try Again</string>
+    <string name="library_add">Add to Library</string>
+    <string name="library_in">In Library</string>
+    <string name="library_remove">Remove from Library</string>
+    <string name="follow">Follow</string>
+    <string name="following">Following</string>
+    <string name="more">More</string>
 </resources>

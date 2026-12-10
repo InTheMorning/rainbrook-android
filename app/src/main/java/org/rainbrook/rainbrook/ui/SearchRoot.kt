@@ -84,12 +84,13 @@ private val SearchListSort.title: Int get() = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchRoot(model: SearchModel, listState: LazyListState, onPage: (Page) -> Unit) {
+fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, onPage: (Page) -> Unit) {
     val text by model.text.collectAsState()
     val typingDelay by model.typingDelay.collectAsState()
     val openedText by model.openedText.collectAsState()
     val view by model.views.collectAsState()
-    val libraryRows by model.libraryRows.collectAsState()
+    val libraryView by library.views.collectAsState()
+    val libraryRows = libraryView.lists.search
     val options by model.options.collectAsState()
     val recent by model.recent.collectAsState()
     val fields by model.fields.collectAsState()
@@ -283,10 +284,10 @@ fun SearchRoot(model: SearchModel, listState: LazyListState, onPage: (Page) -> U
                                 Text(stringResource(R.string.search_in_library), Modifier.padding(16.dp),
                                     style = MaterialTheme.typography.titleMedium)
                             }
-                            items(section.rows, key = { "library:${it.id}" }) { row ->
-                                ListItem(headlineContent = { Text(row.title) },
-                                    supportingContent = { Text(row.artist) })
-                            }
+                            items(section.rows, key = { row -> when (row) {
+                                is uniffi.musicindex_ffi.LibrarySearchRow.Release -> row.id
+                                is uniffi.musicindex_ffi.LibrarySearchRow.Track -> row.id
+                            } }) { row -> LibrarySearchRow(row, onPage) }
                         }
                         is AllSection.Index -> {
                             val title = section.title

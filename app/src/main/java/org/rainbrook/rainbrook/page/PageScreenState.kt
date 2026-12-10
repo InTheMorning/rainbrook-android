@@ -8,6 +8,7 @@ data class PageScreenState(
     val state: ListState,
     val canPlay: Boolean,
     val actions: List<PageAction>,
+    val source: FeedPageView? = null,
 ) {
     fun queue(): List<FeedPageItem> = view().queue()
     fun queueFrom(row: FeedPageRow): PageQueue? = view().queueFrom(row)
@@ -15,4 +16,4 @@ data class PageScreenState(
 }
 
 fun FeedPageView.screenState() = PageScreenState(header, rows, state, canPlay,
-    PageActions.shown(header?.actions.orEmpty()))
+    PageActions.shown(header?.actions.orEmpty()), this)

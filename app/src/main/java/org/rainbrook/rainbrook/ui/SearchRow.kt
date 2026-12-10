@@ -70,3 +70,27 @@ fun EntityRow(
         } },
     ) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
+
+@Composable
+fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> Unit) {
+    EntityRow(row.title, row.artist, false, row.artworkUrl, RowDotColor.FEED to false,
+        row.typeWord, null, onClick)
+}
+
+@Composable
+fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
+    EntityRow(row.title, listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
+        RowDotColor.TRACK to false, row.typeWord, row.durationSeconds, onClick)
+}
+
+@Composable
+fun LibrarySearchRow(row: uniffi.musicindex_ffi.LibrarySearchRow, onPage: (org.rainbrook.rainbrook.navigation.Page) -> Unit) {
+    when (row) {
+        is uniffi.musicindex_ffi.LibrarySearchRow.Release -> LibraryReleaseRow(row.release) {
+            onPage(org.rainbrook.rainbrook.navigation.Page.Release(row.release.feedGuid, row.release.title))
+        }
+        is uniffi.musicindex_ffi.LibrarySearchRow.Track -> LibraryTrackRow(row.track) {
+            onPage(org.rainbrook.rainbrook.navigation.Page.Release(row.track.feedGuid, row.track.releaseTitle))
+        }
+    }
+}

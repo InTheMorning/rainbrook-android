@@ -164,3 +164,29 @@ class FeedPageBinding(private val page: FeedPage) : ListBinding<FeedPageEvent, F
     override fun resumed(nowMs: ULong) = FeedPageEvent.AppResumed(nowMs)
     override fun isClosed(event: FeedPageEvent) = event == FeedPageEvent.Closed
 }
+
+class LibraryBinding(
+    private val model: LibraryModel,
+    private val files: org.rainbrook.rainbrook.library.LibraryFiles,
+    private val unixSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
+) : ListBinding<LibraryEvent, LibraryView> {
+    override fun update(event: LibraryEvent): List<ListEffect> = buildList {
+        model.update(event).forEach { effect ->
+            when (effect) {
+                is LibraryEffect.SaveLibrary -> files.saveLibrary(effect.json)
+                is LibraryEffect.SaveFollows -> files.saveFollows(effect.json)
+                is LibraryEffect.Send -> add(ListEffect.Send(effect.request, effect.url))
+                is LibraryEffect.WakeAt -> add(ListEffect.WakeAt(effect.atMs))
+            }
+        }
+    }
+    override fun view() = model.view()
+    override fun close() = model.close()
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        LibraryEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = LibraryEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = LibraryEvent.Clock(nowMs, unixSeconds())
+    override fun paused() = LibraryEvent.AppPaused
+    override fun resumed(nowMs: ULong) = LibraryEvent.AppResumed
+    override fun isClosed(event: LibraryEvent) = event == LibraryEvent.Closed
+}
