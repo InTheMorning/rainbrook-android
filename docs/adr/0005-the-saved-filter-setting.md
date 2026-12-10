@@ -44,7 +44,9 @@ text. The row opens a page with the field and its help text.
 2. The help text below the field is: "Search and Library hide each result that this filter removes. Use a minus
    sign before each term. Example: -host:wavlake.com hides the releases from wavlake.com. Clear the field to show all results."
 3. The page has no **Save** button. The app saves the text when the person presses the keyboard key **Done**, and
-   when the person leaves the page. The app removes the spaces at the start and the end before the check.
+   when the person leaves the page. The app removes the spaces at the start and the end before the check. After a
+   save with **Done**, the field loses the focus and the keyboard closes. When the check gives an error, the field
+   keeps the focus and the keyboard stays open, so the person can correct the text.
 4. When the check gives an error, the app keeps the previous saved text (musicindex ADR 0128 R-QUERY-24 item 4).
    The page shows each error below the field in the error color, and the field shows the error state. When the
    person leaves the page with an error, the page closes and the row shows the previous saved text.
@@ -71,7 +73,8 @@ Mechanical:
 2. The row value is null for an empty or blank text, and the text for other text (R-FILTER-1 item 2).
 3. The editor model saves a text with no error, keeps the previous text for a text with an error, saves a text with
    a warning and gives the warning, removes the spaces at the ends, and removes the shown errors after a change of
-   the text (R-FILTER-2 items 3 to 6).
+   the text (R-FILTER-2 items 3 to 6). The save gives false only for a text with an error, and the page then keeps
+   the keyboard open (item 3).
 4. The navigation state encodes and decodes the page **Saved filter** (R-FILTER-1 item 3).
 5. The warning color has the `status` warning values of `tokens.json` (R-FILTER-2 item 5).
 

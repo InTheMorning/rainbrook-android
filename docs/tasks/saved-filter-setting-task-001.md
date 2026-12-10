@@ -191,3 +191,6 @@ The delegate (ChatGPT, `gpt-6.1-sol -e medium`) made the change. It also added `
   dark mode and `#a05a00` in light mode. `SuiteColorsTest` compares the two values with `tokens.json`.
 - ADR 0005 open item 2 says that the iPhone app builds the same place in its own ADR.
 - The lib pin moves to `367b723`. The error text for a positive word comes from that commit.
+- Operator check on a phone with `5f42a1d`: the keyboard key **Done** did nothing. A custom `onDone` replaces the
+  default action, so the keyboard stayed open. `save()` gives false for an error. After a save with no error, the
+  page clears the focus and hides the keyboard. ADR 0005 R-FILTER-2 item 3 states this.

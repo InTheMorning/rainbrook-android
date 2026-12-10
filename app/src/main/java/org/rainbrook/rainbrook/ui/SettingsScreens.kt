@@ -31,6 +31,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -101,6 +103,8 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
 @Composable
 fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
     val state by editor.state.collectAsState()
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     DisposableEffect(editor) { onDispose { editor.save() } }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -123,7 +127,13 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
                     keyboardType = KeyboardType.Ascii,
                     imeAction = ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(onDone = { editor.save() }),
+                // Done closes the keyboard after a save. An error keeps it open for a correction (R-FILTER-2 item 3).
+                keyboardActions = KeyboardActions(onDone = {
+                    if (editor.save()) {
+                        focus.clearFocus()
+                        keyboard?.hide()
+                    }
+                }),
             )
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.errors.forEach { error ->

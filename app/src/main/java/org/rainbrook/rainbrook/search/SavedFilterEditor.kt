@@ -21,11 +21,15 @@ class SavedFilterEditor(private val store: SavedFilterStore) {
         stateFlow.value = SavedFilterEditorState(text)
     }
 
-    /** Trims and saves the text, then shows the errors and warnings of the check (items 3 to 5). */
-    fun save() {
+    /**
+     * Trims and saves the text, then shows the errors and warnings of the check (items 3 to 5). Gives false when an
+     * error keeps the previous text, so the page keeps the keyboard open (item 3).
+     */
+    fun save(): Boolean {
         val text = stateFlow.value.text.trim()
         val check = store.save(text)
         stateFlow.value = SavedFilterEditorState(text, check.errors, check.warnings)
+        return check.errors.isEmpty()
     }
 }
 
