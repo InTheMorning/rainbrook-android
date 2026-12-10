@@ -2,6 +2,7 @@
 
 Date: 2026-12-10. Source: the orchestrator session. This task corrects an open item of
 [batch-track-read-001](batch-track-read-task-001.md). musicindex-lib commit `574e15a` (api task 017) gives the rule.
+Commit `434cd84` (api task 018) makes a page Failed after a failed single track request.
 Owners: musicindex ADR 0125 R-API-1 and R-VIEW-1, and musicindex ADR 0117 R-CORE-1. This is a defect correction, so it
 has no decision record.
 
@@ -9,7 +10,7 @@ has no decision record.
 
 | Component | Status | Location | Reason |
 | --- | --- | --- | --- |
-| Binding build | extend | scripts/build-musicindex-ffi.sh | The pin moves to `574e15a`. |
+| Binding build | extend | scripts/build-musicindex-ffi.sh | The pin moves to `434cd84`. |
 | Page screen state | extend | app/src/main/java/org/rainbrook/rainbrook/page/PageScreenState.kt | It gets `canAddRelease` from the binding, and `canAddTrack`. |
 | Page screen | extend | app/src/main/java/org/rainbrook/rainbrook/ui/FeedPageScreen.kt | The two add actions use these values. |
 | Library case runner | extend | app/src/test/java/org/rainbrook/rainbrook/library/LibraryCasesTest.kt | It reads the two new script keys. |
@@ -55,15 +56,22 @@ test server with the live data. The release was "Disco Swag - The Album".
 - Failed page with the release in the Library: the In Library button stayed available.
 - The crash log had no lines.
 
-The check did not open Remove for a saved track on a Failed page. That behavior comes only from the code.
 The screenshots are in `/home/citizen/build/musicindex-research/check-apks/rainbrook-android-library-add-shots/`.
 The operator must judge the two visual criteria.
 
-Open item, for musicindex-lib: a partial release can go into the Library after failed track requests.
+### Failed Single Track Requests
 
-- When the node has no `track_batch` capability, the page reads each track with a single request. In
-  `api/src/feed_page.rs`, `response` ends a track after each failure that is not a pause. The row is then not
-  pending, the page becomes `Idle` and `can_add_release` is true.
-- In the check, 16 of 18 track requests had status 503. The page had no failure text, and the release add was
-  available. `library.json` then had `trackCount` 18 and two tracks.
-- The app does not correct this, because the rule is in the crate (musicindex ADR 0117 R-CORE-1).
+This check used the pin `434cd84`, the same release and the same two themes. The test server did not give the
+`track_batch` capability. It gave status 503 from the third track until the retry.
+
+- The page stopped at the third track and sent no subsequent track request.
+- The page had the failure text and Try Again. The pending rows on the screen (tracks 3 to 7) had no
+  loading sign. The same rule applies to the other 11 pending rows, which the check did not show.
+- The release add was disabled. A tap on it put no release in `library.json`.
+- The menu of a saved track had Remove from Library. Remove deleted the track from `library.json`.
+  The menu then had a disabled Add to Library item.
+- After Try Again, the page sent the third track again and then the other 15 tracks. It did not send the first two again.
+- The release add was then available. `library.json` got one release with `trackCount` 18 and 18 tracks.
+- The crash log had no lines.
+
+The screenshots are in the subfolder `pin-434cd84` of the folder above.
