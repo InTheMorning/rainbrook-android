@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.page
 
+import org.rainbrook.rainbrook.cover.CoverSource
 import org.junit.Assert.*
 import org.junit.Test
 import uniffi.musicindex_ffi.*
@@ -7,7 +8,7 @@ import uniffi.musicindex_ffi.*
 class PageScreenStateTest {
     @Test fun pendingRowsShowLoadingOnlyBeforeFailure() {
         val row = FeedPageRow(0u, "Track", false, null, false, null, null, true, null, null)
-        val loading = FeedPageView(FeedPageKind.RELEASE, ListState.Loading, null, null, listOf(row), false).screenState()
+        val loading = FeedPageView(FeedPageKind.RELEASE, ListState.Loading, null, null, listOf(row), false).screenState(CoverSource.Index)
         assertTrue(loading.showsLoading(row))
         assertFalse(loading.copy(state = ListState.Failed("Failed")).showsLoading(row))
         assertFalse(loading.showsLoading(row.copy(pending = false)))
@@ -18,19 +19,19 @@ class PageScreenStateTest {
         val loaded = FeedPageRow(0u, "One", false, null, false, null, null, false, item, 0u)
         val partial = FeedPageView(FeedPageKind.RELEASE, ListState.Idle, null, null, listOf(loaded), true)
         for (state in listOf(ListState.Loading, ListState.Paused(1uL), ListState.Failed("Failed"), ListState.Idle)) {
-            val screen = partial.copy(state = state).screenState()
+            val screen = partial.copy(state = state).screenState(CoverSource.Index)
             assertTrue(screen.canPlay)
             assertFalse(state.toString(), screen.canAddRelease)
         }
-        assertTrue(partial.copy(canAddRelease = true).screenState().canAddRelease)
+        assertTrue(partial.copy(canAddRelease = true).screenState(CoverSource.Index).canAddRelease)
     }
 
     @Test fun trackAddIsNotAvailableOnAFailedPage() {
         val view = FeedPageView(FeedPageKind.RELEASE, ListState.Loading, null, null, emptyList(), false)
-        assertTrue(view.screenState().canAddTrack)
-        assertTrue(view.copy(state = ListState.Paused(1uL)).screenState().canAddTrack)
-        assertTrue(view.copy(state = ListState.Idle).screenState().canAddTrack)
-        assertFalse(view.copy(state = ListState.Failed("Failed")).screenState().canAddTrack)
+        assertTrue(view.screenState(CoverSource.Index).canAddTrack)
+        assertTrue(view.copy(state = ListState.Paused(1uL)).screenState(CoverSource.Index).canAddTrack)
+        assertTrue(view.copy(state = ListState.Idle).screenState(CoverSource.Index).canAddTrack)
+        assertFalse(view.copy(state = ListState.Failed("Failed")).screenState(CoverSource.Index).canAddTrack)
     }
 
     @Test fun copiesBindingTextAndFallbacksWithoutPageRules() {
@@ -42,7 +43,7 @@ class PageScreenStateTest {
         val rows = listOf(FeedPageRow(9u, "Bound row", true, "An unusual artist fallback", true, 89,
             "https://image.example/row", false, null, null))
         val view = FeedPageView(FeedPageKind.RELEASE, ListState.Failed("Bound failure"), header, null, rows, false)
-        val screen = view.screenState()
+        val screen = view.screenState(CoverSource.Index)
         assertEquals(header, screen.header)
         assertEquals(subtitle, screen.header!!.subtitle)
         assertEquals("Unexpected type", screen.header.typeWord)

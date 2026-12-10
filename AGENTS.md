@@ -33,6 +33,10 @@ R-ANDROID-3).
   app has no quality or HLS buffer setting. The HLS window and the seek bar are not in the app.
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
   Firebase (ADR 0002 R-FDROID-2). The signing key and the F-Droid build recipe are open.
+- The package `cover` has the one cover loader, `CoverLoader`, made with Coil. Each screen and the system controls load
+  covers through it. It has a memory cache and a disk cache in `cacheDir/covers`.
+- Each `Cover` has its source: index, private feed or relay. An unknown source is a private feed.
+  `coverAddress` is the one function that selects the address of a cover.
 - The app icon is the iPhone icon, concept A, "Rainfall", as an adaptive icon (ADR 0001 §What This Record Leaves Open).
 - ADR 0004 gives the navigation of design B: the destinations **Live**, **Library**, **Settings** and **Search**,
   the mini player, the player screen and the back behavior. Each destination has its own saved stack. Diagnostics

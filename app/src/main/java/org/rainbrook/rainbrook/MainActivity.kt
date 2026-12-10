@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook
 
+import org.rainbrook.rainbrook.cover.*
 import android.content.ComponentName
 import android.os.Bundle
 import androidx.core.net.toUri
@@ -113,11 +114,7 @@ class MainActivity : ComponentActivity() {
         state = PlaybackState.of(player.playbackState, player.playWhenReady, player.playerError != null)
         val metadata = player.mediaMetadata
         track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_SHOWN_TRACK) == true) {
-            ShownTrack(
-                metadata.artist?.toString()?.ifEmpty { null },
-                metadata.title?.toString().orEmpty(),
-                metadata.artworkUri?.toString(),
-            )
+            metadata.shownTrack()
         } else null
     }
 
@@ -151,7 +148,7 @@ class MainActivity : ComponentActivity() {
                     .setTitle(item.title)
                     .setArtist(item.artist.orEmpty())
                     .setArtworkUri(item.imageUrl?.toUri())
-                    .setExtras(Bundle().apply { putBoolean(PlaybackService.EXTRA_SHOWN_TRACK, true) })
+                    .setExtras(coverExtras(queue.coverSource))
                     .build())
                 .build()
         }

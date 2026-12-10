@@ -1,8 +1,10 @@
 package org.rainbrook.rainbrook.page
 
+import org.rainbrook.rainbrook.cover.*
 import uniffi.musicindex_ffi.*
 
 data class PageScreenState(
+    val coverSource: CoverSource,
     val header: FeedPageHeader?,
     val rows: List<FeedPageRow>,
     val state: ListState,
@@ -17,9 +19,9 @@ data class PageScreenState(
     val canAddTrack: Boolean get() = state !is ListState.Failed
 
     fun queue(): List<FeedPageItem> = view().queue()
-    fun queueFrom(row: FeedPageRow): PageQueue? = view().queueFrom(row)
+    fun queueFrom(row: FeedPageRow): PageQueue? = view().queueFrom(row, coverSource)
     private fun view() = FeedPageView(null, state, header, null, rows, canPlay, canAddRelease)
 }
 
-fun FeedPageView.screenState() = PageScreenState(header, rows, state, canPlay,
+fun FeedPageView.screenState(coverSource: CoverSource) = PageScreenState(coverSource, header, rows, state, canPlay,
     PageActions.shown(header?.actions.orEmpty()), canAddRelease, this)

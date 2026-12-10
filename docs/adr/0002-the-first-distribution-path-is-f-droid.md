@@ -6,6 +6,7 @@
 - Owner: operator
 - Bar: opposite choice by mistake. An agent can add one dependency on Google Play Services or Firebase
   and stop the inclusion of the app in F-Droid.
+- Revised: 2026-12-10. The list of dependencies in §Consequences names the libraries of the cover loader.
 - Closes: ADR 0001 §What This Record Leaves Open, item 1.
 - Source: the F-Droid pages `https://f-droid.org/docs/Inclusion_Policy/`, `https://f-droid.org/docs/Anti-Features/`
   and `https://f-droid.org/docs/Reproducible_Builds/`, read on 2026-12-07.
@@ -94,7 +95,7 @@ for installs from an unknown source.
 
 ## Consequences
 
-- The app keeps its current dependencies: AndroidX, Compose, Media3 and JNA. Each is free software from the Google
-  Maven repository or Maven Central.
+- The app uses these dependencies: AndroidX, Compose, Media3, JNA, Coil, OkHttp and Okio. Each is free software from
+  the Google Maven repository or Maven Central.
 - A feature that needs a Google service, for example Google Cast or push messages through Firebase, needs a free
   replacement or a subsequent decision.

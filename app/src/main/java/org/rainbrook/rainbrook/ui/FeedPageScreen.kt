@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.cover.*
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,7 +61,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     LazyColumn(Modifier.fillMaxSize().background(background), state = list) {
         item {
             Box {
-                HeaderGlow(state.header?.imageUrl, dark, Modifier.matchParentSize())
+                HeaderGlow(state.header?.imageUrl?.let { Cover(it, state.coverSource) }, dark, Modifier.matchParentSize())
                 Column {
                     TopAppBar(title = {}, navigationIcon = {
                         IconButton(onClick = onBack) {
@@ -71,7 +72,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            PageArtwork(header.imageUrl, 160, entity)
+                            PageArtwork(header.imageUrl?.let { Cover(it, state.coverSource) }, 160, entity)
                             header.typeWord?.let { word ->
                                 Row(verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -97,7 +98,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                                 verticalAlignment = Alignment.CenterVertically) {
                                 state.actions.forEach { action ->
                                     when (action) {
-                                        PageAction.PLAY -> Button(onClick = { onPlay(PageQueue(state.queue(), 0)) },
+                                        PageAction.PLAY -> Button(onClick = { onPlay(PageQueue(state.queue(), 0, state.coverSource)) },
                                             enabled = state.canPlay, modifier = Modifier.heightIn(min = 48.dp)) {
                                             Icon(painterResource(R.drawable.play_arrow_fill1), null)
                                             Spacer(Modifier.width(8.dp))
@@ -137,7 +138,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text((index + 1).toString(), style = MaterialTheme.typography.bodySmall, color = muted)
-                PageArtwork(row.imageUrl, 44, entity)
+                PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, 44, entity)
                 Column(Modifier.weight(1f)) {
                     Text(row.title, style = MaterialTheme.typography.bodyLarge,
                         color = if (unavailable || row.titleIsFallback) secondary else SuiteColors.value("text", dark),
@@ -165,8 +166,8 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
 }
 
 @Composable
-private fun PageArtwork(url: String?, edge: Int, entity: Color) {
-    TrackArtwork(url, size = edge.dp, shape = RoundedCornerShape((edge * .06f).dp)) {
+private fun PageArtwork(cover: Cover?, edge: Int, entity: Color) {
+    TrackArtwork(cover, CoverUse.Page, size = edge.dp, shape = RoundedCornerShape((edge * .06f).dp)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.mark_shape), null,
                 modifier = Modifier.fillMaxSize(.65f), tint = entity.copy(alpha = .45f))
@@ -195,12 +196,12 @@ private fun SupportLinks(links: List<RelaySupportLink>, dark: Boolean) {
 }
 
 @Composable
-private fun HeaderGlow(url: String?, dark: Boolean, modifier: Modifier) {
+private fun HeaderGlow(cover: Cover?, dark: Boolean, modifier: Modifier) {
     val background = SuiteColors.value("background", dark)
     // The glow has the height of the header and stays in it. The veil ends at the page background.
     BoxWithConstraints(modifier.clipToBounds()) {
-        if (url != null && Build.VERSION.SDK_INT >= 31) {
-            TrackArtwork(url, size = 700.dp, shape = RoundedCornerShape(0.dp), placeholder = {},
+        if (cover != null && Build.VERSION.SDK_INT >= 31) {
+            TrackArtwork(cover, CoverUse.Page, side = 192, size = 700.dp, shape = RoundedCornerShape(0.dp), placeholder = {},
                 modifier = Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
                     .requiredSize(maxWidth + 160.dp, 700.dp)
                     .offset(x = (-80).dp, y = (-200).dp).blur(PageGlow.blur.dp).alpha(PageGlow.safeOpacity(dark)),

@@ -6,6 +6,12 @@ plugins {
 // scripts/build-musicindex-ffi.sh writes this folder (musicindex ADR 0117 R-CORE-2 item 3). Git ignores it.
 val ffi: Directory = rootProject.layout.projectDirectory.dir("vendor/musicindex-ffi")
 
+val robolectricSdk = configurations.create("robolectricSdk")
+val copyRobolectricSdk = tasks.register<Copy>("copyRobolectricSdk") {
+    from(robolectricSdk)
+    into(layout.buildDirectory.dir("robolectric"))
+}
+
 android {
     namespace = "org.rainbrook.rainbrook"
     // ADR 0001 R-ANDROID-4.
@@ -39,6 +45,9 @@ android {
 
     testOptions {
         unitTests.all {
+            it.dependsOn(copyRobolectricSdk)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path)
             // JNA loads the host library. JDK 24 and later warn about native access without this option.
             it.jvmArgs("--enable-native-access=ALL-UNNAMED")
             // The JVM tests load the host library of the binding and read the case file of the same revision.
@@ -101,6 +110,10 @@ android {
 }
 
 dependencies {
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    testImplementation(libs.robolectric)
+    add(robolectricSdk.name, libs.robolectric.sdk)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.compose.bom))

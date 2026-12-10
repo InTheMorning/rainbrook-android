@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.page
 
+import org.rainbrook.rainbrook.cover.CoverSource
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -105,7 +106,7 @@ class FeedPageModelTest {
         assertTrue(failed.state is ListState.Failed)
         assertEquals(2, failed.rows.size)
         assertTrue(failed.rows.all { it.pending })
-        assertTrue(failed.screenState().rows.none { failed.screenState().showsLoading(it) })
+        assertTrue(failed.screenState(CoverSource.Index).rows.none { failed.screenState(CoverSource.Index).showsLoading(it) })
         model.retry()
         runCurrent()
         assertEquals(3, requests.size)

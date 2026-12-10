@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.cover.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,7 +45,7 @@ fun EntityRow(
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
-            TrackArtwork(imageUrl, size = 48.dp, shape = MaterialTheme.shapes.small) {
+            TrackArtwork(imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
                 Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant))
             }
         },

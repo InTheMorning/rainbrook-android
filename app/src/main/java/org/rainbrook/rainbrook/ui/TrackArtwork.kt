@@ -20,39 +20,35 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSourceBitmapLoader
-import com.google.common.util.concurrent.MoreExecutors
-import kotlin.coroutines.resume
-import kotlinx.coroutines.suspendCancellableCoroutine
+import org.rainbrook.rainbrook.cover.*
+import coil3.request.SuccessResult
+import coil3.toBitmap
+import androidx.compose.ui.platform.LocalDensity
 import org.rainbrook.rainbrook.R
 
-@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun TrackArtwork(
-    url: String?,
+    cover: Cover?,
+    use: CoverUse,
     modifier: Modifier = Modifier,
     size: Dp = 240.dp,
     shape: Shape = MaterialTheme.shapes.small,
     colorFilter: ColorFilter? = null,
+    side: Int? = null,
     placeholder: @Composable () -> Unit = {
         Icon(painterResource(R.drawable.sensors_default), null,
             modifier = Modifier.size(size), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     },
 ) {
     val context = LocalContext.current
-    val loader = remember(context) { DataSourceBitmapLoader.Builder(context).build() }
-    val bitmap by produceState<Bitmap?>(null, url, loader) {
+    val loader = remember(context) { CoverLoader.get(context) }
+    val density = LocalDensity.current
+    val pixels = side ?: coverSide(with(density) { size.roundToPx() })
+    val bitmap by produceState<Bitmap?>(null, cover, pixels, use, loader) {
         value = null
-        if (url == null) return@produceState
-        val future = runCatching { loader.loadBitmap(url.toUri()) }.getOrNull() ?: return@produceState
-        value = suspendCancellableCoroutine { continuation ->
-            continuation.invokeOnCancellation { future.cancel(true) }
-            future.addListener({
-                continuation.resume(runCatching { future.get() }.getOrNull())
-            }, MoreExecutors.directExecutor())
-        }
+        if (cover == null) return@produceState
+        val result = loader.execute(coverRequest(context, cover, pixels, use))
+        value = (result as? SuccessResult)?.image?.toBitmap()
     }
     Box(modifier.size(size).clip(shape)) {
         placeholder()

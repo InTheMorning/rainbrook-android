@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.cover.*
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInVertically
@@ -128,7 +129,7 @@ fun AppFrame(
                         is Page.Release, is Page.Playlist -> {
                             val model = pageModels.model(page)
                             val view by model.views.collectAsState()
-                            FeedPageScreen(view.screenState(), onBack, model::retry,
+                            FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
                                 { nav = nav.push(it) }, onPlayQueue, libraryContent, (page as? Page.Release)?.feedGuid)
                         }
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)

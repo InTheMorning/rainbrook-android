@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.relay
 
+import org.rainbrook.rainbrook.cover.*
 import uniffi.musicindex_ffi.HeldValueEnd
 import uniffi.musicindex_ffi.IcySync
 import uniffi.musicindex_ffi.IcyText
@@ -15,7 +16,9 @@ import uniffi.musicindex_ffi.relayArtworkUrl
 import uniffi.musicindex_ffi.trackLinesSelect
 
 /** The lines that the screen and the lock screen show. The artist is null when the lines have no artist. */
-data class ShownTrack(val artist: String?, val title: String, val artworkUrl: String?)
+data class ShownTrack(val artist: String?, val title: String, val artworkUrl: String?, val coverSource: CoverSource) {
+    val cover: Cover? get() = artworkUrl?.let { Cover(it, coverSource) }
+}
 
 fun interface Cancelable {
     fun cancel()
@@ -132,7 +135,7 @@ class TrackDisplayModel(
                 is RelayArtwork.Relay -> relayArtworkUrl(event, artwork.sha256)
                 is RelayArtwork.Url -> artwork.url
                 null -> null
-            })
+            }, CoverSource.Relay)
         }
         if (next == shown) return
         shown = next

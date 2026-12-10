@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.cover.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,7 +43,7 @@ fun MiniPlayer(station: Station, state: PlaybackState, track: ShownTrack?, onOpe
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TrackArtwork(track?.artworkUrl, size = 48.dp)
+                TrackArtwork(track?.cover, CoverUse.Playback, size = 48.dp)
                 Column {
                     Text(if (stationSource) track?.title?.takeIf { it.isNotBlank() } ?: station.name else track?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     track?.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }

@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.cover.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -90,7 +91,7 @@ fun PlayerScreen(station: Station, state: PlaybackState, track: ShownTrack?, onC
                     PlaybackState.Playing -> R.string.state_playing
                     PlaybackState.Failed -> R.string.state_failed
                 }), textAlign = TextAlign.Center)
-                TrackArtwork(track?.artworkUrl)
+                TrackArtwork(track?.cover, CoverUse.Playback)
                 track?.let {
                     Text(it.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     it.artist?.let { artist -> Text(artist, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }

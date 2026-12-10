@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.relay
 
+import org.rainbrook.rainbrook.cover.CoverSource
 import org.junit.Assert.*
 import org.junit.Test
 import androidx.media3.common.Metadata
@@ -180,7 +181,7 @@ class TrackDisplayModelTest {
 
     @Test fun anIcyTextWithNoStateShowsTheIcyLines() {
         icy("Someone - Something")
-        assertEquals(ShownTrack("Someone", "Something", null), shown.single())
+        assertEquals(ShownTrack("Someone", "Something", null, CoverSource.Relay), shown.single())
     }
 
     @Test fun withIcyWaitingKeepsTheSelection() {
@@ -194,7 +195,7 @@ class TrackDisplayModelTest {
         sendEvent()
         icy("Miles Davis - Pharaoh's Dance")
         model.update(RelayUpdate.Status(RelayStatus.Stopped(RelayStopReason.NOT_FOUND)))
-        assertEquals(ShownTrack("Miles Davis", "Pharaoh's Dance", null), shown.last())
+        assertEquals(ShownTrack("Miles Davis", "Pharaoh's Dance", null, CoverSource.Relay), shown.last())
     }
 
     @Test fun anUnchangedSelectionIsNotShownAgain() {
@@ -211,7 +212,7 @@ class TrackDisplayModelTest {
         // Rainbrook ADR 0027. Case "The title alone matches when the joined text does not" of musicindex-lib d6dc955.
         sendEvent(state("Malachi", "Working Man"))
         id3("TPE1" to "Behind The Sch3m3s", "TIT2" to "Malachi - Working Man")
-        assertEquals(ShownTrack("Malachi", "Working Man", null), shown.single())
+        assertEquals(ShownTrack("Malachi", "Working Man", null, CoverSource.Relay), shown.single())
     }
 
     @Test fun theSegmentFrameSelectsTheStateWithItsPlayId() {
@@ -237,7 +238,7 @@ class TrackDisplayModelTest {
         )
         sendEvent(state("Artist One", "One", playId = "ls-7-1"))
         segment("Artist One", "One", "ls-7-1")
-        assertEquals(listOf(ShownTrack("Artist One", "One", null)), shown)
+        assertEquals(listOf(ShownTrack("Artist One", "One", null, CoverSource.Relay)), shown)
         // The state of the next song arrives before the listener hears it. The display waits for its segment.
         sendEvent(state("Artist Two", "Two", playId = "ls-7-2"))
         segment("Artist One", "One", "ls-7-1")

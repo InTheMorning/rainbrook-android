@@ -1,8 +1,8 @@
 package org.rainbrook.rainbrook
 
+import org.rainbrook.rainbrook.cover.*
 import android.app.PendingIntent
 import android.content.Intent
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -77,6 +77,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this)
@@ -94,7 +95,9 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_PLAYER, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player).setCallback(callback).setSessionActivity(activity).build()
+        session = MediaSession.Builder(this, player)
+            .setBitmapLoader(CoverBitmapLoader(this))
+            .setCallback(callback).setSessionActivity(activity).build()
         player.addListener(listener)
     }
 
@@ -224,7 +227,7 @@ class PlaybackService : MediaSessionService() {
             .setArtist(if (track == null) getString(R.string.app_name) else track.artist.orEmpty())
         if (track != null) {
             track.artworkUrl?.let { metadata.setArtworkUri(it.toUri()) }
-            metadata.setExtras(Bundle().apply { putBoolean(EXTRA_SHOWN_TRACK, true) })
+            metadata.setExtras(coverExtras(track.coverSource))
         }
         player.replaceMediaItem(
             player.currentMediaItemIndex,
