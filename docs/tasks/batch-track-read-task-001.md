@@ -121,8 +121,6 @@ The operator must still judge V2. V1 stays open until the stophammer deployment.
 
 Open items:
 
-- After a failed group, Add to Library is available when a loaded track is playable. The crate refuses the add
-  (`library_add_items`), and the app shows no message. This comes from the code and is not a check on the emulator.
 - The failure text is above the rows. A person who is far down in a long playlist does not see it.
 
 Last gate lines:

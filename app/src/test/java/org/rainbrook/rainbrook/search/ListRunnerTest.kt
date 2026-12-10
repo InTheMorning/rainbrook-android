@@ -183,6 +183,7 @@ class ListRunnerTest {
     @Test fun feedPageCasesRunThroughTheTransport() = runTest {
         replayCases("musicindex.feedPageCases", { FeedPageBinding(FeedPage(it)) }, ::feedEvent) { view ->
             JSONObject().put("state", stateText(view.state)).put("can_play", view.canPlay)
+                .put("can_add_release", view.canAddRelease)
                 .put("rows", org.json.JSONArray(view.rows.map { row ->
                     JSONObject().put("id", row.id.toLong()).put("title", row.title).put("pending", row.pending)
                 }))
@@ -374,6 +375,7 @@ class ListRunnerTest {
                     val expected = step.getJSONObject("view").let { view ->
                         if (property != "musicindex.feedPageCases") view else {
                             JSONObject().put("state", view.getString("state")).put("can_play", view.getBoolean("can_play"))
+                                .put("can_add_release", view.getBoolean("can_add_release"))
                                 .put("rows", org.json.JSONArray((0 until view.getJSONArray("rows").length()).map { rowIndex ->
                                     val row = view.getJSONArray("rows").getJSONObject(rowIndex)
                                     JSONObject().put("id", row.getLong("id")).put("title", row.getString("title"))

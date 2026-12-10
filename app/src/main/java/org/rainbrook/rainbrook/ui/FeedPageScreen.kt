@@ -104,7 +104,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                                             Text(stringResource(R.string.action_play))
                                         }
                                         PageAction.LIBRARY -> if (feedGuid != null) {
-                                            LibraryHeaderAction(containsFeed, state.canPlay,
+                                            LibraryHeaderAction(containsFeed, state.canAddRelease,
                                                 { state.source?.let { library.add(LibraryAddTarget.ReleaseFeed(feedGuid), it) } },
                                                 { library.removeRelease(feedGuid) }, dark)
                                         }
@@ -152,7 +152,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 }
                 if (feedGuid != null) row.item?.let { track ->
                     val containsTrack by remember(library, track.trackGuid) { library.containsTrack(track.trackGuid) }.collectAsState(false)
-                    LibraryTrackMenu(containsTrack,
+                    LibraryTrackMenu(containsTrack, state.canAddTrack,
                         { state.source?.let { library.add(LibraryAddTarget.Track(track.feedGuid, track.trackGuid), it) } },
                         { library.removeTrack(track.trackGuid) })
                 }
@@ -235,7 +235,7 @@ private fun LibraryHeaderAction(contains: Boolean, canAdd: Boolean, add: () -> U
 }
 
 @Composable
-private fun LibraryTrackMenu(contains: Boolean, add: () -> Unit, remove: () -> Unit) {
+private fun LibraryTrackMenu(contains: Boolean, canAdd: Boolean, add: () -> Unit, remove: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -243,6 +243,7 @@ private fun LibraryTrackMenu(contains: Boolean, add: () -> Unit, remove: () -> U
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(stringResource(if (contains) R.string.library_remove else R.string.library_add)) },
+                enabled = contains || canAdd,
                 onClick = { expanded = false; if (contains) remove() else add() })
         }
     }

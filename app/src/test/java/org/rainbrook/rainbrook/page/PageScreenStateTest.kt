@@ -13,6 +13,26 @@ class PageScreenStateTest {
         assertFalse(loading.showsLoading(row.copy(pending = false)))
     }
 
+    @Test fun releaseAddFollowsTheBindingAndNotPlay() {
+        val item = FeedPageItem("feed", "one", "One", null, null, "https://audio.example/one.mp3", null)
+        val loaded = FeedPageRow(0u, "One", false, null, false, null, null, false, item, 0u)
+        val partial = FeedPageView(FeedPageKind.RELEASE, ListState.Idle, null, null, listOf(loaded), true)
+        for (state in listOf(ListState.Loading, ListState.Paused(1uL), ListState.Failed("Failed"), ListState.Idle)) {
+            val screen = partial.copy(state = state).screenState()
+            assertTrue(screen.canPlay)
+            assertFalse(state.toString(), screen.canAddRelease)
+        }
+        assertTrue(partial.copy(canAddRelease = true).screenState().canAddRelease)
+    }
+
+    @Test fun trackAddIsNotAvailableOnAFailedPage() {
+        val view = FeedPageView(FeedPageKind.RELEASE, ListState.Loading, null, null, emptyList(), false)
+        assertTrue(view.screenState().canAddTrack)
+        assertTrue(view.copy(state = ListState.Paused(1uL)).screenState().canAddTrack)
+        assertTrue(view.copy(state = ListState.Idle).screenState().canAddTrack)
+        assertFalse(view.copy(state = ListState.Failed("Failed")).screenState().canAddTrack)
+    }
+
     @Test fun copiesBindingTextAndFallbacksWithoutPageRules() {
         val subtitle = PageSubtitle("An unusual fallback", true,
             SearchListRowTarget.Curator("curator", "Source name"))
