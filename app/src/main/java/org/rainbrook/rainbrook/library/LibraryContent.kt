@@ -16,17 +16,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.rainbrook.rainbrook.relay.Abort
-import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.LibraryBinding
+import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.ListRunner
 import org.rainbrook.rainbrook.search.catalogFilter
+import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.*
 
 class LibraryContent(
     private val files: LibraryFiles,
-    get: (String, Abort) -> HttpResult,
+    http: ListHttp,
     private val clock: () -> Long,
     private val unixSeconds: () -> Long,
     private val events: CoroutineDispatcher,
@@ -40,7 +40,7 @@ class LibraryContent(
         fun create(context: Context, savedFilter: StateFlow<String>, options: StateFlow<NodeOptions?>): LibraryContent {
             val transport = HttpUrlConnectionTransport()
             return LibraryContent(LibraryFiles(context.filesDir),
-                { url, abort -> transport.get(url, "application/json", 15.0, abort) },
+                listHttp(transport),
                 SystemClock::elapsedRealtime, { System.currentTimeMillis() / 1000 },
                 Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
                 ProcessLifecycleOwner.get().lifecycle, savedFilter, options)
@@ -49,7 +49,7 @@ class LibraryContent(
 
     private val model = LibraryModel.withBaseUrl("https://api.musicindex.org")
     private val runner = ListRunner(LibraryBinding(model,
-        files, unixSeconds), get, clock, viewModelScope, events, io)
+        files, unixSeconds), http, clock, viewModelScope, events, io)
     val views = runner.views
     private val loaded = CompletableDeferred<Unit>()
     private val configured = CompletableDeferred<Unit>()

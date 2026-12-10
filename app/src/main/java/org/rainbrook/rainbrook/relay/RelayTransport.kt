@@ -43,7 +43,8 @@ interface RelayTransport {
     fun get(url: String, accept: String?, timeoutSeconds: Double, abort: Abort = Abort()): HttpResult
 
     @Throws(IOException::class)
-    fun post(url: String, body: ByteArray, timeoutSeconds: Double, abort: Abort = Abort()): HttpResult
+    fun post(url: String, body: ByteArray, timeoutSeconds: Double, abort: Abort = Abort(),
+        contentType: String = "text/plain;charset=UTF-8"): HttpResult
 
     @Throws(IOException::class)
     fun openLines(url: String, lastEventId: String?, timeoutSeconds: Double, abort: Abort = Abort()): LineStream

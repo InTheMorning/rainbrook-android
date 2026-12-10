@@ -27,7 +27,8 @@ class ListRunnerTest {
             event.getLong("request") to event.getJSONObject("body").toString().toByteArray()
         }
         val urls = mutableListOf<String>()
-        val runner = ListRunner(SearchListBinding(list()), { url, _ ->
+        val runner = ListRunner(SearchListBinding(list()), { url, body, _ ->
+            assertNull(body)
             urls.add(url)
             val request = (0 until effects.length()).first { effects.getJSONObject(it).getString("url") == url } + 1L
             HttpResult(200, responses.getValue(request))
@@ -47,7 +48,7 @@ class ListRunnerTest {
     @Test fun pauseDefersOpenAndLoadUntilResume() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         var calls = 0
-        val runner = ListRunner(SearchListBinding(list()), { _, _ -> calls++; HttpResult(200, empty) },
+        val runner = ListRunner(SearchListBinding(list()), { _, _, _ -> calls++; HttpResult(200, empty) },
             { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
         runner.send(SearchListEvent.AppPaused)
         runner.send(SearchListEvent.Open("rain"))
@@ -74,7 +75,7 @@ class ListRunnerTest {
         val page = cases.getJSONArray("cases").getJSONObject(1).getJSONArray("steps")
             .getJSONObject(3).getJSONObject("event").getJSONObject("body").toString().toByteArray()
         var calls = 0
-        val runner = ListRunner(SearchListBinding(list()), { url, _ ->
+        val runner = ListRunner(SearchListBinding(list()), { url, _, _ ->
             calls++
             HttpResult(200, if (url.contains("type=feed") && calls <= 3) page else empty)
         }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
@@ -96,7 +97,7 @@ class ListRunnerTest {
     @Test fun retryAfterUsesTheWakeTime() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         var calls = 0
-        val runner = ListRunner(SearchListBinding(list()), { url, _ ->
+        val runner = ListRunner(SearchListBinding(list()), { url, _, _ ->
             calls++
             if (calls <= 3 && url.contains("type=feed")) HttpResult(429, empty, "5") else HttpResult(200, empty)
         }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
@@ -117,7 +118,7 @@ class ListRunnerTest {
 
     @Test fun ioFailureBecomesNetworkFailed() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val runner = ListRunner(SearchListBinding(list()), { _, _ -> throw IOException("offline") },
+        val runner = ListRunner(SearchListBinding(list()), { _, _, _ -> throw IOException("offline") },
             { 0 }, backgroundScope, dispatcher, dispatcher)
         runner.send(SearchListEvent.Open("rain"))
         runCurrent()
@@ -132,7 +133,7 @@ class ListRunnerTest {
         val aborted = CountDownLatch(3)
         val release = CountDownLatch(1)
         val finished = CountDownLatch(3)
-        val runner = ListRunner(SearchListBinding(list()), { _, abort ->
+        val runner = ListRunner(SearchListBinding(list()), { _, _, abort ->
             abort.register { aborted.countDown(); release.countDown() }
             started.countDown()
             try { release.await(5, TimeUnit.SECONDS) } catch (_: InterruptedException) { }
@@ -177,6 +178,62 @@ class ListRunnerTest {
                     .put("feed_guid", row.feedGuid ?: JSONObject.NULL).put("image_url", row.imageUrl ?: JSONObject.NULL)
             })).put("state", stateText(view.state))
         }
+    }
+
+    @Test fun feedPageCasesRunThroughTheTransport() = runTest {
+        replayCases("musicindex.feedPageCases", { FeedPageBinding(FeedPage(it)) }, ::feedEvent) { view ->
+            JSONObject().put("state", stateText(view.state)).put("can_play", view.canPlay)
+                .put("rows", org.json.JSONArray(view.rows.map { row ->
+                    JSONObject().put("id", row.id.toLong()).put("title", row.title).put("pending", row.pending)
+                }))
+        }
+    }
+
+    private fun feedEvent(event: JSONObject): FeedPageEvent = when (event.getString("type")) {
+        "node_options" -> FeedPageEvent.NodeOptions(nodeOptions(200u, event.getJSONObject("body").toString().toByteArray()))
+        "open" -> FeedPageEvent.Open(if (event.getString("kind") == "release") FeedPageKind.RELEASE else FeedPageKind.PUBLIC_PLAYLIST,
+            event.getString("feed_guid"), event.nullableString("track_guid"))
+        "response" -> FeedPageEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
+            event.nullableString("retry_after"), event.body(), event.optLong("now_ms").toULong())
+        "network_failed" -> FeedPageEvent.NetworkFailed(event.getLong("request").toULong())
+        "clock" -> FeedPageEvent.Clock(event.getLong("now_ms").toULong())
+        "closed" -> FeedPageEvent.Closed
+        "app_paused" -> FeedPageEvent.AppPaused
+        "app_resumed" -> FeedPageEvent.AppResumed(event.getLong("now_ms").toULong())
+        else -> error(event.toString())
+    }
+
+    @Test fun batchRetryAfterUsesTheTimerAndKeepsTheBody() = runTest {
+        val data = JSONObject(File(requireNotNull(System.getProperty("musicindex.feedPageCases"))).readText())
+        val cases = data.getJSONArray("cases")
+        val steps = (0 until cases.length()).map { cases.getJSONObject(it) }
+            .single { it.getString("name") == "batch-429" }.getJSONArray("steps")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val posts = mutableListOf<Pair<String, String?>>()
+        val runner = ListRunner(FeedPageBinding(FeedPage(data.getString("base_url"))), { url, body, _ ->
+            if (body == null) HttpResult(200, steps.getJSONObject(2).getJSONObject("event").body())
+            else {
+                posts.add(url to body)
+                if (posts.size == 1) HttpResult(429, byteArrayOf(), "1")
+                else HttpResult(200, steps.getJSONObject(5).getJSONObject("event").body())
+            }
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        runner.send(feedEvent(steps.getJSONObject(0).getJSONObject("event")))
+        runner.send(feedEvent(steps.getJSONObject(1).getJSONObject("event")))
+        runCurrent()
+        assertEquals(1, posts.size)
+        assertEquals(ListState.Paused(1000u), runner.views.value.state)
+        advanceTimeBy(999)
+        runCurrent()
+        assertEquals(1, posts.size)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(2, posts.size)
+        assertEquals(posts.first(), posts.last())
+        assertNotNull(posts.first().second)
+        assertEquals(ListState.Idle, runner.views.value.state)
+        runner.close()
+        runCurrent()
     }
 
     private fun publisher(link: PublisherLink?): Any = link?.let {
@@ -231,7 +288,7 @@ class ListRunnerTest {
         else -> value
     }
 
-    private class Request(val url: String) {
+    private class Request(val url: String, val body: String?) {
         val answer = java.util.concurrent.CompletableFuture<HttpResult>()
         val started = CountDownLatch(1)
         val assigned = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -256,7 +313,7 @@ class ListRunnerTest {
                 override fun update(event: E): List<ListEffect> {
                     val result = original.update(event)
                     effects.addAll(result)
-                    result.forEach { if (it is ListEffect.Send) requests[it.request] = Request(it.url) }
+                    result.forEach { if (it is ListEffect.Send) requests[it.request] = Request(it.url, it.body) }
                     updates.incrementAndGet()
                     // The case file supplies each clock event. The timer test checks WakeAt.
                     return result.filterIsInstance<ListEffect.Send>()
@@ -265,10 +322,11 @@ class ListRunnerTest {
             var now = 0L
             val dispatcher = StandardTestDispatcher(testScheduler)
             val urls = java.util.Collections.synchronizedList(mutableListOf<String>())
-            val runner = ListRunner(recording, { url, abort ->
-                val request = requests.values.first { it.url == url && it.assigned.compareAndSet(false, true) }
+            val runner = ListRunner(recording, { url, body, abort ->
+                val request = requests.values.first { it.url == url && it.body == body && it.assigned.compareAndSet(false, true) }
                 abort.register { request.aborted = true }
                 urls.add(url)
+                assertEquals(request.body, body)
                 request.started.countDown()
                 try { request.answer.get(5, TimeUnit.SECONDS) } catch (error: java.util.concurrent.ExecutionException) {
                     throw error.cause!!
@@ -303,10 +361,26 @@ class ListRunnerTest {
                     val sends = effects.filterIsInstance<ListEffect.Send>()
                     settle { sends.all { requests.getValue(it.request).started.count == 0L } }
                     val expectedEffects = step.getJSONArray("effects")
-                    val expectedUrls = (0 until expectedEffects.length()).map { expectedEffects.getJSONObject(it) }
-                        .filter { it.getString("type") == "send" }.map { it.getString("url") }
+                    val expectedSends = (0 until expectedEffects.length()).map { expectedEffects.getJSONObject(it) }
+                        .filter { it.getString("type") == "send" }
+                    val expectedUrls = expectedSends.map { it.getString("url") }
+                    assertEquals(context, expectedSends.size, sends.size)
+                    expectedSends.zip(sends).forEach { (expectedSend, send) ->
+                        val expectedBody = if (expectedSend.isNull("body")) null else expectedSend.get("body")
+                        val actualBody = send.body?.let { JSONObject(it) }
+                        assertEquals(context, jsonValue(expectedBody), jsonValue(actualBody))
+                    }
                     assertEquals(context, expectedUrls, urls.toList())
-                    val expected = step.getJSONObject("view")
+                    val expected = step.getJSONObject("view").let { view ->
+                        if (property != "musicindex.feedPageCases") view else {
+                            JSONObject().put("state", view.getString("state")).put("can_play", view.getBoolean("can_play"))
+                                .put("rows", org.json.JSONArray((0 until view.getJSONArray("rows").length()).map { rowIndex ->
+                                    val row = view.getJSONArray("rows").getJSONObject(rowIndex)
+                                    JSONObject().put("id", row.getLong("id")).put("title", row.getString("title"))
+                                        .put("pending", row.getBoolean("pending"))
+                                }))
+                        }
+                    }
                     val actual = viewJson(runner.views.value)
                     assertEquals(context, jsonValue(expected), jsonValue(actual))
                 }

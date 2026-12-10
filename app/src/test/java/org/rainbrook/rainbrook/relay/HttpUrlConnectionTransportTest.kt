@@ -29,6 +29,26 @@ class HttpUrlConnectionTransportTest {
         responseBody.use { it.write(bytes) }
     }
 
+    @Test fun listHttpSendsJsonPostAndGet() = server { server, base ->
+        val requests = java.util.concurrent.LinkedBlockingQueue<Pair<HttpExchange, ByteArray>>()
+        server.createContext("/") { exchange ->
+            requests.put(exchange to exchange.requestBody.readBytes())
+            exchange.reply(200, "{}")
+        }
+        val http = org.rainbrook.rainbrook.search.listHttp(HttpUrlConnectionTransport())
+        val body = "{\"title\":\"Pluie é\"}"
+        assertEquals(200, http(base, body, Abort()).status)
+        val (post, bytes) = requests.take()
+        assertEquals("POST", post.requestMethod)
+        assertEquals("application/json", post.requestHeaders.getFirst("Content-Type"))
+        assertArrayEquals(body.toByteArray(Charsets.UTF_8), bytes)
+        assertEquals(200, http(base, null, Abort()).status)
+        val (get, empty) = requests.take()
+        assertEquals("GET", get.requestMethod)
+        assertEquals("application/json", get.requestHeaders.getFirst("Accept"))
+        assertTrue(empty.isEmpty())
+    }
+
     @Test fun sendsHeadersAndReturnsResponses() = server { server, base ->
         val requests = java.util.concurrent.LinkedBlockingQueue<HttpExchange>()
         server.createContext("/") { exchange ->

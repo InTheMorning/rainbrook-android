@@ -45,6 +45,9 @@ R-ANDROID-3).
   in `LibraryState` (ADR 0004 R-NAV-13). The app has no downloads, private feed content, personal playlist or queue editor.
 - The release page adds and removes releases and tracks through the binding. Curator and artist publisher title
   pages have the Follow button. Their full page content is not in the app.
+- `PageModels` gives the node options of `SearchModel` to each release and public playlist page. With the
+  `track_batch` capability, the page model reads the tracks in groups through a POST request of `ListRunner`
+  (musicindex ADR 0125 R-API-1). Without it, the page model sends one GET request for each track.
 - In **All**, Search shows `LibraryView.lists.search` first when it has rows (ADR 0004 R-NAV-14 item 2).
   `SearchModel` sends the text to `LibraryContent`. The binding selects the Library rows.
 - Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).

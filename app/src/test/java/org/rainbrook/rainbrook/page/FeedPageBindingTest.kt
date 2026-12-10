@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.page
 
 import java.io.IOException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.json.JSONObject
@@ -25,7 +26,7 @@ class FeedPageBindingTest {
     @Test fun albumAndFundingLinksThroughRunner() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val urls = mutableListOf<String>()
-        val runner = ListRunner(FeedPageBinding(FeedPage("https://node.example")), { url, _ ->
+        val runner = ListRunner(FeedPageBinding(FeedPage("https://node.example")), { url, _, _ ->
             urls.add(url)
             answer(url)
         }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
@@ -45,13 +46,13 @@ class FeedPageBindingTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         listOf(false, true).forEach { network ->
             var calls = 0
-            val model = FeedPageModel(FeedPageKind.RELEASE, "f", { url, _ ->
+            val model = FeedPageModel(FeedPageKind.RELEASE, "f", { url, _, _ ->
                 calls++
                 if (calls == 1) {
                     if (network) throw IOException("test network failure")
                     HttpResult(500, byteArrayOf())
                 } else answer(url)
-            }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+            }, MutableStateFlow<NodeOptions?>(null), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
             runCurrent()
             assertTrue(model.views.value.state is ListState.Failed)
             assertEquals(1, calls)
@@ -67,10 +68,10 @@ class FeedPageBindingTest {
     @Test fun pausedModelDefersOpenAndCloseAbortsFurtherWork() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         var calls = 0
-        val model = FeedPageModel(FeedPageKind.PUBLIC_PLAYLIST, "f", { _, _ ->
+        val model = FeedPageModel(FeedPageKind.PUBLIC_PLAYLIST, "f", { _, _, _ ->
             calls++
             HttpResult(500, byteArrayOf())
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, initiallyPaused = true)
+        }, MutableStateFlow<NodeOptions?>(null), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, initiallyPaused = true)
         runCurrent()
         assertEquals(0, calls)
         model.resume()

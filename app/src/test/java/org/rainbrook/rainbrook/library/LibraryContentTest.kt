@@ -31,7 +31,7 @@ class LibraryContentTest {
         val store = ViewModelStore()
         val options = MutableStateFlow<NodeOptions?>(null)
         val filter = MutableStateFlow("")
-        val model = LibraryContent(files, { _, _ -> error("No request was expected") },
+        val model = LibraryContent(files, { _, _, _ -> error("No request was expected") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
             owner.lifecycle, filter, options)
         store.put("library", model)
@@ -78,7 +78,7 @@ class LibraryContentTest {
         val owner = Owner()
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
         val store = ViewModelStore()
-        val model = LibraryContent(LibraryFiles(temporary.root), { _, _ -> HttpResult(200, "{}".toByteArray()) },
+        val model = LibraryContent(LibraryFiles(temporary.root), { _, _, _ -> HttpResult(200, "{}".toByteArray()) },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
             owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null))
         store.put("library", model)
@@ -108,7 +108,7 @@ class LibraryContentTest {
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
         val urls = mutableListOf<String>()
-        val model = LibraryContent(LibraryFiles(temporary.root), { url, _ ->
+        val model = LibraryContent(LibraryFiles(temporary.root), { url, _, _ ->
             urls.add(url)
             HttpResult(200, "{\"data\":[],\"pagination\":{\"has_more\":false}}".toByteArray())
         }, { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,

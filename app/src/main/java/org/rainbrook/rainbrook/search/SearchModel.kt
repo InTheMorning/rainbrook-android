@@ -20,12 +20,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.rainbrook.rainbrook.relay.Abort
-import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import uniffi.musicindex_ffi.*
 
 class SearchModel(
-    get: (String, Abort) -> HttpResult,
+    http: ListHttp,
     private val clock: () -> Long,
     events: CoroutineDispatcher,
     io: CoroutineDispatcher,
@@ -37,7 +36,7 @@ class SearchModel(
     companion object {
         fun create(savedFilter: StateFlow<String>, onLibrarySearch: (String) -> Unit): SearchModel {
             val transport = HttpUrlConnectionTransport()
-            return SearchModel({ url, abort -> transport.get(url, "application/json", 15.0, abort) },
+            return SearchModel(listHttp(transport),
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
                 ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter)
         }
@@ -49,9 +48,9 @@ class SearchModel(
     val options = optionsState.asStateFlow()
     private var runner: ListRunner<SearchListEvent, SearchListView>? = null
     private val pending = ArrayDeque<SearchListEvent>()
-    private val recentRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), get, clock,
+    private val recentRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), http, clock,
         viewModelScope, events, io)
-    private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), get, clock,
+    private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), http, clock,
         viewModelScope, events, io)
     private var recentFilter: ListFilter? = null
     val recent = recentRunner.views
@@ -102,7 +101,7 @@ class SearchModel(
             val loaded = withContext(io) {
                 optionsStarted.complete(Unit)
                 try {
-                    val result = runInterruptible { get(nodeOptionsUrl(base), optionsAbort) }
+                    val result = runInterruptible { http(nodeOptionsUrl(base), null, optionsAbort) }
                     nodeOptions(result.status.toUShort(), result.body)
                 } catch (_: IOException) {
                     nodeOptions(0u, ByteArray(0))
@@ -112,7 +111,7 @@ class SearchModel(
             }
             optionsState.value = loaded
             updateFields()
-            val current = ListRunner(SearchListBinding(SearchList(base, loaded.list)), get, clock,
+            val current = ListRunner(SearchListBinding(SearchList(base, loaded.list)), http, clock,
                 viewModelScope, events, io)
             runner = current
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()

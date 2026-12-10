@@ -51,7 +51,7 @@ internal class FakeTransport : RelayTransport {
     override fun get(url: String, accept: String?, timeoutSeconds: Double, abort: Abort): HttpResult =
         Request("GET", url, accept, timeoutSeconds).let { send(it, abort) }
 
-    override fun post(url: String, body: ByteArray, timeoutSeconds: Double, abort: Abort): HttpResult =
+    override fun post(url: String, body: ByteArray, timeoutSeconds: Double, abort: Abort, contentType: String): HttpResult =
         Request("POST", url, null, timeoutSeconds, body).let { send(it, abort) }
 
     private fun send(request: Request, abort: Abort): HttpResult {

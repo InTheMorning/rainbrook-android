@@ -9,23 +9,26 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import org.rainbrook.rainbrook.navigation.Page
-import org.rainbrook.rainbrook.relay.Abort
-import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
+import org.rainbrook.rainbrook.search.ListHttp
+import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.FeedPageKind
+import uniffi.musicindex_ffi.NodeOptions
 
 class PageModels(
-    private val get: (String, Abort) -> HttpResult,
+    private val http: ListHttp,
+    private val options: StateFlow<NodeOptions?>,
     private val clock: () -> Long,
     private val events: CoroutineDispatcher,
     private val io: CoroutineDispatcher,
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
 ) : ViewModel() {
     companion object {
-        fun create(): PageModels {
+        fun create(options: StateFlow<NodeOptions?>): PageModels {
             val transport = HttpUrlConnectionTransport()
-            return PageModels({ url, abort -> transport.get(url, "application/json", 15.0, abort) },
+            return PageModels(listHttp(transport), options,
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
                 ProcessLifecycleOwner.get().lifecycle)
         }
@@ -48,7 +51,7 @@ class PageModels(
             is Page.Playlist -> FeedPageKind.PUBLIC_PLAYLIST to page.feedGuid
             else -> error("This page has no feed model")
         }
-        FeedPageModel(kind, guid, get, clock, viewModelScope, events, io,
+        FeedPageModel(kind, guid, http, options, clock, viewModelScope, events, io,
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
 

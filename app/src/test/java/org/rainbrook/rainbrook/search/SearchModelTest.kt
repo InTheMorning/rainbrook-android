@@ -33,7 +33,7 @@ class SearchModelTest {
         val owner = Owner()
         owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
-        val model = SearchModel({ url, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
+        val model = SearchModel({ url, _, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
             owner.lifecycle, onLibrarySearch, savedFilter)
         store.put("search", model)
         try { check(model, owner) } finally {
@@ -203,7 +203,7 @@ class SearchModelTest {
         }
         val urls = mutableListOf<String>()
         val store = ViewModelStore()
-        val model = SearchModel({ url, _ -> urls.add(url); HttpResult(200, empty) },
+        val model = SearchModel({ url, _, _ -> urls.add(url); HttpResult(200, empty) },
             { testScheduler.currentTime }, dispatcher, io, owner.lifecycle)
         store.put("search", model)
         try {

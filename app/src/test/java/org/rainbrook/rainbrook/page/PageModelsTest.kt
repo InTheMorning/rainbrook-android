@@ -1,6 +1,8 @@
 package org.rainbrook.rainbrook.page
 
 import androidx.lifecycle.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import uniffi.musicindex_ffi.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
@@ -15,13 +17,51 @@ class PageModelsTest {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
     }
 
+    @Test fun twoPagesUseOneOptionsFlowWithoutOptionsRequests() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
+        val cases = org.json.JSONObject(java.io.File(requireNotNull(System.getProperty("musicindex.feedPageCases"))).readText())
+            .getJSONArray("cases")
+        val steps = (0 until cases.length()).map { cases.getJSONObject(it) }
+            .single { it.getString("name") == "batch-release" }.getJSONArray("steps")
+        val requests = mutableListOf<Pair<String, String?>>()
+        val holder = PageModels({ url, body, _ ->
+            requests.add(url to body)
+            val response = steps.getJSONObject(if (body == null) 2 else 3).getJSONObject("event").getJSONObject("body")
+            val guid = if (body == null) url.substringAfter("/feeds/").substringBefore("?")
+                else org.json.JSONObject(body).getJSONArray("tracks").getJSONObject(0).getString("feed_guid")
+            HttpResult(200, response.toString().replace("\"feed_guid\":\"f\"", "\"feed_guid\":\"$guid\"").toByteArray())
+        }, options, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val store = ViewModelStore()
+        store.put("pages", holder)
+        try {
+            val release = holder.model(Page.Release("f", "Release"))
+            val second = holder.model(Page.Release("g", "Second release"))
+            runCurrent()
+            assertTrue(release.views.value.canPlay)
+            assertTrue(second.views.value.canPlay)
+            assertEquals(4, requests.size)
+            assertEquals(2, requests.count { it.second == null })
+            assertEquals(2, requests.count { it.first.endsWith("/v1/track-batch") && it.second != null })
+            assertTrue(requests.none { it.first == nodeOptionsUrl("https://api.musicindex.org") })
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun holdsOpenPagesAndDefersNewBackgroundPages() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val owner = Owner()
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         val urls = mutableListOf<String>()
-        val holder = PageModels({ url, _ -> urls.add(url); HttpResult(500, byteArrayOf()) },
+        val holder = PageModels({ url, _, _ -> urls.add(url); HttpResult(500, byteArrayOf()) },
+            MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{\"capabilities\":[\"track_batch\"]}".toByteArray())),
             { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
         val store = ViewModelStore()
         store.put("pages", holder)
@@ -45,6 +85,7 @@ class PageModelsTest {
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
             runCurrent()
             assertEquals(2, urls.size)
+            assertTrue(urls.none { it == nodeOptionsUrl("https://api.musicindex.org") })
             assertNotSame(release, holder.model(page))
             runCurrent()
             assertEquals(3, urls.size)

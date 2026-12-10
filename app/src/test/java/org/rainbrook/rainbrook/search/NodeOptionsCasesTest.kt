@@ -26,6 +26,7 @@ class NodeOptionsCasesTest {
                 assertEquals(list.getBoolean("search_role_filter"), options.list.plan.searchRoleFilter)
                 assertEquals(list.getBoolean("playlist_links"), options.list.playlistLinks)
                 assertEquals(view.getBoolean("link_facts"), options.linkFacts)
+                assertEquals(view.getBoolean("track_batch"), options.trackBatch)
             }
         }
     }

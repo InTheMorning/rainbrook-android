@@ -5,6 +5,14 @@ import org.junit.Test
 import uniffi.musicindex_ffi.*
 
 class PageScreenStateTest {
+    @Test fun pendingRowsShowLoadingOnlyBeforeFailure() {
+        val row = FeedPageRow(0u, "Track", false, null, false, null, null, true, null, null)
+        val loading = FeedPageView(FeedPageKind.RELEASE, ListState.Loading, null, null, listOf(row), false).screenState()
+        assertTrue(loading.showsLoading(row))
+        assertFalse(loading.copy(state = ListState.Failed("Failed")).showsLoading(row))
+        assertFalse(loading.showsLoading(row.copy(pending = false)))
+    }
+
     @Test fun copiesBindingTextAndFallbacksWithoutPageRules() {
         val subtitle = PageSubtitle("An unusual fallback", true,
             SearchListRowTarget.Curator("curator", "Source name"))

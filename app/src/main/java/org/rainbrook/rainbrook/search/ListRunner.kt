@@ -19,11 +19,19 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.relay.HttpResult
+import org.rainbrook.rainbrook.relay.RelayTransport
 import uniffi.musicindex_ffi.*
+
+typealias ListHttp = (url: String, body: String?, abort: Abort) -> HttpResult
+
+fun listHttp(transport: RelayTransport): ListHttp = { url, body, abort ->
+    if (body == null) transport.get(url, "application/json", 15.0, abort)
+    else transport.post(url, body.toByteArray(Charsets.UTF_8), 15.0, abort, "application/json")
+}
 
 class ListRunner<E, V>(
     private val list: ListBinding<E, V>,
-    private val get: (url: String, abort: Abort) -> HttpResult,
+    private val http: ListHttp,
     private val clock: () -> Long,
     private val scope: CoroutineScope,
     private val events: CoroutineDispatcher,
@@ -56,7 +64,7 @@ class ListRunner<E, V>(
                         val result = suspendCancellableCoroutine<HttpResult> { continuation ->
                             val worker = scope.launch(io) {
                                 try {
-                                    continuation.resume(runInterruptible { get(effect.url, abort!!) })
+                                    continuation.resume(runInterruptible { http(effect.url, effect.body, abort!!) })
                                 } catch (error: Exception) {
                                     continuation.resumeWithException(error)
                                 }
@@ -175,7 +183,7 @@ class LibraryBinding(
             when (effect) {
                 is LibraryEffect.SaveLibrary -> files.saveLibrary(effect.json)
                 is LibraryEffect.SaveFollows -> files.saveFollows(effect.json)
-                is LibraryEffect.Send -> add(ListEffect.Send(effect.request, effect.url))
+                is LibraryEffect.Send -> add(ListEffect.Send(effect.request, effect.url, null))
                 is LibraryEffect.WakeAt -> add(ListEffect.WakeAt(effect.atMs))
             }
         }

@@ -102,7 +102,7 @@ fun AppFrame(
     libraryContent = viewModel(factory = viewModelFactory { initializer {
         LibraryContent.create(context, savedFilter.text, searchModel.options)
     } })
-    val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create() } })
+    val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create(searchModel.options) } })
     val scope = rememberCoroutineScope()
     val onBack: () -> Unit = {
         val result = nav.back()

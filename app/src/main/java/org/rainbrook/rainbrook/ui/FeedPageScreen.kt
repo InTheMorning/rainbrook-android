@@ -145,7 +145,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                     row.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                         color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
-                if (row.pending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                if (state.showsLoading(row)) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 else row.durationSecs?.let { seconds ->
                     Text(PlayTimeText.text(seconds.toDouble()), style = MaterialTheme.typography.bodySmall, color = secondary,
                         modifier = Modifier.semantics { contentDescription = PlayTimeText.spoken(seconds.toDouble(), resources) })

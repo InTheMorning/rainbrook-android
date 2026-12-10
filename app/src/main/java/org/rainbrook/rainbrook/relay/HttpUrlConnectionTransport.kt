@@ -26,10 +26,10 @@ class HttpUrlConnectionTransport : RelayTransport {
             if (accept != null) setRequestProperty("Accept", accept)
         })
 
-    override fun post(url: String, body: ByteArray, timeoutSeconds: Double, abort: Abort): HttpResult =
+    override fun post(url: String, body: ByteArray, timeoutSeconds: Double, abort: Abort, contentType: String): HttpResult =
         request(abort, connection(url, timeoutSeconds).apply {
             requestMethod = "POST"
-            setRequestProperty("Content-Type", "text/plain;charset=UTF-8")
+            setRequestProperty("Content-Type", contentType)
             doOutput = true
         }, body)
 
