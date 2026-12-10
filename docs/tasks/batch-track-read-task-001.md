@@ -117,7 +117,11 @@ gave the live data, the capability `track_batch` and the route `/v1/track-batch`
 - The crash log had no lines.
 
 The screenshots are in `/home/citizen/build/musicindex-research/check-apks/rainbrook-android-batch-shots/`.
-The operator must still judge V2. V1 stays open until the stophammer deployment.
+The operator must still judge V2.
+
+The operator did the V1 check on an Android phone on 2026-12-10, and it passed. The orchestrator session relayed this
+result. The check used the APK of commit `9885ae5` and the live node with stophammer v0.26.0-rc.8, which has
+`track_batch`. The playlist was "Mutton, Mead & Music Playlist" with 2,086 items.
 
 Open items:
 
