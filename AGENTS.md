@@ -99,6 +99,8 @@ R-ANDROID-3).
   - The NDK in `ANDROID_NDK_HOME`, and `cargo-ndk`.
   - The Rust toolchain 1.99.1 with the targets `aarch64-linux-android` and `x86_64-linux-android`.
   - A musicindex-lib checkout at `../musicindex-lib`, or in `MUSICINDEX_LIB`.
+- When the "Rainbrook isn't responding" dialog shows, run `scripts/capture-anr.sh` before the emulator stops. This line
+  is advice, not a rule. `docs/tasks/not-responding-task-001.md` gives the steps.
 - The gate runs `check_adr_links.py` of the `project-baseline` skill with `--bar-from 0001`. Each new ADR has a
   `- Bar:` line and a row in `docs/README.md`.
 - The app uses AGPL-3.0-only with the app store permission in `LICENSE-EXCEPTION` (musicindex ADR 0116

@@ -145,7 +145,7 @@ status 500.
 Open checks:
 
 - Android showed "Rainbrook isn't responding" two times: after a tap on an artist, and during fast flings of **Tracks**.
-  It did not occur again in 18 artist pages and 19 fling tests. The cause is not known.
+  It did not occur again in 18 artist pages and 19 fling tests. `not-responding-task-001.md` has the later result.
   - The one saved trace is from the flings. The main thread was in the text layout of a row, with 3.65 s of processor
     time since the app start. Its state was `D` in `folio_wait_bit_common`, which is a wait for a page of memory. The
     trace shows one moment, so it does not prove a disk wait of 5 s.
