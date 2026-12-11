@@ -1,11 +1,21 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package org.rainbrook.rainbrook
 
 import org.rainbrook.rainbrook.cover.*
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Timeline
+import androidx.media3.exoplayer.hls.HlsManifest
+import org.rainbrook.rainbrook.player.*
+import uniffi.musicindex_ffi.*
+import java.util.Locale
+import java.util.UUID
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -41,9 +51,22 @@ class PlaybackService : MediaSessionService() {
     companion object {
         /** The extras key that tells the screen that the metadata holds the lines of a track. */
         const val EXTRA_SHOWN_TRACK = "org.rainbrook.rainbrook.SHOWN_TRACK"
+        const val TARGET_DURATION = "org.rainbrook.rainbrook.TARGET_DURATION"
         private const val TAG = "Rainbrook"
         /** The HLS buffer of ADR 0020, the default of 30 seconds. The app has no HLS buffer setting. */
         private const val HLS_LIVE_OFFSET_MILLISECONDS = 30_000L
+    }
+
+    private lateinit var engine: ExoPlayer
+    private var loadedQueueId: String? = null
+    private var changingItem = false
+    private val playTick = object : Runnable {
+        override fun run() {
+            if (engine.currentMediaItem?.mediaId?.startsWith("queue:") == true) {
+                if (engine.isPlaying) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
+            }
+            handler.postDelayed(this, 1000)
+        }
     }
 
     private var session: MediaSession? = null
@@ -58,6 +81,73 @@ class PlaybackService : MediaSessionService() {
     /** The reads of the master playlists, off the main thread (Rainbrook ADR 0006 is the example). */
     private val resolver: ExecutorService = Executors.newSingleThreadExecutor()
     private val listener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (engine.currentMediaItem != null) PlaybackCenter.log(if (playWhenReady) "Resume" else "Pause")
+            if (!playWhenReady) saveResume()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) startDemand() else {
+                if (loadedQueueId != null) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
+                demand(OnDemandEvent.Pause)
+                saveResume()
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val text = when (playbackState) {
+                Player.STATE_BUFFERING -> "buffering"
+                Player.STATE_READY -> "ready"
+                Player.STATE_ENDED -> "ended"
+                else -> "idle"
+            }
+            PlaybackCenter.log("Status change: $text")
+            if (playbackState == Player.STATE_IDLE) saveResume()
+            if (playbackState == Player.STATE_ENDED) {
+                PlaybackCenter.log("Item end")
+                if (loadedQueueId != null) {
+                    demand(OnDemandEvent.Leave(true))
+                    nextQueue()
+                }
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            PlaybackCenter.log("Item failed: ${error.errorCodeName}")
+        }
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (oldPosition.mediaItem?.mediaId != newPosition.mediaItem?.mediaId) {
+                if (oldPosition.mediaItem?.mediaId == "queue:" + PlaybackCenter.queue.value.current?.id) {
+                    PlaybackCenter.queue(QueueEvent.SetResumeSeconds(oldPosition.positionMs / 1000.0))
+                }
+            }
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                val seconds = newPosition.positionMs / 1000.0
+                demand(OnDemandEvent.Seek(seconds))
+                if (transportSource(engine) == TransportSource.HLS_STATION) {
+                    hlsWindow(engine, targetDuration())?.use { window ->
+                        PlaybackCenter.log(String.format(Locale.US, "Seek: %.1f s behind live", window.distanceBehind(seconds)))
+                    }
+                }
+                saveResume()
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val nextId = mediaItem?.mediaId?.takeIf { it.startsWith("queue:") }
+            if (nextId != loadedQueueId) {
+                demand(OnDemandEvent.Leave(false))
+                loadedQueueId = nextId
+                if (engine.isPlaying) startDemand()
+            }
+            PlaybackCenter.log("New item: ${mediaItem?.mediaId.orEmpty()}")
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            publishTargetDuration()
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             // Player.stop() keeps the play request and the media item, and sets STATE_IDLE.
             // Rainbrook ADR 0011 and ADR 0035: a pause keeps the player state, so it also keeps the ICY session.
@@ -83,6 +173,7 @@ class PlaybackService : MediaSessionService() {
     @androidx.annotation.OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        PlaybackCenter.initialize(this)
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -94,14 +185,102 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        engine = player
         val activity = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_PLAYER, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player)
+        session = MediaSession.Builder(this, QueuePlayer(player, ::nextQueue, ::previousQueue))
             .setBitmapLoader(CoverBitmapLoader(this))
             .setCallback(callback).setSessionActivity(activity).build()
         player.addListener(listener)
+        PlaybackCenter.queue.value.let { saved ->
+            saved.current?.let { item ->
+                player.setMediaItem(queueMediaItem(item), (saved.resumeSeconds * 1000).toLong())
+            }
+        }
+        handler.post(playTick)
+    }
+
+    private fun targetDuration(): Double =
+        (engine.currentManifest as? HlsManifest)?.mediaPlaylist?.targetDurationUs?.div(1_000_000.0) ?: 0.0
+
+    private fun publishTargetDuration() {
+        session?.setSessionExtras(Bundle().apply { putDouble(TARGET_DURATION, targetDuration()) })
+    }
+
+    private fun saveResume() {
+        if (changingItem) return
+        if (engine.currentMediaItem?.mediaId == "queue:" + PlaybackCenter.queue.value.current?.id) {
+            PlaybackCenter.queue(QueueEvent.SetResumeSeconds(engine.currentPosition / 1000.0))
+        }
+    }
+
+    private fun demand(event: OnDemandEvent) {
+        val result = PlaybackCenter.plays.update(event)
+        if (result is OnDemandResult.Left) {
+            PlaybackCenter.log(String.format(Locale.US, "Play end: played %.1f s of %.1f s",
+                result.moment.playedSeconds, result.moment.durationSeconds ?: 0.0))
+        }
+    }
+
+    private fun startDemand() {
+        val item = PlaybackCenter.queue.value.current ?: return
+        if (engine.currentMediaItem?.mediaId != "queue:" + item.id) return
+        demand(OnDemandEvent.Start(item.id, UUID.randomUUID().toString(),
+            engine.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0) ?: item.durationSeconds,
+            engine.currentPosition / 1000.0))
+    }
+
+    private fun nextQueue() {
+        if (transportPreviousNext(transportSource(engine)) != PreviousNext.QUEUE_TRACKS) return
+        applyQueue(PlaybackCenter.queue(QueueEvent.Next(PlaybackCenter.endAction.value, true)))
+    }
+
+    private fun previousQueue() {
+        if (transportPreviousNext(transportSource(engine)) != PreviousNext.QUEUE_TRACKS) return
+        applyQueue(PlaybackCenter.queue(QueueEvent.Previous(engine.currentPosition / 1000.0)))
+    }
+
+    private fun applyQueue(result: QueueResult) {
+        when (result) {
+            is QueueResult.Play -> {
+                demand(OnDemandEvent.Leave(false))
+                changingItem = true
+                engine.setMediaItem(queueMediaItem(result.item),
+                    (PlaybackCenter.queue.value.resumeSeconds * 1000).toLong())
+                changingItem = false
+                engine.prepare()
+                engine.play()
+            }
+            QueueResult.Restart -> engine.seekTo(0)
+            QueueResult.PlayStation -> {
+                saveResume()
+                demand(OnDemandEvent.Leave(false))
+                playStation()
+            }
+            QueueResult.EndOfQueue -> {
+                demand(OnDemandEvent.Leave(false))
+                saveResume()
+                engine.stop()
+            }
+            else -> Unit
+        }
+    }
+
+    private fun playStation() {
+        val station = PlaybackCenter.station
+        resolver.execute {
+            val stream = StreamResolver.resolve(station.streamUrl, MasterPlaylistReader.read(station.streamUrl),
+                StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)
+            handler.post {
+                engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
+                    .setMaxAudioBitrate(stream.maximumBitrate ?: Int.MAX_VALUE).build()
+                engine.setMediaItem(playbackItem(stationMediaItem(station), stream))
+                engine.prepare()
+                engine.play()
+            }
+        }
     }
 
     private val callback = object : MediaSession.Callback {
@@ -254,7 +433,9 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
-        session?.player?.removeListener(listener)
+        saveResume()
+        demand(OnDemandEvent.Leave(false))
+        engine.removeListener(listener)
         stopRelay()
         handler.removeCallbacksAndMessages(null)
         resolver.shutdownNow()

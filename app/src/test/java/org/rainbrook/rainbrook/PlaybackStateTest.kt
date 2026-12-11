@@ -1,33 +1,34 @@
 package org.rainbrook.rainbrook
 
 import androidx.media3.common.Player
+import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import uniffi.musicindex_ffi.PlaybackState
 
 class PlaybackStateTest {
-    @Test
-    fun anErrorGivesFailed() {
-        assertEquals(PlaybackState.Failed, PlaybackState.of(Player.STATE_IDLE, true, failed = true))
+    private fun player(state: Int, ready: Boolean): Player = Proxy.newProxyInstance(
+        Player::class.java.classLoader, arrayOf(Player::class.java),
+    ) { _, method, _ -> when (method.name) {
+        "getPlaybackState" -> state
+        "getPlayWhenReady" -> ready
+        "getPlayerError" -> null
+        else -> error(method.name)
+    } } as Player
+
+    @Test fun readyAndBufferingWithoutAPlayRequestArePaused() {
+        assertEquals(PlaybackState.Paused, playbackState(player(Player.STATE_READY, false)))
+        assertEquals(PlaybackState.Paused, playbackState(player(Player.STATE_BUFFERING, false)))
     }
 
-    @Test
-    fun noPlayRequestGivesStopped() {
-        assertEquals(PlaybackState.Stopped, PlaybackState.of(Player.STATE_READY, false, failed = false))
+    @Test fun idleAndEndedAreStoppedWithEitherPlayRequest() {
+        for (state in listOf(Player.STATE_IDLE, Player.STATE_ENDED)) {
+            for (ready in listOf(true, false)) assertEquals(PlaybackState.Stopped, playbackState(player(state, ready)))
+        }
     }
 
-    @Test
-    fun aReadyPlayerWithAPlayRequestGivesPlaying() {
-        assertEquals(PlaybackState.Playing, PlaybackState.of(Player.STATE_READY, true, failed = false))
-    }
-
-    @Test
-    fun anIdlePlayerWithAPlayRequestGivesStopped() {
-        // Player.stop() keeps the play request and sets STATE_IDLE.
-        assertEquals(PlaybackState.Stopped, PlaybackState.of(Player.STATE_IDLE, true, failed = false))
-    }
-
-    @Test
-    fun aBufferingPlayerGivesConnecting() {
-        assertEquals(PlaybackState.Connecting, PlaybackState.of(Player.STATE_BUFFERING, true, failed = false))
+    @Test fun aPlayRequestConnectsOrPlays() {
+        assertEquals(PlaybackState.Connecting, playbackState(player(Player.STATE_BUFFERING, true)))
+        assertEquals(PlaybackState.Playing, playbackState(player(Player.STATE_READY, true)))
     }
 }

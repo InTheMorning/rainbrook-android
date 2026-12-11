@@ -1,0 +1,77 @@
+package org.rainbrook.rainbrook.player
+
+import android.content.Context
+import android.os.Looper
+import android.util.Log
+import java.util.UUID
+import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.rainbrook.rainbrook.Station
+import org.rainbrook.rainbrook.library.AtomicFiles
+import uniffi.musicindex_ffi.*
+
+/** The activity and the service use this object on the main thread. */
+object PlaybackCenter {
+    private lateinit var files: AtomicFiles
+    private lateinit var model: PlaybackQueue
+    private lateinit var playbackLog: PlaybackLog
+    private lateinit var settings: QueueSettingsStore
+    lateinit var plays: OnDemandPlays
+        private set
+    private val serial = Executors.newSingleThreadExecutor()
+    private val queueState = MutableStateFlow(QueueView(emptyList(), null, null, emptyList(), emptyList(), null, null, 0.0))
+    val queue = queueState.asStateFlow()
+    private val logState = MutableStateFlow<List<LogEntry>>(emptyList())
+    val log = logState.asStateFlow()
+    private val actionState = MutableStateFlow(QueueEndAction.STOP)
+    val endAction = actionState.asStateFlow()
+    var station: Station = Station.all.first()
+
+    fun initialize(context: Context) {
+        checkMainThread()
+        if (::model.isInitialized) return
+        files = AtomicFiles(context.applicationContext.filesDir)
+        model = read("queue.json")?.let { PlaybackQueue.read(it) } ?: PlaybackQueue()
+        playbackLog = read("playback-log.json")?.let { runCatching { PlaybackLog.read(it) }.getOrNull() } ?: PlaybackLog()
+        plays = OnDemandPlays()
+        settings = QueueSettingsStore(context.applicationContext)
+        queueState.value = model.view()
+        logState.value = playbackLog.view()
+        actionState.value = settings.read()
+    }
+
+    fun queue(event: QueueEvent): QueueResult {
+        checkMainThread()
+        val result = model.update(event)
+        queueState.value = model.view()
+        save("queue.json", model.toJson())
+        return result
+    }
+
+    fun log(text: String) {
+        checkMainThread()
+        playbackLog.update(LogEvent.Add(LogEntry(System.currentTimeMillis() / 1000.0 - 978307200.0, text)))
+        logState.value = playbackLog.view()
+        save("playback-log.json", playbackLog.toJson())
+    }
+
+    fun setEndAction(action: QueueEndAction) {
+        checkMainThread()
+        settings.set(action)
+        actionState.value = action
+    }
+
+    fun newItems(items: List<FeedPageItem>): List<QueueItem> {
+        checkMainThread()
+        return items.map { queueItem(it, UUID.randomUUID().toString()) }
+    }
+
+    private fun read(name: String): ByteArray? = runCatching { files.read(name) }.getOrNull()
+    private fun save(name: String, bytes: ByteArray) {
+        serial.execute {
+            runCatching { files.write(name, bytes) }.onFailure { Log.e("Rainbrook", "Cannot save $name", it) }
+        }
+    }
+    private fun checkMainThread() = check(Looper.myLooper() == Looper.getMainLooper())
+}

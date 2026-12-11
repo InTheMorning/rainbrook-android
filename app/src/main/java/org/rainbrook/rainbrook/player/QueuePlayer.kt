@@ -1,0 +1,60 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package org.rainbrook.rainbrook.player
+
+import androidx.media3.common.FlagSet
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.Player
+import uniffi.musicindex_ffi.PreviousNext
+import uniffi.musicindex_ffi.transportPreviousNext
+
+class QueuePlayer(
+    private val sourcePlayer: Player,
+    private val next: () -> Unit,
+    private val previous: () -> Unit,
+) : ForwardingPlayer(sourcePlayer) {
+    private val listeners = mutableMapOf<Player.Listener, Player.Listener>()
+
+    override fun addListener(listener: Player.Listener) {
+        if (listeners.containsKey(listener)) return
+        val forwarding = object : Player.Listener by listener {
+            private var commands = availableCommands
+            override fun onAvailableCommandsChanged(availableCommands: Player.Commands) = Unit
+            override fun onEvents(player: Player, events: Player.Events) {
+                val current = this@QueuePlayer.availableCommands
+                val flags = FlagSet.Builder()
+                for (index in 0 until events.size()) flags.add(events.get(index))
+                if (current != commands) {
+                    commands = current
+                    listener.onAvailableCommandsChanged(current)
+                    flags.add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+                }
+                listener.onEvents(this@QueuePlayer, Player.Events(flags.build()))
+            }
+        }
+        listeners[listener] = forwarding
+        super.addListener(forwarding)
+    }
+
+    override fun removeListener(listener: Player.Listener) {
+        listeners.remove(listener)?.let { super.removeListener(it) }
+    }
+
+    override fun getAvailableCommands(): Player.Commands {
+        val builder = super.getAvailableCommands().buildUpon()
+        if (transportPreviousNext(transportSource(sourcePlayer)) == PreviousNext.QUEUE_TRACKS) {
+            builder.addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        } else {
+            builder.removeAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        }
+        return builder.build()
+    }
+    override fun isCommandAvailable(command: Int): Boolean = availableCommands.contains(command)
+    override fun seekToNext() = next()
+    override fun seekToNextMediaItem() = next()
+    override fun seekToPrevious() = previous()
+    override fun seekToPreviousMediaItem() = previous()
+}
+

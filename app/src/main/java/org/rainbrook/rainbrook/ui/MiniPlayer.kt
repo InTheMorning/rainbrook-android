@@ -19,23 +19,24 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.rainbrook.rainbrook.PlaybackState
+import uniffi.musicindex_ffi.PlayerScreenView
+import uniffi.musicindex_ffi.MainControl
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.Station
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 @Composable
-fun MainControl(state: PlaybackState, onMainAction: () -> Unit) {
-    IconButton(onClick = onMainAction) {
+fun MainControl(state: PlayerScreenView, onMainAction: () -> Unit) {
+    IconButton(onClick = onMainAction, enabled = state.isControlEnabled) {
         Icon(
-            painterResource(if (state.stops) R.drawable.stop_fill1 else R.drawable.play_arrow_fill1),
-            stringResource(if (state.stops) R.string.action_stop else R.string.action_play),
+            painterResource(controlIcon(state.control)),
+            controlLabel(state.control),
         )
     }
 }
 
 @Composable
-fun MiniPlayer(station: Station, state: PlaybackState, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true) {
+fun MiniPlayer(station: Station, state: PlayerScreenView, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -52,4 +53,17 @@ fun MiniPlayer(station: Station, state: PlaybackState, track: ShownTrack?, onOpe
             MainControl(state, onMainAction)
         }
     }
+}
+
+@Composable
+fun controlLabel(control: MainControl): String = stringResource(when (control) {
+    MainControl.PLAY -> R.string.action_play
+    MainControl.PAUSE -> R.string.action_pause
+    MainControl.STOP -> R.string.action_stop
+})
+
+fun controlIcon(control: MainControl): Int = when (control) {
+    MainControl.PLAY -> R.drawable.play_arrow_fill1
+    MainControl.PAUSE -> R.drawable.pause_fill1
+    MainControl.STOP -> R.drawable.stop_fill1
 }

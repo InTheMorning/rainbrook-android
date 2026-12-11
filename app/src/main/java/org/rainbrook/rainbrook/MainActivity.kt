@@ -1,9 +1,13 @@
 package org.rainbrook.rainbrook
 
 import org.rainbrook.rainbrook.cover.*
+import org.rainbrook.rainbrook.player.*
+import uniffi.musicindex_ffi.*
+import androidx.media3.common.C
+import android.os.Handler
+import android.os.Looper
 import android.content.ComponentName
 import android.os.Bundle
-import androidx.core.net.toUri
 import org.rainbrook.rainbrook.page.PageQueue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,8 +15,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -27,9 +29,20 @@ import org.rainbrook.rainbrook.ui.RainbrookTheme
 class MainActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
-    private var state by mutableStateOf(PlaybackState.Stopped)
+    private var state: PlaybackState by mutableStateOf(PlaybackState.Stopped)
+    private var source by mutableStateOf(TransportSource.ICECAST_STATION)
+    private var duration by mutableStateOf<Double?>(null)
+    private var screen by mutableStateOf(playerScreen(PlayerScreenInput(state, true, false, source, null, null, null)))
+    private val handler = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            controller?.let(::update)
+            handler.postDelayed(this, 1000)
+        }
+    }
     private var track by mutableStateOf<ShownTrack?>(null)
     private var station by mutableStateOf(Station.all.first())
+    private var mediaId by mutableStateOf<String?>(null)
     private var sourceLoaded by mutableStateOf(false)
     private var stationSource by mutableStateOf(true)
     private var playerRequest by mutableStateOf(false)
@@ -42,12 +55,14 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            state = PlaybackState.Failed
+            controller?.let(::update)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PlaybackCenter.initialize(this)
+        station = PlaybackCenter.station
         enableEdgeToEdge()
         // After the end of the process, the system sends the old intent again. Do not open the player again.
         if (savedInstanceState == null) readPlayerIntent(intent)
@@ -55,7 +70,13 @@ class MainActivity : ComponentActivity() {
             RainbrookTheme {
                 AppFrame(
                     station = station,
-                    state = state,
+                    state = screen,
+                    source = source,
+                    duration = duration,
+                    mediaId = mediaId,
+                    onSeek = ::seek,
+                    onPrevious = ::previous,
+                    onNext = ::next,
                     track = track,
                     sourceLoaded = sourceLoaded,
                     stationSource = stationSource,
@@ -90,16 +111,19 @@ class MainActivity : ComponentActivity() {
         future.addListener({
             if (future.isCancelled) return@addListener
             val connected = runCatching { future.get() }.getOrElse {
-                state = PlaybackState.Failed
+                state = PlaybackState.Failed(it.message.orEmpty())
+                screen = playerScreen(PlayerScreenInput(state, true, false, source, null, null, duration))
                 return@addListener
             }
             controller = connected
             connected.addListener(listener)
             update(connected)
+            handler.post(tick)
         }, MoreExecutors.directExecutor())
     }
 
     override fun onStop() {
+        handler.removeCallbacks(tick)
         controller?.removeListener(listener)
         controller = null
         controllerFuture?.let(MediaController::releaseFuture)
@@ -108,10 +132,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun update(player: Player) {
+        mediaId = player.currentMediaItem?.mediaId
         sourceLoaded = player.currentMediaItem != null
         stationSource = !sourceLoaded || Station.byId(player.currentMediaItem?.mediaId) != null
         Station.byId(player.currentMediaItem?.mediaId)?.let { station = it }
-        state = PlaybackState.of(player.playbackState, player.playWhenReady, player.playerError != null)
+        state = playbackState(player)
+        source = transportSource(player)
+        duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
+            ?: PlaybackCenter.queue.value.current?.takeIf { source == TransportSource.TRACK }?.durationSeconds
+        val window = hlsWindow(player, controller?.sessionExtras?.getDouble(PlaybackService.TARGET_DURATION) ?: 0.0)
+        try {
+            screen = playerScreen(PlayerScreenInput(state, true, false, source, window,
+                player.currentPosition / 1000.0, duration))
+        } finally { window?.close() }
         val metadata = player.mediaMetadata
         track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_SHOWN_TRACK) == true) {
             metadata.shownTrack()
@@ -120,56 +153,71 @@ class MainActivity : ComponentActivity() {
 
     /** Rainbrook ADR 0017: a tap on a station selects it and starts its playback. */
     private fun onStation(selected: Station) {
-        if (Station.byId(controller?.currentMediaItem?.mediaId) == selected && state.stops) return
+        if (Station.byId(controller?.currentMediaItem?.mediaId) == selected && (screen.control != MainControl.PLAY)) return
         station = selected
+        PlaybackCenter.station = selected
         play(selected)
     }
 
     private fun onMainAction() {
         val player = controller ?: return
-        if (state.stops) {
-            player.stop()
-            player.clearMediaItems()
-            return
+        when (screen.control) {
+            MainControl.STOP -> player.stop()
+            MainControl.PAUSE -> player.pause()
+            MainControl.PLAY -> {
+                if (player.currentMediaItem != null) {
+                    if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) player.prepare()
+                    player.play()
+                } else {
+                    val saved = PlaybackCenter.queue.value
+                    if (saved.current != null) {
+                        player.setMediaItem(queueMediaItem(saved.current!!), (saved.resumeSeconds * 1000).toLong())
+                        player.prepare()
+                        player.play()
+                    } else play(station)
+                }
+            }
         }
-        if (player.currentMediaItem != null && Station.byId(player.currentMediaItem?.mediaId) == null) {
-            player.prepare()
-            player.play()
-        } else play(station)
+    }
+
+    private fun seek(seconds: Double) {
+        val player = controller ?: return
+        if (!seconds.isFinite()) return
+        if (source == TransportSource.TRACK) {
+            player.seekTo((seconds.coerceIn(0.0, duration ?: seconds.coerceAtLeast(0.0)) * 1000).toLong())
+        } else hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))?.use {
+            player.seekTo((it.clamp(seconds) * 1000).toLong())
+        }
+    }
+
+    private fun previous() {
+        val player = controller ?: return
+        if (transportPreviousNext(source) == PreviousNext.QUEUE_TRACKS) player.seekToPrevious()
+        else hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))?.use {
+            seek(it.backPosition(player.currentPosition / 1000.0))
+        }
+    }
+
+    private fun next() {
+        val player = controller ?: return
+        if (transportPreviousNext(source) == PreviousNext.QUEUE_TRACKS) player.seekToNext()
+        else hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))?.use {
+            seek(it.goLivePosition())
+        }
     }
 
     private fun playQueue(queue: PageQueue) {
         val player = controller ?: return
-        val items = queue.items.map { item ->
-            MediaItem.Builder()
-                .setMediaId("track:" + item.feedGuid + "/" + item.trackGuid)
-                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(item.audioUrl.toUri()).build())
-                .setMediaMetadata(MediaMetadata.Builder()
-                    .setTitle(item.title)
-                    .setArtist(item.artist.orEmpty())
-                    .setArtworkUri(item.imageUrl?.toUri())
-                    .setExtras(coverExtras(queue.coverSource))
-                    .build())
-                .build()
-        }
-        player.setMediaItems(items, queue.start, 0)
+        val result = PlaybackCenter.queue(QueueEvent.StartContext(PlaybackCenter.newItems(queue.items), queue.start.toUInt(), null))
+        val item = (result as? QueueResult.Play)?.item ?: return
+        player.setMediaItem(queueMediaItem(item))
         player.prepare()
         player.play()
     }
 
     private fun play(station: Station) {
         val player = controller ?: return
-        // The service resolves the stream from the media ID (PlaybackService.onAddMediaItems).
-        val item = MediaItem.Builder()
-            .setMediaId(station.id)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(station.name)
-                    .setArtist(getString(R.string.app_name))
-                    .build(),
-            )
-            .build()
-        player.setMediaItem(item)
+        player.setMediaItem(stationMediaItem(station))
         player.prepare()
         player.play()
     }

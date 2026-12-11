@@ -30,7 +30,11 @@ R-ANDROID-3).
   tap on a station selects it and starts its playback. Each station has its relay address.
 - For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the
   variant with the Medium maximum, and an HLS item starts 30 seconds behind the live edge (Rainbrook ADR 0020). The
-  app has no quality or HLS buffer setting. The HLS window and the seek bar are not in the app.
+  app has no quality or HLS buffer setting.
+- `PlaybackCenter` keeps the `PlaybackQueue`, `OnDemandPlays` and `PlaybackLog` of the binding in `queue.json` and
+  `playback-log.json` (Rainbrook ADR 0034 and ADR 0022). `QueuePlayer` sends previous and next to the queue. The player
+  screen shows `playerScreen` of the binding: the seek row of a track and the window row of an HLS station (Rainbrook
+  ADR 0035). The app has no Kotlin queue rule or transport rule.
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
   Firebase (ADR 0002 R-FDROID-2). The signing key and the F-Droid build recipe are open.
 - The package `cover` has the one cover loader, `CoverLoader`, made with Coil. Each screen and the system controls load

@@ -1,0 +1,74 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package org.rainbrook.rainbrook.player
+
+import androidx.media3.common.FlagSet
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import java.lang.reflect.Proxy
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class QueuePlayerTest {
+    private class Source {
+        var item: MediaItem = MediaItem.Builder().setMediaId("queue:one").build()
+        val listeners = mutableListOf<Player.Listener>()
+        val commands: Player.Commands = Player.Commands.Builder().add(Player.COMMAND_PLAY_PAUSE).build()
+        val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
+            when (method.name) {
+                "getCurrentMediaItem" -> item
+                "isCurrentMediaItemLive", "isCurrentMediaItemSeekable" -> false
+                "getAvailableCommands" -> commands
+                "addListener" -> { listeners.add(args!![0] as Player.Listener); Unit }
+                "removeListener" -> { listeners.remove(args!![0] as Player.Listener); Unit }
+                else -> error(method.name)
+            }
+        } as Player
+    }
+
+    @Test fun bothNextAndPreviousCommandsReachTheQueue() {
+        val source = Source()
+        var next = 0
+        var previous = 0
+        val player = QueuePlayer(source.player, { next++ }, { previous++ })
+        for (command in listOf(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)) {
+            assertTrue(player.availableCommands.contains(command))
+            assertTrue(player.isCommandAvailable(command))
+        }
+        player.seekToNext()
+        player.seekToNextMediaItem()
+        player.seekToPrevious()
+        player.seekToPreviousMediaItem()
+        assertEquals(2, next)
+        assertEquals(2, previous)
+    }
+
+    @Test fun aStationTransitionPublishesTheChangedCommandsToSessionListeners() {
+        val source = Source()
+        val player = QueuePlayer(source.player, {}, {})
+        var commands: Player.Commands? = null
+        var changed = false
+        val listener = object : Player.Listener {
+            override fun onAvailableCommandsChanged(availableCommands: Player.Commands) { commands = availableCommands }
+            override fun onEvents(observed: Player, events: Player.Events) {
+                assertSame(player, observed)
+                changed = events.contains(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+            }
+        }
+        player.addListener(listener)
+        source.item = MediaItem.Builder().setMediaId("station").build()
+        source.listeners.single().onEvents(source.player,
+            Player.Events(FlagSet.Builder().add(Player.EVENT_MEDIA_ITEM_TRANSITION).build()))
+        assertTrue(changed)
+        assertEquals(source.commands, commands)
+        assertFalse(player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        player.removeListener(listener)
+        assertTrue(source.listeners.isEmpty())
+    }
+}

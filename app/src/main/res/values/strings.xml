@@ -3,10 +3,6 @@
     <string name="app_name">Rainbrook</string>
     <string name="action_play">Play</string>
     <string name="action_stop">Stop</string>
-    <string name="state_stopped">Stopped</string>
-    <string name="state_connecting">Connecting…</string>
-    <string name="state_playing">Playing</string>
-    <string name="state_failed">The stream does not play. Examine the network connection, then tap Play.</string>
     <string name="destination_live">Live</string>
     <string name="destination_library">Library</string>
     <string name="destination_search">Search</string>
@@ -100,4 +96,10 @@
     <string name="library_downloaded">Downloaded</string>
     <string name="library_download_failed">Download failed</string>
     <string name="undo">Undo</string>
+    <string name="action_pause">Pause</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="back_15_seconds">Back 15 seconds</string>
+    <string name="go_live">Go live</string>
+    <string name="position">Position</string>
 </resources>

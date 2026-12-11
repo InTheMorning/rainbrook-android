@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,14 +38,28 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
-import org.rainbrook.rainbrook.PlaybackState
+import uniffi.musicindex_ffi.*
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.SliderState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.Station
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerScreen(station: Station, state: PlaybackState, track: ShownTrack?, onClose: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true) {
+fun PlayerScreen(station: Station, state: PlayerScreenView, track: ShownTrack?, onClose: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true,
+    source: TransportSource, duration: Double?, mediaId: String?, onSeek: (Double) -> Unit,
+    onPrevious: () -> Unit, onNext: () -> Unit,
+) {
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
     val scrollState = rememberScrollState()
@@ -85,19 +100,65 @@ fun PlayerScreen(station: Station, state: PlaybackState, track: ShownTrack?, onC
                 verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(stringResource(when (state) {
-                    PlaybackState.Stopped -> R.string.state_stopped
-                    PlaybackState.Connecting -> R.string.state_connecting
-                    PlaybackState.Playing -> R.string.state_playing
-                    PlaybackState.Failed -> R.string.state_failed
-                }), textAlign = TextAlign.Center)
+                state.status?.let { Text(it, textAlign = TextAlign.Center) }
                 TrackArtwork(track?.cover, CoverUse.Playback)
                 track?.let {
                     Text(it.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     it.artist?.let { artist -> Text(artist, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
-                Button(onClick = onMainAction, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                    Text(stringResource(if (state.stops) R.string.action_stop else R.string.action_play), style = MaterialTheme.typography.titleLarge)
+                var draft by remember(mediaId) { mutableStateOf<Float?>(null) }
+                val seekRow = state.seekRow
+                val windowRow = state.windowRow
+                if (source == TransportSource.TRACK || transportHasWindow(source)) {
+                    val start = windowRow?.start?.toFloat() ?: 0f
+                    val end = windowRow?.latestPosition?.toFloat() ?: duration?.toFloat() ?: 0f
+                    val position = windowRow?.barPosition?.toFloat() ?: ((seekRow?.fraction ?: 0.0) * (duration ?: 0.0)).toFloat()
+                    val spoken = seekRow?.spokenValue ?: windowRow?.spokenBehindLive.orEmpty()
+                    val positionLabel = stringResource(R.string.position)
+                    Column(Modifier.fillMaxWidth()) {
+                        if ((seekRow != null || windowRow != null) && end > start) {
+                            val slider = remember(start, end) {
+                                SliderState((draft ?: position).coerceIn(start, end), trackRange = start..end)
+                            }
+                            SideEffect { slider.value = (draft ?: position).coerceIn(start, end) }
+                            Slider(state = slider,
+                                onValueChange = {
+                                    draft = it
+                                    slider.value = it
+                                },
+                                onValueChangeFinished = {
+                                    draft?.let { onSeek(it.toDouble()) }
+                                    draft = null
+                                },
+                                modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
+                                    contentDescription = positionLabel
+                                    if (spoken.isNotEmpty()) stateDescription = spoken
+                                })
+                        } else Spacer(Modifier.height(48.dp))
+                        if (seekRow != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(seekRow.elapsed)
+                            Text(seekRow.remaining)
+                        } else Text(windowRow?.behindLive ?: " ")
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    val queue = transportPreviousNext(source) == PreviousNext.QUEUE_TRACKS
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (queue || state.windowRow != null) TextButton(onClick = onPrevious) {
+                            Text(stringResource(if (queue) R.string.previous else R.string.back_15_seconds))
+                        }
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        FilledIconButton(onClick = onMainAction, enabled = state.isControlEnabled, modifier = Modifier.size(64.dp)) {
+                            Icon(painterResource(controlIcon(state.control)), controlLabel(state.control))
+                        }
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (queue || state.windowRow?.showsGoLive == true) TextButton(onClick = onNext) {
+                            Text(stringResource(if (queue) R.string.next else R.string.go_live))
+                        }
+                    }
                 }
             }
         }

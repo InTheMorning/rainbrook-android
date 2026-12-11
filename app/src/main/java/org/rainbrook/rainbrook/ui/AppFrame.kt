@@ -45,7 +45,8 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
-import org.rainbrook.rainbrook.PlaybackState
+import uniffi.musicindex_ffi.PlayerScreenView
+import uniffi.musicindex_ffi.TransportSource
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.Station
 import org.rainbrook.rainbrook.library.LibraryState
@@ -83,7 +84,13 @@ private fun Destination.icon(selected: Boolean): Int = when (this) {
 @Composable
 fun AppFrame(
     station: Station,
-    state: PlaybackState,
+    state: PlayerScreenView,
+    source: TransportSource,
+    duration: Double?,
+    mediaId: String?,
+    onSeek: (Double) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     track: ShownTrack?,
     sourceLoaded: Boolean,
     stationSource: Boolean,
@@ -224,7 +231,7 @@ fun AppFrame(
                         }
                     }
                     Layer.Player -> Box(Modifier.fillMaxSize()) {
-                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource)
+                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext)
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }
