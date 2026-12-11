@@ -223,6 +223,10 @@ class ListRunnerTest {
                             else -> error("Unexpected artist target")
                         })
                 })).put("state", stateText(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
+                .put("groups", org.json.JSONArray(view.groups.map {
+                    JSONObject().put("id", it.id).put("letter", it.letter).put("first_row", it.firstRow.toLong())
+                        .put("rows", it.rows.toLong())
+                })).put("shows_letter_rail", view.showsLetterRail)
                 .put("earlier_state", stateText(view.earlierState)).put("has_earlier", view.hasEarlier)
                 .put("can_load_earlier", view.canLoadEarlier).put("jump", view.jump?.let {
                     JSONObject().put("number", it.number.toLong()).put("row_id", it.rowId)
@@ -312,6 +316,62 @@ class ListRunnerTest {
         assertEquals(ListState.Idle, runner.views.value.state)
         runner.close()
         runCurrent()
+    }
+
+    private fun checkNeeds(binding: ListBinding<*, *>, step: JSONObject, context: String) {
+        val checks = step.optJSONArray("needs") ?: return
+        for (index in 0 until checks.length()) {
+            val check = checks.getJSONObject(index)
+            val edge = ListEdge(check.nullableString("row"))
+            val scope = check.optString("scope").takeIf { it.isNotEmpty() }?.let {
+                SearchListScope.valueOf(it.uppercase())
+            }
+            val start = check.getString("edge") == "start"
+            val need = RowNeed(if (start) null else edge, if (start) edge else null, scope, check.optInt("rows"))
+            val actual = binding.next(need)
+            val expected = if (!check.getBoolean("expected")) null else when (binding) {
+                is SearchListBinding -> SearchListEvent.LoadMore(requireNotNull(scope))
+                is RecentFeedsBinding -> RecentFeedsEvent.LoadMore
+                is RecentTracksBinding -> RecentTracksEvent.LoadMore
+                is ArtistBrowseBinding -> if (start) ArtistBrowseEvent.LoadEarlier else ArtistBrowseEvent.LoadMore
+                else -> error("Unexpected binding")
+            }
+            assertEquals("$context needs $index", expected, actual)
+        }
+    }
+
+    @Test fun searchNeedsCasesUseTheBinding() {
+        val data = JSONObject(File(requireNotNull(System.getProperty("musicindex.searchCases"))).readText())
+        val cases = data.getJSONArray("cases")
+        for (index in 0 until cases.length()) {
+            val case = cases.getJSONObject(index)
+            val given = case.optJSONObject("options") ?: JSONObject()
+            val options = SearchListOptions(SearchPlanOptions(given.optBoolean("send_exclusions_only"),
+                given.optBoolean("search_medium"), given.optBoolean("search_role_filter")), given.optBoolean("playlist_links"))
+            SearchList(data.getString("base_url"), options).use { list ->
+                val binding = SearchListBinding(list)
+                val steps = case.getJSONArray("steps")
+                for (stepIndex in 0 until steps.length()) {
+                    val step = steps.getJSONObject(stepIndex)
+                    binding.update(searchEvent(step.getJSONObject("event")))
+                    checkNeeds(binding, step, "${case.getString("name")} step $stepIndex")
+                }
+            }
+        }
+    }
+
+    private fun searchEvent(event: JSONObject): SearchListEvent = when (event.getString("type")) {
+        "open" -> SearchListEvent.Open(event.getString("text"))
+        "load_more" -> SearchListEvent.LoadMore(SearchListScope.valueOf(event.getString("scope").uppercase()))
+        "sort" -> SearchListEvent.Sort(SearchListSort.valueOf(event.getString("sort").uppercase()))
+        "response" -> SearchListEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
+            event.nullableString("retry_after"), event.body(), event.getLong("now_ms").toULong())
+        "network_failed" -> SearchListEvent.NetworkFailed(event.getLong("request").toULong())
+        "clock" -> SearchListEvent.Clock(event.getLong("now_ms").toULong())
+        "closed" -> SearchListEvent.Closed
+        "app_paused" -> SearchListEvent.AppPaused
+        "app_resumed" -> SearchListEvent.AppResumed(event.getLong("now_ms").toULong())
+        else -> error(event.toString())
     }
 
     private fun publisher(link: PublisherLink?): Any = link?.let {
@@ -462,6 +522,7 @@ class ListRunnerTest {
                                 }))
                         }
                     }
+                    checkNeeds(original, step, context)
                     val actual = viewJson(runner.views.value)
                     assertEquals(context, jsonValue(expected), jsonValue(actual))
                 }

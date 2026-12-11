@@ -33,7 +33,7 @@ fun ArtistNameScreen(
                 Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
             }
         })
-        NeedAtEnd(listState, view.rows.size, model::needRows, model::releaseRows)
+        NeedAtEnd(listState, view.rows.lastOrNull()?.id, model::needRows, model::releaseRows)
         LazyColumn(Modifier.weight(1f), listState) {
             item(key = "follow") { FollowButton(Follow(FollowKind.ARTIST_NAME, page.key, page.name), library) }
             recentFeedItems(view, onPage, model::retry, supported, page.name, heading = true)

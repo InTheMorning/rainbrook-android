@@ -21,32 +21,38 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.R
-import org.rainbrook.rainbrook.search.RailLetters
+import uniffi.musicindex_ffi.*
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+private val railAlphabet = railLetters(27u)
 
 @Composable
-fun LetterRail(letter: String, onSelected: (String) -> Unit, onJump: (String) -> Unit) {
+fun LetterRail(marked: String, value: String, onSelected: (String) -> Unit, onJump: (String) -> Unit) {
     var height by remember { mutableIntStateOf(0) }
     var touched by remember { mutableStateOf<String?>(null) }
-    val marked = touched ?: letter
-    val selected by rememberUpdatedState(marked)
+    val activeValue = touched ?: value
+    val selected by rememberUpdatedState(activeValue)
     val select by rememberUpdatedState(onSelected)
     val jump by rememberUpdatedState(onJump)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val style = MaterialTheme.typography.labelSmall
     val letterHeight = rememberTextMeasurer().measure("#", style).size.height + with(density) { 2.dp.toPx() }
-    val letters = RailLetters.shownLetters(height.toFloat(), letterHeight)
+    val positions = if (letterHeight <= 0f) 27u else floor(height / letterHeight).toInt().toUInt()
+    val letters = railLetters(positions)
+    val markedLetter = railMarkedLetter(touched ?: marked, positions)
     val label = stringResource(R.string.letter_rail)
-    val value = if (marked == "#") stringResource(R.string.letter_rail_symbol) else marked
+    val description = if (activeValue == "#") stringResource(R.string.letter_rail_symbol) else activeValue
     var dwell by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(Unit) { onDispose { dwell?.cancel() } }
     Column(Modifier.widthIn(min = 28.dp).fillMaxHeight().onSizeChanged { height = it.height }
         .clearAndSetSemantics {
             contentDescription = label
-            stateDescription = value
-            progressBarRangeInfo = ProgressBarRangeInfo(RailLetters.all.indexOf(marked).toFloat(), 0f..26f, 25)
+            stateDescription = description
+            progressBarRangeInfo = ProgressBarRangeInfo(railAlphabet.indexOf(activeValue).toFloat(), 0f..26f, 25)
             setProgress { position ->
-                val next = RailLetters.letterFor(position)
+                val next = railLetterStep("#", position.roundToInt())
                 if (next == selected) false else {
                     dwell?.cancel()
                     select(next)
@@ -58,7 +64,7 @@ fun LetterRail(letter: String, onSelected: (String) -> Unit, onJump: (String) ->
             awaitEachGesture {
                 val down = awaitFirstDown()
                 down.consume()
-                var current = RailLetters.letterAt(down.position.y, size.height.toFloat())
+                var current = railLetterAt(down.position.y.toDouble() / size.height)
                 var sent: String? = null
                 fun send() { if (current != sent) { jump(current); sent = current } }
                 touched = current
@@ -70,7 +76,7 @@ fun LetterRail(letter: String, onSelected: (String) -> Unit, onJump: (String) ->
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        val next = RailLetters.letterAt(change.position.y, size.height.toFloat())
+                        val next = railLetterAt(change.position.y.toDouble() / size.height)
                         if (next != current) {
                             current = next
                             touched = current
@@ -89,7 +95,7 @@ fun LetterRail(letter: String, onSelected: (String) -> Unit, onJump: (String) ->
             }
         }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
         letters.forEach { item ->
-            val active = item == marked
+            val active = item == markedLetter
             Box(Modifier.sizeIn(minWidth = 20.dp).then(
                 if (active) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier),
                 contentAlignment = Alignment.Center) {

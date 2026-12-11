@@ -49,13 +49,13 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
     else PrimaryTabRow(tabs.indexOf(tab), tabs = labels)
     when (tab) {
         BrowseTab.Releases -> {
-            NeedAtEnd(releasesState, recent.rows.size, model::needRecentRows, model::releaseRecentRows)
+            NeedAtEnd(releasesState, recent.rows.lastOrNull()?.id, model::needRecentRows, model::releaseRecentRows)
             LazyColumn(state = releasesState, modifier = Modifier.fillMaxSize()) {
                 recentFeedItems(recent, onPage, model::retryRecent)
             }
         }
         BrowseTab.Tracks -> {
-            NeedAtEnd(tracksState, tracks.rows.size, model::needTrackRows, model::releaseTrackRows)
+            NeedAtEnd(tracksState, tracks.rows.lastOrNull()?.id, model::needTrackRows, model::releaseTrackRows)
             LazyColumn(state = tracksState, modifier = Modifier.fillMaxSize()) {
                 tracks.filter.shownNote()?.let { note -> item(key = "filter") {
                     Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
@@ -75,7 +75,7 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
 
 @Composable
 private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, state: LazyListState, filter: String, onPage: (Page) -> Unit) {
-    val items = remember(view.rows) { browseItems(view.rows) }
+    val items = remember(view.rows, view.groups) { browseItems(view.rows, view.groups) }
     val note = view.filter.shownNote()
     val earlierFailure = view.earlierState as? ListState.Failed
     val prefix = (if (note != null) 1 else 0) + (if (earlierFailure != null) 1 else 0)
@@ -85,22 +85,20 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
         val last = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
         (first <= NEAR_ITEMS) to (last >= layout.totalItemsCount - 1 - NEAR_ITEMS)
     } }
-    DisposableEffect(model, ends, view.rows.size) {
-        val need = model.needRows(ends.first, ends.second, view.rows.size)
+    DisposableEffect(model, ends, view.rows.firstOrNull()?.id, view.rows.lastOrNull()?.id) {
+        val need = model.needRows(
+            if (ends.first) ListEdge(view.rows.firstOrNull()?.id) else null,
+            if (ends.second) ListEdge(view.rows.lastOrNull()?.id) else null)
         onDispose { model.releaseRows(need) }
     }
-    var previousFirstRow by remember { mutableStateOf(view.rows.firstOrNull()?.id) }
     SideEffect {
-        val firstRow = view.rows.firstOrNull()?.id
-        if (firstRow != previousFirstRow && previousFirstRow != null && view.rows.any { it.id == previousFirstRow }) {
-            val anchor = state.layoutInfo.visibleItemsInfo.firstOrNull()
-            val index = anchorIndex(items, anchor?.key as? String)
-            // After a large earlier page, the lazy list's key map can have no entry for this key.
-            if (anchor != null && index != null && index + prefix != anchor.index) {
-                state.requestScrollToItem(index + prefix, state.firstVisibleItemScrollOffset)
-            }
+        val anchor = state.layoutInfo.visibleItemsInfo.firstOrNull { visible ->
+            items.any { it is BrowseItem.Row && it.key == visible.key }
         }
-        previousFirstRow = firstRow
+        val index = items.indexOfFirst { it.key == anchor?.key }
+        if (anchor != null && index >= 0 && index + prefix != anchor.index) {
+            state.requestScrollToItem(index + prefix, -anchor.offset)
+        }
     }
     var selected by rememberSaveable(filter, view.sort) { mutableStateOf<String?>(null) }
     var settledKey by rememberSaveable(filter, view.sort) { mutableStateOf<String?>(null) }
@@ -112,7 +110,10 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
         is BrowseItem.Row -> firstItem.row.heading
         null -> view.rows.firstOrNull()?.heading
     }
-    val letter = if (jumping) selected ?: firstLetter ?: "#" else railLetter(selected, settledKey, firstKey, firstLetter)
+    // With no row on the screen, the rail keeps the requested letter.
+    val requested = selected.takeIf { jumping || firstLetter == null }
+    val marked = requested ?: firstLetter ?: "#"
+    val value = requested ?: railLetter(selected, settledKey, firstKey, firstLetter)
     val jump: (String) -> Unit = { selected = it; jumping = true; model.jump(it) }
     LaunchedEffect(view.jump) {
         view.jump?.let { target ->
@@ -153,8 +154,8 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
                 BrowseListEnd(view.state, model::retry)
             }
         }
-        if (showLetterRail(view.sort, view.rows.isNotEmpty(), jumping)) {
-            LetterRail(letter, { selected = it; settledKey = firstKey }, jump)
+        if (view.showsLetterRail) {
+            LetterRail(marked, value, { selected = it; settledKey = firstKey }, jump)
         }
     }
 }

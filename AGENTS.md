@@ -62,12 +62,13 @@ R-ANDROID-3).
   tracks list and artist names list.
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.
   The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0004 R-NAV-4).
-  While the end of a result tab is visible, `ListRunner` loads pages until a new row shows, the list ends or a page
-  fails (Rainbrook ADR 0050 item 18).
+  `ListRunner` keeps the row at the visible edge of a list. After each event it asks the crate if the list needs a page
+  (`needsMore`, `needsEarlier`, Rainbrook ADR 0050 items 18 and 24).
 - The model reads the node options before it opens the search list. The empty search shows the browse tabs
   **Releases**, **Artists** and **Tracks** (Rainbrook ADR 0050). **Artists** reads `ArtistBrowseList` and has the
-  letter rail. **Tracks** reads `RecentTracksList`. It shows only when the node states the capability `recent_tracks`
-  (item 17).
+  letter rail. The crate gives the letter groups and the letters of the rail. The app keeps the touch, the scroll
+  position and the selected letter (items 20 to 29). **Tracks** reads `RecentTracksList`. It shows only when the node
+  states the capability `recent_tracks` (item 17).
   From a font scale of 1.8, the text of a list row wraps and the duration is below the second line (Rainbrook ADR 0044
   item 51).
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).

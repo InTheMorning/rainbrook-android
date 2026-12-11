@@ -23,20 +23,6 @@ import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import uniffi.musicindex_ffi.*
 
-/**
- * Gives the event for the next page of `scope` when the scope has no more than `shown` rows.
- * The crate gives `canLoadMore` also after a failure, so only an idle scope continues.
- */
-internal fun nextSearchPage(view: SearchListView, scope: SearchListScope, shown: Int): SearchListEvent? {
-    val part = view.scopes.firstOrNull { it.scope == scope } ?: return null
-    return if (part.canLoadMore && part.state == ListState.Idle && part.rows.size <= shown)
-        SearchListEvent.LoadMore(scope) else null
-}
-
-internal fun nextTracksPage(view: RecentTracksView, shown: Int): RecentTracksEvent? =
-    if (view.canLoadMore && view.state == ListState.Idle && view.rows.size <= shown)
-        RecentTracksEvent.LoadMore else null
-
 class SearchModel(
     http: ListHttp,
     private val clock: () -> Long,
@@ -62,7 +48,7 @@ class SearchModel(
     val options = optionsState.asStateFlow()
     private var runner: ListRunner<SearchListEvent, SearchListView>? = null
     private val pending = ArrayDeque<SearchListEvent>()
-    private var rowNeed: RowNeed<SearchListEvent, SearchListView>? = null
+    private var rowNeed: RowNeed? = null
     private val recentRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), http, clock,
         viewModelScope, events, io)
     private val tracksRunner = ListRunner(RecentTracksBinding(RecentTracksList(base)), http, clock,
@@ -267,34 +253,32 @@ class SearchModel(
     }
 
     fun retryTracks() { if (tracksOpened) tracksRunner.send(RecentTracksEvent.Open) }
-    fun needTrackRows(shown: Int): RowNeed<RecentTracksEvent, RecentTracksView> {
-        val need = RowNeed<RecentTracksEvent, RecentTracksView> { nextTracksPage(it, shown) }
+    fun needTrackRows(lastRow: String?): RowNeed {
+        val need = RowNeed(ListEdge(lastRow))
         tracksRunner.need(need)
         return need
     }
-    fun releaseTrackRows(need: RowNeed<RecentTracksEvent, RecentTracksView>) = tracksRunner.release(need)
+    fun releaseTrackRows(need: RowNeed) = tracksRunner.release(need)
 
     fun retryRecent() = recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
-    fun needRecentRows(shown: Int): RowNeed<RecentFeedsEvent, RecentFeedsView> {
-        val need = RowNeed<RecentFeedsEvent, RecentFeedsView> {
-            org.rainbrook.rainbrook.page.nextRecentPage(it, shown)
-        }
+    fun needRecentRows(lastRow: String?): RowNeed {
+        val need = RowNeed(ListEdge(lastRow))
         recentRunner.need(need)
         return need
     }
-    fun releaseRecentRows(need: RowNeed<RecentFeedsEvent, RecentFeedsView>) = recentRunner.release(need)
+    fun releaseRecentRows(need: RowNeed) = recentRunner.release(need)
 
     fun sort(value: SearchListSort) = send(SearchListEvent.Sort(value))
 
-    /** The end of `scope` shows below `shown` rows. The list loads pages until the scope has more rows than that. */
-    fun needRows(scope: SearchListScope, shown: Int): RowNeed<SearchListEvent, SearchListView> {
-        val need = RowNeed<SearchListEvent, SearchListView> { nextSearchPage(it, scope, shown) }
+    /** Keeps the last row and row count that the screen saw for this scope. */
+    fun needRows(scope: SearchListScope, lastRow: String?, rows: Int): RowNeed {
+        val need = RowNeed(ListEdge(lastRow), scope = scope, rows = rows)
         rowNeed = need
         runner?.need(need)
         return need
     }
 
-    fun releaseRows(need: RowNeed<SearchListEvent, SearchListView>) {
+    fun releaseRows(need: RowNeed) {
         if (rowNeed === need) rowNeed = null
         runner?.release(need)
     }

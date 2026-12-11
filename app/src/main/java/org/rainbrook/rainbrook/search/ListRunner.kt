@@ -29,11 +29,10 @@ fun listHttp(transport: RelayTransport): ListHttp = { url, body, abort ->
     else transport.post(url, body.toByteArray(Charsets.UTF_8), 15.0, abort, "application/json")
 }
 
-/**
- * The need of a visible list end for more rows. `next` gives the event that loads the next page, or null when the list
- * needs no page (Rainbrook ADR 0050 item 18). It must give null after a failure, or the requests do not stop.
- */
-class RowNeed<E, V>(val next: (V) -> E?)
+/** The row at a list edge when the screen showed the edge. With no row, `row` is null. */
+class ListEdge(val row: String?)
+
+class RowNeed(val end: ListEdge?, val start: ListEdge? = null, val scope: SearchListScope? = null, val rows: Int = 0)
 
 class ListRunner<E, V>(
     private val list: ListBinding<E, V>,
@@ -48,7 +47,7 @@ class ListRunner<E, V>(
     private val closed = AtomicBoolean(false)
     private val jobs = mutableMapOf<Job, Abort?>()
     // Only the events dispatcher uses this value.
-    private var need: RowNeed<E, V>? = null
+    private var need: RowNeed? = null
 
     fun send(event: E) {
         scope.launch(events) {
@@ -61,7 +60,7 @@ class ListRunner<E, V>(
     }
 
     /** Loads pages until the need ends. A subsequent need replaces this one. */
-    fun need(value: RowNeed<E, V>) {
+    fun need(value: RowNeed) {
         scope.launch(events) {
             if (closed.get()) return@launch
             need = value
@@ -70,13 +69,13 @@ class ListRunner<E, V>(
     }
 
     /** Removes the need, unless a subsequent need replaced it. */
-    fun release(value: RowNeed<E, V>) {
+    fun release(value: RowNeed) {
         scope.launch(events) { if (need === value) need = null }
     }
 
     // The views flow can skip a view, so the runner examines the need after each event and not in a collector.
     private fun loadNeeded() {
-        need?.next?.invoke(list.view())?.let { list.update(it).forEach(::perform) }
+        need?.let(list::next)?.let { list.update(it).forEach(::perform) }
         state.value = list.view()
     }
 
@@ -138,6 +137,7 @@ class ListRunner<E, V>(
 }
 
 interface ListBinding<E, V> {
+    fun next(need: RowNeed): E? = null
     fun update(event: E): List<ListEffect>
     fun view(): V
     fun close()
@@ -150,6 +150,10 @@ interface ListBinding<E, V> {
 }
 
 class SearchListBinding(private val list: SearchList) : ListBinding<SearchListEvent, SearchListView> {
+    override fun next(need: RowNeed): SearchListEvent? {
+        val scope = need.scope ?: return null
+        return need.end?.let { if (list.needsMore(scope, it.row, need.rows.toUInt())) SearchListEvent.LoadMore(scope) else null }
+    }
     override fun update(event: SearchListEvent) = list.update(event)
     override fun view() = list.view()
     override fun close() = list.close()
@@ -163,6 +167,10 @@ class SearchListBinding(private val list: SearchList) : ListBinding<SearchListEv
 }
 
 class RecentFeedsBinding(private val list: RecentFeedsList) : ListBinding<RecentFeedsEvent, RecentFeedsView> {
+    override fun next(need: RowNeed): RecentFeedsEvent? {
+        if (need.end?.let { list.needsMore(it.row) } == true) return RecentFeedsEvent.LoadMore
+        return null
+    }
     override fun update(event: RecentFeedsEvent) = list.update(event)
     override fun view() = list.view()
     override fun close() = list.close()
@@ -228,6 +236,11 @@ class LibraryBinding(
 }
 
 class ArtistBrowseBinding(private val list: ArtistBrowseList) : ListBinding<ArtistBrowseEvent, ArtistBrowseView> {
+    override fun next(need: RowNeed): ArtistBrowseEvent? {
+        if (need.end?.let { list.needsMore(it.row) } == true) return ArtistBrowseEvent.LoadMore
+        if (need.start?.let { list.needsEarlier(it.row) } == true) return ArtistBrowseEvent.LoadEarlier
+        return null
+    }
     override fun update(event: ArtistBrowseEvent) = list.update(event)
     override fun view() = list.view()
     override fun close() = list.close()
@@ -241,6 +254,10 @@ class ArtistBrowseBinding(private val list: ArtistBrowseList) : ListBinding<Arti
 }
 
 class RecentTracksBinding(private val list: RecentTracksList) : ListBinding<RecentTracksEvent, RecentTracksView> {
+    override fun next(need: RowNeed): RecentTracksEvent? {
+        if (need.end?.let { list.needsMore(it.row) } == true) return RecentTracksEvent.LoadMore
+        return null
+    }
     override fun update(event: RecentTracksEvent) = list.update(event)
     override fun view() = list.view()
     override fun close() = list.close()

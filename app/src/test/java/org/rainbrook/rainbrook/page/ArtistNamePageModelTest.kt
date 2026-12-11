@@ -31,7 +31,7 @@ class ArtistNamePageModelTest {
         assertEquals(false, model.supported.value)
         model.retry()
         filter.value = "-host:example.com"
-        model.needRows(0)
+        model.needRows(null)
         runCurrent()
         assertEquals(0, requests)
         model.close()
@@ -80,11 +80,10 @@ class ArtistNamePageModelTest {
             }
         }, MutableStateFlow<NodeOptions?>(options()), MutableStateFlow(""), { true },
             { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
-        val need = model.needRows(0)
+        val need = model.needRows(null)
         runCurrent()
         assertEquals(3, urls.size)
         assertTrue(model.views.value.state is ListState.Failed)
-        assertNull(nextRecentPage(model.views.value, 0))
         model.retry()
         runCurrent()
         assertEquals(4, urls.size)

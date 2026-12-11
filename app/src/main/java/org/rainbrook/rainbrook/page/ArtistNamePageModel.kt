@@ -13,10 +13,6 @@ import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.search.*
 import uniffi.musicindex_ffi.*
 
-internal fun nextRecentPage(view: RecentFeedsView, shown: Int): RecentFeedsEvent? =
-    if (view.canLoadMore && view.state == ListState.Idle && view.rows.size <= shown)
-        RecentFeedsEvent.LoadMore else null
-
 class ArtistNamePageModel(
     key: String,
     http: ListHttp,
@@ -61,13 +57,13 @@ class ArtistNamePageModel(
 
     fun retry() { if (supported.value == true) runner.send(open) }
 
-    fun needRows(shown: Int): RowNeed<RecentFeedsEvent, RecentFeedsView> {
-        val need = RowNeed<RecentFeedsEvent, RecentFeedsView> { nextRecentPage(it, shown) }
+    fun needRows(lastRow: String?): RowNeed {
+        val need = RowNeed(ListEdge(lastRow))
         runner.need(need)
         return need
     }
 
-    fun releaseRows(need: RowNeed<RecentFeedsEvent, RecentFeedsView>) = runner.release(need)
+    fun releaseRows(need: RowNeed) = runner.release(need)
     override fun pause() = runner.pause()
     override fun resume() = runner.resume()
     override fun close() {

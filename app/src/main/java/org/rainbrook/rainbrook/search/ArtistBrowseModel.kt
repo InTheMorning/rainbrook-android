@@ -8,15 +8,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import uniffi.musicindex_ffi.*
 
-internal fun nextBrowsePage(
-    view: ArtistBrowseView, nearStart: Boolean, nearEnd: Boolean, shown: Int,
-): ArtistBrowseEvent? = when {
-    view.rows.size > shown -> null
-    nearEnd && view.canLoadMore && view.state == ListState.Idle -> ArtistBrowseEvent.LoadMore
-    nearStart && view.canLoadEarlier && view.earlierState == ListState.Idle -> ArtistBrowseEvent.LoadEarlier
-    else -> null
-}
-
 class ArtistBrowseModel(
     private val base: String,
     private val http: ListHttp,
@@ -69,12 +60,12 @@ class ArtistBrowseModel(
         return true
     }
 
-    fun needRows(nearStart: Boolean, nearEnd: Boolean, shown: Int): RowNeed<ArtistBrowseEvent, ArtistBrowseView> {
-        val need = RowNeed<ArtistBrowseEvent, ArtistBrowseView> { nextBrowsePage(it, nearStart, nearEnd, shown) }
+    fun needRows(start: ListEdge?, end: ListEdge?): RowNeed {
+        val need = RowNeed(end, start)
         runner?.need(need)
         return need
     }
-    fun releaseRows(need: RowNeed<ArtistBrowseEvent, ArtistBrowseView>) { runner?.release(need) }
+    fun releaseRows(need: RowNeed) { runner?.release(need) }
     fun pause() { paused = true; runner?.pause() }
     fun resume() { paused = false; runner?.resume() }
     fun close() { collector?.cancel(); runner?.close() }

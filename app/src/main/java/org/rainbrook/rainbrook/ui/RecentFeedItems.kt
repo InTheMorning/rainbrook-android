@@ -28,13 +28,13 @@ internal fun endKey(empty: Boolean) = if (empty) "empty-end" else "end"
 
 /** Asks for more rows while the end of the list is near, also after a return to the screen. */
 @Composable
-internal fun <N> NeedAtEnd(state: LazyListState, shown: Int, need: (Int) -> N, release: (N) -> Unit) {
+internal fun <N> NeedAtEnd(state: LazyListState, lastRow: String?, need: (String?) -> N, release: (N) -> Unit) {
     val nearEnd by remember(state) { derivedStateOf {
         val layout = state.layoutInfo
         (layout.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layout.totalItemsCount - 1 - NEAR_ITEMS
     } }
-    DisposableEffect(state, nearEnd, shown) {
-        val value = if (nearEnd) need(shown) else null
+    DisposableEffect(state, nearEnd, lastRow) {
+        val value = if (nearEnd) need(lastRow) else null
         onDispose { value?.let(release) }
     }
 }

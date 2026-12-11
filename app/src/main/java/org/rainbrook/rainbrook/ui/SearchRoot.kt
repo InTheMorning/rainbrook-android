@@ -86,9 +86,9 @@ private val SearchListSort.title: Int get() = when (this) {
 
 /** Asks for more rows of `scope` while the end of the list is in the composition. */
 @Composable
-private fun NeedRows(model: SearchModel, scope: SearchListScope, shown: Int) {
-    DisposableEffect(model, scope, shown) {
-        val need = model.needRows(scope, shown)
+private fun NeedRows(model: SearchModel, scope: SearchListScope, lastRow: String?, rows: Int) {
+    DisposableEffect(model, scope, lastRow, rows) {
+        val need = model.needRows(scope, lastRow, rows)
         onDispose { model.releaseRows(need) }
     }
 }
@@ -297,14 +297,14 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                                 items(rows, key = { "$title:${it.id}" }) { row ->
                                     SearchRow(row) { onPage(row.target.page()) }
                                     // As on iPhone, the last row asks for more rows when it appears.
-                                    selected?.let { if (row.id == rows.last().id) NeedRows(model, it, rows.size) }
+                                    selected?.let { if (row.id == rows.last().id) NeedRows(model, it, rows.lastOrNull()?.id, rows.size) }
                                 }
                             }
                         }
                     }
                 }
                 // A scope with no rows yet can have rows on the next page, because Artists and Labels share one request.
-                selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, 0) } }
+                selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, null, 0) } }
                 if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
                     item(key = "empty") { Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp)) }
                     items(examples, key = { "example:$it" }) { example ->

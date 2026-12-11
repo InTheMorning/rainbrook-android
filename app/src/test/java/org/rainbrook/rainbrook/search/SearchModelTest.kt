@@ -164,10 +164,10 @@ class SearchModelTest {
                 model.selectBrowse(BrowseTab.Tracks)
                 runCurrent()
                 assertEquals(listOf(1), requests)
-                val first = model.needTrackRows(1)
+                val first = model.needTrackRows(model.tracks.value.rows.last().id)
                 runCurrent()
                 assertEquals(listOf(1, 2), requests)
-                val second = model.needTrackRows(2)
+                var second = model.needTrackRows(model.tracks.value.rows.last().id)
                 model.releaseTrackRows(first)
                 runCurrent()
                 if (fails) {
@@ -175,6 +175,9 @@ class SearchModelTest {
                     assertEquals(listOf(1, 2), requests)
                     fail = false
                     model.retryTracks()
+                    runCurrent()
+                    model.releaseTrackRows(second)
+                    second = model.needTrackRows(model.tracks.value.rows.last().id)
                     runCurrent()
                 }
                 assertEquals(if (fails) listOf(1, 2, 2, 3) else listOf(1, 2, 3), requests)
@@ -240,7 +243,7 @@ class SearchModelTest {
             } else HttpResult(200, if (url.contains("/feeds/recent")) page else empty)
         }) { model, _ ->
             runCurrent()
-            val need = model.needRecentRows(0)
+            val need = model.needRecentRows(null)
             runCurrent()
             assertEquals(2, urls.count { it.contains("/feeds/recent") })
             assertTrue(model.recent.value.state is ListState.Failed)
@@ -518,7 +521,7 @@ class SearchModelTest {
             1, 2 -> publisherPage(page + 1, "label-$page" to "label")
             else -> publisherPage(page + 1, "artist-$page" to "artist")
         } }) { model, requests ->
-            model.needRows(SearchListScope.ARTISTS, 0)
+            model.needRows(SearchListScope.ARTISTS, null, 0)
             model.submit("rain")
             runCurrent()
             assertEquals(listOf(1, 2, 3), requests)
@@ -535,7 +538,7 @@ class SearchModelTest {
             model.submit("rain")
             runCurrent()
             assertEquals(listOf(1), requests)
-            model.needRows(SearchListScope.ARTISTS, 1)
+            model.needRows(SearchListScope.ARTISTS, model.views.value.scopes.first { it.scope == SearchListScope.ARTISTS }.rows.last().id, 1)
             runCurrent()
             assertEquals(listOf(1, 2, 3, 4), requests)
             assertEquals(2, model.rowCount(SearchListScope.ARTISTS))
@@ -544,7 +547,7 @@ class SearchModelTest {
 
     @Test fun theEndOfTheListStopsTheLoads() = runTest {
         withPublisherPages({ page -> publisherPage(if (page < 3) page + 1 else null, "label-$page" to "label") }) { model, requests ->
-            model.needRows(SearchListScope.ARTISTS, 0)
+            model.needRows(SearchListScope.ARTISTS, null, 0)
             model.submit("rain")
             runCurrent()
             assertEquals(listOf(1, 2, 3), requests)
@@ -555,14 +558,14 @@ class SearchModelTest {
         withPublisherPages({ page ->
             if (page == 2) HttpResult(500, ByteArray(0)) else publisherPage(page + 1, "label-$page" to "label")
         }) { model, requests ->
-            model.needRows(SearchListScope.ARTISTS, 0)
+            model.needRows(SearchListScope.ARTISTS, null, 0)
             model.submit("rain")
             runCurrent()
             assertEquals(listOf(1, 2), requests)
             val part = model.views.value.scopes.first { it.scope == SearchListScope.ARTISTS }
             assertTrue(part.state is ListState.Failed && part.canLoadMore)
             // A new need, as when the tab shows again, does not send the failed request again.
-            model.needRows(SearchListScope.ARTISTS, 0)
+            model.needRows(SearchListScope.ARTISTS, null, 0)
             advanceTimeBy(60_000)
             runCurrent()
             assertEquals(listOf(1, 2), requests)
@@ -571,13 +574,13 @@ class SearchModelTest {
 
     @Test fun aReleasedNeedStopsTheLoadsButNotTheNeedOfASecondTab() = runTest {
         withPublisherPages({ page -> publisherPage(if (page < 4) page + 1 else null, "label-$page" to "label") }) { model, requests ->
-            val artists = model.needRows(SearchListScope.ARTISTS, 0)
+            val artists = model.needRows(SearchListScope.ARTISTS, null, 0)
             model.releaseRows(artists)
             model.submit("rain")
             runCurrent()
             assertEquals(listOf(1), requests)
             // Compose can remove the old tab after the new tab shows.
-            model.needRows(SearchListScope.LABELS, 1)
+            model.needRows(SearchListScope.LABELS, model.views.value.scopes.first { it.scope == SearchListScope.LABELS }.rows.last().id, 1)
             model.releaseRows(artists)
             runCurrent()
             assertEquals(listOf(1, 2), requests)
