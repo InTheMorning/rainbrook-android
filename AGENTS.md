@@ -58,20 +58,21 @@ R-ANDROID-3).
 - In **All**, Search shows `LibraryView.lists.search` first when it has rows (ADR 0004 R-NAV-14 item 2).
   `SearchModel` sends the text to `LibraryContent`. The binding selects the Library rows.
 - Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).
-  `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list, artist browse list and
-  artist names list.
+  `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list, artist browse list, recent
+  tracks list and artist names list.
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.
   The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0004 R-NAV-4).
   While the end of a result tab is visible, `ListRunner` loads pages until a new row shows, the list ends or a page
   fails (Rainbrook ADR 0050 item 18).
 - The model reads the node options before it opens the search list. The empty search shows the browse tabs
-  **Releases** and **Artists** (Rainbrook ADR 0050). **Artists** reads `ArtistBrowseList` and has the letter rail.
-  The **Tracks** tab is not in the app, because the node does not state its capability (item 17).
+  **Releases**, **Artists** and **Tracks** (Rainbrook ADR 0050). **Artists** reads `ArtistBrowseList` and has the
+  letter rail. **Tracks** reads `RecentTracksList`. It shows only when the node states the capability `recent_tracks`
+  (item 17).
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).
 - `SavedFilterStore` keeps the saved filter text (musicindex ADR 0128 R-QUERY-24). `SearchModel` gives it with the
-  `filterFields` of the node to the search, recent feeds, artist browse and artist names lists. Search shows the note of a
-  `Partial` or `TooManyExclusions` state. The row **Saved filter** of **Settings** opens the page with the field
-  (ADR 0005).
+  `filterFields` of the node to the search, recent feeds, artist browse, recent tracks and artist names lists. Search
+  shows the note of a `Partial` or `TooManyExclusions` state. The row **Saved filter** of **Settings** opens the page
+  with the field (ADR 0005).
 
 ## The Design Rules
 

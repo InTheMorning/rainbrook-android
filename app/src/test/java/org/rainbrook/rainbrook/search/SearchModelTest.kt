@@ -48,7 +48,7 @@ class SearchModelTest {
     @Test fun browseTabStaysSelectedAcrossASearchAndOpensOnlyOnce() = runTest {
         val urls = mutableListOf<String>()
         withModel(get = { urls.add(it); HttpResult(200, empty) }) { model, _ ->
-            assertEquals(listOf(BrowseTab.Releases, BrowseTab.Artists), BrowseTab.entries)
+            assertEquals(listOf(BrowseTab.Releases, BrowseTab.Artists), model.browseTabs.value)
             assertEquals(BrowseTab.Releases, model.browseTab.value)
             runCurrent()
             assertTrue(urls.none { it.contains("/artist-names") })
@@ -62,6 +62,126 @@ class SearchModelTest {
             runCurrent()
             assertEquals(BrowseTab.Artists, model.browseTab.value)
             assertEquals(1, urls.count { it.contains("/artist-names") })
+        }
+    }
+
+    private val tracksOptions = """{"capabilities":["recent_tracks"]}""".toByteArray()
+
+    @Test fun tracksRequireTheCapabilityAndOptionsFailureKeepsTwoTabs() = runTest {
+        assertEquals(BrowseTab.Releases, shownBrowseTab(BrowseTab.Tracks, browseTabs(null)))
+        for (failed in listOf(false, true)) {
+            val urls = mutableListOf<String>()
+            withModel(get = { url ->
+                urls.add(url)
+                if (failed && url == nodeOptionsUrl(base)) throw IOException("offline")
+                HttpResult(200, empty)
+            }) { model, _ ->
+                model.selectBrowse(BrowseTab.Tracks)
+                runCurrent()
+                model.selectBrowse(BrowseTab.Tracks)
+                runCurrent()
+                assertEquals(listOf(BrowseTab.Releases, BrowseTab.Artists), model.browseTabs.value)
+                assertEquals(BrowseTab.Releases, model.browseTab.value)
+                assertTrue(urls.none { it.contains("/recent-tracks") })
+            }
+        }
+    }
+
+    @Test fun tracksOpenOnlyOnSelectionAndStaySelectedAcrossSearch() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(get = { url ->
+            urls.add(url)
+            HttpResult(200, if (url == nodeOptionsUrl(base)) tracksOptions else empty)
+        }) { model, _ ->
+            runCurrent()
+            assertEquals(BrowseTab.entries, model.browseTabs.value)
+            assertTrue(urls.none { it.contains("/recent-tracks") })
+            model.selectBrowse(BrowseTab.Tracks)
+            runCurrent()
+            model.submit("rain")
+            model.onText("")
+            assertEquals(BrowseTab.Tracks, model.browseTab.value)
+            model.selectBrowse(BrowseTab.Releases)
+            model.selectBrowse(BrowseTab.Tracks)
+            runCurrent()
+            assertEquals(BrowseTab.Tracks, model.browseTab.value)
+            assertEquals(1, urls.count { it.contains("/recent-tracks") })
+        }
+    }
+
+    @Test fun tracksApplyChangedFiltersAndPauseWithTheProcess() = runTest {
+        val saved = MutableStateFlow("-host:wavlake.com")
+        val urls = mutableListOf<String>()
+        withModel(started = false, savedFilter = saved, get = { url ->
+            urls.add(url)
+            HttpResult(200, if (url == nodeOptionsUrl(base)) tracksOptions else empty)
+        }) { model, owner ->
+            runCurrent()
+            model.selectBrowse(BrowseTab.Tracks)
+            runCurrent()
+            assertTrue(model.tracks.value.filter is FilterState.Partial)
+            assertTrue(urls.none { it.contains("/recent-tracks") })
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertEquals(1, urls.count { it.contains("/recent-tracks") })
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            saved.value = ""
+            runCurrent()
+            assertEquals(FilterState.Off, model.tracks.value.filter)
+            assertEquals(1, urls.count { it.contains("/recent-tracks") })
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertEquals(2, urls.count { it.contains("/recent-tracks") })
+            saved.value = ""
+            runCurrent()
+            assertEquals(2, urls.count { it.contains("/recent-tracks") })
+        }
+    }
+
+    @Test fun trackRowNeedLoadsThreePagesAndRetriesOnlyTheFailedPage() = runTest {
+        for (fails in listOf(false, true)) {
+            val requests = mutableListOf<Int>()
+            var fail = fails
+            withModel(get = { url ->
+                when {
+                    url == nodeOptionsUrl(base) -> HttpResult(200, tracksOptions)
+                    !url.contains("/recent-tracks") -> HttpResult(200, empty)
+                    else -> {
+                        val page = Regex("cursor=(\\d+)").find(url)?.groupValues?.get(1)?.toInt() ?: 1
+                        requests.add(page)
+                        if (page == 2 && fail) throw IOException("offline")
+                        HttpResult(200, JSONObject().put("data", JSONArray(listOf(JSONObject()
+                            .put("feed_guid", "feed").put("track_guid", "track-$page").put("title", "Track $page")
+                            .put("feed_title", "Release").put("created_at", 1).put("track_artist", "Artist"))))
+                            .put("pagination", JSONObject().put("has_more", page < 3)
+                                .put("cursor", if (page < 3) (page + 1).toString() else JSONObject.NULL))
+                            .put("meta", JSONObject().put("api_version", "v1").put("node_pubkey", "node"))
+                            .toString().toByteArray())
+                    }
+                }
+            }) { model, _ ->
+                runCurrent()
+                model.selectBrowse(BrowseTab.Tracks)
+                runCurrent()
+                assertEquals(listOf(1), requests)
+                val first = model.needTrackRows(1)
+                runCurrent()
+                assertEquals(listOf(1, 2), requests)
+                val second = model.needTrackRows(2)
+                model.releaseTrackRows(first)
+                runCurrent()
+                if (fails) {
+                    assertTrue(model.tracks.value.state is ListState.Failed)
+                    assertEquals(listOf(1, 2), requests)
+                    fail = false
+                    model.retryTracks()
+                    runCurrent()
+                }
+                assertEquals(if (fails) listOf(1, 2, 2, 3) else listOf(1, 2, 3), requests)
+                assertEquals(3, model.tracks.value.rows.size)
+                assertFalse(model.tracks.value.canLoadMore)
+                model.releaseTrackRows(second)
+            }
         }
     }
 

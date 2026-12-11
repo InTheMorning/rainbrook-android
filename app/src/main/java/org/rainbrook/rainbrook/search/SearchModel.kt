@@ -33,6 +33,10 @@ internal fun nextSearchPage(view: SearchListView, scope: SearchListScope, shown:
         SearchListEvent.LoadMore(scope) else null
 }
 
+internal fun nextTracksPage(view: RecentTracksView, shown: Int): RecentTracksEvent? =
+    if (view.canLoadMore && view.state == ListState.Idle && view.rows.size <= shown)
+        RecentTracksEvent.LoadMore else null
+
 class SearchModel(
     http: ListHttp,
     private val clock: () -> Long,
@@ -61,6 +65,13 @@ class SearchModel(
     private var rowNeed: RowNeed<SearchListEvent, SearchListView>? = null
     private val recentRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), http, clock,
         viewModelScope, events, io)
+    private val tracksRunner = ListRunner(RecentTracksBinding(RecentTracksList(base)), http, clock,
+        viewModelScope, events, io)
+    val tracks = tracksRunner.views
+    private var tracksOpened = false
+    private var tracksFilter: ListFilter? = null
+    private val tabsState = MutableStateFlow<List<BrowseTab>>(org.rainbrook.rainbrook.search.browseTabs(null))
+    val browseTabs: StateFlow<List<BrowseTab>> = tabsState.asStateFlow()
     private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), http, clock,
         viewModelScope, events, io)
     val artists = ArtistBrowseModel(base, http, clock, viewModelScope, events, io,
@@ -93,12 +104,14 @@ class SearchModel(
             Lifecycle.Event.ON_STOP -> {
                 runner?.pause()
                 recentRunner.pause()
+                tracksRunner.pause()
                 namesRunner.pause()
                 artists.pause()
             }
             Lifecycle.Event.ON_START -> {
                 runner?.resume()
                 recentRunner.resume()
+                tracksRunner.resume()
                 namesRunner.resume()
                 artists.resume()
             }
@@ -109,6 +122,7 @@ class SearchModel(
     init {
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             recentRunner.pause()
+            tracksRunner.pause()
             namesRunner.pause()
         }
         lifecycle.addObserver(observer)
@@ -128,6 +142,8 @@ class SearchModel(
                 }
             }
             optionsState.value = loaded
+            tabsState.value = org.rainbrook.rainbrook.search.browseTabs(loaded)
+            browseState.value = shownBrowseTab(browseState.value, tabsState.value)
             updateFields()
             val current = ListRunner(SearchListBinding(SearchList(base, loaded.list)), http, clock,
                 viewModelScope, events, io)
@@ -168,6 +184,10 @@ class SearchModel(
         if (filter != recentFilter) {
             recentRunner.send(RecentFeedsEvent.Filter(filter))
             recentFilter = filter
+        }
+        if (filter != tracksFilter) {
+            tracksRunner.send(RecentTracksEvent.Filter(filter))
+            tracksFilter = filter
         }
         namesRunner.send(ArtistNamesEvent.Filter(filter))
         artists.filter(filter)
@@ -237,9 +257,22 @@ class SearchModel(
     }
 
     fun selectBrowse(tab: BrowseTab) {
-        browseState.value = tab
-        if (tab == BrowseTab.Artists) artists.open()
+        val shown = shownBrowseTab(tab, tabsState.value)
+        browseState.value = shown
+        if (shown == BrowseTab.Artists) artists.open()
+        if (shown == BrowseTab.Tracks && !tracksOpened) {
+            tracksOpened = true
+            tracksRunner.send(RecentTracksEvent.Open)
+        }
     }
+
+    fun retryTracks() { if (tracksOpened) tracksRunner.send(RecentTracksEvent.Open) }
+    fun needTrackRows(shown: Int): RowNeed<RecentTracksEvent, RecentTracksView> {
+        val need = RowNeed<RecentTracksEvent, RecentTracksView> { nextTracksPage(it, shown) }
+        tracksRunner.need(need)
+        return need
+    }
+    fun releaseTrackRows(need: RowNeed<RecentTracksEvent, RecentTracksView>) = tracksRunner.release(need)
 
     fun retryRecent() = recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
     fun needRecentRows(shown: Int): RowNeed<RecentFeedsEvent, RecentFeedsView> {
@@ -271,6 +304,7 @@ class SearchModel(
         optionsAbort.abort()
         runner?.close()
         recentRunner.close()
+        tracksRunner.close()
         namesRunner.close()
         artists.close()
     }

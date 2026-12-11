@@ -95,7 +95,7 @@ private fun NeedRows(model: SearchModel, scope: SearchListScope, shown: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, releasesState: LazyListState, artistsState: LazyListState, onPage: (Page) -> Unit) {
+fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, browseStates: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit) {
     val text by model.text.collectAsState()
     val typingDelay by model.typingDelay.collectAsState()
     val openedText by model.openedText.collectAsState()
@@ -110,6 +110,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     val namesPrefix by model.namesPrefix.collectAsState()
     val query = text.trim()
     val browseFilter by model.browseFilter.collectAsState()
+    var tracksFilter by rememberSaveable { mutableStateOf(browseFilter) }
     var releasesFilter by rememberSaveable { mutableStateOf(browseFilter) }
     var artistsFilter by rememberSaveable { mutableStateOf(browseFilter) }
     var listedBrowseSort by rememberSaveable {
@@ -117,14 +118,18 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     }
     LaunchedEffect(query.isEmpty(), browseTab, browseFilter, artistView?.sort) {
         if (query.isEmpty()) when (browseTab) {
+            BrowseTab.Tracks -> if (tracksFilter != browseFilter) {
+                tracksFilter = browseFilter
+                browseStates.getValue(BrowseTab.Tracks).scrollToItem(0)
+            }
             BrowseTab.Releases -> if (releasesFilter != browseFilter) {
                 releasesFilter = browseFilter
-                releasesState.scrollToItem(0)
+                browseStates.getValue(BrowseTab.Releases).scrollToItem(0)
             }
             BrowseTab.Artists -> if (artistsFilter != browseFilter || artistView?.sort?.let { it != listedBrowseSort } == true) {
                 artistsFilter = browseFilter
                 artistView?.sort?.let { listedBrowseSort = it }
-                artistsState.scrollToItem(0)
+                browseStates.getValue(BrowseTab.Artists).scrollToItem(0)
             }
         }
     }
@@ -252,7 +257,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             }
         }
         if (query.isEmpty()) {
-            BrowseTabs(model, releasesState, artistsState, onPage)
+            BrowseTabs(model, browseStates, onPage)
         } else {
             LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                 // The list keeps this fixed first item in view, so rows that arrive later go in below it.

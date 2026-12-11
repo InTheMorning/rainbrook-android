@@ -239,3 +239,16 @@ class ArtistBrowseBinding(private val list: ArtistBrowseList) : ListBinding<Arti
     override fun resumed(nowMs: ULong) = ArtistBrowseEvent.AppResumed(nowMs)
     override fun isClosed(event: ArtistBrowseEvent) = event == ArtistBrowseEvent.Closed
 }
+
+class RecentTracksBinding(private val list: RecentTracksList) : ListBinding<RecentTracksEvent, RecentTracksView> {
+    override fun update(event: RecentTracksEvent) = list.update(event)
+    override fun view() = list.view()
+    override fun close() = list.close()
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        RecentTracksEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = RecentTracksEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = RecentTracksEvent.Clock(nowMs)
+    override fun paused() = RecentTracksEvent.AppPaused
+    override fun resumed(nowMs: ULong) = RecentTracksEvent.AppResumed(nowMs)
+    override fun isClosed(event: RecentTracksEvent) = event == RecentTracksEvent.Closed
+}

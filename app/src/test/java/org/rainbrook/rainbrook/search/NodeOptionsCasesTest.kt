@@ -27,6 +27,8 @@ class NodeOptionsCasesTest {
                 assertEquals(list.getBoolean("playlist_links"), options.list.playlistLinks)
                 assertEquals(view.getBoolean("link_facts"), options.linkFacts)
                 assertEquals(view.getBoolean("track_batch"), options.trackBatch)
+                assertEquals(view.getBoolean("artist_newest"), options.artistNewest)
+                assertEquals(view.getBoolean("recent_tracks"), options.recentTracks)
             }
         }
     }

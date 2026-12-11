@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -17,26 +18,54 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.*
 import uniffi.musicindex_ffi.*
 
+private const val LARGE_TEXT_SCALE = 1.5f
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseTabs(model: SearchModel, releasesState: LazyListState, artistsState: LazyListState, onPage: (Page) -> Unit) {
+fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit) {
     val tab by model.browseTab.collectAsState()
+    val tabs by model.browseTabs.collectAsState()
+    val tracks by model.tracks.collectAsState()
+    val releasesState = states.getValue(BrowseTab.Releases)
+    val artistsState = states.getValue(BrowseTab.Artists)
+    val tracksState = states.getValue(BrowseTab.Tracks)
     val recent by model.recent.collectAsState()
     val artists by model.artists.views.collectAsState()
     val filter by model.browseFilter.collectAsState()
-    PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-        BrowseTab.entries.forEach { value ->
+    val labels: @Composable () -> Unit = {
+        tabs.forEach { value ->
             Tab(selected = tab == value, onClick = { model.selectBrowse(value) },
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant, text = {
-                Text(stringResource(if (value == BrowseTab.Releases) R.string.scope_releases else R.string.scope_artists))
+                Text(stringResource(when (value) {
+                    BrowseTab.Releases -> R.string.scope_releases
+                    BrowseTab.Artists -> R.string.scope_artists
+                    BrowseTab.Tracks -> R.string.scope_tracks
+                }))
             })
         }
     }
+    // Equal widths break a label into two lines at a large text size.
+    if (LocalDensity.current.fontScale >= LARGE_TEXT_SCALE) PrimaryScrollableTabRow(tabs.indexOf(tab), edgePadding = 0.dp, minTabWidth = 0.dp, tabs = labels)
+    else PrimaryTabRow(tabs.indexOf(tab), tabs = labels)
     when (tab) {
         BrowseTab.Releases -> {
             NeedAtEnd(releasesState, recent.rows.size, model::needRecentRows, model::releaseRecentRows)
             LazyColumn(state = releasesState, modifier = Modifier.fillMaxSize()) {
                 recentFeedItems(recent, onPage, model::retryRecent)
+            }
+        }
+        BrowseTab.Tracks -> {
+            NeedAtEnd(tracksState, tracks.rows.size, model::needTrackRows, model::releaseTrackRows)
+            LazyColumn(state = tracksState, modifier = Modifier.fillMaxSize()) {
+                tracks.filter.shownNote()?.let { note -> item(key = "filter") {
+                    Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } }
+                items(tracks.rows, key = { it.id }) { row ->
+                    EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl,
+                        RowDotColor.TRACK to false, null, row.durationSecs) { onPage(row.target.page()) }
+                }
+                item(key = endKey(tracks.rows.isEmpty())) { BrowseListEnd(tracks.state, model::retryTracks) }
             }
         }
         BrowseTab.Artists -> artists?.let { ArtistBrowseRows(model.artists, it, artistsState, filter, onPage) }
@@ -121,14 +150,7 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
                 }
             }
             item(key = endKey(view.rows.isEmpty())) {
-                when (val status = view.state) {
-                    ListState.Loading -> CircularProgressIndicator(Modifier.padding(16.dp))
-                    is ListState.Failed -> Column(Modifier.padding(16.dp)) {
-                        Text(status.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = model::retry) { Text(stringResource(R.string.try_again)) }
-                    }
-                    else -> Unit
-                }
+                BrowseListEnd(view.state, model::retry)
             }
         }
         if (showLetterRail(view.sort, view.rows.isNotEmpty(), jumping)) {

@@ -171,6 +171,39 @@ class ListRunnerTest {
         }
     }
 
+    @Test fun recentTracksCasesRunThroughTheTransport() = runTest {
+        replayCases("musicindex.recentTracksCases", { RecentTracksBinding(RecentTracksList(it)) }, ::tracksEvent) { view ->
+            JSONObject().put("filter", when (view.filter) {
+                FilterState.Off -> "off"
+                FilterState.Full -> "full"
+                is FilterState.Partial -> "partial"
+                FilterState.NoRow -> "no_row"
+                is FilterState.TooManyExclusions -> "too_many_exclusions"
+            }).put("rows", org.json.JSONArray(view.rows.map { row ->
+                val target = row.target as SearchListRowTarget.Release
+                JSONObject().put("id", row.id).put("feed_guid", row.feedGuid).put("track_guid", row.trackGuid)
+                    .put("title", row.title).put("subtitle", row.subtitle).put("subtitle_is_fallback", row.subtitleIsFallback)
+                    .put("image_url", row.imageUrl ?: JSONObject.NULL).put("duration_secs", row.durationSecs ?: JSONObject.NULL)
+                    .put("target", JSONObject().put("kind", "release").put("feed_guid", target.feedGuid).put("title", target.title))
+            })).put("state", stateText(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
+        }
+    }
+
+    private fun tracksEvent(event: JSONObject): RecentTracksEvent = when (event.getString("type")) {
+        "filter" -> RecentTracksEvent.Filter(if (event.isNull("text")) null else catalogFilter(event.getString("text"),
+            nodeOptions(200u, event.getJSONObject("capabilities").toString().toByteArray())))
+        "open" -> RecentTracksEvent.Open
+        "load_more" -> RecentTracksEvent.LoadMore
+        "response" -> RecentTracksEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
+            event.nullableString("retry_after"), event.body(), event.optLong("now_ms").toULong())
+        "network_failed" -> RecentTracksEvent.NetworkFailed(event.getLong("request").toULong())
+        "clock" -> RecentTracksEvent.Clock(event.getLong("now_ms").toULong())
+        "closed" -> RecentTracksEvent.Closed
+        "app_paused" -> RecentTracksEvent.AppPaused
+        "app_resumed" -> RecentTracksEvent.AppResumed(event.getLong("now_ms").toULong())
+        else -> error(event.toString())
+    }
+
     @Test fun artistBrowseCasesRunThroughTheTransport() = runTest {
         replayCases("musicindex.artistBrowseCases", { ArtistBrowseBinding(ArtistBrowseList(it, false)) }, ::browseEvent,
             caseBinding = { base, case -> ArtistBrowseBinding(ArtistBrowseList(base, case.getBoolean("artist_newest"))) }) { view ->

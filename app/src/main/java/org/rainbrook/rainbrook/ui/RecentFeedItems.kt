@@ -63,13 +63,22 @@ internal fun LazyListScope.recentFeedItems(
     item(key = endKey(view.rows.isEmpty())) {
         when {
             supported == false -> Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp))
-            supported == null || view.state == ListState.Loading -> CircularProgressIndicator(Modifier.padding(16.dp))
-            view.state is ListState.Failed -> Column(Modifier.padding(16.dp)) {
-                Text((view.state as ListState.Failed).text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = retry) { Text(stringResource(R.string.try_again)) }
-            }
+            supported == null -> CircularProgressIndicator(Modifier.padding(16.dp))
             emptyName != null && view.state == ListState.Idle && view.rows.isEmpty() && !view.canLoadMore ->
                 Text(stringResource(R.string.no_results, emptyName), Modifier.padding(16.dp))
+            else -> BrowseListEnd(view.state, retry)
         }
+    }
+}
+
+@Composable
+internal fun BrowseListEnd(state: ListState, retry: () -> Unit) {
+    when (state) {
+        ListState.Loading -> CircularProgressIndicator(Modifier.padding(16.dp))
+        is ListState.Failed -> Column(Modifier.padding(16.dp)) {
+            Text(state.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = retry) { Text(stringResource(R.string.try_again)) }
+        }
+        else -> Unit
     }
 }
