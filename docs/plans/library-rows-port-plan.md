@@ -20,20 +20,20 @@ them.
 - The release page already removes releases and tracks. These are the first removals that get the pill.
 - The app has no queue editor today, so the short pill comes with **Play Next** and **Add to Queue**.
 
-musicindex ADR 0139 leaves some points open. The orchestrator gave these answers in the brief, and the operator can
-change each one:
+The state of the one undo and the pill texts are in `PillModel` of musicindex-lib, from commit `3b2fbfc`.
+`docs/tasks/api-task-024.md` of that repository gives its events and rules. This app keeps the timer, the pill and the
+data that it puts back:
 
-- The undo pill comes back when a short pill leaves, for the rest of its time. Without this, Android has no path to
-  **Undo**, because it has no shake gesture.
-- The texts are `Plays next`, `Added to Up Next`, `3 tracks play next` and `Added 3 tracks to Up Next`.
-- TalkBack announces the text of each pill. The focus does not move.
-- The unfollow does not change.
+- Give the time from the accessibility settings of the system as `AtLeast`. When TalkBack is on, use
+  `UntilNextAction`.
+- Send `Clock` at `ends_at_ms` of the pill, and `Background` when the app goes to the background.
+- Announce a pill one time for each `number`, because an undo pill can come back after a short pill.
 
-The state of the one undo and the pill texts come from musicindex-lib (musicindex ADR 0117 R-CORE-1 item 4). The timer
-and the pill are in this app.
+Nothing blocks this part. The port of the first removal makes these changes:
 
-Blocked by: the commit of musicindex-lib with the undo state and the texts. The orchestrator reports it. An ADR of
-this app adopts the rule with the port of the first removal. It also records the answers above.
+1. `scripts/build-musicindex-ffi.sh` names a musicindex-lib commit that has `PillModel`.
+2. An ADR of this app adopts musicindex ADR 0139.
+3. The release page shows the undo pill.
 
 ## 2. The library state icon has a fixed column
 
