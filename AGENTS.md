@@ -22,10 +22,10 @@ R-ANDROID-3).
   The crate decodes each payload and keeps the client state. The app has no Kotlin parser for a relay payload.
   `PlaybackService` runs the display feed and sets the Media3 metadata of the selected lines.
   The screen, the notification and the lock screen use this metadata for the artist, title and artwork.
-- `IcyMetadataReader` reads the ICY text and the ID3 frames from `Player.Listener.onMetadata`. `TrackDisplayModel`
-  gives each ICY text and each relay state to the `IcySync` of the crate `musicindex-stream`. After the first ICY
-  text, the ICY text releases the state that agrees with the audio (Rainbrook ADR 0011). Before it, a state shows
-  after the display delay. The app has no Kotlin parser for ICY text, ID3 text or a playlist.
+- `IcyMetadataReader` reads the ICY text and the ID3 frames from `Player.Listener.onMetadata`. `PlaybackService`
+  gives each ICY text and each relay state to the `DisplaySession` of the crate `musicindex-stream`. The crate selects
+  the lines (Rainbrook ADR 0011). The service keeps the timer of each wait and sends the fire back. The app has no
+  Kotlin rule for the relay display and no Kotlin parser for ICY text, ID3 text or a playlist.
 - `Station.all` is the one station list: the HeyCitizen Icecast stream and the HLS test station (task hls-001). A
   tap on a station selects it and starts its playback. Each station has its relay address.
 - For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the

@@ -22,10 +22,10 @@ import com.google.common.util.concurrent.SettableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
-import org.rainbrook.rainbrook.relay.Cancelable
 import org.rainbrook.rainbrook.relay.EventStreamAdapter
 import org.rainbrook.rainbrook.relay.ShownTrack
-import org.rainbrook.rainbrook.relay.TrackDisplayModel
+import uniffi.musicindex_ffi.DisplayEvent
+import uniffi.musicindex_ffi.DisplaySession
 import uniffi.musicindex_ffi.RelayEventStreamClient
 import uniffi.musicindex_ffi.RelayUpdate
 import uniffi.musicindex_ffi.RelayEventStreamConfig
@@ -49,7 +49,8 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val handler = Handler(Looper.getMainLooper())
     private var adapter: EventStreamAdapter? = null
-    private var model: TrackDisplayModel? = null
+    private var displaySession: DisplaySession? = null
+    private val displayWaits = mutableSetOf<Runnable>()
     private var client: RelayEventStreamClient? = null
     private var serial: ExecutorService? = null
     /** The station of the running relay. */
@@ -73,7 +74,9 @@ class PlaybackService : MediaSessionService() {
             val text = IcyMetadataReader.icyText(metadata) ?: return
             val frame = text.segmentFrame?.let { ", segment ${it.playId ?: "null"}" }.orEmpty()
             Log.i(TAG, "ICY: ${text.text}$frame")
-            model?.icyText(text)
+            val display = displaySession ?: return
+            val player = session?.player ?: return
+            updateDisplay(player, display, DisplayEvent.IcyText(text))
         }
     }
 
@@ -155,36 +158,47 @@ class PlaybackService : MediaSessionService() {
     private fun startRelay(player: Player, station: Station) {
         if (adapter != null) return
         val event = parseRelayEvent(station.relayAddress)
-        val display = TrackDisplayModel(
-            event,
-            bufferedAheadSeconds = { player.totalBufferedDuration / 1000.0 },
-            schedule = { delay, action ->
-                val runnable = Runnable { action() }
-                handler.postDelayed(runnable, delay)
-                Cancelable { handler.removeCallbacks(runnable) }
-            },
-            show = { track ->
-                Log.i(TAG, "Show: ${track?.artist} - ${track?.title}")
-                showTrack(player, track)
-            },
-        )
+        val display = DisplaySession(event)
         val feed = RelayEventStreamClient(
             RelayEventStreamConfig(event.displayUrl, event.displayEventsUrl, "display",
                 // Rainbrook ADR 0018 and ADR 0030: the replay fills the ICY sync list on connect.
                 icySyncCapacity().toULong(), emptyList(), 35u),
         )
         val queue = Executors.newSingleThreadExecutor()
-        model = display
+        displaySession = display
         client = feed
         relayStation = station
         serial = queue
         adapter = EventStreamAdapter(feed, listener = { update ->
             handler.post {
-                if (model !== display) return@post
+                if (displaySession !== display) return@post
                 logRelayState(update)
-                display.update(update)
+                updateDisplay(player, display, DisplayEvent.Relay(update, player.totalBufferedDuration / 1000.0))
             }
         }, serial = queue).also { it.start() }
+    }
+
+    private fun updateDisplay(player: Player, display: DisplaySession, event: DisplayEvent) {
+        val result = display.update(event)
+        for (wait in result.waits) {
+            val runnable = object : Runnable {
+                override fun run() {
+                    displayWaits.remove(this)
+                    if (displaySession === display) {
+                        updateDisplay(player, display, DisplayEvent.Fire(wait.id))
+                    }
+                }
+            }
+            displayWaits.add(runnable)
+            handler.postDelayed(runnable, wait.milliseconds.toLong())
+        }
+        if (result.changed) {
+            val track = display.view().shown?.let { shown ->
+                ShownTrack(shown.artist, shown.title, shown.artworkUrl, CoverSource.Relay)
+            }
+            Log.i(TAG, "Show: ${track?.artist} - ${track?.title}")
+            showTrack(player, track)
+        }
     }
 
     /** Writes each relay state to the log when it arrives, so that the log shows when the display changes. */
@@ -205,8 +219,10 @@ class PlaybackService : MediaSessionService() {
         val queue = checkNotNull(serial)
         adapter = null
         relayStation = null
-        model?.close()
-        model = null
+        displayWaits.forEach { handler.removeCallbacks(it) }
+        displayWaits.clear()
+        displaySession?.close()
+        displaySession = null
         client = null
         serial = null
         stoppedAdapter.stop()
