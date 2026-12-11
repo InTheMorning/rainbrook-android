@@ -2,7 +2,7 @@
 
 Date: 2026-12-11. Source: the orchestrator session, and [the port plan](../plans/library-rows-port-plan.md) section 2.
 Owners: musicindex ADR 0126 R-LIBRARY-1 to R-LIBRARY-5, Rainbrook ADR 0044 items 15, 51 and 52, and ADR 0006 of this
-app (the icon source). Task library-rows-002 adds the undo pill. The operator does not get
+app (the icon source). Task [library-rows-002](library-rows-task-002.md) adds the undo pill. The operator does not get
 an APK that has only this task.
 
 ## Base components

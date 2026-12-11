@@ -59,6 +59,19 @@ class ListRunner<E, V>(
         }
     }
 
+    fun send(build: (V) -> List<E>, after: (V, V) -> Unit = { _, _ -> }) {
+        scope.launch(events) {
+            if (closed.get()) return@launch
+            val before = list.view()
+            val batch = build(before)
+            val effects = list.update(batch)
+            if (batch.any(list::isClosed)) cancelJobs()
+            effects.forEach(::perform)
+            loadNeeded()
+            after(before, list.view())
+        }
+    }
+
     /** Loads pages until the need ends. A subsequent need replaces this one. */
     fun need(value: RowNeed) {
         scope.launch(events) {
@@ -126,18 +139,20 @@ class ListRunner<E, V>(
         jobs.clear()
     }
 
-    fun close() {
+    fun close(after: () -> Unit = {}) {
         if (!closed.compareAndSet(false, true)) return
         // This scope must also close when the owner scope has been canceled.
         scope.launch(events + NonCancellable) {
             cancelJobs()
             list.close()
+            after()
         }
     }
 }
 
 interface ListBinding<E, V> {
     fun next(need: RowNeed): E? = null
+    fun update(batch: List<E>): List<ListEffect> = batch.flatMap(::update)
     fun update(event: E): List<ListEffect>
     fun view(): V
     fun close()
@@ -214,15 +229,22 @@ class LibraryBinding(
     private val files: org.rainbrook.rainbrook.library.LibraryFiles,
     private val unixSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : ListBinding<LibraryEvent, LibraryView> {
-    override fun update(event: LibraryEvent): List<ListEffect> = buildList {
-        model.update(event).forEach { effect ->
-            when (effect) {
-                is LibraryEffect.SaveLibrary -> files.saveLibrary(effect.json)
-                is LibraryEffect.SaveFollows -> files.saveFollows(effect.json)
-                is LibraryEffect.Send -> add(ListEffect.Send(effect.request, effect.url, null))
-                is LibraryEffect.WakeAt -> add(ListEffect.WakeAt(effect.atMs))
+    override fun update(event: LibraryEvent) = update(listOf(event))
+    override fun update(batch: List<LibraryEvent>): List<ListEffect> = buildList {
+        var library: ByteArray? = null
+        var follows: ByteArray? = null
+        batch.forEach { event ->
+            model.update(event).forEach { effect ->
+                when (effect) {
+                    is LibraryEffect.SaveLibrary -> library = effect.json
+                    is LibraryEffect.SaveFollows -> follows = effect.json
+                    is LibraryEffect.Send -> add(ListEffect.Send(effect.request, effect.url, null))
+                    is LibraryEffect.WakeAt -> add(ListEffect.WakeAt(effect.atMs))
+                }
             }
         }
+        library?.let(files::saveLibrary)
+        follows?.let(files::saveFollows)
     }
     override fun view() = model.view()
     override fun close() = model.close()

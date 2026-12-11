@@ -3,12 +3,13 @@
 This plan is advisory. It makes no rule. Each rule needs a record in the repository that owns it.
 
 The source is the brief `research_notes/ui-design/quiet-undo-and-icon-column-brief.md` of `~/build/musicindex-research`
-(commit `329d99a`), Parts 1 to 3. The port has no start date and no task file.
+(commit `329d99a`), Parts 1 to 3.
 
 ## The present app
 
-- `EntityRow` in `ui/SearchRow.kt` is the row of Search and the Library. It shows no library state icon.
-- The release page adds and removes releases and tracks. The app has no undo.
+- Task `library-rows-001` added the library state icon with its fixed column (ADR 0006).
+- Task `library-rows-002` added the undo pill after a removal (ADR 0007).
+- The short pill of section 1 is not in the app. It needs the queue.
 
 ## 1. The undo pill and the short pill
 

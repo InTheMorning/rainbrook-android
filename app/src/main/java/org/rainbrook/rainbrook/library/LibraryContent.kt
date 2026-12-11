@@ -3,11 +3,17 @@ package org.rainbrook.rainbrook.library
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
+import android.os.Build
+import android.view.accessibility.AccessibilityManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +44,7 @@ class LibraryContent(
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
     savedFilter: StateFlow<String>,
     options: StateFlow<NodeOptions?>,
+    private val undoTime: () -> UndoPillTime = { UndoPillTime.Usual },
 ) : ViewModel() {
     companion object {
         fun create(context: Context, savedFilter: StateFlow<String>, options: StateFlow<NodeOptions?>): LibraryContent {
@@ -46,13 +53,27 @@ class LibraryContent(
                 listHttp(transport),
                 SystemClock::elapsedRealtime, { System.currentTimeMillis() / 1000 },
                 Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, savedFilter, options)
+                ProcessLifecycleOwner.get().lifecycle, savedFilter, options, {
+                    val accessibility = context.getSystemService(AccessibilityManager::class.java)
+                    when {
+                        accessibility.isTouchExplorationEnabled -> UndoPillTime.UntilNextAction
+                        Build.VERSION.SDK_INT >= 29 -> UndoPillTime.AtLeast(accessibility.getRecommendedTimeoutMillis(
+                            10000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toULong())
+                        else -> UndoPillTime.Usual
+                    }
+                })
         }
     }
 
     private val model = LibraryModel.withBaseUrl("https://api.musicindex.org")
     private val runner = ListRunner(LibraryBinding(model,
         files, unixSeconds), http, clock, viewModelScope, events, io)
+    private val pillModel = PillModel()
+    private val pillState = MutableStateFlow<Pill?>(null)
+    val pill: StateFlow<Pill?> = pillState.asStateFlow()
+    private var kept: LibraryView? = null
+    private var removalNumber = 0uL
+    private var pillTimer: Job? = null
     val views = runner.views
     val saved: StateFlow<SavedItems> = views.map { view ->
         SavedItems(view.releases.map { it.feedGuid }.toSet(), view.allTracks.map { it.trackGuid }.toSet())
@@ -61,7 +82,10 @@ class LibraryContent(
     private val configured = CompletableDeferred<Unit>()
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
-            Lifecycle.Event.ON_STOP -> send(LibraryEvent.AppPaused)
+            Lifecycle.Event.ON_STOP -> {
+                pillEvent(PillEvent.Background)
+                send(LibraryEvent.AppPaused)
+            }
             Lifecycle.Event.ON_START -> send(LibraryEvent.AppResumed)
             else -> Unit
         }
@@ -91,13 +115,64 @@ class LibraryContent(
 
     fun search(text: String) = send(LibraryEvent.Search(text))
     fun sort(list: LibraryList, sort: ListSort) = send(LibraryEvent.Sort(list, sort))
-    fun removeRelease(feedGuid: String) = send(LibraryEvent.RemoveRelease(feedGuid))
-    fun removeTrack(trackGuid: String) = send(LibraryEvent.RemoveTrack(trackGuid))
-    fun follow(follow: Follow) = send(LibraryEvent.Follow(follow))
-    fun unfollow(follow: Follow) = send(LibraryEvent.Unfollow(follow.kind, follow.key))
+    fun removeRelease(feedGuid: String) = remove(LibraryEvent.RemoveRelease(feedGuid)) { view ->
+        view.releases.find { it.feedGuid == feedGuid }?.let { Removal(RemovedItem.RELEASE, it.title, 1u) }
+    }
+    fun removeTrack(trackGuid: String) = remove(LibraryEvent.RemoveTrack(trackGuid)) { view ->
+        view.allTracks.find { it.trackGuid == trackGuid }?.let { Removal(RemovedItem.TRACK, it.title, 1u) }
+    }
+    private fun remove(event: LibraryEvent, removal: (LibraryView) -> Removal?) {
+        viewModelScope.launch {
+            loaded.await()
+            runner.send({ listOf(event) }) { before, after ->
+                if (before.releases != after.releases || before.singleTracks != after.singleTracks) {
+                    removal(before)?.let {
+                        updatePill(PillEvent.Removed(++removalNumber, it, undoTime(), clock().toULong()), after)
+                        kept = before
+                    }
+                }
+            }
+        }
+    }
+
+    private fun updatePill(event: PillEvent, now: LibraryView): List<LibraryEvent> {
+        val end = pillModel.update(event)
+        val restore = if (end is UndoEnd.PutBack) kept?.let { restoreEvents(it, now) }.orEmpty() else emptyList()
+        if (end != null) kept = null
+        pillState.value = pillModel.view().pill
+        pillTimer?.cancel()
+        pillTimer = pillState.value?.endsAtMs?.let { at ->
+            viewModelScope.launch(events) {
+                val nowMs = clock().toULong()
+                delay(if (at > nowMs) (at - nowMs).coerceAtMost(Long.MAX_VALUE.toULong()).toLong() else 0)
+                pillEvent(PillEvent.Clock(clock().toULong()))
+            }
+        }
+        return restore
+    }
+
+    private fun pillEvent(event: PillEvent) {
+        viewModelScope.launch {
+            loaded.await()
+            runner.send({ updatePill(event, it) })
+        }
+    }
+    private var shown = 0uL
+    /** Returns true one time for each pill. A new activity does not announce the same pill again (ADR 0007 R-UNDO-3). */
+    fun firstShow(number: ULong): Boolean = (number != shown).also { shown = number }
+    fun undo(number: ULong) = pillEvent(PillEvent.Undo(number))
+    fun action() = pillEvent(PillEvent.Action)
+    private fun sendAction(event: LibraryEvent) {
+        viewModelScope.launch {
+            loaded.await()
+            runner.send({ updatePill(PillEvent.Action, it) + event })
+        }
+    }
+    fun follow(follow: Follow) = sendAction(LibraryEvent.Follow(follow))
+    fun unfollow(follow: Follow) = sendAction(LibraryEvent.Unfollow(follow.kind, follow.key))
     fun add(target: LibraryAddTarget, page: FeedPageView): Boolean {
         return try {
-            send(LibraryEvent.Add(libraryAddItems(target, page)))
+            sendAction(LibraryEvent.Add(libraryAddItems(target, page)))
             true
         } catch (_: LibraryAddException) {
             false
@@ -120,6 +195,10 @@ class LibraryContent(
 
     override fun onCleared() {
         lifecycle.removeObserver(observer)
-        runner.close()
+        runner.close {
+            pillTimer?.cancel()
+            kept = null
+            pillModel.close()
+        }
     }
 }

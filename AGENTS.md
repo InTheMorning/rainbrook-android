@@ -50,7 +50,10 @@ R-ANDROID-3).
 - Each release row and track row of Search and the Library shows its library state icon in a fixed column (ADR 0006,
   musicindex ADR 0126). The app shows only the states "Not in Library" and "In Library", because it has no downloads. A
   tap on the plus reads the release page through `PageModels.readRelease` and adds the item (`LibraryRowModel`).
-- The app has no undo of a removal. `docs/plans/library-rows-port-plan.md` has the plan.
+- A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
+  musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps
+  the timer and the view before the removal, and `restoreEvents` gives the events that put it back. The short pill of
+  **Play Next** and **Add to Queue** comes with the queue (`docs/plans/library-rows-port-plan.md`).
 - A tap on an artist name with no feed in the Library opens the page of that name (Rainbrook ADR 0050 item 19). The page
   reads `RecentFeedsList` with the artist key. Without the node capability `artist_newest`, it sends no request and
   shows "musicindex is not available".

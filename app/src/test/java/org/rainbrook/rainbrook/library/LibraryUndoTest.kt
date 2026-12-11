@@ -1,0 +1,166 @@
+package org.rainbrook.rainbrook.library
+
+import androidx.lifecycle.*
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.rainbrook.rainbrook.search.LibraryBinding
+import uniffi.musicindex_ffi.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LibraryUndoTest {
+    @get:Rule val temporary = TemporaryFolder()
+    private class Owner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this)
+    }
+    private fun TestScope.withLibrary(time: UndoPillTime = UndoPillTime.Usual,
+        test: TestScope.(LibraryContent, LibraryFiles, Owner) -> Unit) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val files = LibraryFiles(temporary.newFolder())
+        LibraryModel().use { seed ->
+            seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
+            LibraryModel().use { model ->
+                val binding = LibraryBinding(model, files)
+                binding.update(seed.view().releases.map { LibraryEvent.AddRelease(it) } +
+                    seed.view().singleTracks.map { LibraryEvent.AddTrack(it) })
+            }
+        }
+        val library = LibraryContent(files, { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), MutableStateFlow(null), { time })
+        val store = ViewModelStore().apply { put("library", library) }
+        try {
+            runCurrent()
+            test(library, files, owner)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun removalUndoRestoresBytesAndASecondRemovalReplacesUndo() = runTest {
+        withLibrary { library, files, _ ->
+            val original = files.readLibrary()
+            val release = library.views.value.releases.first()
+            library.removeRelease("absent")
+            library.removeTrack("absent")
+            runCurrent()
+            assertNull(library.pill.value)
+            library.removeRelease(release.feedGuid)
+            runCurrent()
+            val first = requireNotNull(library.pill.value)
+            assertEquals("Removed \"${release.title}\"", first.text)
+            library.undo(requireNotNull(first.undo))
+            runCurrent()
+            assertNull(library.pill.value)
+            assertArrayEquals(original, files.readLibrary())
+            library.removeTrack(release.tracks.first().trackGuid)
+            runCurrent()
+            val earlier = requireNotNull(library.pill.value)
+            val afterFirst = files.readLibrary()
+            val single = library.views.value.singleTracks.first()
+            library.removeTrack(single.trackGuid)
+            runCurrent()
+            val later = requireNotNull(library.pill.value)
+            assertTrue(later.number > earlier.number)
+            assertTrue(library.firstShow(earlier.number))
+            assertFalse(library.firstShow(earlier.number))
+            assertTrue(library.firstShow(later.number))
+            library.undo(requireNotNull(earlier.undo))
+            runCurrent()
+            assertEquals(later, library.pill.value)
+            library.undo(requireNotNull(later.undo))
+            runCurrent()
+            assertArrayEquals(afterFirst, files.readLibrary())
+        }
+    }
+
+    @Test fun timerUsesRecommendedTimeAndReplacementCancelsEarlierTimer() = runTest {
+        for (duration in listOf(10000L, 25000L)) {
+            withLibrary(UndoPillTime.AtLeast(duration.toULong())) { library, _, _ ->
+                library.removeTrack(library.views.value.singleTracks.first().trackGuid)
+                runCurrent()
+                assertEquals((testScheduler.currentTime + duration).toULong(), library.pill.value?.endsAtMs)
+                advanceTimeBy(5000)
+                library.removeTrack(library.views.value.singleTracks.first().trackGuid)
+                runCurrent()
+                val replacement = library.pill.value
+                advanceTimeBy(duration - 1)
+                runCurrent()
+                assertEquals(replacement, library.pill.value)
+                advanceTimeBy(1)
+                runCurrent()
+                assertNull(library.pill.value)
+            }
+        }
+    }
+
+    @Test fun backgroundDiscardsUndoAndNextActionHidesUntimedPill() = runTest {
+        withLibrary(UndoPillTime.UntilNextAction) { library, files, owner ->
+            val release = library.views.value.releases.first()
+            val page = FeedPage("https://node.example").use { it.view() }
+            library.removeRelease(release.feedGuid)
+            runCurrent()
+            assertNotNull(library.pill.value)
+            assertNull(library.pill.value?.endsAtMs)
+            advanceTimeBy(60000)
+            runCurrent()
+            assertNotNull(library.pill.value)
+            assertTrue(library.add(LibraryAddTarget.Release(release), page))
+            runCurrent()
+            assertNull(library.pill.value)
+            for (action in listOf<() -> Unit>(
+                { library.action() },
+                { library.follow(Follow(FollowKind.CURATOR, "curator", "Curator")) },
+                { library.unfollow(Follow(FollowKind.CURATOR, "curator", "Curator")) },
+            )) {
+                library.removeRelease(release.feedGuid)
+                runCurrent()
+                assertNotNull(library.pill.value)
+                action()
+                runCurrent()
+                assertNull(library.pill.value)
+                library.add(LibraryAddTarget.Release(release), page)
+                runCurrent()
+            }
+            library.removeRelease(release.feedGuid)
+            runCurrent()
+            val number = requireNotNull(library.pill.value?.undo)
+            val removed = files.readLibrary()
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            runCurrent()
+            assertNull(library.pill.value)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            library.undo(number)
+            runCurrent()
+            assertArrayEquals(removed, files.readLibrary())
+        }
+    }
+
+    @Test fun undoKeepsAnAdditionThroughTheOwner() = runTest {
+        withLibrary { library, _, _ ->
+            val before = library.views.value
+            val release = before.releases.first()
+            library.removeTrack(release.tracks.first().trackGuid)
+            runCurrent()
+            val number = requireNotNull(library.pill.value?.undo)
+            val added = before.singleTracks.first().copy(trackGuid = "new-single")
+            val page = FeedPage("https://node.example").use { it.view() }
+            library.add(LibraryAddTarget.Tracks(listOf(added)), page)
+            library.undo(number)
+            runCurrent()
+            assertEquals(before.releases, library.views.value.releases)
+            assertEquals(before.singleTracks + added, library.views.value.singleTracks)
+        }
+    }
+}

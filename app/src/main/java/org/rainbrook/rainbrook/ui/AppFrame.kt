@@ -6,6 +6,10 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -23,6 +27,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -106,6 +113,15 @@ fun AppFrame(
     libraryContent = viewModel(factory = viewModelFactory { initializer {
         LibraryContent.create(context, savedFilter.text, searchModel.options)
     } })
+    val pill by libraryContent.pill.collectAsState()
+    val view = LocalView.current
+    LaunchedEffect(pill?.number) {
+        @Suppress("DEPRECATION")
+        pill?.takeIf { libraryContent.firstShow(it.number) }?.let { view.announceForAccessibility(it.text) }
+    }
+    val mainAction: () -> Unit = { libraryContent.action(); onMainAction() }
+    val selectStation: (Station) -> Unit = { libraryContent.action(); onStation(it) }
+    val playQueue: (PageQueue) -> Unit = { libraryContent.action(); onPlayQueue(it) }
     val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create(searchModel.options, savedFilter.text) } })
     val rowModel: LibraryRowModel = viewModel(factory = viewModelFactory { initializer {
         LibraryRowModel(libraryContent, pageModels)
@@ -123,7 +139,7 @@ fun AppFrame(
                 NavEntry(page, contentKey = "${destination.name}:$page") {
                     when (page) {
                         is Page.Root -> when (page.destination) {
-                            Destination.Live -> LiveRoot(station, lists.getValue(Destination.Live), onStation)
+                            Destination.Live -> LiveRoot(station, lists.getValue(Destination.Live), selectStation)
                             Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) })
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText,
@@ -136,7 +152,7 @@ fun AppFrame(
                             val model = pageModels.model(page)
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
-                                { nav = nav.push(it) }, onPlayQueue, libraryContent, (page as? Page.Release)?.feedGuid)
+                                { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid)
                         }
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent)
@@ -154,6 +170,13 @@ fun AppFrame(
     val layers = buildList<Layer> {
         add(Layer.Frame)
         if (nav.playerOpen) add(Layer.Player)
+    }
+    val undoPill: @Composable (Modifier) -> Unit = { modifier ->
+        pill?.let {
+            Box(modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = 480.dp)) {
+                UndoPill(it, libraryContent::undo)
+            }
+        }
     }
     val outerEntries = rememberDecoratedNavEntries(
         entries = layers.map { layer ->
@@ -193,11 +216,17 @@ fun AppFrame(
                         }
                     }) {
                         Column(Modifier.fillMaxSize()) {
-                            NavDisplay(entries = entries, onBack = onBack, modifier = Modifier.weight(1f))
-                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, onMainAction, stationSource)
+                            Box(Modifier.weight(1f)) {
+                                NavDisplay(entries = entries, onBack = onBack, modifier = Modifier.fillMaxSize())
+                                undoPill(Modifier.align(Alignment.BottomCenter))
+                            }
+                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, mainAction, stationSource)
                         }
                     }
-                    Layer.Player -> PlayerScreen(station, state, track, { nav = nav.closePlayer() }, onMainAction, stationSource)
+                    Layer.Player -> Box(Modifier.fillMaxSize()) {
+                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource)
+                        undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+                    }
                 }
             }
         },
