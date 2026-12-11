@@ -24,11 +24,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +48,6 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     onOpen: (Page) -> Unit, onPlay: (PageQueue) -> Unit, library: LibraryContent, feedGuid: String?) {
     val containsFeed by remember(library, feedGuid) { library.containsFeed(feedGuid.orEmpty()) }.collectAsState(false)
     val dark = isSystemInDarkTheme()
-    val resources = LocalResources.current
     val background = SuiteColors.value("background", dark)
     val muted = SuiteColors.value("text-muted", dark)
     val entity = EntityColors.color(if (state.header?.kind == PageKind.PUBLIC_PLAYLIST)
@@ -133,6 +130,12 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         itemsIndexed(state.rows, key = { _, row -> row.id.toString() }) { index, row ->
             val unavailable = row.item == null && !row.pending
             val secondary = if (unavailable) muted.copy(alpha = .6f) else muted
+            val wraps = wrapsRowText()
+            val lines = if (wraps) Int.MAX_VALUE else 1
+            val duration: @Composable () -> Unit = {
+                if (state.showsLoading(row)) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                else row.durationSecs?.let { RowDuration(it, MaterialTheme.typography.bodySmall, secondary) }
+            }
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
                 .clickable(enabled = row.item != null) { state.queueFrom(row)?.let(onPlay) }
                 .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -142,15 +145,12 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 Column(Modifier.weight(1f)) {
                     Text(row.title, style = MaterialTheme.typography.bodyLarge,
                         color = if (unavailable || row.titleIsFallback) secondary else SuiteColors.value("text", dark),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        maxLines = lines, overflow = TextOverflow.Ellipsis)
                     row.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                        color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        color = secondary, maxLines = lines, overflow = TextOverflow.Ellipsis) }
+                    if (wraps) duration()
                 }
-                if (state.showsLoading(row)) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                else row.durationSecs?.let { seconds ->
-                    Text(PlayTimeText.text(seconds.toDouble()), style = MaterialTheme.typography.bodySmall, color = secondary,
-                        modifier = Modifier.semantics { contentDescription = PlayTimeText.spoken(seconds.toDouble(), resources) })
-                }
+                if (!wraps) duration()
                 if (feedGuid != null) row.item?.let { track ->
                     val containsTrack by remember(library, track.trackGuid) { library.containsTrack(track.trackGuid) }.collectAsState(false)
                     LibraryTrackMenu(containsTrack, state.canAddTrack,

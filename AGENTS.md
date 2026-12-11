@@ -68,6 +68,8 @@ R-ANDROID-3).
   **Releases**, **Artists** and **Tracks** (Rainbrook ADR 0050). **Artists** reads `ArtistBrowseList` and has the
   letter rail. **Tracks** reads `RecentTracksList`. It shows only when the node states the capability `recent_tracks`
   (item 17).
+  From a font scale of 1.8, the text of a list row wraps and the duration is below the second line (Rainbrook ADR 0044
+  item 51).
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).
 - `SavedFilterStore` keeps the saved filter text (musicindex ADR 0128 R-QUERY-24). `SearchModel` gives it with the
   `filterFields` of the node to the search, recent feeds, artist browse, recent tracks and artist names lists. Search

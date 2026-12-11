@@ -7,21 +7,46 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.SearchListRow
+
+// Rainbrook ADR 0044 item 51: at this text size, the text of a list row wraps.
+private const val WRAPPED_ROW_SCALE = 1.8f
+
+// The distance from the baseline of the second line to the center of its dot.
+private val DOT_RISE = 5.sp
+
+@Composable
+internal fun wrapsRowText(): Boolean = LocalDensity.current.fontScale >= WRAPPED_ROW_SCALE
+
+@Composable
+internal fun RowDuration(seconds: Long, style: TextStyle, color: Color = Color.Unspecified) {
+    val resources = LocalResources.current
+    Text(PlayTimeText.text(seconds.toDouble()), style = style, color = color, maxLines = 1, softWrap = false,
+        modifier = Modifier.semantics { contentDescription = PlayTimeText.spoken(seconds.toDouble(), resources) })
+}
 
 @Composable
 fun SearchRow(row: SearchListRow, onClick: () -> Unit) {
@@ -42,7 +67,10 @@ fun EntityRow(
     onClick: () -> Unit,
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
-    val resources = LocalResources.current
+    val wraps = wrapsRowText()
+    val lines = if (wraps) Int.MAX_VALUE else 1
+    val subtitleColor = if (subtitleIsFallback) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant
+    val duration: @Composable (() -> Unit)? = durationSecs?.let { { RowDuration(it, MaterialTheme.typography.labelSmall) } }
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
@@ -52,26 +80,36 @@ fun EntityRow(
             }
         },
         supportingContent = {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (dot != null && color != null) Canvas(Modifier.size(EntityColors.dotSize.dp)) {
+            val rowDot: @Composable (Modifier) -> Unit = { modifier ->
+                if (dot != null && color != null) Canvas(modifier.size(EntityColors.dotSize.dp)) {
                     if (dot.second) {
                         val width = EntityColors.ringWidth.dp.toPx()
                         drawCircle(color, radius = (size.minDimension - width) / 2, style = Stroke(width))
                     } else drawCircle(color)
                 }
+            }
+            if (wraps) Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // The dot stays at the middle of the first line.
+                    val rise = with(LocalDensity.current) { DOT_RISE.roundToPx() }
+                    rowDot(Modifier.alignBy { it.measuredHeight / 2 + rise })
+                    if (typeWord != null || subtitle != null) Text(buildAnnotatedString {
+                        typeWord?.let { append(it) }
+                        subtitle?.let { withStyle(SpanStyle(subtitleColor)) { append((if (typeWord != null) " · " else "") + it) } }
+                    }, Modifier.alignByBaseline())
+                }
+                duration?.invoke()
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                rowDot(Modifier)
                 typeWord?.let { Text(it, maxLines = 1) }
                 subtitle?.let {
-                    Text((if (typeWord != null) "· " else "") + it,
-                        color = if (subtitleIsFallback) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text((if (typeWord != null) "· " else "") + it, color = subtitleColor,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         },
-        trailingContent = durationSecs?.let { seconds -> {
-            Text(PlayTimeText.text(seconds.toDouble()), style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.semantics { contentDescription = PlayTimeText.spoken(seconds.toDouble(), resources) })
-        } },
-    ) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        trailingContent = duration.takeUnless { wraps },
+    ) { Text(title, maxLines = lines, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable
