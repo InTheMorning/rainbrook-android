@@ -95,7 +95,7 @@ One trace shows one moment. Thus examine the processor time of the thread also.
 
 ## Evidence
 
-The folder is `~/build/musicindex-research/rainbrook-anr-2026-12-11`. It has no commit.
+The folder is `~/build/musicindex-research/sources/captures/2026-12-11-rainbrook-anr`.
 
 - `runs.jsonl` has one line for each of the 28 runs.
 - `anr-5-1-Cl` and `anr-5-2-Bl` are the captures of the two forced dialogs.
