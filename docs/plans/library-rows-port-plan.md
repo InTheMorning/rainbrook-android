@@ -3,32 +3,37 @@
 This plan is advisory. It makes no rule. Each rule needs a record in the repository that owns it.
 
 The source is the brief `research_notes/ui-design/quiet-undo-and-icon-column-brief.md` of `~/build/musicindex-research`
-(commit `114ccba`), Parts 1 to 3. The port has no start date and no task file.
+(commit `329d99a`), Parts 1 to 3. The port has no start date and no task file.
 
 ## The present app
 
 - `EntityRow` in `ui/SearchRow.kt` is the row of Search and the Library. It shows no library state icon.
 - The release page adds and removes releases and tracks. The app has no undo.
 
-## 1. A removal shows a small pill, and an addition shows no message
+## 1. The undo pill and the short pill
 
-The operator selected this on 2026-12-11.
+musicindex ADR 0139 owns the rules: R-NOTICE-2 (removals), R-NOTICE-4 (**Play Next** and **Add to Queue**) and
+R-NOTICE-5 (each other notice). Some items are proposals that the operator can change. The header of that record names
+them.
 
 - Do not port the undo message of Rainbrook that replaces a row.
-- A removal shows one small pill with the result and **Undo**. The pill floats above the mini player, or above the
-  tab bar when no mini player shows. The list does not move for it.
-- An addition shows its result only in the state icon. A failure continues to show its text at the row.
-- **Play Next** and **Add to Queue** show the same pill with a short text, for example "Plays next". It stays for
-  approximately 3 seconds and has no **Undo** (operator decision, 2026-12-11). The app has no queue editor today.
-- Part 1 items 5 to 8 of the brief are proposals. They include the time of the pill and the end of the undo. Read the
-  shared rule for them.
+- The release page already removes releases and tracks. These are the first removals that get the pill.
+- The app has no queue editor today, so the short pill comes with **Play Next** and **Add to Queue**.
 
-Open point: the brief proposes that the short pill can replace a removal pill on the screen, and that the system undo
-continues to operate. Android has no equivalent gesture (Part 1 item 7). Thus a person could not use **Undo**
-after that. The ADR of this app must give an answer. For example, the removal pill can come back.
+musicindex ADR 0139 leaves some points open. The orchestrator gave these answers in the brief, and the operator can
+change each one:
 
-Blocked by: the shared rule. The website session writes it in musicindex, and the orchestrator reports its commit.
-Then an ADR of this app adopts the rule, before the code.
+- The undo pill comes back when a short pill leaves, for the rest of its time. Without this, Android has no path to
+  **Undo**, because it has no shake gesture.
+- The texts are `Plays next`, `Added to Up Next`, `3 tracks play next` and `Added 3 tracks to Up Next`.
+- TalkBack announces the text of each pill. The focus does not move.
+- The unfollow does not change.
+
+The state of the one undo and the pill texts come from musicindex-lib (musicindex ADR 0117 R-CORE-1 item 4). The timer
+and the pill are in this app.
+
+Blocked by: the commit of musicindex-lib with the undo state and the texts. The orchestrator reports it. An ADR of
+this app adopts the rule with the port of the first removal. It also records the answers above.
 
 ## 2. The library state icon has a fixed column
 
