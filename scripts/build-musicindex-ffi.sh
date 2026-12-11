@@ -14,7 +14,7 @@
 set -euo pipefail
 
 # The musicindex-lib revision of the binding. Change it only in this line.
-lib_revision=b791ee54e2b3a2f660d28c7036ab7dd7a31eba40
+lib_revision=0889329d1f3b1b4c508faf572ccb0fd5d6976e0e
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 lib="${MUSICINDEX_LIB:-$root/../musicindex-lib}"
