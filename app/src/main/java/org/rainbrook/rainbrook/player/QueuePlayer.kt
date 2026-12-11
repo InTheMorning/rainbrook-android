@@ -5,6 +5,8 @@ package org.rainbrook.rainbrook.player
 import androidx.media3.common.FlagSet
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
 import uniffi.musicindex_ffi.PreviousNext
 import uniffi.musicindex_ffi.transportPreviousNext
 
@@ -17,21 +19,35 @@ class QueuePlayer(
 
     override fun addListener(listener: Player.Listener) {
         if (listeners.containsKey(listener)) return
-        val forwarding = object : Player.Listener by listener {
-            private var commands = availableCommands
-            override fun onAvailableCommandsChanged(availableCommands: Player.Commands) = Unit
-            override fun onEvents(player: Player, events: Player.Events) {
-                val current = this@QueuePlayer.availableCommands
-                val flags = FlagSet.Builder()
-                for (index in 0 until events.size()) flags.add(events.get(index))
-                if (current != commands) {
-                    commands = current
-                    listener.onAvailableCommandsChanged(current)
-                    flags.add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+        // Kotlin interface delegation ("by listener") does not forward the Java default methods of Player.Listener.
+        // A proxy forwards each callback, and only replaces the available commands.
+        var commands = availableCommands
+        val forwarding = Proxy.newProxyInstance(Player.Listener::class.java.classLoader,
+            arrayOf(Player.Listener::class.java)) { proxy, method, args ->
+            when (method.name) {
+                "onAvailableCommandsChanged" -> Unit
+                "onEvents" -> {
+                    val events = args!![1] as Player.Events
+                    val current = this@QueuePlayer.availableCommands
+                    val flags = FlagSet.Builder()
+                    for (index in 0 until events.size()) flags.add(events.get(index))
+                    if (current != commands) {
+                        commands = current
+                        listener.onAvailableCommandsChanged(current)
+                        flags.add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+                    }
+                    listener.onEvents(this@QueuePlayer, Player.Events(flags.build()))
                 }
-                listener.onEvents(this@QueuePlayer, Player.Events(flags.build()))
+                "equals" -> proxy === args!![0]
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "QueuePlayer listener of $listener"
+                else -> try {
+                    method.invoke(listener, *(args ?: emptyArray()))
+                } catch (error: InvocationTargetException) {
+                    throw error.targetException
+                }
             }
-        }
+        } as Player.Listener
         listeners[listener] = forwarding
         super.addListener(forwarding)
     }

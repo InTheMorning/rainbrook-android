@@ -4,6 +4,7 @@ package org.rainbrook.rainbrook.player
 
 import androidx.media3.common.FlagSet
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import java.lang.reflect.Proxy
 import org.junit.Assert.*
@@ -70,5 +71,22 @@ class QueuePlayerTest {
         assertFalse(player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
         player.removeListener(listener)
         assertTrue(source.listeners.isEmpty())
+    }
+
+    /** On 2026-12-11 the emulator walk showed no state on the screen: the wrapper sent only onEvents. */
+    @Test fun eachOtherCallbackReachesTheSessionListener() {
+        val source = Source()
+        val player = QueuePlayer(source.player, {}, {})
+        var state = -1
+        var title: CharSequence? = null
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) { state = playbackState }
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) { title = mediaMetadata.title }
+        })
+        val forwarded = source.listeners.single()
+        forwarded.onPlaybackStateChanged(Player.STATE_READY)
+        forwarded.onMediaMetadataChanged(MediaMetadata.Builder().setTitle("Space Witch").build())
+        assertEquals(Player.STATE_READY, state)
+        assertEquals("Space Witch", title)
     }
 }
