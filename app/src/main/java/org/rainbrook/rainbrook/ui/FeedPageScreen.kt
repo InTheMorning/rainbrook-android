@@ -168,10 +168,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
 @Composable
 private fun PageArtwork(cover: Cover?, edge: Int, entity: Color) {
     TrackArtwork(cover, CoverUse.Page, size = edge.dp, shape = RoundedCornerShape((edge * .06f).dp)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.mark_shape), null,
-                modifier = Modifier.fillMaxSize(.65f), tint = entity.copy(alpha = .45f))
-        }
+        MarkPlaceholder(entity)
     }
 }
 

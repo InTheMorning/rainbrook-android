@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.search.shownNote
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.search.BrowseTab
 import org.rainbrook.rainbrook.search.AllSection
 import org.rainbrook.rainbrook.search.SearchModel
 import org.rainbrook.rainbrook.search.allSections
@@ -94,7 +95,7 @@ private fun NeedRows(model: SearchModel, scope: SearchListScope, shown: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, onPage: (Page) -> Unit) {
+fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, releasesState: LazyListState, artistsState: LazyListState, onPage: (Page) -> Unit) {
     val text by model.text.collectAsState()
     val typingDelay by model.typingDelay.collectAsState()
     val openedText by model.openedText.collectAsState()
@@ -102,11 +103,31 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     val libraryView by library.views.collectAsState()
     val libraryRows = libraryView.lists.search
     val options by model.options.collectAsState()
-    val recent by model.recent.collectAsState()
+    val browseTab by model.browseTab.collectAsState()
+    val artistView by model.artists.views.collectAsState()
     val fields by model.fields.collectAsState()
     val names by model.names.collectAsState()
     val namesPrefix by model.namesPrefix.collectAsState()
     val query = text.trim()
+    val browseFilter by model.browseFilter.collectAsState()
+    var releasesFilter by rememberSaveable { mutableStateOf(browseFilter) }
+    var artistsFilter by rememberSaveable { mutableStateOf(browseFilter) }
+    var listedBrowseSort by rememberSaveable {
+        mutableStateOf(artistView?.sort ?: uniffi.musicindex_ffi.ArtistBrowseSort.A_TO_Z)
+    }
+    LaunchedEffect(query.isEmpty(), browseTab, browseFilter, artistView?.sort) {
+        if (query.isEmpty()) when (browseTab) {
+            BrowseTab.Releases -> if (releasesFilter != browseFilter) {
+                releasesFilter = browseFilter
+                releasesState.scrollToItem(0)
+            }
+            BrowseTab.Artists -> if (artistsFilter != browseFilter || artistView?.sort?.let { it != listedBrowseSort } == true) {
+                artistsFilter = browseFilter
+                artistView?.sort?.let { listedBrowseSort = it }
+                artistsState.scrollToItem(0)
+            }
+        }
+    }
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(text)) }
     var focused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -115,7 +136,6 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
         if (text == model.text.value && text != field.text) field = TextFieldValue(text, TextRange(text.length))
     }
     var selected by rememberSaveable { mutableStateOf<SearchListScope?>(null) }
-    var sortOpen by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val shown = if (selected == null) view.scopes else view.scopes.filter { it.scope == selected }
     val scopeView = shown.firstOrNull()
@@ -147,20 +167,10 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.destination_search, actions = {
             if (query.isNotEmpty()) {
-                Box {
-                    val sortTitle = stringResource(view.sort.title)
-                    IconButton(onClick = { sortOpen = true }, modifier = Modifier.semantics { stateDescription = sortTitle }) {
-                        Icon(painterResource(R.drawable.sort_default), stringResource(R.string.sort))
-                    }
-                    DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
-                        SearchListSort.entries.forEach { sort ->
-                            DropdownMenuItem(text = { Text(stringResource(sort.title)) }, onClick = {
-                                model.sort(sort); sortOpen = false
-                            }, leadingIcon = if (sort == view.sort) {
-                                { Icon(painterResource(R.drawable.check_default), null) }
-                            } else null)
-                        }
-                    }
+                SortMenu(view.sort.title, SearchListSort.entries, { it.title }, model::sort)
+            } else if (browseTab == BrowseTab.Artists) {
+                artistView?.takeIf { it.sorts.size > 1 }?.let { artists ->
+                    SortMenu(artists.sort.title, artists.sorts, { it.title }, model.artists::sort)
                 }
             }
         })
@@ -220,6 +230,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             val index = if (selected == null) 0 else view.scopes.indexOfFirst { it.scope == selected } + 1
             PrimaryScrollableTabRow(selectedTabIndex = index, edgePadding = 0.dp, minTabWidth = 0.dp) {
                 Tab(selected = selected == null, onClick = { scopeChanged = true; selected = null },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     text = { Text(stringResource(R.string.scope_all)) })
                 view.scopes.forEach { part ->
                     val title = stringResource(part.scope.title)
@@ -228,6 +239,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     val label = if (noCount) title else if (part.hasMore) stringResource(R.string.scope_count_more, title, count)
                         else pluralStringResource(R.plurals.scope_count, count, title, count)
                     Tab(selected = selected == part.scope, onClick = { scopeChanged = true; selected = part.scope },
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.semantics { contentDescription = label },
                         text = { Text(if (noCount) title else "$title $count${if (part.hasMore) "+" else ""}") })
                 }
@@ -240,29 +252,9 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             }
         }
         if (query.isEmpty()) {
-            Box(Modifier.fillMaxWidth().height(4.dp)) {
-                if (recent.state == ListState.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        }
-        // Keep the list composed when the query is empty so its saved state remains available.
-        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                recent.filter.shownNote()?.let { value -> item(key = "recent-filter") {
-                    Text(value, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } }
-                (recent.state as? ListState.Failed)?.let { failure -> item(key = "recent-failure") {
-                    Text(failure.text, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } }
-                item(key = "recent-heading") {
-                    Text(stringResource(R.string.scope_releases), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
-                }
-                items(recent.rows, key = { "recent:${it.id}" }) { row ->
-                    EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, null, null, null) {
-                        onPage(Page.Release(row.feedGuid, row.title))
-                    }
-                }
-            } else {
+            BrowseTabs(model, releasesState, artistsState, onPage)
+        } else {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                 // The list keeps this fixed first item in view, so rows that arrive later go in below it.
                 item(key = "top") { Spacer(Modifier.fillMaxWidth().height(1.dp)) }
                 filterNote?.let { value -> item(key = "filter") {
@@ -317,4 +309,31 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             }
         }
     }
+}
+
+@Composable
+internal fun <T> SortMenu(currentTitle: Int, values: List<T>, title: (T) -> Int, onSelect: (T) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val current = stringResource(currentTitle)
+    Box {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.semantics { stateDescription = current }) {
+            Icon(painterResource(R.drawable.sort_default), stringResource(R.string.sort))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            values.forEach { value ->
+                val valueTitle = title(value)
+                DropdownMenuItem(text = { Text(stringResource(valueTitle)) }, onClick = {
+                    expanded = false
+                    onSelect(value)
+                }, leadingIcon = if (valueTitle == currentTitle) { {
+                    Icon(painterResource(R.drawable.check_default), null)
+                } } else null)
+            }
+        }
+    }
+}
+
+internal val uniffi.musicindex_ffi.ArtistBrowseSort.title: Int get() = when (this) {
+    uniffi.musicindex_ffi.ArtistBrowseSort.A_TO_Z -> R.string.sort_a_to_z
+    uniffi.musicindex_ffi.ArtistBrowseSort.NEWEST -> R.string.sort_newest
 }

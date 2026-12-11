@@ -84,4 +84,6 @@
     <string name="following">Following</string>
     <string name="more">More</string>
     <string name="index_not_available">musicindex is not available</string>
+    <string name="letter_rail">Letter</string>
+    <string name="letter_rail_symbol">Number or symbol</string>
 </resources>

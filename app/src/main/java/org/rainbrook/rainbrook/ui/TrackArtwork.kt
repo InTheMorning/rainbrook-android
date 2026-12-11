@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,15 +54,22 @@ fun TrackArtwork(
         value = (result as? SuccessResult)?.image?.toBitmap()
     }
     Box(modifier.size(size).clip(shape)) {
-        placeholder()
-        bitmap?.let {
-            Image(
-                bitmap = it.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().clip(shape),
-                colorFilter = colorFilter,
-            )
-        }
+        val loaded = bitmap
+        if (loaded == null) placeholder() else Image(
+            bitmap = loaded.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize().clip(shape),
+            colorFilter = colorFilter,
+        )
+    }
+}
+
+/** The logo shape in the entity color, for an item with no image (musicindex ADR 0021 R-ART-2). */
+@Composable
+internal fun MarkPlaceholder(entity: Color) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.mark_shape), null,
+            modifier = Modifier.fillMaxSize(.65f), tint = entity.copy(alpha = .45f))
     }
 }

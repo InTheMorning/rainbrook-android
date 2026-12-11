@@ -26,7 +26,7 @@ import uniffi.musicindex_ffi.SearchListRow
 @Composable
 fun SearchRow(row: SearchListRow, onClick: () -> Unit) {
     EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, row.dot to row.hollow,
-        row.typeWord, row.durationSecs, onClick)
+        row.typeWord, row.durationSecs, onClick = onClick)
 }
 
 @Composable
@@ -38,15 +38,17 @@ fun EntityRow(
     dot: Pair<RowDotColor, Boolean>?,
     typeWord: String?,
     durationSecs: Long?,
+    entity: RowDotColor? = dot?.first,
     onClick: () -> Unit,
 ) {
-    val color = dot?.let { EntityColors.color(it.first, isSystemInDarkTheme()) }
+    val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
     val resources = LocalResources.current
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
             TrackArtwork(imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
-                Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant))
+                if (color != null) MarkPlaceholder(color)
+                else Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant))
             }
         },
         supportingContent = {
@@ -75,13 +77,13 @@ fun EntityRow(
 @Composable
 fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> Unit) {
     EntityRow(row.title, row.artist, false, row.artworkUrl, RowDotColor.FEED to false,
-        row.typeWord, null, onClick)
+        row.typeWord, null, onClick = onClick)
 }
 
 @Composable
 fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
     EntityRow(row.title, listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
-        RowDotColor.TRACK to false, row.typeWord, row.durationSeconds, onClick)
+        RowDotColor.TRACK to false, row.typeWord, row.durationSeconds, onClick = onClick)
 }
 
 @Composable

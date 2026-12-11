@@ -226,3 +226,16 @@ class LibraryBinding(
     override fun resumed(nowMs: ULong) = LibraryEvent.AppResumed
     override fun isClosed(event: LibraryEvent) = event == LibraryEvent.Closed
 }
+
+class ArtistBrowseBinding(private val list: ArtistBrowseList) : ListBinding<ArtistBrowseEvent, ArtistBrowseView> {
+    override fun update(event: ArtistBrowseEvent) = list.update(event)
+    override fun view() = list.view()
+    override fun close() = list.close()
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        ArtistBrowseEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = ArtistBrowseEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = ArtistBrowseEvent.Clock(nowMs)
+    override fun paused() = ArtistBrowseEvent.AppPaused
+    override fun resumed(nowMs: ULong) = ArtistBrowseEvent.AppResumed(nowMs)
+    override fun isClosed(event: ArtistBrowseEvent) = event == ArtistBrowseEvent.Closed
+}

@@ -58,6 +58,8 @@ android {
             it.systemProperty("musicindex.hlsCases", ffi.file("cases/hls-cases.json").asFile.path)
             it.systemProperty("musicindex.searchCases", ffi.file("cases/search-list-cases.json").asFile.path)
             it.inputs.file(ffi.file("cases/search-list-cases.json")).withPathSensitivity(PathSensitivity.NONE)
+            it.systemProperty("musicindex.artistBrowseCases", ffi.file("cases/artist-browse-cases.json").asFile.path)
+            it.inputs.file(ffi.file("cases/artist-browse-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.recentFeedsCases", ffi.file("cases/recent-feeds-cases.json").asFile.path)
             it.inputs.file(ffi.file("cases/recent-feeds-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.artistNamesCases", ffi.file("cases/artist-names-cases.json").asFile.path)

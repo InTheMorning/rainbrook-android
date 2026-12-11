@@ -1,0 +1,75 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.search.shownNote
+import uniffi.musicindex_ffi.*
+
+/** A list loads its next page when this number of items is left. */
+internal const val NEAR_ITEMS = 20
+
+/**
+ * The key of the last item. `LazyColumn` follows the key of its first visible item.
+ * With one key, the first rows go in above this item and the list opens at its end.
+ */
+internal fun endKey(empty: Boolean) = if (empty) "empty-end" else "end"
+
+/** Asks for more rows while the end of the list is near, also after a return to the screen. */
+@Composable
+internal fun <N> NeedAtEnd(state: LazyListState, shown: Int, need: (Int) -> N, release: (N) -> Unit) {
+    val nearEnd by remember(state) { derivedStateOf {
+        val layout = state.layoutInfo
+        (layout.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layout.totalItemsCount - 1 - NEAR_ITEMS
+    } }
+    DisposableEffect(state, nearEnd, shown) {
+        val value = if (nearEnd) need(shown) else null
+        onDispose { value?.let(release) }
+    }
+}
+
+internal fun LazyListScope.recentFeedItems(
+    view: RecentFeedsView,
+    onPage: (Page) -> Unit,
+    retry: () -> Unit,
+    supported: Boolean? = true,
+    emptyName: String? = null,
+    heading: Boolean = false,
+) {
+    view.filter.shownNote()?.let { note -> item(key = "filter") {
+        Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } }
+    if (heading) item(key = "heading") {
+        Text(stringResource(R.string.scope_releases), Modifier.padding(16.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium)
+    }
+    items(view.rows, key = { "release:${it.id}" }) { row ->
+        EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, null, null, null, RowDotColor.FEED) {
+            onPage(Page.Release(row.feedGuid, row.title))
+        }
+    }
+    item(key = endKey(view.rows.isEmpty())) {
+        when {
+            supported == false -> Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp))
+            supported == null || view.state == ListState.Loading -> CircularProgressIndicator(Modifier.padding(16.dp))
+            view.state is ListState.Failed -> Column(Modifier.padding(16.dp)) {
+                Text((view.state as ListState.Failed).text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = retry) { Text(stringResource(R.string.try_again)) }
+            }
+            emptyName != null && view.state == ListState.Idle && view.rows.isEmpty() && !view.canLoadMore ->
+                Text(stringResource(R.string.no_results, emptyName), Modifier.padding(16.dp))
+        }
+    }
+}

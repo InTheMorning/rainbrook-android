@@ -63,6 +63,11 @@ class SearchModel(
         viewModelScope, events, io)
     private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), http, clock,
         viewModelScope, events, io)
+    val artists = ArtistBrowseModel(base, http, clock, viewModelScope, events, io,
+        !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    private val browseState = MutableStateFlow(BrowseTab.Releases)
+    val browseTab = browseState.asStateFlow()
+    val browseFilter = savedFilter
     private var recentFilter: ListFilter? = null
     val recent = recentRunner.views
     val names = namesRunner.views
@@ -89,11 +94,13 @@ class SearchModel(
                 runner?.pause()
                 recentRunner.pause()
                 namesRunner.pause()
+                artists.pause()
             }
             Lifecycle.Event.ON_START -> {
                 runner?.resume()
                 recentRunner.resume()
                 namesRunner.resume()
+                artists.resume()
             }
             else -> Unit
         }
@@ -128,6 +135,7 @@ class SearchModel(
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
             var lastSent = savedFilter.value
             sendFilter(lastSent, loaded)
+            artists.configure(loaded)
             if (waitForFilter) recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
             pending.forEach(current::send)
             pending.clear()
@@ -162,6 +170,7 @@ class SearchModel(
             recentFilter = filter
         }
         namesRunner.send(ArtistNamesEvent.Filter(filter))
+        artists.filter(filter)
     }
 
     private fun updateFields() {
@@ -227,6 +236,21 @@ class SearchModel(
         delayState.value = false
     }
 
+    fun selectBrowse(tab: BrowseTab) {
+        browseState.value = tab
+        if (tab == BrowseTab.Artists) artists.open()
+    }
+
+    fun retryRecent() = recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
+    fun needRecentRows(shown: Int): RowNeed<RecentFeedsEvent, RecentFeedsView> {
+        val need = RowNeed<RecentFeedsEvent, RecentFeedsView> {
+            org.rainbrook.rainbrook.page.nextRecentPage(it, shown)
+        }
+        recentRunner.need(need)
+        return need
+    }
+    fun releaseRecentRows(need: RowNeed<RecentFeedsEvent, RecentFeedsView>) = recentRunner.release(need)
+
     fun sort(value: SearchListSort) = send(SearchListEvent.Sort(value))
 
     /** The end of `scope` shows below `shown` rows. The list loads pages until the scope has more rows than that. */
@@ -248,5 +272,6 @@ class SearchModel(
         runner?.close()
         recentRunner.close()
         namesRunner.close()
+        artists.close()
     }
 }

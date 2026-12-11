@@ -171,6 +171,50 @@ class ListRunnerTest {
         }
     }
 
+    @Test fun artistBrowseCasesRunThroughTheTransport() = runTest {
+        replayCases("musicindex.artistBrowseCases", { ArtistBrowseBinding(ArtistBrowseList(it, false)) }, ::browseEvent,
+            caseBinding = { base, case -> ArtistBrowseBinding(ArtistBrowseList(base, case.getBoolean("artist_newest"))) }) { view ->
+            JSONObject().put("filter", when (view.filter) {
+                FilterState.Off -> "off"
+                FilterState.Full -> "full"
+                else -> error("Unexpected filter state")
+            }).put("sort", view.sort.name.lowercase()).put("sorts", org.json.JSONArray(view.sorts.map { it.name.lowercase() }))
+                .put("rows", org.json.JSONArray(view.rows.map { row ->
+                    JSONObject().put("id", row.id).put("name", row.name).put("image_url", row.imageUrl ?: JSONObject.NULL)
+                        .put("dot", row.dot.name.lowercase()).put("hollow", row.hollow).put("subtitle", row.subtitle)
+                        .put("heading", row.heading ?: JSONObject.NULL).put("target", when (val target = row.target) {
+                            is SearchListRowTarget.ArtistName -> JSONObject().put("kind", "artist_name")
+                                .put("artist_key", target.artistKey).put("name", target.name)
+                            is SearchListRowTarget.ArtistPublisher -> JSONObject().put("kind", "artist_publisher")
+                                .put("feed_guid", target.feedGuid).put("name", target.name)
+                            else -> error("Unexpected artist target")
+                        })
+                })).put("state", stateText(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
+                .put("earlier_state", stateText(view.earlierState)).put("has_earlier", view.hasEarlier)
+                .put("can_load_earlier", view.canLoadEarlier).put("jump", view.jump?.let {
+                    JSONObject().put("number", it.number.toLong()).put("row_id", it.rowId)
+                } ?: JSONObject.NULL)
+        }
+    }
+
+    private fun browseEvent(event: JSONObject): ArtistBrowseEvent = when (event.getString("type")) {
+        "open" -> ArtistBrowseEvent.Open
+        "filter" -> ArtistBrowseEvent.Filter(if (event.isNull("text")) null else catalogFilter(event.getString("text"),
+            nodeOptions(200u, event.getJSONObject("capabilities").toString().toByteArray())))
+        "sort" -> ArtistBrowseEvent.Sort(ArtistBrowseSort.valueOf(event.getString("sort").uppercase()))
+        "jump" -> ArtistBrowseEvent.Jump(event.getString("letter"))
+        "load_more" -> ArtistBrowseEvent.LoadMore
+        "load_earlier" -> ArtistBrowseEvent.LoadEarlier
+        "response" -> ArtistBrowseEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
+            event.nullableString("retry_after"), event.body(), event.optLong("now_ms").toULong())
+        "network_failed" -> ArtistBrowseEvent.NetworkFailed(event.getLong("request").toULong())
+        "clock" -> ArtistBrowseEvent.Clock(event.getLong("now_ms").toULong())
+        "closed" -> ArtistBrowseEvent.Closed
+        "app_paused" -> ArtistBrowseEvent.AppPaused
+        "app_resumed" -> ArtistBrowseEvent.AppResumed(event.getLong("now_ms").toULong())
+        else -> error(event.toString())
+    }
+
     @Test fun artistNamesCasesRunThroughTheTransport() = runTest {
         replayCases("musicindex.artistNamesCases", { ArtistNamesBinding(ArtistNamesList(it)) }, ::artistEvent) { view ->
             JSONObject().put("rows", org.json.JSONArray(view.rows.map { row ->
@@ -300,6 +344,7 @@ class ListRunnerTest {
         property: String,
         binding: (String) -> ListBinding<E, V>,
         eventFrom: (JSONObject) -> E,
+        caseBinding: ((String, JSONObject) -> ListBinding<E, V>)? = null,
         viewJson: (V) -> JSONObject,
     ) {
         val data = JSONObject(File(requireNotNull(System.getProperty(property))).readText())
@@ -309,7 +354,7 @@ class ListRunnerTest {
             val requests = java.util.concurrent.ConcurrentHashMap<ULong, Request>()
             val effects = mutableListOf<ListEffect>()
             val updates = java.util.concurrent.atomic.AtomicInteger(0)
-            val original = binding(data.getString("base_url"))
+            val original = caseBinding?.invoke(data.getString("base_url"), case) ?: binding(data.getString("base_url"))
             val recording = object : ListBinding<E, V> by original {
                 override fun update(event: E): List<ListEffect> {
                     val result = original.update(event)
@@ -371,7 +416,8 @@ class ListRunnerTest {
                         val actualBody = send.body?.let { JSONObject(it) }
                         assertEquals(context, jsonValue(expectedBody), jsonValue(actualBody))
                     }
-                    assertEquals(context, expectedUrls, urls.toList())
+                    assertEquals(context, expectedUrls, sends.map { it.url })
+                    assertEquals(context, expectedUrls.sorted(), urls.toList().sorted())
                     val expected = step.getJSONObject("view").let { view ->
                         if (property != "musicindex.feedPageCases") view else {
                             JSONObject().put("state", view.getString("state")).put("can_play", view.getBoolean("can_play"))

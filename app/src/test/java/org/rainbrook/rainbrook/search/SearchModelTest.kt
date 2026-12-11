@@ -20,7 +20,7 @@ class SearchModelTest {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
     }
 
-    private val empty = """{"data":[],"pagination":{"has_more":false}}""".toByteArray()
+    private val empty = """{"data":[],"pagination":{"has_more":false,"cursor":null,"limit":200},"meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
     private val base = "https://api.musicindex.org"
 
     private fun TestScope.withModel(
@@ -42,6 +42,97 @@ class SearchModelTest {
             store.clear()
             runCurrent()
             Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun browseTabStaysSelectedAcrossASearchAndOpensOnlyOnce() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(get = { urls.add(it); HttpResult(200, empty) }) { model, _ ->
+            assertEquals(listOf(BrowseTab.Releases, BrowseTab.Artists), BrowseTab.entries)
+            assertEquals(BrowseTab.Releases, model.browseTab.value)
+            runCurrent()
+            assertTrue(urls.none { it.contains("/artist-names") })
+            model.selectBrowse(BrowseTab.Artists)
+            runCurrent()
+            assertEquals(1, urls.count { it.contains("/artist-names") })
+            model.submit("rain")
+            model.onText("   ")
+            model.selectBrowse(BrowseTab.Releases)
+            model.selectBrowse(BrowseTab.Artists)
+            runCurrent()
+            assertEquals(BrowseTab.Artists, model.browseTab.value)
+            assertEquals(1, urls.count { it.contains("/artist-names") })
+        }
+    }
+
+    @Test fun artistsWaitForOptionsAndPauseWithTheProcess() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(started = false, get = { url ->
+            urls.add(url)
+            HttpResult(200, if (url == nodeOptionsUrl(base))
+                """{"capabilities":["artist_newest","artist_role_filter","artist_row_release_artist"]}""".toByteArray() else empty)
+        }) { model, owner ->
+            model.selectBrowse(BrowseTab.Artists)
+            assertNull(model.artists.views.value)
+            runCurrent()
+            assertEquals(listOf(nodeOptionsUrl(base)), urls)
+            assertEquals(listOf(ArtistBrowseSort.A_TO_Z, ArtistBrowseSort.NEWEST), model.artists.views.value!!.sorts)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertEquals(1, urls.count { it.contains("/artist-names") })
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            model.artists.sort(ArtistBrowseSort.NEWEST)
+            runCurrent()
+            assertEquals(1, urls.count { it.contains("/artist-names") })
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertEquals(2, urls.count { it.contains("/artist-names") })
+        }
+    }
+
+    @Test fun artistSavedFilterChangesOnceAndAppliesBeforeOpen() = runTest {
+        val saved = MutableStateFlow("-host:wavlake.com")
+        val urls = mutableListOf<String>()
+        withModel(savedFilter = saved, get = { urls.add(it); HttpResult(200, empty) }) { model, _ ->
+            model.selectBrowse(BrowseTab.Artists)
+            runCurrent()
+            assertTrue(model.artists.views.value!!.filter is FilterState.Partial)
+            assertEquals(listOf(ArtistBrowseSort.A_TO_Z), model.artists.views.value!!.sorts)
+            assertEquals(1, urls.count { it.contains("/artist-names") })
+            saved.value = ""
+            runCurrent()
+            assertEquals(FilterState.Off, model.artists.views.value!!.filter)
+            assertEquals(2, urls.count { it.contains("/artist-names") })
+            saved.value = ""
+            runCurrent()
+            assertEquals(2, urls.count { it.contains("/artist-names") })
+        }
+    }
+
+    @Test fun recentRowsContinueAcrossEmptyPagesAndStopAfterFailureUntilRetry() = runTest {
+        val urls = mutableListOf<String>()
+        val page = """{"data":[],"pagination":{"has_more":true,"cursor":"next","limit":200},"meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
+        var fail = true
+        withModel(get = { url ->
+            urls.add(url)
+            if (url.contains("cursor=next")) {
+                if (fail) throw IOException("offline") else HttpResult(200, empty)
+            } else HttpResult(200, if (url.contains("/feeds/recent")) page else empty)
+        }) { model, _ ->
+            runCurrent()
+            val need = model.needRecentRows(0)
+            runCurrent()
+            assertEquals(2, urls.count { it.contains("/feeds/recent") })
+            assertTrue(model.recent.value.state is ListState.Failed)
+            runCurrent()
+            assertEquals(2, urls.count { it.contains("/feeds/recent") })
+            fail = false
+            model.retryRecent()
+            runCurrent()
+            assertEquals(3, urls.count { it.contains("/feeds/recent") })
+            assertEquals(2, urls.count { it.contains("cursor=next") })
+            assertFalse(model.recent.value.canLoadMore)
+            model.releaseRecentRows(need)
         }
     }
 

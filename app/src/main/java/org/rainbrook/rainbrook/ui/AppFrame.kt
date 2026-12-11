@@ -93,6 +93,8 @@ fun AppFrame(
         }
     }
     val lists = Destination.entries.associateWith { rememberLazyListState() }
+    val releasesState = rememberLazyListState()
+    val artistsState = rememberLazyListState()
     val context = LocalContext.current.applicationContext
     val savedFilter = remember(context) { SavedFilterStore.create(context) }
     val savedFilterText by savedFilter.text.collectAsState()
@@ -118,7 +120,7 @@ fun AppFrame(
                     when (page) {
                         is Page.Root -> when (page.destination) {
                             Destination.Live -> LiveRoot(station, lists.getValue(Destination.Live), onStation)
-                            Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), { nav = nav.push(it) })
+                            Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), releasesState, artistsState, { nav = nav.push(it) })
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText,
                                 onSavedFilter = { nav = nav.push(Page.SavedFilter) },
@@ -168,7 +170,15 @@ fun AppFrame(
                                     nav = result.state
                                     result.effects.forEach { effect ->
                                         when (effect) {
-                                            is NavEffect.ScrollToTop -> scope.launch { lists.getValue(effect.destination).animateScrollToItem(0) }
+                                            is NavEffect.ScrollToTop -> scope.launch {
+                                                if (effect.destination == Destination.Search && searchModel.text.value.trim().isEmpty()) {
+                                                    if (searchModel.browseTab.value == org.rainbrook.rainbrook.search.BrowseTab.Releases) {
+                                                        releasesState.animateScrollToItem(0)
+                                                    } else if (searchModel.artists.views.value?.hasEarlier == true) {
+                                                        searchModel.artists.jump("#")
+                                                    } else artistsState.animateScrollToItem(0)
+                                                } else lists.getValue(effect.destination).animateScrollToItem(0)
+                                            }
                                         }
                                     }
                                 },
