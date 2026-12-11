@@ -1,5 +1,5 @@
 // Runs the shared Library cases through the Kotlin binding.
-// Uses ffi/tests/kotlin/library/LibraryCases.kt of musicindex-lib at 434cd84.
+// Uses ffi/tests/kotlin/library/LibraryCases.kt of musicindex-lib at 6f415fa.
 package org.rainbrook.rainbrook.library
 
 import java.io.File

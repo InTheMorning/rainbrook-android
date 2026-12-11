@@ -155,7 +155,11 @@ fun LibraryRoot(
                     rows.artists.forEach { row ->
                         heading(letter(row.id))
                         item(key = row.id) { EntityRow(row.title, null, false, row.artworkUrl, null, null, null) {
-                            (row.route as? LibraryArtistRoute.Publisher)?.let { onPage(Page.ArtistPublisher(it.feedGuid, it.name)) }
+                            when (val route = row.route) {
+                                is LibraryArtistRoute.Publisher -> onPage(Page.ArtistPublisher(route.feedGuid, route.name))
+                                is LibraryArtistRoute.Name -> onPage(Page.ArtistName(route.key, route.name))
+                                null -> Unit
+                            }
                         } }
                     }
                     note(rows.artists.isEmpty())

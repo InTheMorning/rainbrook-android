@@ -11,5 +11,6 @@ class RowRouteTest {
         assertEquals(Page.Playlist("f", "title"), SearchListRowTarget.Playlist("f", "title").page())
         assertEquals(Page.Curator("f", "name"), SearchListRowTarget.Curator("f", "name").page())
         assertEquals(Page.ArtistPublisher("f", "name"), SearchListRowTarget.ArtistPublisher("f", "name").page())
+        assertEquals(Page.ArtistName("k", "name"), SearchListRowTarget.ArtistName("k", "name").page())
     }
 }

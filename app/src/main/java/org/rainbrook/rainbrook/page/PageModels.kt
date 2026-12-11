@@ -17,24 +17,32 @@ import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.FeedPageKind
 import uniffi.musicindex_ffi.NodeOptions
 
+interface OpenPage {
+    fun pause()
+    fun resume()
+    fun close()
+}
+
 class PageModels(
     private val http: ListHttp,
     private val options: StateFlow<NodeOptions?>,
+    private val savedFilter: StateFlow<String>,
+    private val artistNewest: (NodeOptions) -> Boolean,
     private val clock: () -> Long,
     private val events: CoroutineDispatcher,
     private val io: CoroutineDispatcher,
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
 ) : ViewModel() {
     companion object {
-        fun create(options: StateFlow<NodeOptions?>): PageModels {
+        fun create(options: StateFlow<NodeOptions?>, savedFilter: StateFlow<String>): PageModels {
             val transport = HttpUrlConnectionTransport()
-            return PageModels(listHttp(transport), options,
+            return PageModels(listHttp(transport), options, savedFilter, NodeOptions::artistNewest,
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
                 ProcessLifecycleOwner.get().lifecycle)
         }
     }
 
-    private val models = mutableMapOf<Page, FeedPageModel>()
+    private val models = mutableMapOf<Page, OpenPage>()
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
             Lifecycle.Event.ON_STOP -> models.values.forEach { it.pause() }
@@ -53,7 +61,12 @@ class PageModels(
         }
         FeedPageModel(kind, guid, http, options, clock, viewModelScope, events, io,
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
-    }
+    } as FeedPageModel
+
+    fun artistName(page: Page.ArtistName): ArtistNamePageModel = models.getOrPut(page) {
+        ArtistNamePageModel(page.key, http, options, savedFilter, artistNewest, clock, viewModelScope, events, io,
+            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    } as ArtistNamePageModel
 
     fun close(pages: List<Any>) {
         pages.forEach { models.remove(it)?.close() }

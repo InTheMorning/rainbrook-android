@@ -34,7 +34,7 @@ class PageModelsTest {
             val guid = if (body == null) url.substringAfter("/feeds/").substringBefore("?")
                 else org.json.JSONObject(body).getJSONArray("tracks").getJSONObject(0).getString("feed_guid")
             HttpResult(200, response.toString().replace("\"feed_guid\":\"f\"", "\"feed_guid\":\"$guid\"").toByteArray())
-        }, options, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
         val store = ViewModelStore()
         store.put("pages", holder)
         try {
@@ -62,7 +62,7 @@ class PageModelsTest {
         val urls = mutableListOf<String>()
         val holder = PageModels({ url, _, _ -> urls.add(url); HttpResult(500, byteArrayOf()) },
             MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{\"capabilities\":[\"track_batch\"]}".toByteArray())),
-            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
         val store = ViewModelStore()
         store.put("pages", holder)
         try {
@@ -99,4 +99,59 @@ class PageModelsTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test fun artistPagesKeepModelsPauseAndCloseBothCollectors() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        val options = MutableStateFlow<NodeOptions?>(null)
+        val filter = MutableStateFlow("")
+        val urls = mutableListOf<String>()
+        val holder = PageModels({ url, _, _ -> urls.add(url); HttpResult(500, byteArrayOf()) },
+            options, filter, { true }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val store = ViewModelStore()
+        store.put("pages", holder)
+        try {
+            val page = Page.ArtistName("name:a", "A")
+            val model = holder.artistName(page)
+            assertSame(model, holder.artistName(page))
+            options.value = nodeOptions(0u, byteArrayOf())
+            runCurrent()
+            assertTrue(urls.isEmpty())
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertEquals(1, urls.size)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            filter.value = "-host:example.com"
+            runCurrent()
+            assertEquals(1, urls.size)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertEquals(2, urls.size)
+            holder.close(listOf(page))
+            runCurrent()
+            filter.value = ""
+            model.retry()
+            runCurrent()
+            assertEquals(2, urls.size)
+            options.value = null
+            val waitingPage = Page.ArtistName("name:b", "B")
+            val waiting = holder.artistName(waitingPage)
+            runCurrent()
+            assertNull(waiting.supported.value)
+            holder.close(listOf(waitingPage))
+            runCurrent()
+            options.value = nodeOptions(0u, byteArrayOf())
+            filter.value = "-host:second.example"
+            runCurrent()
+            assertEquals(2, urls.size)
+            assertNull(waiting.supported.value)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
 }

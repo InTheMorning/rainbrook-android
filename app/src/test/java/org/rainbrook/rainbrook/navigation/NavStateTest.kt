@@ -110,7 +110,7 @@ class NavStateTest {
     @Test fun entityPagesRestoreArbitraryTitles() {
         listOf("a,b", "line\nbreak", "").forEach { title ->
             val pages = listOf(Page.Release("f", title), Page.Playlist("p", title),
-                Page.Curator("c", title), Page.ArtistPublisher("a", title))
+                Page.Curator("c", title), Page.ArtistPublisher("a", title), Page.ArtistName(title, title))
             val original = pages.fold(NavState().select(Destination.Search).state) { state, page -> state.push(page) }
             assertEquals(original, NavState.decode(original.encode()))
             assertEquals(pages, original.stacks.getValue(Destination.Search).drop(1))

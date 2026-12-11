@@ -38,7 +38,7 @@ fun PageScreen(page: Page, onBack: () -> Unit, library: LibraryContent) {
         is Page.Playlist -> page.title
         is Page.Curator -> page.name
         is Page.ArtistPublisher -> page.name
-        is Page.Root, Page.SavedFilter, Page.Diagnostics -> error("This page has its own screen")
+        is Page.ArtistName, is Page.Root, Page.SavedFilter, Page.Diagnostics -> error("This page has its own screen")
     }
     val follow = when (page) {
         is Page.Curator -> Follow(FollowKind.CURATOR, page.feedGuid, page.name)
@@ -53,15 +53,20 @@ fun PageScreen(page: Page, onBack: () -> Unit, library: LibraryContent) {
             }
         })
         if (follow != null) {
-            val selected by remember(library, follow) { library.isFollowed(follow) }.collectAsState(false)
-            val label = stringResource(if (selected) R.string.following else R.string.follow)
-            Button(onClick = { if (selected) library.unfollow(follow) else library.follow(follow) },
-                modifier = Modifier.padding(16.dp).semantics { contentDescription = label; stateDescription = follow.name }) {
-                Icon(painterResource(if (selected) R.drawable.check_default else R.drawable.add_default), null)
-                Spacer(Modifier.width(8.dp))
-                Text(label)
-            }
+            FollowButton(follow, library)
         }
 
+    }
+}
+
+@Composable
+fun FollowButton(follow: Follow, library: LibraryContent) {
+    val selected by remember(library, follow) { library.isFollowed(follow) }.collectAsState(false)
+    val label = stringResource(if (selected) R.string.following else R.string.follow)
+    Button(onClick = { if (selected) library.unfollow(follow) else library.follow(follow) },
+        modifier = Modifier.padding(16.dp).semantics { contentDescription = label; stateDescription = follow.name }) {
+        Icon(painterResource(if (selected) R.drawable.check_default else R.drawable.add_default), null)
+        Spacer(Modifier.width(8.dp))
+        Text(label)
     }
 }

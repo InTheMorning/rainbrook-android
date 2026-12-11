@@ -103,7 +103,7 @@ fun AppFrame(
     libraryContent = viewModel(factory = viewModelFactory { initializer {
         LibraryContent.create(context, savedFilter.text, searchModel.options)
     } })
-    val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create(searchModel.options) } })
+    val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create(searchModel.options, savedFilter.text) } })
     val scope = rememberCoroutineScope()
     val onBack: () -> Unit = {
         val result = nav.back()
@@ -132,6 +132,8 @@ fun AppFrame(
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
                                 { nav = nav.push(it) }, onPlayQueue, libraryContent, (page as? Page.Release)?.feedGuid)
                         }
+                        is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
+                            { nav = nav.push(it) }, libraryContent)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
                         Page.Diagnostics -> DiagnosticsScreen(onBack)
                         else -> PageScreen(page, onBack, libraryContent)

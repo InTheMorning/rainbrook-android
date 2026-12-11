@@ -23,7 +23,7 @@ class FeedPageModel(
     private val events: CoroutineDispatcher,
     io: CoroutineDispatcher,
     initiallyPaused: Boolean = false,
-) {
+) : OpenPage {
     private val open = FeedPageEvent.Open(kind, feedGuid, null)
     private val runner = ListRunner(FeedPageBinding(FeedPage("https://api.musicindex.org")),
         http, clock, scope, events, io)
@@ -41,9 +41,9 @@ class FeedPageModel(
     }
 
     fun retry() = runner.send(open)
-    fun pause() = runner.pause()
-    fun resume() = runner.resume()
-    fun close() {
+    override fun pause() = runner.pause()
+    override fun resume() = runner.resume()
+    override fun close() {
         optionsWait?.cancel()
         runner.send(FeedPageEvent.Closed)
         // The serial dispatcher processes Closed before it closes the binding.

@@ -8,4 +8,5 @@ fun SearchListRowTarget.page(): Page = when (this) {
     is SearchListRowTarget.Playlist -> Page.Playlist(feedGuid, title)
     is SearchListRowTarget.Curator -> Page.Curator(feedGuid, name)
     is SearchListRowTarget.ArtistPublisher -> Page.ArtistPublisher(feedGuid, name)
+    is SearchListRowTarget.ArtistName -> Page.ArtistName(artistKey, name)
 }

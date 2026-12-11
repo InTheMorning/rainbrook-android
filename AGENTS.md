@@ -47,6 +47,9 @@ R-ANDROID-3).
 - The Library root shows the release, artist, track and public follow lists of `LibraryView` in model sequence.
   The model owns sorting and the saved filter (musicindex ADR 0128 R-QUERY-27). The Show and View selections stay
   in `LibraryState` (ADR 0004 R-NAV-13). The app has no downloads, private feed content, personal playlist or queue editor.
+- A tap on an artist name with no feed in the Library opens the page of that name (Rainbrook ADR 0050 item 19). The page
+  reads `RecentFeedsList` with the artist key. Without the node capability `artist_newest`, it sends no request and
+  shows "musicindex is not available".
 - The release page adds and removes releases and tracks through the binding. Curator and artist publisher title
   pages have the Follow button. Their full page content is not in the app.
 - `PageModels` gives the node options of `SearchModel` to each release and public playlist page. With the

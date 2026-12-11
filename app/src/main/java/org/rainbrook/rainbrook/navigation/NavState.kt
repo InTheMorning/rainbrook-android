@@ -15,6 +15,7 @@ sealed interface Page {
     data class Release(val feedGuid: String, val title: String) : Page
     data class Playlist(val feedGuid: String, val title: String) : Page
     data class Curator(val feedGuid: String, val name: String) : Page
+    data class ArtistName(val key: String, val name: String) : Page
     data class ArtistPublisher(val feedGuid: String, val name: String) : Page
 }
 
@@ -84,6 +85,7 @@ data class NavState(
                     is Page.Release -> { add("release"); add(page.feedGuid); add(page.title) }
                     is Page.Playlist -> { add("playlist"); add(page.feedGuid); add(page.title) }
                     is Page.Curator -> { add("curator"); add(page.feedGuid); add(page.name) }
+                    is Page.ArtistName -> { add("artistName"); add(page.key); add(page.name) }
                     is Page.ArtistPublisher -> { add("artistPublisher"); add(page.feedGuid); add(page.name) }
                 }
             }
@@ -109,6 +111,7 @@ data class NavState(
                         "release" -> Page.Release(iterator.next(), iterator.next())
                         "playlist" -> Page.Playlist(iterator.next(), iterator.next())
                         "curator" -> Page.Curator(iterator.next(), iterator.next())
+                        "artistName" -> Page.ArtistName(iterator.next(), iterator.next())
                         "artistPublisher" -> Page.ArtistPublisher(iterator.next(), iterator.next())
                         else -> error("Unknown page")
                     }

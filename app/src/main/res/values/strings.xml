@@ -83,4 +83,5 @@
     <string name="follow">Follow</string>
     <string name="following">Following</string>
     <string name="more">More</string>
+    <string name="index_not_available">musicindex is not available</string>
 </resources>
