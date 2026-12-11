@@ -1,0 +1,44 @@
+# ADR 0006: The State Icons Come From Material Symbols
+
+- Status: Accepted on 2026-12-11 by the orchestrator session, with the port plan of the library rows. The operator can
+  change the icon source.
+- Date: 2026-12-11
+- Owner: operator
+- Bar: opposite choice by mistake. musicindex ADR 0126 names SF Symbols and Lucide icons for the same shapes, and an
+  agent can copy one of them.
+- Closes: musicindex ADR 0126 "What This Record Leaves Open" item 2 (R-LIBRARY-5 item 3).
+- Uses: musicindex ADR 0126 R-LIBRARY-1 to R-LIBRARY-5.
+
+## Context
+
+musicindex ADR 0126 gives the seven states of the library icon, and each app selects its icon source. The other icons
+of this app are Material Symbols Outlined (Apache-2.0).
+
+## Decision
+
+### R-STATE-1: The icon source
+
+1. The icon of a library state has the shape of musicindex ADR 0126 R-LIBRARY-2. This table gives its source:
+
+   | State | Source |
+   | --- | --- |
+   | Not in the Library | Material Symbols `add_circle` |
+   | In the Library | Material Symbols `check_circle` |
+   | Queued | The app draws the dashed circle. |
+   | Downloading | The app draws the ring and the square. |
+   | Partly downloaded | The app draws the ring. |
+   | Downloaded | Material Symbols `arrow_circle_down`, filled |
+   | Download failed | Material Symbols `error` |
+
+2. The symbol is 24 dp, in the center of a frame of 48 dp. Each state has the same frame, with a tap and with no tap.
+3. The app shows a download state only when it has the downloads of that state. It has no downloads on 2026-12-11.
+
+### Durable And Situational Rules
+
+Each rule of this record is situational. It follows from the icon set of musicindex ADR 0126.
+
+## How This Decision Is Checked
+
+Mechanical: a test proves the same icon center for each of the seven states (item 2).
+
+Visual, for the operator: in a list with two or more states, the icons are on one vertical line.

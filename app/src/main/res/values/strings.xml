@@ -86,4 +86,17 @@
     <string name="index_not_available">musicindex is not available</string>
     <string name="letter_rail">Letter</string>
     <string name="letter_rail_symbol">Number or symbol</string>
+    <string name="library_not_in">Not in Library</string>
+    <string name="library_queued">Queued</string>
+    <plurals name="library_downloading">
+        <item quantity="one">Downloading, %1$d percent</item>
+        <item quantity="other">Downloading, %1$d percent</item>
+    </plurals>
+    <plurals name="library_partly">
+        <item quantity="one">%1$d of %2$d downloaded</item>
+        <item quantity="other">%1$d of %2$d downloaded</item>
+    </plurals>
+    <string name="library_partly_count">%1$d of %2$d</string>
+    <string name="library_downloaded">Downloaded</string>
+    <string name="library_download_failed">Download failed</string>
 </resources>

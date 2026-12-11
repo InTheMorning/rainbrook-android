@@ -1,6 +1,8 @@
 package org.rainbrook.rainbrook.page
 
 import androidx.lifecycle.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import uniffi.musicindex_ffi.*
 import kotlinx.coroutines.Dispatchers
@@ -147,6 +149,44 @@ class PageModelsTest {
             runCurrent()
             assertEquals(2, urls.size)
             assertNull(waiting.supported.value)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun temporaryReadClosesAfterSuccessAndCancellation() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        val options = MutableStateFlow<NodeOptions?>(null)
+        val requests = mutableListOf<String>()
+        val holder = PageModels({ url, _, _ -> requests.add(url); HttpResult(404, byteArrayOf()) },
+            options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val store = ViewModelStore().apply { put("pages", holder) }
+        try {
+            val cancelled = backgroundScope.launch { holder.readRelease("cancelled") { it.state is ListState.Failed } }
+            runCurrent()
+            assertEquals(1, options.subscriptionCount.value)
+            cancelled.cancel()
+            runCurrent()
+            assertEquals(0, options.subscriptionCount.value)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            assertTrue(requests.isEmpty())
+            val result = backgroundScope.async { holder.readRelease("missing") { it.state is ListState.Failed } }
+            runCurrent()
+            assertTrue(result.await().state is ListState.Failed)
+            runCurrent()
+            assertEquals(0, options.subscriptionCount.value)
+            assertEquals(1, requests.size)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            options.value = nodeOptions(200u, "{}".toByteArray())
+            runCurrent()
+            assertEquals(1, requests.size)
         } finally {
             store.clear()
             runCurrent()

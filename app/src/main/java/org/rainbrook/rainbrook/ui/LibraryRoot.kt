@@ -24,6 +24,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -116,74 +117,77 @@ fun LibraryRoot(
                 ) { Text(stringResource(segment.title), maxLines = 1) }
             }
         }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-            fun letter(id: String): String = rows.sections.getOrNull(state.segment.listIndex)
-                ?.firstOrNull { it.ids.firstOrNull() == id }?.letter.orEmpty()
-            fun androidx.compose.foundation.lazy.LazyListScope.heading(text: String) {
-                if (text.isNotEmpty()) item { Text(text, Modifier.padding(16.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium) }
-            }
-            fun androidx.compose.foundation.lazy.LazyListScope.note(empty: Boolean) {
-                if (empty && state.segment != LibrarySegment.Playlists) item {
-                    Text(stringResource(when (state.segment) {
-                        LibrarySegment.Releases -> R.string.note_releases
-                        LibrarySegment.Artists -> R.string.note_artists
-                        else -> R.string.note_tracks
-                    }), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+        CompositionLocalProvider(LocalDurationColumn provides durationColumnText(
+            if (state.segment == LibrarySegment.Tracks) rows.tracks.map { it.durationSeconds } else emptyList())) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                fun letter(id: String): String = rows.sections.getOrNull(state.segment.listIndex)
+                    ?.firstOrNull { it.ids.firstOrNull() == id }?.letter.orEmpty()
+                fun androidx.compose.foundation.lazy.LazyListScope.heading(text: String) {
+                    if (text.isNotEmpty()) item { Text(text, Modifier.padding(16.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium) }
                 }
-            }
-            when (state.segment) {
-                LibrarySegment.Releases -> {
-                    item { ListItem(modifier = Modifier.clickable(role = Role.Button) { onPage(Page.AddPrivateFeed) }) {
-                        Text(stringResource(R.string.add_private_feed_row), color = MaterialTheme.colorScheme.primary)
-                    } }
-                    rows.releases.forEach { row ->
-                        heading(letter(row.feedGuid))
-                        item(key = row.feedGuid) { LibraryReleaseRow(row) { onPage(Page.Release(row.feedGuid, row.title)) } }
+                fun androidx.compose.foundation.lazy.LazyListScope.note(empty: Boolean) {
+                    if (empty && state.segment != LibrarySegment.Playlists) item {
+                        Text(stringResource(when (state.segment) {
+                            LibrarySegment.Releases -> R.string.note_releases
+                            LibrarySegment.Artists -> R.string.note_artists
+                            else -> R.string.note_tracks
+                        }), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    note(rows.releases.isEmpty())
                 }
-                LibrarySegment.Tracks -> {
-                    rows.tracks.forEach { row ->
-                        heading(letter(row.trackGuid))
-                        item(key = row.trackGuid) { LibraryTrackRow(row) { onPage(Page.Release(row.feedGuid, row.releaseTitle)) } }
-                    }
-                    note(rows.tracks.isEmpty())
-                }
-                LibrarySegment.Artists -> {
-                    rows.artists.forEach { row ->
-                        heading(letter(row.id))
-                        item(key = row.id) { EntityRow(row.title, null, false, row.artworkUrl, null, null, null, uniffi.musicindex_ffi.RowDotColor.ARTIST) {
-                            when (val route = row.route) {
-                                is LibraryArtistRoute.Publisher -> onPage(Page.ArtistPublisher(route.feedGuid, route.name))
-                                is LibraryArtistRoute.Name -> onPage(Page.ArtistName(route.key, route.name))
-                                null -> Unit
-                            }
+                when (state.segment) {
+                    LibrarySegment.Releases -> {
+                        item { ListItem(modifier = Modifier.clickable(role = Role.Button) { onPage(Page.AddPrivateFeed) }) {
+                            Text(stringResource(R.string.add_private_feed_row), color = MaterialTheme.colorScheme.primary)
                         } }
-                    }
-                    note(rows.artists.isEmpty())
-                }
-                LibrarySegment.Playlists -> {
-                    PlaylistSection.entries.forEach { section ->
-                        item { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(section.title), Modifier.weight(1f).semantics { heading() },
-                                style = MaterialTheme.typography.titleMedium)
-                            if (section == PlaylistSection.YourPlaylists) TextButton(onClick = { onPage(Page.NewPlaylist) }) {
-                                Icon(painterResource(R.drawable.add_default), null)
-                                Text(stringResource(R.string.new_action))
-                            }
-                        } }
-                        val publicRows = when (section) {
-                            PlaylistSection.YourPlaylists -> emptyList()
-                            PlaylistSection.CuratorsYouFollow -> rows.publicRows.filter { it.follow.kind == FollowKind.CURATOR }
-                            PlaylistSection.PublicPlaylists -> rows.publicRows.filter { it.follow.kind == FollowKind.PLAYLIST }
+                        rows.releases.forEach { row ->
+                            heading(letter(row.feedGuid))
+                            item(key = row.feedGuid) { LibraryReleaseRow(row) { onPage(Page.Release(row.feedGuid, row.title)) } }
                         }
-                        items(publicRows, key = { it.id }) { row ->
-                            EntityRow(row.title, row.note, false, row.artworkUrl, null, row.curator?.label, null) {
-                                onPage(if (row.route.kind == FollowKind.CURATOR) Page.Curator(row.route.key, row.route.name)
-                                    else Page.Playlist(row.route.key, row.route.name))
+                        note(rows.releases.isEmpty())
+                    }
+                    LibrarySegment.Tracks -> {
+                        rows.tracks.forEach { row ->
+                            heading(letter(row.trackGuid))
+                            item(key = row.trackGuid) { LibraryTrackRow(row) { onPage(Page.Release(row.feedGuid, row.releaseTitle)) } }
+                        }
+                        note(rows.tracks.isEmpty())
+                    }
+                    LibrarySegment.Artists -> {
+                        rows.artists.forEach { row ->
+                            heading(letter(row.id))
+                            item(key = row.id) { EntityRow(row.title, null, false, row.artworkUrl, null, null, null, uniffi.musicindex_ffi.RowDotColor.ARTIST) {
+                                when (val route = row.route) {
+                                    is LibraryArtistRoute.Publisher -> onPage(Page.ArtistPublisher(route.feedGuid, route.name))
+                                    is LibraryArtistRoute.Name -> onPage(Page.ArtistName(route.key, route.name))
+                                    null -> Unit
+                                }
+                            } }
+                        }
+                        note(rows.artists.isEmpty())
+                    }
+                    LibrarySegment.Playlists -> {
+                        PlaylistSection.entries.forEach { section ->
+                            item { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(section.title), Modifier.weight(1f).semantics { heading() },
+                                    style = MaterialTheme.typography.titleMedium)
+                                if (section == PlaylistSection.YourPlaylists) TextButton(onClick = { onPage(Page.NewPlaylist) }) {
+                                    Icon(painterResource(R.drawable.add_default), null)
+                                    Text(stringResource(R.string.new_action))
+                                }
+                            } }
+                            val publicRows = when (section) {
+                                PlaylistSection.YourPlaylists -> emptyList()
+                                PlaylistSection.CuratorsYouFollow -> rows.publicRows.filter { it.follow.kind == FollowKind.CURATOR }
+                                PlaylistSection.PublicPlaylists -> rows.publicRows.filter { it.follow.kind == FollowKind.PLAYLIST }
+                            }
+                            items(publicRows, key = { it.id }) { row ->
+                                EntityRow(row.title, row.note, false, row.artworkUrl, null, row.curator?.label, null) {
+                                    onPage(if (row.route.kind == FollowKind.CURATOR) Page.Curator(row.route.key, row.route.name)
+                                        else Page.Playlist(row.route.key, row.route.name))
+                                }
                             }
                         }
                     }

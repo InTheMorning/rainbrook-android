@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.*
 import uniffi.musicindex_ffi.*
@@ -56,16 +57,19 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
         }
         BrowseTab.Tracks -> {
             NeedAtEnd(tracksState, tracks.rows.lastOrNull()?.id, model::needTrackRows, model::releaseTrackRows)
-            LazyColumn(state = tracksState, modifier = Modifier.fillMaxSize()) {
-                tracks.filter.shownNote()?.let { note -> item(key = "filter") {
-                    Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } }
-                items(tracks.rows, key = { it.id }) { row ->
-                    EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl,
-                        RowDotColor.TRACK to false, null, row.durationSecs) { onPage(row.target.page()) }
+            CompositionLocalProvider(LocalDurationColumn provides durationColumnText(tracks.rows.map { it.durationSecs })) {
+                LazyColumn(state = tracksState, modifier = Modifier.fillMaxSize()) {
+                    tracks.filter.shownNote()?.let { note -> item(key = "filter") {
+                        Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } }
+                    items(tracks.rows, key = { it.id }) { row ->
+                        EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl,
+                            RowDotColor.TRACK to false, null, row.durationSecs,
+                            item = LibraryItem.Track(row.feedGuid, row.trackGuid)) { onPage(row.target.page()) }
+                    }
+                    item(key = endKey(tracks.rows.isEmpty())) { BrowseListEnd(tracks.state, model::retryTracks) }
                 }
-                item(key = endKey(tracks.rows.isEmpty())) { BrowseListEnd(tracks.state, model::retryTracks) }
             }
         }
         BrowseTab.Artists -> artists?.let { ArtistBrowseRows(model.artists, it, artistsState, filter, onPage) }

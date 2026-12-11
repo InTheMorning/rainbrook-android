@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.shownNote
 import uniffi.musicindex_ffi.*
@@ -56,7 +57,8 @@ internal fun LazyListScope.recentFeedItems(
             style = MaterialTheme.typography.titleMedium)
     }
     items(view.rows, key = { "release:${it.id}" }) { row ->
-        EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, null, null, null, RowDotColor.FEED) {
+        EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, null, null, null, RowDotColor.FEED,
+            item = LibraryItem.Release(row.feedGuid)) {
             onPage(Page.Release(row.feedGuid, row.title))
         }
     }

@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.Station
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryRowModel
 import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.navigation.NavEffect
 import org.rainbrook.rainbrook.navigation.NavState
@@ -105,6 +107,9 @@ fun AppFrame(
         LibraryContent.create(context, savedFilter.text, searchModel.options)
     } })
     val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create(searchModel.options, savedFilter.text) } })
+    val rowModel: LibraryRowModel = viewModel(factory = viewModelFactory { initializer {
+        LibraryRowModel(libraryContent, pageModels)
+    } })
     val scope = rememberCoroutineScope()
     val onBack: () -> Unit = {
         val result = nav.back()
@@ -198,5 +203,7 @@ fun AppFrame(
         },
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<Layer>()),
     )
-    NavDisplay(entries = outerEntries, onBack = onBack)
+    CompositionLocalProvider(LocalLibraryRows provides rowModel) {
+        NavDisplay(entries = outerEntries, onBack = onBack)
+    }
 }

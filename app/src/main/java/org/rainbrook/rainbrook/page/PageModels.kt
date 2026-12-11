@@ -9,7 +9,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
+import uniffi.musicindex_ffi.FeedPageView
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.ListHttp
@@ -42,11 +44,12 @@ class PageModels(
         }
     }
 
+    private val reads = mutableSetOf<FeedPageModel>()
     private val models = mutableMapOf<Page, OpenPage>()
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
-            Lifecycle.Event.ON_STOP -> models.values.forEach { it.pause() }
-            Lifecycle.Event.ON_START -> models.values.forEach { it.resume() }
+            Lifecycle.Event.ON_STOP -> (models.values + reads).forEach { it.pause() }
+            Lifecycle.Event.ON_START -> (models.values + reads).forEach { it.resume() }
             else -> Unit
         }
     }
@@ -63,6 +66,18 @@ class PageModels(
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     } as FeedPageModel
 
+    suspend fun readRelease(feedGuid: String, ready: (FeedPageView) -> Boolean): FeedPageView {
+        val model = FeedPageModel(FeedPageKind.RELEASE, feedGuid, http, options, clock, viewModelScope, events, io,
+            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        reads.add(model)
+        return try {
+            model.views.first(ready)
+        } finally {
+            reads.remove(model)
+            model.close()
+        }
+    }
+
     fun artistName(page: Page.ArtistName): ArtistNamePageModel = models.getOrPut(page) {
         ArtistNamePageModel(page.key, http, options, savedFilter, artistNewest, clock, viewModelScope, events, io,
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -76,5 +91,7 @@ class PageModels(
         lifecycle.removeObserver(observer)
         models.values.forEach { it.close() }
         models.clear()
+        reads.forEach { it.close() }
+        reads.clear()
     }
 }

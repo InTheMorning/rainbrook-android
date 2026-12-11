@@ -44,6 +44,7 @@ android {
     }
 
     testOptions {
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.dependsOn(copyRobolectricSdk)
             it.systemProperty("robolectric.offline", "true")

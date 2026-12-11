@@ -11,6 +11,9 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -51,6 +54,9 @@ class LibraryContent(
     private val runner = ListRunner(LibraryBinding(model,
         files, unixSeconds), http, clock, viewModelScope, events, io)
     val views = runner.views
+    val saved: StateFlow<SavedItems> = views.map { view ->
+        SavedItems(view.releases.map { it.feedGuid }.toSet(), view.allTracks.map { it.trackGuid }.toSet())
+    }.flowOn(events).stateIn(viewModelScope, SharingStarted.Eagerly, SavedItems())
     private val loaded = CompletableDeferred<Unit>()
     private val configured = CompletableDeferred<Unit>()
     private val observer = LifecycleEventObserver { _, event ->
@@ -89,11 +95,12 @@ class LibraryContent(
     fun removeTrack(trackGuid: String) = send(LibraryEvent.RemoveTrack(trackGuid))
     fun follow(follow: Follow) = send(LibraryEvent.Follow(follow))
     fun unfollow(follow: Follow) = send(LibraryEvent.Unfollow(follow.kind, follow.key))
-    fun add(target: LibraryAddTarget, page: FeedPageView) {
-        try {
+    fun add(target: LibraryAddTarget, page: FeedPageView): Boolean {
+        return try {
             send(LibraryEvent.Add(libraryAddItems(target, page)))
+            true
         } catch (_: LibraryAddException) {
-            // Keep the current Library when the page cannot resolve the target.
+            false
         }
     }
     fun shown(segment: LibrarySegment) {

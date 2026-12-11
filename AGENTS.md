@@ -47,7 +47,10 @@ R-ANDROID-3).
 - The Library root shows the release, artist, track and public follow lists of `LibraryView` in model sequence.
   The model owns sorting and the saved filter (musicindex ADR 0128 R-QUERY-27). The Show and View selections stay
   in `LibraryState` (ADR 0004 R-NAV-13). The app has no downloads, private feed content, personal playlist or queue editor.
-- The list rows show no library state icon, and the app has no undo. `docs/plans/library-rows-port-plan.md` has the plan.
+- Each release row and track row of Search and the Library shows its library state icon in a fixed column (ADR 0006,
+  musicindex ADR 0126). The app shows only the states "Not in Library" and "In Library", because it has no downloads. A
+  tap on the plus reads the release page through `PageModels.readRelease` and adds the item (`LibraryRowModel`).
+- The app has no undo of a removal. `docs/plans/library-rows-port-plan.md` has the plan.
 - A tap on an artist name with no feed in the Library opens the page of that name (Rainbrook ADR 0050 item 19). The page
   reads `RecentFeedsList` with the artist key. Without the node capability `artist_newest`, it sends no request and
   shows "musicindex is not available".

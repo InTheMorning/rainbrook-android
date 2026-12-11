@@ -5,15 +5,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.library.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,7 +53,7 @@ internal fun RowDuration(seconds: Long, style: TextStyle, color: Color = Color.U
 @Composable
 fun SearchRow(row: SearchListRow, onClick: () -> Unit) {
     EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, row.dot to row.hollow,
-        row.typeWord, row.durationSecs, onClick = onClick)
+        row.typeWord, row.durationSecs, item = row.libraryItem(), onClick = onClick)
 }
 
 @Composable
@@ -64,6 +66,47 @@ fun EntityRow(
     typeWord: String?,
     durationSecs: Long?,
     entity: RowDotColor? = dot?.first,
+    item: LibraryItem? = null,
+    onClick: () -> Unit,
+) {
+    val model = LocalLibraryRows.current
+    val saved = model?.saved?.collectAsState()?.value
+    val failure = model?.failure?.collectAsState()?.value?.takeIf { it.item == item }
+    val state = item?.let { saved?.state(it) ?: LibraryItemState.NotInLibrary }
+    var menu by remember(item) { mutableStateOf(false) }
+    Column {
+        EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs, entity, state,
+            stateClick = if (model == null || item == null) null else { {
+                model.clearFailure()
+                if (state == LibraryItemState.NotInLibrary) model.add(item) else menu = true
+            } },
+            stateMenu = {
+                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) }, onClick = {
+                        menu = false
+                        if (item != null) model?.remove(item)
+                    })
+                }
+            }, onClick = onClick)
+        if (failure != null) Text(failure.text ?: stringResource(R.string.index_not_available),
+            Modifier.padding(start = 80.dp, end = 16.dp, bottom = 8.dp),
+            color = SuiteColors.warning(isSystemInDarkTheme()), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun EntityRowContent(
+    title: String,
+    subtitle: String?,
+    subtitleIsFallback: Boolean,
+    imageUrl: String?,
+    dot: Pair<RowDotColor, Boolean>?,
+    typeWord: String?,
+    durationSecs: Long?,
+    entity: RowDotColor? = dot?.first,
+    state: LibraryItemState? = null,
+    stateClick: (() -> Unit)? = null,
+    stateMenu: @Composable () -> Unit = {},
     onClick: () -> Unit,
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
@@ -71,6 +114,10 @@ fun EntityRow(
     val lines = if (wraps) Int.MAX_VALUE else 1
     val subtitleColor = if (subtitleIsFallback) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant
     val duration: @Composable (() -> Unit)? = durationSecs?.let { { RowDuration(it, MaterialTheme.typography.labelSmall) } }
+    val columnText = LocalDurationColumn.current
+    val style = MaterialTheme.typography.labelSmall
+    val measurer = rememberTextMeasurer()
+    val columnWidth = columnText?.let { with(LocalDensity.current) { measurer.measure(it, style).size.width.toDp() } }
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
@@ -108,20 +155,31 @@ fun EntityRow(
                 }
             }
         },
-        trailingContent = duration.takeUnless { wraps },
+        trailingContent = if (state != null || (!wraps && columnWidth != null)) { {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state != null) Box {
+                    LibraryStateIcon(state, stringResource(if (state == LibraryItemState.NotInLibrary) R.string.library_add else R.string.more),
+                        stateClick)
+                    stateMenu()
+                }
+                if (!wraps && columnWidth != null) Box(Modifier.width(columnWidth), contentAlignment = Alignment.CenterEnd) {
+                    duration?.invoke()
+                }
+            }
+        } } else duration.takeUnless { wraps },
     ) { Text(title, maxLines = lines, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable
 fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> Unit) {
     EntityRow(row.title, row.artist, false, row.artworkUrl, RowDotColor.FEED to false,
-        row.typeWord, null, onClick = onClick)
+        row.typeWord, null, item = LibraryItem.Release(row.feedGuid), onClick = onClick)
 }
 
 @Composable
 fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
     EntityRow(row.title, listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
-        RowDotColor.TRACK to false, row.typeWord, row.durationSeconds, onClick = onClick)
+        RowDotColor.TRACK to false, row.typeWord, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid), onClick = onClick)
 }
 
 @Composable

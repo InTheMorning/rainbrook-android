@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -259,56 +260,65 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
         if (query.isEmpty()) {
             BrowseTabs(model, browseStates, onPage)
         } else {
-            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-                // The list keeps this fixed first item in view, so rows that arrive later go in below it.
-                item(key = "top") { Spacer(Modifier.fillMaxWidth().height(1.dp)) }
-                filterNote?.let { value -> item(key = "filter") {
-                    Text(value, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val durations = groups.flatMap { section -> when (section) {
+                is AllSection.Index -> section.rows.map { it.durationSecs }
+                is AllSection.Library -> section.rows.map { row -> when (row) {
+                    is uniffi.musicindex_ffi.LibrarySearchRow.Track -> row.track.durationSeconds
+                    is uniffi.musicindex_ffi.LibrarySearchRow.Release -> null
                 } }
-                note?.let { value -> item(key = "note") {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(value.title, style = MaterialTheme.typography.titleMedium)
-                        Text(value.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } }
-                failed?.let { value -> item(key = "failure") {
-                    Text(value, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } }
-                groups.forEach { section ->
-                    when (section) {
-                        is AllSection.Library -> {
-                            item(key = "heading:library") {
-                                Text(stringResource(R.string.search_in_library), Modifier.padding(16.dp),
-                                    style = MaterialTheme.typography.titleMedium)
-                            }
-                            items(section.rows, key = { row -> when (row) {
-                                is uniffi.musicindex_ffi.LibrarySearchRow.Release -> row.id
-                                is uniffi.musicindex_ffi.LibrarySearchRow.Track -> row.id
-                            } }) { row -> LibrarySearchRow(row, onPage) }
+            } }
+            CompositionLocalProvider(LocalDurationColumn provides durationColumnText(durations)) {
+                LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                    // The list keeps this fixed first item in view, so rows that arrive later go in below it.
+                    item(key = "top") { Spacer(Modifier.fillMaxWidth().height(1.dp)) }
+                    filterNote?.let { value -> item(key = "filter") {
+                        Text(value, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } }
+                    note?.let { value -> item(key = "note") {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(value.title, style = MaterialTheme.typography.titleMedium)
+                            Text(value.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        is AllSection.Index -> {
-                            val title = section.title
-                            val rows = section.rows
-                            if (rows.isNotEmpty()) {
-                                if (selected == null) item(key = "heading:$title") {
-                                    Text(stringResource(title), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                    } }
+                    failed?.let { value -> item(key = "failure") {
+                        Text(value, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } }
+                    groups.forEach { section ->
+                        when (section) {
+                            is AllSection.Library -> {
+                                item(key = "heading:library") {
+                                    Text(stringResource(R.string.search_in_library), Modifier.padding(16.dp),
+                                        style = MaterialTheme.typography.titleMedium)
                                 }
-                                items(rows, key = { "$title:${it.id}" }) { row ->
-                                    SearchRow(row) { onPage(row.target.page()) }
-                                    // As on iPhone, the last row asks for more rows when it appears.
-                                    selected?.let { if (row.id == rows.last().id) NeedRows(model, it, rows.lastOrNull()?.id, rows.size) }
+                                items(section.rows, key = { row -> when (row) {
+                                    is uniffi.musicindex_ffi.LibrarySearchRow.Release -> row.id
+                                    is uniffi.musicindex_ffi.LibrarySearchRow.Track -> row.id
+                                } }) { row -> LibrarySearchRow(row, onPage) }
+                            }
+                            is AllSection.Index -> {
+                                val title = section.title
+                                val rows = section.rows
+                                if (rows.isNotEmpty()) {
+                                    if (selected == null) item(key = "heading:$title") {
+                                        Text(stringResource(title), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                                    }
+                                    items(rows, key = { "$title:${it.id}" }) { row ->
+                                        SearchRow(row) { onPage(row.target.page()) }
+                                        // As on iPhone, the last row asks for more rows when it appears.
+                                        selected?.let { if (row.id == rows.last().id) NeedRows(model, it, rows.lastOrNull()?.id, rows.size) }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                // A scope with no rows yet can have rows on the next page, because Artists and Labels share one request.
-                selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, null, 0) } }
-                if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
-                    item(key = "empty") { Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp)) }
-                    items(examples, key = { "example:$it" }) { example ->
-                        TextButton(onClick = { model.submit(example) }) { Text(example) }
+                    // A scope with no rows yet can have rows on the next page, because Artists and Labels share one request.
+                    selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, null, 0) } }
+                    if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
+                        item(key = "empty") { Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp)) }
+                        items(examples, key = { "example:$it" }) { example ->
+                            TextButton(onClick = { model.submit(example) }) { Text(example) }
+                        }
                     }
                 }
             }
