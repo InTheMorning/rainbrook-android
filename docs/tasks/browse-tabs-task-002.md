@@ -145,9 +145,21 @@ status 500.
 Open checks:
 
 - Android showed "Rainbrook isn't responding" two times: after a tap on an artist, and during fast flings of **Tracks**.
-  It did not occur again in 18 artist pages and 9 fling tests. The cause is not known. The saved trace shows the main
-  thread in the text layout of a row, with 3.65 s of processor time since the app start. Android wrote the trace 13.4 s
-  after the touch. No test showed the dialog with the earlier build.
-- The mini player at the largest text size was not checked again on this build.
+  It did not occur again in 18 artist pages and 19 fling tests. The cause is not known.
+  - The one saved trace is from the flings. The main thread was in the text layout of a row, with 3.65 s of processor
+    time since the app start. Its state was `D` in `folio_wait_bit_common`, which is a wait for a page of memory. The
+    trace shows one moment, so it does not prove a disk wait of 5 s.
+  - The trace of the artist case does not exist. Each start of the test emulator deletes its data.
+  - Ten of the fling tests had an empty file cache (`drop_caches` immediately before 40 flings). The dialog did not
+    occur. Four were **Tracks** and two were **Releases** with commit `e7cc7ce`. Four were **Releases** with the build
+    of `50bb49d`, which has the same code as `5e18eb6`.
+  - In the six tests of `e7cc7ce`, the main thread had 25 to 33 new page reads from the disk. The "some" total of
+    `/proc/pressure/io` increased by 19 to 55 ms. The total of `/proc/pressure/memory` increased by 2 microseconds
+    or less. The slowest 1 % of the frames took 125 to 200 ms or more.
+  - In three of the four tests of `50bb49d`, a fling opened a page, so only one test is complete. It had 26 page
+    reads, 19 ms of "some" pressure and 150 ms for the slowest 1 % of the frames. These values agree with
+    **Releases** of `e7cc7ce`. Thus the late frames are older than **Tracks**. This proves nothing about the dialog.
+  - An empty file cache alone did not cause the fault. A slow disk or a high load of the host computer is possible,
+    but no test shows it.
 - The spoken words of TalkBack are not checked.
 - The check of the visual criteria by the operator is open.
