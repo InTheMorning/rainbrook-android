@@ -56,6 +56,18 @@ object PlaybackCenter {
         save("playback-log.json", playbackLog.toJson())
     }
 
+    fun logText(): String {
+        checkMainThread()
+        return playbackLog.text()
+    }
+
+    fun clearLog() {
+        checkMainThread()
+        playbackLog.update(LogEvent.Clear)
+        logState.value = playbackLog.view()
+        save("playback-log.json", playbackLog.toJson())
+    }
+
     fun setEndAction(action: QueueEndAction) {
         checkMainThread()
         settings.set(action)

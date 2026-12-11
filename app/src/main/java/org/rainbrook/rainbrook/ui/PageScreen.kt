@@ -38,7 +38,7 @@ fun PageScreen(page: Page, onBack: () -> Unit, library: LibraryContent) {
         is Page.Playlist -> page.title
         is Page.Curator -> page.name
         is Page.ArtistPublisher -> page.name
-        is Page.ArtistName, is Page.Root, Page.SavedFilter, Page.Diagnostics -> error("This page has its own screen")
+        is Page.ArtistName, is Page.Root, Page.SavedFilter, Page.Diagnostics, Page.Playback, Page.PlaybackLog -> error("This page has its own screen")
     }
     val follow = when (page) {
         is Page.Curator -> Follow(FollowKind.CURATOR, page.feedGuid, page.name)

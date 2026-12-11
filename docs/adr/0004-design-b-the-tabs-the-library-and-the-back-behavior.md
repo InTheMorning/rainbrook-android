@@ -5,6 +5,8 @@
 - Date: 2026-12-09
 - Revised: 2026-12-09. R-NAV-14 item 2 puts the Library section of Search in the search view model now, and
   mechanical criterion 13 tests it. The orchestrator session asked for design B item P-9 on 2026-12-09.
+- Revised: 2026-12-11. R-NAV-6 item 6 names the sections of the **Up Next** sheet, and R-NAV-7 item 3 adds the row
+  **Playback** and the page **Playback log**. The orchestrator brief of the queue and player screens asked for them.
 - Owner: operator
 - Changed by: [ADR 0005](0005-the-saved-filter-setting.md)
 - Supersedes: [ADR 0003](archive/0003-the-navigation-the-player-and-the-back-behavior.md). This record restates each
@@ -126,7 +128,8 @@ form of each item. On Android, the text "on this iPhone" is "on this phone".
    the screen. The close button is an arrow down with the TalkBack label **Close player**.
 5. When it closes, the destination and the page under it show as before. A close does not stop the playback.
 6. The queue is only the **Up Next** sheet of the player (design B item P-5). No destination and no Library segment
-   shows the queue. The app has no queue on 2026-12-09.
+   shows the queue. The sheet shows the sections of Rainbrook ADR 0034: the current item, **Up Next**, **Playing
+   from** and **History**.
 
 ### R-NAV-7: Settings
 
@@ -135,7 +138,8 @@ form of each item. On Android, the text "on this iPhone" is "on this phone".
 2. Back on the root of **Settings** selects **Live** (R-NAV-8 step 6).
 3. The root of **Settings** has the row **Diagnostics**. It opens the **Diagnostics** page in the **Settings** back
    stack (Rainbrook ADR 0040 item 30). That page shows the debug line of `ValueProbe`. The other rows of Rainbrook
-   ADR 0040 item 12 come with their screens.
+   ADR 0040 item 12 come with their screens. The row **Playback** opens the page with **At end of queue**. The
+   **Diagnostics** page also has the row **Playback log**, which opens the log of Rainbrook ADR 0022.
 4. Light and dark is only a setting (design B item P-10). No screen outside **Settings** has a control for light and
    dark. On 2026-12-09 the app follows the system setting and has no control for it.
 

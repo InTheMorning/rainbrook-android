@@ -9,7 +9,8 @@ The source is the brief `research_notes/ui-design/quiet-undo-and-icon-column-bri
 
 - Task `library-rows-001` added the library state icon with its fixed column (ADR 0006).
 - Task `library-rows-002` added the undo pill after a removal (ADR 0007).
-- The short pill of section 1 is not in the app. It needs the queue.
+- Task `queue-player-003` added the short pill of **Play Next** and **Add to Queue**, and the undo of an **Up Next**
+  removal.
 
 ## 1. The undo pill and the short pill
 
@@ -19,7 +20,7 @@ them.
 
 - Do not port the undo message of Rainbrook that replaces a row.
 - The release page already removes releases and tracks. These are the first removals that get the pill.
-- The app has no queue editor today, so the short pill comes with **Play Next** and **Add to Queue**.
+- The short pill comes with **Play Next** and **Add to Queue**.
 
 The state of the one undo and the pill texts are in `PillModel` of musicindex-lib, from commit `3b2fbfc`.
 `docs/tasks/api-task-024.md` of that repository gives its events and rules. This app keeps the timer, the pill and the

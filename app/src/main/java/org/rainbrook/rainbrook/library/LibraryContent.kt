@@ -45,9 +45,11 @@ class LibraryContent(
     savedFilter: StateFlow<String>,
     options: StateFlow<NodeOptions?>,
     private val undoTime: () -> UndoPillTime = { UndoPillTime.Usual },
+    private val restoreUpNext: (List<IndexedQueueItem>) -> Unit = {},
 ) : ViewModel() {
     companion object {
-        fun create(context: Context, savedFilter: StateFlow<String>, options: StateFlow<NodeOptions?>): LibraryContent {
+        fun create(context: Context, savedFilter: StateFlow<String>, options: StateFlow<NodeOptions?>,
+            restoreUpNext: (List<IndexedQueueItem>) -> Unit): LibraryContent {
             val transport = HttpUrlConnectionTransport()
             return LibraryContent(LibraryFiles(context.filesDir),
                 listHttp(transport),
@@ -61,7 +63,7 @@ class LibraryContent(
                             10000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toULong())
                         else -> UndoPillTime.Usual
                     }
-                })
+                }, restoreUpNext)
         }
     }
 
@@ -71,7 +73,11 @@ class LibraryContent(
     private val pillModel = PillModel()
     private val pillState = MutableStateFlow<Pill?>(null)
     val pill: StateFlow<Pill?> = pillState.asStateFlow()
-    private var kept: LibraryView? = null
+    private sealed interface Kept {
+        data class Library(val view: LibraryView) : Kept
+        data class UpNext(val items: List<IndexedQueueItem>) : Kept
+    }
+    private var kept: Kept? = null
     private var removalNumber = 0uL
     private var pillTimer: Job? = null
     val views = runner.views
@@ -128,7 +134,7 @@ class LibraryContent(
                 if (before.releases != after.releases || before.singleTracks != after.singleTracks) {
                     removal(before)?.let {
                         updatePill(PillEvent.Removed(++removalNumber, it, undoTime(), clock().toULong()), after)
-                        kept = before
+                        kept = Kept.Library(before)
                     }
                 }
             }
@@ -137,7 +143,14 @@ class LibraryContent(
 
     private fun updatePill(event: PillEvent, now: LibraryView): List<LibraryEvent> {
         val end = pillModel.update(event)
-        val restore = if (end is UndoEnd.PutBack) kept?.let { restoreEvents(it, now) }.orEmpty() else emptyList()
+        val restore = if (end is UndoEnd.PutBack) when (val value = kept) {
+            is Kept.Library -> restoreEvents(value.view, now)
+            is Kept.UpNext -> {
+                viewModelScope.launch(Dispatchers.Main.immediate) { restoreUpNext(value.items) }
+                emptyList()
+            }
+            null -> emptyList()
+        } else emptyList()
         if (end != null) kept = null
         pillState.value = pillModel.view().pill
         pillTimer?.cancel()
@@ -157,6 +170,22 @@ class LibraryContent(
             runner.send({ updatePill(event, it) })
         }
     }
+    fun removedFromUpNext(items: List<IndexedQueueItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            loaded.await()
+            runner.send({ emptyList() }) { _, after ->
+                updatePill(PillEvent.Removed(++removalNumber,
+                    Removal(RemovedItem.TRACK, items.first().item.title, items.size.toUInt()),
+                    undoTime(), clock().toULong()), after)
+                kept = Kept.UpNext(items)
+            }
+        }
+    }
+
+    fun addedToUpNext(place: UpNextPlace, tracks: Int) =
+        pillEvent(PillEvent.AddedToUpNext(place, tracks.toUInt(), clock().toULong()))
+
     private var shown = 0uL
     /** Returns true one time for each pill. A new activity does not announce the same pill again (ADR 0007 R-UNDO-3). */
     fun firstShow(number: ULong): Boolean = (number != shown).also { shown = number }

@@ -20,6 +20,7 @@ class LibraryUndoTest {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
     }
     private fun TestScope.withLibrary(time: UndoPillTime = UndoPillTime.Usual,
+        restoreUpNext: (List<IndexedQueueItem>) -> Unit = {},
         test: TestScope.(LibraryContent, LibraryFiles, Owner) -> Unit) {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -36,7 +37,7 @@ class LibraryUndoTest {
         }
         val library = LibraryContent(files, { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null), { time })
+            MutableStateFlow(""), MutableStateFlow(null), { time }, restoreUpNext)
         val store = ViewModelStore().apply { put("library", library) }
         try {
             runCurrent()
@@ -163,4 +164,46 @@ class LibraryUndoTest {
             assertEquals(before.singleTracks + added, library.views.value.singleTracks)
         }
     }
+    @Test fun upNextRemovalKeepsIndexesAndUndoThroughAnAddition() = runTest {
+        val restored = mutableListOf<List<IndexedQueueItem>>()
+        withLibrary(restoreUpNext = { restored.add(it) }) { library, _, _ ->
+            val items = listOf(1u, 3u).map { index ->
+                IndexedQueueItem(index, QueueItem("id-$index", "feed", "track-$index", "Track $index", "Artist",
+                    null, "https://example.org/$index.mp3", 60.0))
+            }
+            library.removedFromUpNext(items)
+            runCurrent()
+            val removal = requireNotNull(library.pill.value)
+            assertEquals("Removed 2 tracks", removal.text)
+            val undo = requireNotNull(removal.undo)
+            library.addedToUpNext(UpNextPlace.NEXT, 1)
+            runCurrent()
+            assertEquals("Plays next", library.pill.value?.text)
+            assertNull(library.pill.value?.undo)
+            advanceTimeBy(3000)
+            runCurrent()
+            assertEquals(removal.text, library.pill.value?.text)
+            assertEquals(undo, library.pill.value?.undo)
+            library.undo(undo)
+            runCurrent()
+            assertEquals(listOf(items), restored)
+            assertNull(library.pill.value)
+            library.undo(undo)
+            runCurrent()
+            assertEquals(1, restored.size)
+        }
+    }
+
+    @Test fun upNextAdditionShowsShortPillWithoutUndo() = runTest {
+        withLibrary { library, _, _ ->
+            library.addedToUpNext(UpNextPlace.NEXT, 1)
+            runCurrent()
+            assertEquals("Plays next", library.pill.value?.text)
+            assertNull(library.pill.value?.undo)
+            advanceTimeBy(3000)
+            runCurrent()
+            assertNull(library.pill.value)
+        }
+    }
+
 }

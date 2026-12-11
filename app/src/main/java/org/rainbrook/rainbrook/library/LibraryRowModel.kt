@@ -8,14 +8,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.page.PageModels
+import org.rainbrook.rainbrook.page.queue
+import uniffi.musicindex_ffi.FeedPageItem
+import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.FeedPageView
 import uniffi.musicindex_ffi.LibraryAddTarget
 import uniffi.musicindex_ffi.ListState
 
 data class RowFailure(val item: LibraryItem, val text: String?)
 
-class LibraryRowModel(private val library: LibraryContent, private val pages: PageModels) : ViewModel() {
+class LibraryRowModel(private val library: LibraryContent, private val pages: PageModels,
+    private val enqueue: (List<FeedPageItem>, UpNextPlace) -> Unit,
+) : ViewModel() {
     val saved = library.saved
+    val views = library.views
     private val mutableFailure = MutableStateFlow<RowFailure?>(null)
     val failure = mutableFailure.asStateFlow()
     private val adding = mutableMapOf<LibraryItem, Job>()
@@ -43,6 +49,24 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         }
         adding[item] = job
         job.start()
+    }
+
+    fun upNext(item: LibraryItem, place: UpNextPlace) {
+        clearFailure()
+        viewModelScope.launch {
+            val page = pages.readRelease(item.feedGuid) {
+                it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
+            }
+            val tracks = when (item) {
+                is LibraryItem.Release -> page.queue()
+                is LibraryItem.Track -> page.queue().filter {
+                    it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid
+                }
+            }
+            if (page.state is ListState.Failed || tracks.isEmpty()) {
+                mutableFailure.value = RowFailure(item, (page.state as? ListState.Failed)?.text)
+            } else enqueue(tracks, place)
+        }
     }
 
     fun remove(item: LibraryItem) {

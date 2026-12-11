@@ -59,6 +59,7 @@ import org.rainbrook.rainbrook.relay.ShownTrack
 fun PlayerScreen(station: Station, state: PlayerScreenView, track: ShownTrack?, onClose: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true,
     source: TransportSource, duration: Double?, mediaId: String?, onSeek: (Double) -> Unit,
     onPrevious: () -> Unit, onNext: () -> Unit,
+    hasCurrent: Boolean, onUpNext: () -> Unit,
 ) {
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
@@ -94,6 +95,10 @@ fun PlayerScreen(station: Station, state: PlayerScreenView, track: ShownTrack?, 
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             TopAppBar(title = { Text(if (stationSource) station.name else track?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.keyboard_arrow_down_default), stringResource(R.string.close_player)) }
+            }, actions = {
+                if (hasCurrent) IconButton(onClick = onUpNext) {
+                    Icon(painterResource(R.drawable.queue_music_default), stringResource(R.string.up_next))
+                }
             })
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState).padding(24.dp),

@@ -44,7 +44,8 @@ class LibraryRowModelTest {
             val library = LibraryContent(files, { _, _, _ -> error("Unexpected Library request") },
                 { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
                 MutableStateFlow(""), options)
-            val row = LibraryRowModel(library, pages)
+            val queued = mutableListOf<Pair<List<FeedPageItem>, UpNextPlace>>()
+            val row = LibraryRowModel(library, pages) { tracks, place -> queued.add(tracks to place) }
             val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
             try {
                 runCurrent()
@@ -76,6 +77,16 @@ class LibraryRowModelTest {
                 owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
                 runCurrent()
                 assertEquals(2, requests.size)
+                for (place in UpNextPlace.entries) {
+                    row.upNext(item, place)
+                    runCurrent()
+                    assertNull(row.failure.value)
+                    assertEquals(place, queued.last().second)
+                    assertEquals(if (item is LibraryItem.Release) listOf("a", "b") else listOf("a"),
+                        queued.last().first.map { it.trackGuid })
+                    assertTrue(queued.last().first.all { it.feedGuid == "f" })
+                }
+                assertEquals(2, queued.size)
                 row.remove(item)
                 runCurrent()
                 assertEquals(LibraryItemState.NotInLibrary, row.saved.value.state(item))
@@ -105,7 +116,7 @@ class LibraryRowModelTest {
             val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
                 { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
                 MutableStateFlow(""), options)
-            val row = LibraryRowModel(library, pages)
+            val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue action") }
             val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
             val item = if (mode == "missing-track") LibraryItem.Track("f", "missing") else LibraryItem.Release("f")
             try {
@@ -118,6 +129,10 @@ class LibraryRowModelTest {
                 assertTrue(library.views.value.allTracks.isEmpty())
                 row.clearFailure()
                 assertNull(row.failure.value)
+                row.upNext(item, UpNextPlace.NEXT)
+                runCurrent()
+                assertEquals(item, row.failure.value?.item)
+                if (mode == "failed") assertFalse(row.failure.value?.text.isNullOrEmpty())
             } finally {
                 store.clear()
                 runCurrent()

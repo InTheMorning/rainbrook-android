@@ -3,6 +3,8 @@
 - Status: Accepted on 2026-12-09. The operator selected option A for the place of the field. The orchestrator
   session relayed the selection. No test enforces each rule, so this record stays current.
 - Date: 2026-12-09
+- Revised: 2026-12-11. Mechanical criterion 1 tests the sequence of the two rows, because ADR 0004 R-NAV-7 item 3
+  adds the row **Playback** before them.
 - Owner: operator
 - Bar: crosses repositories. musicindex ADR 0128 "What This Record Leaves Open" item 2 gives the place, the label and
   the help text of the field to an app ADR.
@@ -69,7 +71,7 @@ the Settings layout of the suite supersedes this record.
 
 Mechanical:
 
-1. The Settings model gives the rows **Saved filter** and **Diagnostics**, in this sequence (R-FILTER-1 item 1).
+1. The Settings model gives the row **Saved filter** before the row **Diagnostics** (R-FILTER-1 item 1).
 2. The row value is null for an empty or blank text, and the text for other text (R-FILTER-1 item 2).
 3. The editor model saves a text with no error, keeps the previous text for a text with an error, saves a text with
    a warning and gives the warning, removes the spaces at the ends, and removes the shown errors after a change of

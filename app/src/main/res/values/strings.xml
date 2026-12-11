@@ -102,4 +102,22 @@
     <string name="back_15_seconds">Back 15 seconds</string>
     <string name="go_live">Go live</string>
     <string name="position">Position</string>
+    <!-- Queue words: musicindex/docs/glossary.md, local play queue (Rainbrook ADR 0034). -->
+    <string name="up_next">Up Next</string>
+    <string name="play_next">Play Next</string>
+    <string name="add_to_queue">Add to Queue</string>
+    <string name="playing_from">Playing from</string>
+    <string name="history">History</string>
+    <string name="up_next_empty">Play Next and Add to Queue put a track here.</string>
+    <string name="done">Done</string>
+    <string name="reorder">Reorder</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="remove">Remove</string>
+    <string name="playback">Playback</string>
+    <string name="queue_end_action">At end of queue</string>
+    <string name="queue_end_help">What plays after the last track of the queue.</string>
+    <string name="playback_log">Playback log</string>
+    <string name="no_events">No events yet.</string>
+    <string name="share">Share</string>
 </resources>

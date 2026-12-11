@@ -138,7 +138,18 @@ class NavStateTest {
         assertEquals(root, NavState.decode(state.encode()).back().state)
     }
 
-    @Test fun settingsRootHasSavedFilterThenDiagnostics() {
-        assertEquals(listOf(Page.SavedFilter, Page.Diagnostics), SettingsRows.rows)
+    @Test fun settingsRootHasPlaybackSavedFilterThenDiagnostics() {
+        assertEquals(listOf(Page.Playback, Page.SavedFilter, Page.Diagnostics), SettingsRows.rows)
     }
+    @Test fun playbackPagesRestoreAndBackReturnsThroughDiagnostics() {
+        val root = NavState().select(Destination.Settings).state
+        val playback = root.push(Page.Playback)
+        assertEquals(playback, NavState.decode(playback.encode()))
+        assertEquals(root, playback.back().state)
+        val diagnostics = root.push(Page.Diagnostics)
+        val log = diagnostics.push(Page.PlaybackLog)
+        assertEquals(log, NavState.decode(log.encode()))
+        assertEquals(diagnostics, log.back().state)
+    }
+
 }

@@ -45,6 +45,8 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.player.PlaybackCenter
+import uniffi.musicindex_ffi.*
 import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.TransportSource
 import org.rainbrook.rainbrook.R
@@ -118,7 +120,9 @@ fun AppFrame(
         SearchModel.create(savedFilter.text) { libraryContent.search(it) }
     } })
     libraryContent = viewModel(factory = viewModelFactory { initializer {
-        LibraryContent.create(context, savedFilter.text, searchModel.options)
+        LibraryContent.create(context, savedFilter.text, searchModel.options) {
+            PlaybackCenter.queue(QueueEvent.RestoreUpNext(it))
+        }
     } })
     val pill by libraryContent.pill.collectAsState()
     val view = LocalView.current
@@ -130,8 +134,17 @@ fun AppFrame(
     val selectStation: (Station) -> Unit = { libraryContent.action(); onStation(it) }
     val playQueue: (PageQueue) -> Unit = { libraryContent.action(); onPlayQueue(it) }
     val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create(searchModel.options, savedFilter.text) } })
+    val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
+        val items = PlaybackCenter.newItems(tracks)
+        if (items.isNotEmpty()) {
+            PlaybackCenter.queue(if (place == UpNextPlace.NEXT) QueueEvent.PlayNext(items) else QueueEvent.AddToQueue(items))
+            libraryContent.addedToUpNext(place, items.size)
+        }
+    }
+    val queue by PlaybackCenter.queue.collectAsState()
+    var upNextOpen by remember { mutableStateOf(false) }
     val rowModel: LibraryRowModel = viewModel(factory = viewModelFactory { initializer {
-        LibraryRowModel(libraryContent, pageModels)
+        LibraryRowModel(libraryContent, pageModels, upNext)
     } })
     val scope = rememberCoroutineScope()
     val onBack: () -> Unit = {
@@ -150,6 +163,7 @@ fun AppFrame(
                             Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) })
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText,
+                                onPlayback = { nav = nav.push(Page.Playback) },
                                 onSavedFilter = { nav = nav.push(Page.SavedFilter) },
                                 onDiagnostics = { nav = nav.push(Page.Diagnostics) },
                             )
@@ -159,12 +173,14 @@ fun AppFrame(
                             val model = pageModels.model(page)
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
-                                { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid)
+                                { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext)
                         }
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
-                        Page.Diagnostics -> DiagnosticsScreen(onBack)
+                        Page.Diagnostics -> DiagnosticsScreen(onBack) { nav = nav.push(Page.PlaybackLog) }
+                        Page.Playback -> PlaybackSettingsScreen(onBack)
+                        Page.PlaybackLog -> PlaybackLogScreen(onBack)
                         else -> PageScreen(page, onBack, libraryContent)
                     }
                 }
@@ -231,7 +247,7 @@ fun AppFrame(
                         }
                     }
                     Layer.Player -> Box(Modifier.fillMaxSize()) {
-                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext)
+                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true })
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }
@@ -241,5 +257,9 @@ fun AppFrame(
     )
     CompositionLocalProvider(LocalLibraryRows provides rowModel) {
         NavDisplay(entries = outerEntries, onBack = onBack)
+        if (nav.playerOpen && upNextOpen) UpNextSheet(queue, { upNextOpen = false }, { event ->
+            val result = PlaybackCenter.queue(event)
+            if (result is QueueResult.Removed) libraryContent.removedFromUpNext(result.items)
+        }, undoPill)
     }
 }

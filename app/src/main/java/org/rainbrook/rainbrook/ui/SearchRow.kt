@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.SearchListRow
 
@@ -71,6 +72,12 @@ fun EntityRow(
 ) {
     val model = LocalLibraryRows.current
     val saved = model?.saved?.collectAsState()?.value
+    val contents = model?.views?.collectAsState()?.value
+    val canQueue = when (item) {
+        is LibraryItem.Release -> contents?.releases?.any { it.feedGuid == item.feedGuid && it.tracks.isNotEmpty() } == true
+        is LibraryItem.Track -> contents?.allTracks?.any { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid } == true
+        null -> false
+    }
     val failure = model?.failure?.collectAsState()?.value?.takeIf { it.item == item }
     val state = item?.let { saved?.state(it) ?: LibraryItemState.NotInLibrary }
     var menu by remember(item) { mutableStateOf(false) }
@@ -82,6 +89,10 @@ fun EntityRow(
             } },
             stateMenu = {
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    UpNextMenuItems(canQueue) { place ->
+                        menu = false
+                        if (item != null) model?.upNext(item, place)
+                    }
                     DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) }, onClick = {
                         menu = false
                         if (item != null) model?.remove(item)

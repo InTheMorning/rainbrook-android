@@ -45,7 +45,8 @@ import uniffi.musicindex_ffi.*
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Unit,
-    onOpen: (Page) -> Unit, onPlay: (PageQueue) -> Unit, library: LibraryContent, feedGuid: String?) {
+    onOpen: (Page) -> Unit, onPlay: (PageQueue) -> Unit, library: LibraryContent, feedGuid: String?,
+    onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
     val containsFeed by remember(library, feedGuid) { library.containsFeed(feedGuid.orEmpty()) }.collectAsState(false)
     val dark = isSystemInDarkTheme()
     val background = SuiteColors.value("background", dark)
@@ -110,6 +111,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                                         else -> Unit
                                     }
                                 }
+                                UpNextMoreMenu(state.queue().isNotEmpty()) { place -> onUpNext(state.queue(), place) }
                             }
                         }
                     }
@@ -151,9 +153,10 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                     if (wraps) duration()
                 }
                 if (!wraps) duration()
-                if (feedGuid != null) row.item?.let { track ->
+                row.item?.let { track ->
                     val containsTrack by remember(library, track.trackGuid) { library.containsTrack(track.trackGuid) }.collectAsState(false)
-                    LibraryTrackMenu(containsTrack, state.canAddTrack,
+                    LibraryTrackMenu(containsTrack, state.canAddTrack, feedGuid != null,
+                        { place -> onUpNext(listOf(track), place) },
                         { state.source?.let { library.add(LibraryAddTarget.Track(track.feedGuid, track.trackGuid), it) } },
                         { library.removeTrack(track.trackGuid) })
                 }
@@ -233,16 +236,39 @@ private fun LibraryHeaderAction(contains: Boolean, canAdd: Boolean, add: () -> U
 }
 
 @Composable
-private fun LibraryTrackMenu(contains: Boolean, canAdd: Boolean, add: () -> Unit, remove: () -> Unit) {
+private fun LibraryTrackMenu(contains: Boolean, canAdd: Boolean, showsLibrary: Boolean,
+    upNext: (UpNextPlace) -> Unit, add: () -> Unit, remove: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more))
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text(stringResource(if (contains) R.string.library_remove else R.string.library_add)) },
+            UpNextMenuItems(true) { expanded = false; upNext(it) }
+            if (showsLibrary) DropdownMenuItem(text = { Text(stringResource(if (contains) R.string.library_remove else R.string.library_add)) },
                 enabled = contains || canAdd,
                 onClick = { expanded = false; if (contains) remove() else add() })
         }
     }
+}
+
+@Composable
+private fun UpNextMoreMenu(enabled: Boolean, onUpNext: (UpNextPlace) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more))
+        }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            UpNextMenuItems(enabled) { expanded = false; onUpNext(it) }
+        }
+    }
+}
+
+@Composable
+internal fun UpNextMenuItems(enabled: Boolean, onUpNext: (UpNextPlace) -> Unit) {
+    DropdownMenuItem(text = { Text(stringResource(R.string.play_next)) }, enabled = enabled,
+        onClick = { onUpNext(UpNextPlace.NEXT) })
+    DropdownMenuItem(text = { Text(stringResource(R.string.add_to_queue)) }, enabled = enabled,
+        onClick = { onUpNext(UpNextPlace.END) })
 }

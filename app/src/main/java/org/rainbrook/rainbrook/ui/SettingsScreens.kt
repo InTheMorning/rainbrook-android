@@ -1,5 +1,19 @@
 package org.rainbrook.rainbrook.ui
 
+import android.content.Intent
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import org.rainbrook.rainbrook.player.PlaybackCenter
+import uniffi.musicindex_ffi.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.size
@@ -51,6 +65,7 @@ import org.rainbrook.rainbrook.search.savedFilterRowValue
 fun SettingsRoot(
     listState: LazyListState,
     savedFilterText: String,
+    onPlayback: () -> Unit,
     onSavedFilter: () -> Unit,
     onDiagnostics: () -> Unit,
 ) {
@@ -58,6 +73,10 @@ fun SettingsRoot(
         RootBar(R.string.settings)
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             items(SettingsRows.rows) { row ->
+                if (row == Page.Playback) ListItem(
+                    trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
+                    modifier = Modifier.clickable(onClick = onPlayback),
+                ) { Text(stringResource(R.string.playback)) }
                 if (row == Page.SavedFilter) ListItem(
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -85,7 +104,7 @@ fun SettingsRoot(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DiagnosticsScreen(onBack: () -> Unit) {
+fun DiagnosticsScreen(onBack: () -> Unit, onPlaybackLog: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
@@ -95,6 +114,8 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                 },
             )
             Text(remember { ValueProbe.line() }, Modifier.padding(24.dp), style = MaterialTheme.typography.bodySmall)
+            ListItem(trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
+                modifier = Modifier.clickable(onClick = onPlaybackLog)) { Text(stringResource(R.string.playback_log)) }
         }
     }
 }
@@ -157,6 +178,67 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlaybackSettingsScreen(onBack: () -> Unit) {
+    val selected by PlaybackCenter.endAction.collectAsState()
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(title = { Text(stringResource(R.string.playback)) }, navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
+                }
+            })
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                Text(stringResource(R.string.queue_end_action), style = MaterialTheme.typography.titleSmall)
+                Column(Modifier.selectableGroup()) {
+                    QueueEndAction.entries.forEach { action ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(selected == action, role = Role.RadioButton, onClick = { PlaybackCenter.setEndAction(action) }),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected == action, onClick = null)
+                            Text(queueEndActionLabel(action), Modifier.padding(start = 16.dp))
+                        }
+                    }
+                }
+                Text(stringResource(R.string.queue_end_help), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlaybackLogScreen(onBack: () -> Unit) {
+    val entries by PlaybackCenter.log.collectAsState()
+    val text = remember(entries) { PlaybackCenter.logText() }
+    val context = LocalContext.current
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(title = { Text(stringResource(R.string.playback_log)) }, navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
+                }
+            }, actions = {
+                TextButton(enabled = entries.isNotEmpty(), onClick = {
+                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }, null))
+                }) { Text(stringResource(R.string.share)) }
+                TextButton(enabled = entries.isNotEmpty(), onClick = PlaybackCenter::clearLog) {
+                    Text(stringResource(R.string.clear))
+                }
+            })
+            if (entries.isEmpty()) Text(stringResource(R.string.no_events), Modifier.padding(16.dp))
+            else SelectionContainer(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Text(text, Modifier.padding(16.dp), fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall)
             }
         }
     }
