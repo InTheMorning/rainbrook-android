@@ -23,6 +23,16 @@ import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import uniffi.musicindex_ffi.*
 
+/**
+ * Gives the event for the next page of `scope` when the scope has no more than `shown` rows.
+ * The crate gives `canLoadMore` also after a failure, so only an idle scope continues.
+ */
+internal fun nextSearchPage(view: SearchListView, scope: SearchListScope, shown: Int): SearchListEvent? {
+    val part = view.scopes.firstOrNull { it.scope == scope } ?: return null
+    return if (part.canLoadMore && part.state == ListState.Idle && part.rows.size <= shown)
+        SearchListEvent.LoadMore(scope) else null
+}
+
 class SearchModel(
     http: ListHttp,
     private val clock: () -> Long,
@@ -48,6 +58,7 @@ class SearchModel(
     val options = optionsState.asStateFlow()
     private var runner: ListRunner<SearchListEvent, SearchListView>? = null
     private val pending = ArrayDeque<SearchListEvent>()
+    private var rowNeed: RowNeed<SearchListEvent, SearchListView>? = null
     private val recentRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), http, clock,
         viewModelScope, events, io)
     private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), http, clock,
@@ -120,6 +131,7 @@ class SearchModel(
             if (waitForFilter) recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
             pending.forEach(current::send)
             pending.clear()
+            rowNeed?.let(current::need)
             launch {
                 savedFilter.collect { text ->
                     if (text != lastSent) {
@@ -216,7 +228,19 @@ class SearchModel(
     }
 
     fun sort(value: SearchListSort) = send(SearchListEvent.Sort(value))
-    fun loadMore(scope: SearchListScope) = send(SearchListEvent.LoadMore(scope))
+
+    /** The end of `scope` shows below `shown` rows. The list loads pages until the scope has more rows than that. */
+    fun needRows(scope: SearchListScope, shown: Int): RowNeed<SearchListEvent, SearchListView> {
+        val need = RowNeed<SearchListEvent, SearchListView> { nextSearchPage(it, scope, shown) }
+        rowNeed = need
+        runner?.need(need)
+        return need
+    }
+
+    fun releaseRows(need: RowNeed<SearchListEvent, SearchListView>) {
+        if (rowNeed === need) rowNeed = null
+        runner?.release(need)
+    }
 
     override fun onCleared() {
         lifecycle.removeObserver(observer)

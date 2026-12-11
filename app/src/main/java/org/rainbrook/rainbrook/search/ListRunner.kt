@@ -29,6 +29,12 @@ fun listHttp(transport: RelayTransport): ListHttp = { url, body, abort ->
     else transport.post(url, body.toByteArray(Charsets.UTF_8), 15.0, abort, "application/json")
 }
 
+/**
+ * The need of a visible list end for more rows. `next` gives the event that loads the next page, or null when the list
+ * needs no page (Rainbrook ADR 0050 item 18). It must give null after a failure, or the requests do not stop.
+ */
+class RowNeed<E, V>(val next: (V) -> E?)
+
 class ListRunner<E, V>(
     private val list: ListBinding<E, V>,
     private val http: ListHttp,
@@ -41,6 +47,8 @@ class ListRunner<E, V>(
     val views: StateFlow<V> = state.asStateFlow()
     private val closed = AtomicBoolean(false)
     private val jobs = mutableMapOf<Job, Abort?>()
+    // Only the events dispatcher uses this value.
+    private var need: RowNeed<E, V>? = null
 
     fun send(event: E) {
         scope.launch(events) {
@@ -48,8 +56,28 @@ class ListRunner<E, V>(
             val effects = list.update(event)
             if (list.isClosed(event)) cancelJobs()
             effects.forEach(::perform)
-            state.value = list.view()
+            loadNeeded()
         }
+    }
+
+    /** Loads pages until the need ends. A subsequent need replaces this one. */
+    fun need(value: RowNeed<E, V>) {
+        scope.launch(events) {
+            if (closed.get()) return@launch
+            need = value
+            loadNeeded()
+        }
+    }
+
+    /** Removes the need, unless a subsequent need replaced it. */
+    fun release(value: RowNeed<E, V>) {
+        scope.launch(events) { if (need === value) need = null }
+    }
+
+    // The views flow can skip a view, so the runner examines the need after each event and not in a collector.
+    private fun loadNeeded() {
+        need?.next?.invoke(list.view())?.let { list.update(it).forEach(::perform) }
+        state.value = list.view()
     }
 
     fun pause() = send(list.paused())

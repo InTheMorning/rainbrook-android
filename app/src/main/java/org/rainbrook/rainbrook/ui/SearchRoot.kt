@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -82,6 +83,15 @@ private val SearchListSort.title: Int get() = when (this) {
     SearchListSort.OLDEST -> R.string.sort_oldest
 }
 
+/** Asks for more rows of `scope` while the end of the list is in the composition. */
+@Composable
+private fun NeedRows(model: SearchModel, scope: SearchListScope, shown: Int) {
+    DisposableEffect(model, scope, shown) {
+        val need = model.needRows(scope, shown)
+        onDispose { model.releaseRows(need) }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, onPage: (Page) -> Unit) {
@@ -122,16 +132,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     val failed = shown.mapNotNull { (it.state as? ListState.Failed)?.text }.firstOrNull()
     val examples = remember(options) { exampleQueries((options ?: nodeOptions(0u, ByteArray(0))).list.plan) }
     var scopeChanged by remember { mutableStateOf(false) }
-    // The crate gives canLoadMore = true also after a failure. The screen sends one LoadMore for each page key, so a
-    // failure does not start a retry loop. A row that shows again after a page or a rotation can send it again.
     val canLoadMore = selected != null && scopeView?.canLoadMore == true
-    var sentPages by remember(openedText) { mutableStateOf(setOf<String>()) }
-    val requestMore: (String) -> Unit = { key ->
-        if (key !in sentPages) {
-            sentPages = sentPages + key
-            model.loadMore(selected!!)
-        }
-    }
     LaunchedEffect(selected) {
         if (scopeChanged) listState.scrollToItem(0)
     }
@@ -298,22 +299,15 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                                 }
                                 items(rows, key = { "$title:${it.id}" }) { row ->
                                     SearchRow(row) { onPage(row.target.page()) }
-                                    // As on iPhone, the last row asks for the next page when it appears. The row count
-                                    // is in the key because a sort can keep the same last row after a new page.
-                                    if (selected != null && row.id == rows.last().id) {
-                                        val key = "$selected:${view.sort}:${row.id}:${rows.size}"
-                                        LaunchedEffect(key, canLoadMore) { if (canLoadMore) requestMore(key) }
-                                    }
+                                    // As on iPhone, the last row asks for more rows when it appears.
+                                    selected?.let { if (row.id == rows.last().id) NeedRows(model, it, rows.size) }
                                 }
                             }
                         }
                     }
                 }
                 // A scope with no rows yet can have rows on the next page, because Artists and Labels share one request.
-                if (selected != null && empty) {
-                    val key = "$selected:${view.sort}::0"
-                    item(key = "more") { LaunchedEffect(key, canLoadMore) { if (canLoadMore) requestMore(key) } }
-                }
+                selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, 0) } }
                 if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
                     item(key = "empty") { Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp)) }
                     items(examples, key = { "example:$it" }) { example ->

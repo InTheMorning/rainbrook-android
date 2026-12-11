@@ -7,6 +7,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.*
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.rainbrook.rainbrook.relay.HttpResult
@@ -274,6 +276,101 @@ class SearchModelTest {
             runCurrent()
             assertNull(model.namesPrefix.value)
             assertEquals(ListState.Idle, model.names.value.state)
+        }
+    }
+
+    /** A page of the publisher request, which the scopes Artists and Labels share. */
+    private fun publisherPage(cursor: Int?, vararg rows: Pair<String, String>) = HttpResult(200, JSONObject()
+        .put("data", JSONArray(rows.map { (id, role) -> JSONObject().put("entity_type", "publisher").put("entity_id", id)
+            .put("title", id).put("rank", -1.0).put("quality_score", 1)
+            .put("two_way_link_count", 1).put("agreed_roles", JSONArray(listOf(role))) }))
+        .put("pagination", JSONObject().put("has_more", cursor != null).put("cursor", cursor?.toString() ?: JSONObject.NULL))
+        .put("meta", JSONObject().put("api_version", "v1").put("node_pubkey", "node"))
+        .toString().toByteArray())
+
+    private fun SearchModel.rowCount(scope: SearchListScope) = views.value.scopes.first { it.scope == scope }.rows.size
+
+    /** Runs a search whose publisher pages come from `pages`. `requests` gets the index of each page request. */
+    private fun TestScope.withPublisherPages(pages: (Int) -> HttpResult, check: TestScope.(SearchModel, List<Int>) -> Unit) {
+        val requests = mutableListOf<Int>()
+        withModel(get = { url ->
+            if (!url.contains("type=publisher")) HttpResult(200, empty) else {
+                val page = Regex("cursor=(\\d+)").find(url)?.groupValues?.get(1)?.toInt() ?: 1
+                requests.add(page)
+                pages(page)
+            }
+        }) { model, _ -> check(model, requests) }
+    }
+
+    @Test fun twoPagesWithNoVisibleRowLoadTheThirdPage() = runTest {
+        withPublisherPages({ page -> when (page) {
+            1, 2 -> publisherPage(page + 1, "label-$page" to "label")
+            else -> publisherPage(page + 1, "artist-$page" to "artist")
+        } }) { model, requests ->
+            model.needRows(SearchListScope.ARTISTS, 0)
+            model.submit("rain")
+            runCurrent()
+            assertEquals(listOf(1, 2, 3), requests)
+            assertEquals(1, model.rowCount(SearchListScope.ARTISTS))
+        }
+    }
+
+    @Test fun aPageWithNoNewVisibleRowDoesNotStopAListWithRows() = runTest {
+        withPublisherPages({ page -> when (page) {
+            1 -> publisherPage(2, "artist-1" to "artist")
+            4 -> publisherPage(null, "artist-4" to "artist")
+            else -> publisherPage(page + 1, "label-$page" to "label")
+        } }) { model, requests ->
+            model.submit("rain")
+            runCurrent()
+            assertEquals(listOf(1), requests)
+            model.needRows(SearchListScope.ARTISTS, 1)
+            runCurrent()
+            assertEquals(listOf(1, 2, 3, 4), requests)
+            assertEquals(2, model.rowCount(SearchListScope.ARTISTS))
+        }
+    }
+
+    @Test fun theEndOfTheListStopsTheLoads() = runTest {
+        withPublisherPages({ page -> publisherPage(if (page < 3) page + 1 else null, "label-$page" to "label") }) { model, requests ->
+            model.needRows(SearchListScope.ARTISTS, 0)
+            model.submit("rain")
+            runCurrent()
+            assertEquals(listOf(1, 2, 3), requests)
+        }
+    }
+
+    @Test fun aFailedPageStopsTheLoads() = runTest {
+        withPublisherPages({ page ->
+            if (page == 2) HttpResult(500, ByteArray(0)) else publisherPage(page + 1, "label-$page" to "label")
+        }) { model, requests ->
+            model.needRows(SearchListScope.ARTISTS, 0)
+            model.submit("rain")
+            runCurrent()
+            assertEquals(listOf(1, 2), requests)
+            val part = model.views.value.scopes.first { it.scope == SearchListScope.ARTISTS }
+            assertTrue(part.state is ListState.Failed && part.canLoadMore)
+            // A new need, as when the tab shows again, does not send the failed request again.
+            model.needRows(SearchListScope.ARTISTS, 0)
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(listOf(1, 2), requests)
+        }
+    }
+
+    @Test fun aReleasedNeedStopsTheLoadsButNotTheNeedOfASecondTab() = runTest {
+        withPublisherPages({ page -> publisherPage(if (page < 4) page + 1 else null, "label-$page" to "label") }) { model, requests ->
+            val artists = model.needRows(SearchListScope.ARTISTS, 0)
+            model.releaseRows(artists)
+            model.submit("rain")
+            runCurrent()
+            assertEquals(listOf(1), requests)
+            // Compose can remove the old tab after the new tab shows.
+            model.needRows(SearchListScope.LABELS, 1)
+            model.releaseRows(artists)
+            runCurrent()
+            assertEquals(listOf(1, 2), requests)
+            assertEquals(2, model.rowCount(SearchListScope.LABELS))
         }
     }
 }
