@@ -76,6 +76,8 @@ R-ANDROID-3).
 ## The Design Rules
 
 - Client logic that more than one app uses is in the Rust crates of musicindex-lib (musicindex ADR 0117 R-CORE-1).
+  New client logic that the two apps Rainbrook and Rainbrook for Android will need starts in musicindex-lib. This
+  rule also applies when one app gets the feature first (R-CORE-1 item 4).
   The app calls them through the Kotlin binding of `musicindex-ffi` (R-CORE-2 item 3). The app has no binding crate
   (R-CORE-3 item 3).
 - The app keeps its own player, screens, background audio and key storage (musicindex ADR 0117 R-CORE-4).
