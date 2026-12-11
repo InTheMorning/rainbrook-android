@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.cover
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import androidx.media3.common.MediaMetadata
 import androidx.core.net.toUri
 import coil3.ImageLoader
@@ -21,6 +22,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.*
+import okio.ByteString.Companion.encodeUtf8
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -53,6 +55,10 @@ class CoverLoaderTest {
         context = RuntimeEnvironment.getApplication()
         folder = Files.createTempDirectory("covers-test").toFile()
         png = image(Color.RED)
+        // The first decode loads the JNI classes of Robolectric. If two threads do this together, the process can abort.
+        val first = File(folder, "first.png").apply { writeBytes(png) }
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(first)).recycle()
+        first.delete()
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.executor = workers
         respond = { answer(it) }
@@ -205,10 +211,12 @@ class CoverLoaderTest {
         assertEquals(2, requests.get())
     }
 
-    private fun stored(loader: ImageLoader): coil3.network.NetworkResponse? =
-        loader.diskCache!!.openSnapshot(request().data.toString())?.use { snapshot ->
-            loader.diskCache!!.fileSystem.read(snapshot.metadata) { CacheNetworkResponse.readFrom(this) }
-        }
+    // This function reads the file and opens no snapshot. Coil does not write an entry while a snapshot of it is open.
+    private fun stored(loader: ImageLoader): coil3.network.NetworkResponse? {
+        val disk = loader.diskCache!!
+        val metadata = disk.directory / "${request().data.toString().encodeUtf8().sha256().hex()}.0"
+        return if (disk.fileSystem.exists(metadata)) disk.fileSystem.read(metadata) { CacheNetworkResponse.readFrom(this) } else null
+    }
 
     @Test fun a304WithNoFileOrWithNoStoreLeavesNoEntry() = runBlocking {
         for (noStore in listOf(false, true)) {
