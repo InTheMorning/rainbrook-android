@@ -96,7 +96,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                                 verticalAlignment = Alignment.CenterVertically) {
                                 state.actions.forEach { action ->
                                     when (action) {
-                                        PageAction.PLAY -> Button(onClick = { onPlay(PageQueue(state.queue(), 0, state.coverSource)) },
+                                        PageAction.PLAY -> Button(onClick = { onPlay(state.queueFromStart()) },
                                             enabled = state.canPlay, modifier = Modifier.heightIn(min = 48.dp)) {
                                             Icon(painterResource(R.drawable.play_arrow_fill1), null)
                                             Spacer(Modifier.width(8.dp))

@@ -19,9 +19,18 @@ class PageQueueTest {
         val view = FeedPageView(FeedPageKind.RELEASE, ListState.Idle, null, null,
             listOf(second, unresolved, first), true)
         assertEquals(listOf(first.item, second.item), view.queue())
-        assertEquals(PageQueue(view.queue(), 1, CoverSource.Index), view.queueFrom(second, CoverSource.Index))
+        assertEquals(PageQueue(view.queue(), 1, CoverSource.Index, null), view.queueFrom(second, CoverSource.Index))
         assertNull(view.queueFrom(unresolved, CoverSource.Index))
         assertNull(view.queueFrom(noIndex, CoverSource.Index))
         assertEquals(view.queueFrom(second, CoverSource.Index), view.screenState(CoverSource.Index).queueFrom(second))
+    }
+
+    @Test fun eachPageQueueCarriesThePageTitle() {
+        val header = FeedPageHeader(PageKind.RELEASE, "Release title", null, null, null, emptyList(), listOf(PageAction.PLAY))
+        val second = row(7u, 1u)
+        val view = FeedPageView(FeedPageKind.RELEASE, ListState.Idle, header, null, listOf(row(8u, 0u), second), true)
+        val state = view.screenState(CoverSource.Index)
+        assertEquals(PageQueue(view.queue(), 0, CoverSource.Index, "Release title"), state.queueFromStart())
+        assertEquals(PageQueue(view.queue(), 1, CoverSource.Index, "Release title"), state.queueFrom(second))
     }
 }

@@ -20,6 +20,7 @@ data class PageScreenState(
 
     fun queue(): List<FeedPageItem> = view().queue()
     fun queueFrom(row: FeedPageRow): PageQueue? = view().queueFrom(row, coverSource)
+    fun queueFromStart(): PageQueue = view().queueFromStart(coverSource)
     private fun view() = FeedPageView(null, state, header, null, rows, canPlay, canAddRelease)
 }
 

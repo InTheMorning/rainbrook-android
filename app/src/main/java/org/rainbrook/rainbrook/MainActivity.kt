@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
     private fun playQueue(queue: PageQueue) {
         val player = controller ?: return
         // StartContext gives QueueResult.None. The app plays the current item of the queue view.
-        PlaybackCenter.queue(QueueEvent.StartContext(PlaybackCenter.newItems(queue.items), queue.start.toUInt(), null))
+        PlaybackCenter.queue(QueueEvent.StartContext(PlaybackCenter.newItems(queue.items), queue.start.toUInt(), queue.title))
         val item = PlaybackCenter.queue.value.current ?: return
         player.setMediaItem(queueMediaItem(item))
         player.prepare()
