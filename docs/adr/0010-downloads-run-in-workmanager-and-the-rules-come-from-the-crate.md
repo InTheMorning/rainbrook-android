@@ -101,6 +101,17 @@ the app again with the result. Android has no direct equivalent. The candidates 
 2. The player gets the source of each queue item from `playbackSource`. A `File` source plays the file of the track.
    A `Stream` source plays the audio URL.
 
+### R-DOWNLOAD-6: Cleartext traffic
+
+1. The app permits cleartext traffic. The `<application>` element of the manifest has
+   `android:usesCleartextTraffic="true"`. Thus an `http:` audio URL downloads and streams, as on the iPhone app with
+   `NSAllowsArbitraryLoadsForMedia`. Operator choice on 2026-12-12.
+2. Android has no cleartext setting for media only. Thus the attribute applies to each connection of the app.
+   Caveat: an `http:` address in the app code also connects with no error. Each API address and each lib address in
+   the app stays `https:`.
+3. The app has no network security config file. If a change adds this file, its `base-config` must have
+   `cleartextTrafficPermitted="true"`, because the file replaces the manifest attribute.
+
 ### Durable And Situational Rules
 
 Each rule of this record is situational. It describes the download design of parity step 5. Delete it when that
@@ -124,6 +135,10 @@ design goes out.
    answer. A local test server gives the answers.
 3. A test: a queue item with a downloaded file gets a file URI. A queue item with no file gets its audio URL.
 4. A test: the constraint is `UNMETERED` in Data Saver and `CONNECTED` in the other cases.
+5. `DownloadHttpTest.stores200OnlyWithPermissionAndReturns429Headers`: the worker downloads from an `http:` URL of a
+   local test server and gives `Stored`. This test runs on the JVM, where no Android network policy applies.
+6. `DownloadPlatformTest.manifestPermitsCleartextTraffic`: the merged manifest gives the flag
+   `FLAG_USES_CLEARTEXT_TRAFFIC` (R-DOWNLOAD-6).
 
 ### Visual
 
@@ -131,9 +146,11 @@ The task file `docs/tasks/downloads-task-001.md` gives the emulator checks.
 
 ## Open Points
 
-1. Orchestrator choice on 2026-12-12, open for the operator: in Data Saver, a download waits for an unmetered
-   network (R-DOWNLOAD-2 item 3). Android has no Low Data Mode, and Data Saver is its nearest setting.
-2. Orchestrator choice on 2026-12-12: the app does not ask for `POST_NOTIFICATIONS` at the first download
+1. Orchestrator choice on 2026-12-12: the app does not ask for `POST_NOTIFICATIONS` at the first download
    (R-DOWNLOAD-2 item 5).
-3. Open for the operator: the app does not permit cleartext traffic. A download from an `http:` audio URL fails, and
-   the row shows **Download failed**. The stream of the same URL also does not play.
+
+## Operator Choices
+
+- Operator choice: 2026-12-12. In Data Saver, a download waits for an unmetered network (R-DOWNLOAD-2 item 3).
+  Android has no Low Data Mode, and Data Saver is its nearest setting.
+- Operator choice: 2026-12-12. The app permits cleartext traffic for parity with the iPhone app (R-DOWNLOAD-6).

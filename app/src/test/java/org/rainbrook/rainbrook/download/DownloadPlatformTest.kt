@@ -19,6 +19,13 @@ import uniffi.musicindex_ffi.*
 @Config(sdk = [35], application = android.app.Application::class)
 class DownloadPlatformTest {
     @get:Rule val temporary = TemporaryFolder()
+    // ADR 0010 R-DOWNLOAD-6: the merged manifest permits cleartext, so an http: audio URL downloads and streams.
+    // DownloadHttpTest proves the http: download itself on the JVM, where no Android policy applies.
+    @Test fun manifestPermitsCleartextTraffic() {
+        val flags = RuntimeEnvironment.getApplication().applicationInfo.flags
+        assertTrue("ADR 0010 R-DOWNLOAD-6: set android:usesCleartextTraffic=\"true\" on <application>.",
+            (flags and android.content.pm.ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC) != 0)
+    }
     @Test fun fileSourceAndStreamSourceReachTheMediaItem() {
         val files = DownloadFiles(temporary.root)
         val item = QueueItem("id", "feed", "track", "Track", null, null, "https://example.com/audio.mp3", null)

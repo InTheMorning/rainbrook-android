@@ -70,6 +70,8 @@ R-ANDROID-3).
 - The download center holds one binding `DownloadModel` and runs its effects through WorkManager (ADR 0010).
   `DownloadFiles` keeps the files in `noBackupFilesDir/downloads`. The player uses the binding source to select a file or a stream.
   Library removals keep the files until the undo ends. Settings has **Download what you add**.
+- The manifest permits cleartext traffic, so an `http:` audio URL downloads and streams (ADR 0010 R-DOWNLOAD-6).
+  Each API address and each lib address stays `https:`. The private feed GET refuses an HTTP address (ADR 0009).
 - **Add Private Feed** runs the fetch step of the crate: `PrivateFeedHttp` does the GET with the crate headers and
   refuses an HTTP address, also after a redirect (ADR 0009 R-PRIVATE-1). A private release row shows the crate texts
   and the mark, and opens the page of its stored tracks. `isPrivateKey` of the binding selects that page and the cover
