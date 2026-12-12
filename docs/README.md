@@ -17,5 +17,6 @@ ADR has a `- Bar:` line or a `- Supersedes:` line.
 | [ADR 0008](adr/0008-the-live-tab-has-three-segments-and-stations-from-a-feed.md) | The Live tab has three segments and stations from a feed | accepted |
 | [ADR 0009](adr/0009-personal-playlists-and-private-feeds-come-from-the-crate.md) | Personal playlists and private feeds come from the crate | accepted |
 | [ADR 0010](adr/0010-downloads-run-in-workmanager-and-the-rules-come-from-the-crate.md) | Downloads run in WorkManager and the rules come from the crate | accepted |
+| [ADR 0011](adr/0011-the-wallet-connection-is-encrypted-with-a-keystore-key.md) | The wallet connection is encrypted with a Keystore key | accepted |
 
 The archive `adr/archive/` holds the superseded decisions. Read them for research only.
