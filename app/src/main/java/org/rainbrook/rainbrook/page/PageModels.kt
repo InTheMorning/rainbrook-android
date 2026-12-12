@@ -67,6 +67,8 @@ class PageModels(
     fun model(page: Page): FeedPageModel = models.getOrPut(page) {
         val (kind, guid) = when (page) {
             is Page.Release -> FeedPageKind.RELEASE to page.feedGuid
+            is Page.ArtistPublisher -> FeedPageKind.ARTIST_PUBLISHER to page.feedGuid
+            is Page.Curator -> FeedPageKind.CURATOR to page.feedGuid
             is Page.Playlist -> FeedPageKind.PUBLIC_PLAYLIST to page.feedGuid
             else -> error("This page has no feed model")
         }
@@ -91,8 +93,15 @@ class PageModels(
      * release first. The page reads each release, and the crate gives the sequence.
      */
     suspend fun artistPlayItems(releases: List<RecentFeedRow>): List<FeedPageItem> = coroutineScope {
-        val pages = releases.map { row ->
-            async { ArtistRelease(row.releaseDate, readRelease(row.feedGuid) {
+        artistWorkPlayItems(releases.map { it.feedGuid to it.releaseDate })
+    }
+
+    suspend fun publisherPlayItems(works: List<uniffi.musicindex_ffi.PageWork>): List<FeedPageItem> =
+        artistWorkPlayItems(works.map { it.feedGuid to it.newestItemAt })
+
+    private suspend fun artistWorkPlayItems(releases: List<Pair<String, Long?>>): List<FeedPageItem> = coroutineScope {
+        val pages = releases.map { (guid, date) ->
+            async { ArtistRelease(date, readRelease(guid) {
                 it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
             }.queue()) }
         }

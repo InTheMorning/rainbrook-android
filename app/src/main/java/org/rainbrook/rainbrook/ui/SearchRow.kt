@@ -3,7 +3,6 @@ package org.rainbrook.rainbrook.ui
 import uniffi.musicindex_ffi.LibraryItemState
 
 import org.rainbrook.rainbrook.cover.*
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -21,7 +20,6 @@ import org.rainbrook.rainbrook.library.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
@@ -56,7 +54,7 @@ internal fun RowDuration(seconds: Long, style: TextStyle, color: Color = Color.U
 @Composable
 fun SearchRow(row: SearchListRow, onClick: () -> Unit) {
     EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, row.dot to row.hollow,
-        row.typeWord, row.durationSecs, item = row.libraryItem(), onClick = onClick)
+        row.typeWord, row.durationSecs, item = row.libraryItem(), linkState = row.linkState, onClick = onClick)
 }
 
 @Composable
@@ -72,6 +70,8 @@ fun EntityRow(
     item: LibraryItem? = null,
     coverSource: CoverSource = CoverSource.Index,
     privateMark: String? = null,
+    linkState: uniffi.musicindex_ffi.LinkState? = null,
+    hasStateWord: Boolean = typeWord != null,
     onClick: () -> Unit,
 ) {
     val control = rememberRowState(item)
@@ -86,7 +86,7 @@ fun EntityRow(
                         if (item != null) control.model?.remove(item)
                     })
                 }
-            }, coverSource = coverSource, privateMark = privateMark, onClick = onClick)
+            }, coverSource = coverSource, privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord, onClick = onClick)
         RowFailureText(item, 80.dp)
     }
 }
@@ -164,8 +164,11 @@ internal fun EntityRowContent(
     stateMenu: @Composable () -> Unit = {},
     coverSource: CoverSource = CoverSource.Index,
     privateMark: String? = null,
+    linkState: uniffi.musicindex_ffi.LinkState? = null,
+    hasStateWord: Boolean = typeWord != null,
     onClick: () -> Unit,
 ) {
+    val shownTypeWord = typeWord ?: linkMarkerPresentation(linkState, dot?.second, hasStateWord).word
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
     val wraps = wrapsRowText()
     val lines = if (wraps) Int.MAX_VALUE else 1
@@ -187,29 +190,25 @@ internal fun EntityRowContent(
             Column {
                 privateMark?.let { Text(it) }
                 val rowDot: @Composable (Modifier) -> Unit = { modifier ->
-                    if (dot != null && color != null) Canvas(modifier.size(EntityColors.dotSize.dp)) {
-                        if (dot.second) {
-                            val width = EntityColors.ringWidth.dp.toPx()
-                            drawCircle(color, radius = (size.minDimension - width) / 2, style = Stroke(width))
-                        } else drawCircle(color)
-                    }
+                    val presentation = linkMarkerPresentation(linkState, dot?.second, hasStateWord)
+                    if (color != null) LinkStateMarker(presentation, color, modifier)
                 }
                 if (wraps) Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         // The dot stays at the middle of the first line.
                         val rise = with(LocalDensity.current) { DOT_RISE.roundToPx() }
                         rowDot(Modifier.alignBy { it.measuredHeight / 2 + rise })
-                        if (typeWord != null || subtitle != null) Text(buildAnnotatedString {
-                            typeWord?.let { append(it) }
-                            subtitle?.let { withStyle(SpanStyle(subtitleColor)) { append((if (typeWord != null) " · " else "") + it) } }
+                        if (shownTypeWord != null || subtitle != null) Text(buildAnnotatedString {
+                            shownTypeWord?.let { if (typeWord == null) withStyle(SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant)) { append(it) } else append(it) }
+                            subtitle?.let { withStyle(SpanStyle(subtitleColor)) { append((if (shownTypeWord != null) " · " else "") + it) } }
                         }, Modifier.alignByBaseline())
                     }
                     duration?.invoke()
                 } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     rowDot(Modifier)
-                    typeWord?.let { Text(it, maxLines = 1) }
+                    shownTypeWord?.let { Text(it, maxLines = 1, color = if (typeWord == null) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified) }
                     subtitle?.let {
-                        Text((if (typeWord != null) "· " else "") + it, color = subtitleColor,
+                        Text((if (shownTypeWord != null) "· " else "") + it, color = subtitleColor,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

@@ -219,6 +219,8 @@ private fun obj(r: LibraryArtistRow): JSONObject = JSONObject().apply {
         is LibraryArtistRoute.Name -> JSONObject().put("Name", JSONObject().put("key", route.key).put("name", route.name))
         is LibraryArtistRoute.Publisher -> JSONObject().put("Publisher", JSONObject().put("feed_guid", route.feedGuid).put("name", route.name))
     })
+    put("type_word", r.typeWord ?: JSONObject.NULL); put("hollow", r.hollow)
+    put("link_state", r.linkState?.name?.lowercase() ?: JSONObject.NULL)
     put("sort_date", r.sortDate ?: JSONObject.NULL)
     put("feed_guids", JSONArray(r.feedGuids)); put("release_ids", JSONArray(r.releaseIds)); put("single_track_ids", JSONArray(r.singleTrackIds))
 }

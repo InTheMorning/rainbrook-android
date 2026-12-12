@@ -22,14 +22,14 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageScreenState
-import org.rainbrook.rainbrook.search.page
+import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
 
 @Composable
 fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Unit,
     onOpen: (Page) -> Unit, onPlay: (PageQueue) -> Unit, library: LibraryContent, feedGuid: String?,
     onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit,
-    onPlaylist: (List<FeedPageItem>, FeedPageView?) -> Unit, follow: Follow? = null) {
+    onPlaylist: (List<FeedPageItem>, FeedPageView?) -> Unit, follow: Follow? = null, onSearch: (String) -> Unit) {
     val containsFeed by remember(library, feedGuid) { library.containsFeed(feedGuid.orEmpty()) }.collectAsState(false)
     val rowModel = LocalLibraryRows.current
     val playlistFailed = rowModel?.playlistFailure?.collectAsState()?.value == true
@@ -54,7 +54,8 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 artwork = { PageHeaderArtwork(cover, entity) },
                 title = header.title,
                 credit = header.subtitle?.text,
-                onCredit = header.subtitle?.link?.let { link -> { onOpen(link.page()) } },
+                creditState = header.subtitle?.state,
+                onCredit = header.subtitle?.link?.let { link -> { link.open(onOpen, onSearch) } },
                 metadata = header.metadataLine?.let { PageDates.metadataText(it) },
                 play = header.actions.play,
                 onPlay = { onPlay(state.queueFromStart()) },

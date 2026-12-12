@@ -215,6 +215,7 @@ class ListRunnerTest {
                 .put("rows", org.json.JSONArray(view.rows.map { row ->
                     JSONObject().put("id", row.id).put("name", row.name).put("image_url", row.imageUrl ?: JSONObject.NULL)
                         .put("dot", row.dot.name.lowercase()).put("hollow", row.hollow).put("subtitle", row.subtitle)
+                        .put("link_state", row.linkState.name.lowercase())
                         .put("heading", row.heading ?: JSONObject.NULL).put("target", when (val target = row.target) {
                             is SearchListRowTarget.ArtistName -> JSONObject().put("kind", "artist_name")
                                 .put("artist_key", target.artistKey).put("name", target.name)
@@ -273,7 +274,13 @@ class ListRunnerTest {
 
     private fun feedEvent(event: JSONObject): FeedPageEvent = when (event.getString("type")) {
         "node_options" -> FeedPageEvent.NodeOptions(nodeOptions(200u, event.getJSONObject("body").toString().toByteArray()))
-        "open" -> FeedPageEvent.Open(if (event.getString("kind") == "release") FeedPageKind.RELEASE else FeedPageKind.PUBLIC_PLAYLIST,
+        "open" -> FeedPageEvent.Open(when (event.getString("kind")) {
+            "release" -> FeedPageKind.RELEASE
+            "public_playlist" -> FeedPageKind.PUBLIC_PLAYLIST
+            "artist" -> FeedPageKind.ARTIST_PUBLISHER
+            "curator" -> FeedPageKind.CURATOR
+            else -> error("Unknown feed page kind")
+        },
             event.getString("feed_guid"), event.nullableString("track_guid"))
         "response" -> FeedPageEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
             event.nullableString("retry_after"), event.body(), event.optLong("now_ms").toULong())

@@ -36,7 +36,7 @@ class PageScreenStateTest {
 
     @Test fun copiesBindingTextAndFallbacksWithoutPageRules() {
         val subtitle = PageSubtitle("An unusual fallback", true,
-            SearchListRowTarget.Curator("curator", "Source name"))
+            link = SearchListRowTarget.Curator("curator", "Source name"))
         val header = FeedPageHeader(PageKind.RELEASE, "Bound title", "Unexpected type", null, null, subtitle,
             "https://image.example", listOf(RelaySupportLink("https://support.example", "Support", "Support")),
             pageActions(PageKind.RELEASE, false, true))

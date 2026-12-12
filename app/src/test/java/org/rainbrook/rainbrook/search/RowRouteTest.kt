@@ -13,4 +13,13 @@ class RowRouteTest {
         assertEquals(Page.ArtistPublisher("f", "name"), SearchListRowTarget.ArtistPublisher("f", "name").page())
         assertEquals(Page.ArtistName("k", "name"), SearchListRowTarget.ArtistName("k", "name").page())
     }
+    @Test fun searchTargetSubmitsQueryWithoutPage() {
+        val target = SearchListRowTarget.Search("Late Rain")
+        val pages = mutableListOf<Page>()
+        val queries = mutableListOf<String>()
+        target.open(pages::add, queries::add)
+        org.junit.Assert.assertNull(target.page())
+        assertEquals(emptyList<Page>(), pages)
+        assertEquals(listOf("Late Rain"), queries)
+    }
 }

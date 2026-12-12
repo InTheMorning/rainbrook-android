@@ -153,4 +153,24 @@ class FeedPageModelTest {
         active.close()
         runCurrent()
     }
+    @Test fun publisherWorksExposeLibListsAcrossPages() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cases = steps("artist-publisher-works")
+        var requests = 0
+        val model = FeedPageModel(FeedPageKind.ARTIST_PUBLISHER, "pub", { _, _, _ ->
+            requests++
+            HttpResult(200, cases.answer(requests))
+        }, MutableStateFlow<NodeOptions?>(options(false)), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        runCurrent()
+        assertEquals(2, requests)
+        val works = requireNotNull(model.views.value.works)
+        assertEquals(listOf("r1", "r2", "r5", "r3"), works.listed.map { it.feedGuid })
+        assertEquals(listOf("r6"), works.claims.map { it.feedGuid })
+        assertEquals(listOf(LinkState.CONFIRMED, LinkState.ROLE_FROM_RELEASE, LinkState.ROLE_FROM_RELEASE,
+            LinkState.CONFIRMED), works.listed.map { it.state })
+        assertEquals(LinkState.CLAIM, works.claims.single().state)
+        assertTrue((works.listed + works.claims).none { it.feedGuid == "r4" })
+        model.close()
+        runCurrent()
+    }
 }

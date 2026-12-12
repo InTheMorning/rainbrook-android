@@ -23,7 +23,7 @@ private const val LARGE_TEXT_SCALE = 1.5f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit) {
+fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
     val tab by model.browseTab.collectAsState()
     val tabs by model.browseTabs.collectAsState()
     val tracks by model.tracks.collectAsState()
@@ -66,19 +66,19 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
                     items(tracks.rows, key = { it.id }) { row ->
                         EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl,
                             RowDotColor.TRACK to false, null, row.durationSecs,
-                            item = LibraryItem.Track(row.feedGuid, row.trackGuid)) { onPage(row.target.page()) }
+                            item = LibraryItem.Track(row.feedGuid, row.trackGuid)) { row.target.open(onPage, onSearch) }
                     }
                     item(key = endKey(tracks.rows.isEmpty())) { BrowseListEnd(tracks.state, model::retryTracks) }
                 }
             }
         }
-        BrowseTab.Artists -> artists?.let { ArtistBrowseRows(model.artists, it, artistsState, filter, onPage) }
+        BrowseTab.Artists -> artists?.let { ArtistBrowseRows(model.artists, it, artistsState, filter, onPage, onSearch) }
             ?: CircularProgressIndicator(Modifier.padding(16.dp))
     }
 }
 
 @Composable
-private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, state: LazyListState, filter: String, onPage: (Page) -> Unit) {
+private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, state: LazyListState, filter: String, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
     val items = remember(view.rows, view.groups) { browseItems(view.rows, view.groups) }
     val note = view.filter.shownNote()
     val earlierFailure = view.earlierState as? ListState.Failed
@@ -150,7 +150,7 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
                         .semantics { heading() }, color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.titleSmall)
                     is BrowseItem.Row -> with(item.row) {
-                        EntityRow(name, subtitle, false, imageUrl, dot to hollow, null, null) { onPage(target.page()) }
+                        EntityRow(name, subtitle, false, imageUrl, dot to hollow, null, null, linkState = linkState, hasStateWord = true) { target.open(onPage, onSearch) }
                     }
                 }
             }

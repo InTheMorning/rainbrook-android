@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
@@ -30,6 +31,7 @@ import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.inShuffleOrder
+import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,46 +39,7 @@ import uniffi.musicindex_ffi.*
 fun PageScreen(page: Page, onBack: () -> Unit, library: LibraryContent) {
     if (page == Page.AddPrivateFeed) { AddPrivateFeedScreen(library, onBack); return }
     if (page == Page.NewPlaylist) { NewPlaylistScreen(library, onBack); return }
-    val title = when (page) {
-        Page.AddPrivateFeed -> stringResource(R.string.add_private_feed)
-        Page.NewPlaylist -> stringResource(R.string.new_playlist)
-        is Page.PersonalPlaylist -> page.name
-        is Page.PrivateRelease -> page.title
-        is Page.Release -> page.title
-        is Page.Playlist -> page.title
-        is Page.Curator -> page.name
-        is Page.ArtistPublisher -> page.name
-        is Page.StationEditor, is Page.ArtistName, is Page.Root, Page.SavedFilter, Page.Diagnostics, Page.Playback, Page.PlaybackLog -> error("This page has its own screen")
-    }
-    val follow = when (page) {
-        is Page.Curator -> Follow(FollowKind.CURATOR, page.feedGuid, page.name)
-        is Page.ArtistPublisher -> Follow(FollowKind.ARTIST_PUBLISHER, page.feedGuid, page.name)
-        else -> null
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(title) }, navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
-            }
-        })
-        if (follow != null) {
-            FollowButton(follow, library)
-        }
-
-    }
-}
-
-@Composable
-fun FollowButton(follow: Follow, library: LibraryContent) {
-    val selected by remember(library, follow) { library.isFollowed(follow) }.collectAsState(false)
-    val label = stringResource(if (selected) R.string.following else R.string.follow)
-    Button(onClick = { if (selected) library.unfollow(follow) else library.follow(follow) },
-        modifier = Modifier.padding(16.dp).semantics { contentDescription = label; stateDescription = follow.name }) {
-        Icon(painterResource(if (selected) R.drawable.check_default else R.drawable.add_default), null)
-        Spacer(Modifier.width(8.dp))
-        Text(label)
-    }
+    error("This page has its own screen")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -171,5 +134,88 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         // musicindex ADR 0142 R-PAGEHEADER-4: the date, the count and the total time under the last row.
         if (tracks.isNotEmpty()) pageFooter(release?.releaseDate?.let { PageDates.date(it) },
             pageTotalText(tracks.map { it.durationSeconds }))
+    }
+}
+
+@Composable
+fun PublisherPageScreen(
+    page: Page,
+    model: org.rainbrook.rainbrook.page.FeedPageModel,
+    onBack: () -> Unit,
+    onPage: (Page) -> Unit,
+    onSearch: (String) -> Unit,
+    library: LibraryContent,
+    onPlay: (PageQueue) -> Unit,
+    onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit,
+    playItems: suspend (List<PageWork>) -> List<FeedPageItem>,
+) {
+    val view by model.views.collectAsState()
+    val header = view.header
+    val works = view.works
+    val follow = when (page) {
+        is Page.ArtistPublisher -> Follow(FollowKind.ARTIST_PUBLISHER, page.feedGuid, page.name)
+        is Page.Curator -> Follow(FollowKind.CURATOR, page.feedGuid, page.name)
+        else -> error("This page has no publisher")
+    }
+    val dot = if (page is Page.ArtistPublisher) RowDotColor.ARTIST else RowDotColor.CURATOR
+    val color = EntityColors.color(dot, androidx.compose.foundation.isSystemInDarkTheme())
+    val cover = header?.imageUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.Index) }
+    val scope = rememberCoroutineScope()
+    var reading by remember { mutableStateOf(false) }
+    fun withItems(use: (List<FeedPageItem>) -> Unit) {
+        if (reading) return
+        reading = true
+        scope.launch {
+            try { playItems(works?.listed.orEmpty()).takeIf { it.isNotEmpty() }?.let(use) }
+            finally { reading = false }
+        }
+    }
+    val menu = PageMenu.shown(header?.actions?.menu.orEmpty())
+    PageScaffold(header?.title ?: follow.name, cover, onBack,
+        menu = if (menu.isEmpty()) null else { close ->
+            PageMenuItems(menu, close, { place -> withItems { onUpNext(it, place) } }, {}, header?.fundingLinks.orEmpty())
+        },
+        header = { titlePlaced ->
+            if (header != null) PageHeaderContent(titlePlaced,
+                artwork = { PageHeaderArtwork(cover, color, circle = page is Page.ArtistPublisher) },
+                title = header.title,
+                metadata = header.metadataLine?.let { PageDates.metadataText(it) },
+                play = if (reading) PagePlay.NOT_AVAILABLE else header.actions.play,
+                onPlay = { withItems { onPlay(PageQueue(it, 0, CoverSource.Index, header.title)) } },
+                onShuffle = { withItems { onPlay(PageQueue(it.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, header.title)) } },
+                right = { FollowCircleButton(follow, library) },
+                description = header.description,
+                below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp)) })
+        }) {
+        if (view.state == ListState.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        (view.state as? ListState.Failed)?.let { failed ->
+            item { Column(Modifier.padding(16.dp)) {
+                Text(failed.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = model::retry) { Text(stringResource(R.string.try_again)) }
+            } }
+        }
+        itemsIndexed(works?.listed.orEmpty(), key = { _, work -> "listed:${work.feedGuid}" }) { _, work ->
+            PublisherWorkRow(work, dot, onPage, onSearch)
+        }
+        if (!works?.claims.isNullOrEmpty()) {
+            item {
+                Text(linkStateView(LinkState.CLAIM).label, Modifier.padding(16.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            itemsIndexed(works.claims, key = { _, work -> "claim:${work.feedGuid}" }) { _, work ->
+                PublisherWorkRow(work, dot, onPage, onSearch)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PublisherWorkRow(work: PageWork, dot: RowDotColor, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
+    // ADR 0143 R-LINKSTATE-3 item 2: each works row has a text line, so a confirmed row is not only a filled dot.
+    // The label comes from linkStateView until lib gives PageWork its own row text.
+    val stateLabel = work.state?.let { linkStateView(it).label }
+    EntityRow(work.title, stateLabel, false, work.imageUrl, dot to false, null, null,
+        linkState = work.state, hasStateWord = true) {
+        work.target.open(onPage, onSearch)
     }
 }

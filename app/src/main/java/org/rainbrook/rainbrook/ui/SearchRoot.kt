@@ -63,7 +63,7 @@ import org.rainbrook.rainbrook.search.AllSection
 import org.rainbrook.rainbrook.search.SearchModel
 import org.rainbrook.rainbrook.search.allSections
 import org.rainbrook.rainbrook.search.fieldPanelRows
-import org.rainbrook.rainbrook.search.page
+import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.SearchListScope
 import uniffi.musicindex_ffi.SearchListSort
@@ -96,7 +96,7 @@ private fun NeedRows(model: SearchModel, scope: SearchListScope, lastRow: String
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, browseStates: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit) {
+fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, browseStates: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
     val text by model.text.collectAsState()
     val typingDelay by model.typingDelay.collectAsState()
     val openedText by model.openedText.collectAsState()
@@ -258,7 +258,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             }
         }
         if (query.isEmpty()) {
-            BrowseTabs(model, browseStates, onPage)
+            BrowseTabs(model, browseStates, onPage, onSearch)
         } else {
             val durations = groups.flatMap { section -> when (section) {
                 is AllSection.Index -> section.rows.map { it.durationSecs }
@@ -304,7 +304,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                                         Text(stringResource(title), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                                     }
                                     items(rows, key = { "$title:${it.id}" }) { row ->
-                                        SearchRow(row) { onPage(row.target.page()) }
+                                        SearchRow(row) { row.target.open(onPage, onSearch) }
                                         // As on iPhone, the last row asks for more rows when it appears.
                                         selected?.let { if (row.id == rows.last().id) NeedRows(model, it, rows.lastOrNull()?.id, rows.size) }
                                     }

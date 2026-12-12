@@ -161,7 +161,7 @@ fun LibraryRoot(
                 LibrarySegment.Artists -> {
                     rows.artists.forEach { row ->
                         heading(letter(row.id))
-                        item(key = row.id) { EntityRow(row.title, null, false, row.artworkUrl, null, null, null, uniffi.musicindex_ffi.RowDotColor.ARTIST) {
+                        item(key = row.id) { EntityRow(row.title, null, false, row.artworkUrl, row.linkState?.let { uniffi.musicindex_ffi.RowDotColor.ARTIST to row.hollow }, row.typeWord, null, linkState = row.linkState) {
                             when (val route = row.route) {
                                 is LibraryArtistRoute.Publisher -> onPage(Page.ArtistPublisher(route.feedGuid, route.name))
                                 is LibraryArtistRoute.Name -> onPage(Page.ArtistName(route.key, route.name))

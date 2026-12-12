@@ -168,6 +168,12 @@ fun AppFrame(
         pageModels.close(result.closedPages)
         nav = result.state
     }
+    val search: (String) -> Unit = { query ->
+        pageModels.close(nav.stacks.getValue(Destination.Search).drop(1))
+        nav = nav.copy(selected = Destination.Search,
+            stacks = nav.stacks + (Destination.Search to listOf(Page.Root(Destination.Search))))
+        searchModel.submit(query)
+    }
     // Create new entries so each screen receives the current playback state.
     val decorated = Destination.entries.associateWith { destination ->
         rememberDecoratedNavEntries(
@@ -178,7 +184,7 @@ fun AppFrame(
                             Destination.Live -> LiveRoot(StationsModel.shared, lists.getValue(Destination.Live), selectStation,
                                 { nav = nav.push(Page.StationEditor(it)) }, libraryContent::removedStation,
                                 liveModel, libraryContent, { libraryContent.action(); onLiveRow(it) }, { nav = nav.push(it) })
-                            Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) })
+                            Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search)
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText,
                                 onPlayback = { nav = nav.push(Page.Playback) },
@@ -192,8 +198,11 @@ fun AppFrame(
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
                                 { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext, rowModel::playlist,
-                                (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) })
+                                (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) }, search)
                         }
+                        is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
+                            onBack, { nav = nav.push(it) }, search, libraryContent, playQueue, upNext,
+                            pageModels::publisherPlayItems)
                         is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, onBack)
