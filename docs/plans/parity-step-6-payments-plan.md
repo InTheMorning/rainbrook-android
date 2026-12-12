@@ -64,6 +64,6 @@ revision.
 
 1. The lib tasks for L1 to L8. The orchestrator sends them to `lib`. Kotlin copies no Swift rule while it waits.
 
-## Operator Choices
+## Choices
 
 - Orchestrator choice, 2026-12-12: slice 2 uses CameraX with ZXing core.
