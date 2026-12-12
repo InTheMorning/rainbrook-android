@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.page
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
@@ -65,6 +66,40 @@ class ArtistNamePageModelTest {
         model.retry()
         runCurrent()
         assertEquals(2, urls.size)
+    }
+
+    private fun rows(more: Boolean, cursor: String, vararg guids: String) = """{
+        "meta":{"api_version":"v1","node_pubkey":"node"},
+        "data":[${guids.joinToString(",") { """{"feed_guid":"$it","title":"Release $it","feed_url":"https://feed.example/$it","copy_count":0,
+            "created_at":0,"updated_at":0,"explicit":false}""" }}],
+        "pagination":{"has_more":$more,"cursor":"$cursor"}}
+        """.toByteArray()
+
+    // Play and Shuffle of the artist page use each release, not only the loaded rows (ADR 0142 Open Point 2).
+    @Test fun allRowsLoadsEachPageOfTheList() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val urls = mutableListOf<String>()
+        val model = ArtistNamePageModel("name:a", { url, _, _ ->
+            urls.add(url)
+            when (urls.size) {
+                1 -> HttpResult(200, rows(true, "one", "a", "b"))
+                2 -> HttpResult(200, rows(true, "two", "c"))
+                else -> HttpResult(200, rows(false, "", "d"))
+            }
+        }, MutableStateFlow<NodeOptions?>(options()), MutableStateFlow(""), { true },
+            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        runCurrent()
+        assertEquals(1, urls.size)
+        assertEquals(listOf("a", "b"), model.views.value.rows.map { it.feedGuid })
+        val all = backgroundScope.async(dispatcher) { model.allRows() }
+        runCurrent()
+        assertTrue(all.isCompleted)
+        assertEquals(listOf("a", "b", "c", "d"), all.await().map { it.feedGuid })
+        assertEquals(3, urls.size)
+        assertTrue(urls[1].contains("cursor=one"))
+        assertTrue(urls[2].contains("cursor=two"))
+        model.close()
+        runCurrent()
     }
 
     @Test fun visibleEmptyEndContinuesUntilFailureAndRetryRepeatsFailedPage() = runTest {

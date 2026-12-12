@@ -22,7 +22,8 @@ import uniffi.musicindex_ffi.*
 
 /**
  * The artist page (musicindex ADR 0142): a circular image, the name, "Artist · N releases", Shuffle, Play and Follow,
- * then the releases. Play and Shuffle use the tracks of the releases that the page has, newest release first.
+ * then the releases. Play and Shuffle load each page of the list and use the tracks of all releases, newest release
+ * first.
  */
 @Composable
 fun ArtistNameScreen(
@@ -49,7 +50,7 @@ fun ArtistNameScreen(
         if (reading) return
         reading = true
         scope.launch {
-            try { playItems(view.rows).takeIf { it.isNotEmpty() }?.let(use) } finally { reading = false }
+            try { playItems(model.allRows()).takeIf { it.isNotEmpty() }?.let(use) } finally { reading = false }
         }
     }
     val menu = PageMenu.shown(actions.menu)

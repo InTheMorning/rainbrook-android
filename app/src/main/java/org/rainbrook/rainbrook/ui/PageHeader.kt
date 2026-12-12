@@ -43,6 +43,7 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryItemState
 import org.rainbrook.rainbrook.page.pageBarTitle
 import uniffi.musicindex_ffi.*
 
@@ -225,13 +226,20 @@ internal fun CircleButton(icon: Int, label: String, enabled: Boolean = true, onC
     }
 }
 
-/** The right button of a release page: the Library state (R-PAGEHEADER-3, musicindex ADR 0126 R-LIBRARY-2). */
+/**
+ * The right button of a release page (R-PAGEHEADER-3): the symbol of the Library state of the track row in a circular
+ * button (musicindex ADR 0126 R-LIBRARY-2). Its accessibility label is the label of that state (R-LIBRARY-3).
+ */
 @Composable
 internal fun ReleaseStateButton(contains: Boolean, canAdd: Boolean, add: () -> Unit, remove: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val state = if (contains) LibraryItemState.InLibrary else LibraryItemState.NotInLibrary
+    val label = libraryStateLabel(state)
     Box {
-        if (contains) CircleButton(R.drawable.check_default, stringResource(R.string.library_in), onClick = { expanded = true })
-        else CircleButton(R.drawable.add_default, stringResource(R.string.library_not_in), canAdd, add)
+        FilledTonalIconButton(onClick = { if (contains) expanded = true else add() }, enabled = contains || canAdd,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
+            LibraryStateSymbol(state, Modifier.size(24.dp).alpha(if (contains || canAdd) 1f else .38f))
+        }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) },
                 onClick = { expanded = false; remove() })

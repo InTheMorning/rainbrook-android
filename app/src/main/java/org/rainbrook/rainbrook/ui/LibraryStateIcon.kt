@@ -29,32 +29,24 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.LibraryItemState
 import kotlin.math.roundToInt
 
+/** The accessibility label of a state (musicindex ADR 0126 R-LIBRARY-3). */
+@Composable
+internal fun libraryStateLabel(state: LibraryItemState): String = when (state) {
+    LibraryItemState.NotInLibrary -> stringResource(R.string.library_not_in)
+    LibraryItemState.InLibrary -> stringResource(R.string.library_in)
+    LibraryItemState.Queued -> stringResource(R.string.library_queued)
+    is LibraryItemState.Downloading -> {
+        val percent = (state.fraction.progress() * 100).roundToInt()
+        pluralStringResource(R.plurals.library_downloading, percent, percent)
+    }
+    is LibraryItemState.Partly -> pluralStringResource(R.plurals.library_partly, state.count, state.count, state.total)
+    LibraryItemState.Downloaded -> stringResource(R.string.library_downloaded)
+    LibraryItemState.Failed -> stringResource(R.string.library_download_failed)
+}
+
 @Composable
 fun LibraryStateIcon(state: LibraryItemState, onClickLabel: String?, onClick: (() -> Unit)?) {
-    val description = when (state) {
-        LibraryItemState.NotInLibrary -> stringResource(R.string.library_not_in)
-        LibraryItemState.InLibrary -> stringResource(R.string.library_in)
-        LibraryItemState.Queued -> stringResource(R.string.library_queued)
-        is LibraryItemState.Downloading -> {
-            val percent = (state.fraction.progress() * 100).roundToInt()
-            pluralStringResource(R.plurals.library_downloading, percent, percent)
-        }
-        is LibraryItemState.Partly -> pluralStringResource(R.plurals.library_partly, state.count, state.count, state.total)
-        LibraryItemState.Downloaded -> stringResource(R.string.library_downloaded)
-        LibraryItemState.Failed -> stringResource(R.string.library_download_failed)
-    }
-    val color = when (state) {
-        LibraryItemState.NotInLibrary -> MaterialTheme.colorScheme.onSurfaceVariant
-        LibraryItemState.Failed -> SuiteColors.warning(isSystemInDarkTheme())
-        else -> MaterialTheme.colorScheme.primary
-    }
-    val drawable = when (state) {
-        LibraryItemState.NotInLibrary -> R.drawable.add_circle_default
-        LibraryItemState.InLibrary -> R.drawable.check_circle_default
-        LibraryItemState.Downloaded -> R.drawable.arrow_circle_down_fill1
-        LibraryItemState.Failed -> R.drawable.error_default
-        else -> null
-    }
+    val description = libraryStateLabel(state)
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (state is LibraryItemState.Partly) Text(stringResource(R.string.library_partly_count, state.count, state.total),
             style = MaterialTheme.typography.labelSmall, maxLines = 1,
@@ -69,29 +61,46 @@ fun LibraryStateIcon(state: LibraryItemState, onClickLabel: String?, onClick: ((
                     semanticsClick(label = onClickLabel) { onClick(); true }
                 }
             }), contentAlignment = Alignment.Center) {
-            val symbol = Modifier.size(24.dp).testTag("library-state-symbol")
-            if (drawable != null) Icon(painterResource(drawable), null, modifier = symbol, tint = color)
-            else Canvas(symbol) {
-                val stroke = 2.dp.toPx()
-                val diameter = 20.dp.toPx() - stroke
-                val start = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
-                val ring = Size(diameter, diameter)
-                when (state) {
-                    LibraryItemState.Queued -> {
-                        // Twelve equal dashes fill the circle with no short dash at its start.
-                        val step = (Math.PI * diameter / 12).toFloat()
-                        drawCircle(color, diameter / 2, style = Stroke(stroke,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(step * .6f, step * .4f))))
-                    }
-                    is LibraryItemState.Downloading -> {
-                        drawCircle(color.copy(alpha = .25f), diameter / 2, style = Stroke(stroke))
-                        drawArc(color, -90f, state.fraction.progress() * 360f, false, start, ring, style = Stroke(stroke))
-                        val side = 6.dp.toPx()
-                        drawRect(color, Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side))
-                    }
-                    else -> drawCircle(color, diameter / 2, style = Stroke(stroke))
-                }
+            LibraryStateSymbol(state, Modifier.size(24.dp).testTag("library-state-symbol"))
+        }
+    }
+}
+
+/** The symbol of a state (musicindex ADR 0126 R-LIBRARY-2), with no label. */
+@Composable
+internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier) {
+    val color = when (state) {
+        LibraryItemState.NotInLibrary -> MaterialTheme.colorScheme.onSurfaceVariant
+        LibraryItemState.Failed -> SuiteColors.warning(isSystemInDarkTheme())
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val drawable = when (state) {
+        LibraryItemState.NotInLibrary -> R.drawable.add_circle_default
+        LibraryItemState.InLibrary -> R.drawable.check_circle_default
+        LibraryItemState.Downloaded -> R.drawable.arrow_circle_down_fill1
+        LibraryItemState.Failed -> R.drawable.error_default
+        else -> null
+    }
+    if (drawable != null) Icon(painterResource(drawable), null, modifier = modifier, tint = color)
+    else Canvas(modifier) {
+        val stroke = 2.dp.toPx()
+        val diameter = 20.dp.toPx() - stroke
+        val start = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
+        val ring = Size(diameter, diameter)
+        when (state) {
+            LibraryItemState.Queued -> {
+                // Twelve equal dashes fill the circle with no short dash at its start.
+                val step = (Math.PI * diameter / 12).toFloat()
+                drawCircle(color, diameter / 2, style = Stroke(stroke,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(step * .6f, step * .4f))))
             }
+            is LibraryItemState.Downloading -> {
+                drawCircle(color.copy(alpha = .25f), diameter / 2, style = Stroke(stroke))
+                drawArc(color, -90f, state.fraction.progress() * 360f, false, start, ring, style = Stroke(stroke))
+                val side = 6.dp.toPx()
+                drawRect(color, Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side))
+            }
+            else -> drawCircle(color, diameter / 2, style = Stroke(stroke))
         }
     }
 }
