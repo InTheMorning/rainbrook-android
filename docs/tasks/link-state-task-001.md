@@ -2,9 +2,9 @@
 
 Date: 2026-12-12. Owner: musicindex ADR 0143 (R-LINKSTATE-1 to 4). The file is
 `~/build/musicindex/docs/adr/0143-the-four-link-states-have-shared-words-and-one-marker.md`. The lib work is
-musicindex-lib `docs/tasks/api-task-032.md` with its orchestrator choices. The binding is musicindex-lib `f44a634`.
+musicindex-lib `docs/tasks/api-task-032.md` with its orchestrator choices. The binding is musicindex-lib `62b1ace`.
 
-Status: ready. The orchestrator gated `f44a634` and sent it on 2026-12-12.
+Status: ready. The orchestrator gated `f44a634` and sent it on 2026-12-12. It gated `62b1ace` on 2026-12-12.
 
 ## Goal
 
@@ -14,7 +14,7 @@ show their works in two sections: the listed works and the claims.
 
 ## Rules For The Implementer
 
-1. Move `lib_revision` in `scripts/build-musicindex-ffi.sh` to `f44a63479fe21c4ff7a88b0b106940a40fdbefb6`.
+1. Move `lib_revision` in `scripts/build-musicindex-ffi.sh` to `62b1ace6eab39bf981d92f4261c67cb40b3cea18`.
 2. The marker comes from `linkStateView(state).marker`: `FILLED`, `HOLLOW`, `HOLLOW_WITH_CLAIM` or `NONE`. Do not
    derive the marker from `hollow` alone. `hollow == false` does not mean a filled dot: the state `NAME` has no dot.
 3. A row with no link state (a release, a playlist or a track row, and a publisher row where the lib gives `null`)
@@ -23,9 +23,8 @@ show their works in two sections: the listed works and the claims.
    its type word (R-LINKSTATE-2 item 2). It gets the marker only, and no second word.
 5. The release credit line shows the marker word. When the state is not `CONFIRMED` and not `NAME`, it shows
    `linkRowText(state, "")` after the dot, for example "Bonzi · role from the release", in the muted text color (`MaterialTheme.colorScheme.onSurfaceVariant`). A work row
-   on a publisher page or a curator page shows the marker and `linkStateView(state).label` for each state, also
-   `CONFIRMED`. Thus a confirmed works row is not only a filled dot (R-LINKSTATE-3 item 2). The orchestrator gave
-   this instruction on 2026-12-12. When lib gives `PageWork` its own row text, the row shows that text.
+   on a publisher page or a curator page shows the marker and `PageWork.rowText` of the lib, for example "Artist"
+   or "Artist · role from the release". Thus a confirmed works row is not only a filled dot (R-LINKSTATE-3 item 2).
 6. The release credit line shows no dot now. It keeps no dot and shows the word only (R-LINKSTATE-3 item 4).
 7. The accessibility hint of each marker is `linkStateView(state).helpText` (R-LINKSTATE-2 item 3).
 8. `SearchListRowTarget.Search(query)` is new (R-LINKSTATE-2 item 4). Each `when` on the target handles it. A tap
@@ -118,5 +117,4 @@ and comments in STE (`/home/citizen/.agents/skills/asd-ste100/SKILL.md`). Put fi
 
 ## Open Points
 
-1. The orchestrator accepted on 2026-12-12: a work row of state 2 shows the label "Role from the release" in the
-   muted color, as Rainbrook for iPhone does.
+None.

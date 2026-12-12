@@ -212,9 +212,8 @@ fun PublisherPageScreen(
 @Composable
 private fun PublisherWorkRow(work: PageWork, dot: RowDotColor, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
     // ADR 0143 R-LINKSTATE-3 item 2: each works row has a text line, so a confirmed row is not only a filled dot.
-    // The label comes from linkStateView until lib gives PageWork its own row text.
-    val stateLabel = work.state?.let { linkStateView(it).label }
-    EntityRow(work.title, stateLabel, false, work.imageUrl, dot to false, null, null,
+    // The lib gives the text (R-LINKSTATE-2 item 2).
+    EntityRow(work.title, work.rowText, false, work.imageUrl, dot to false, null, null,
         linkState = work.state, hasStateWord = true) {
         work.target.open(onPage, onSearch)
     }
