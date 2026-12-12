@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -138,6 +139,40 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
     }
 }
 
+/** The iPhone LiveItemLabel: cover, title, feed title, then the live dot or the start date, and a play icon. */
+@Composable
+private fun LiveItemLabel(row: LiveTabRow, modifier: Modifier, onClick: () -> Unit) {
+    val playLabel = stringResource(R.string.action_play)
+    Row(modifier.clickable(onClickLabel = if (row.canPlay) playLabel else null, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically) {
+        ListItem(
+            modifier = Modifier.weight(1f),
+            leadingContent = {
+                TrackArtwork(row.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 48.dp,
+                    shape = MaterialTheme.shapes.small) {
+                    MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
+                }
+            },
+            headlineContent = { Text(row.title) },
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.feedTitle?.let { Text(it) }
+                    if (row.showsLiveDot) Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        LiveDot()
+                        Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
+                    } else if (row.section == LiveTabSection.STARTING_SOON) row.scheduledStart?.let { start ->
+                        Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(start * 1000)),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+        )
+        if (row.canPlay) Icon(painterResource(R.drawable.play_arrow_fill1), null, Modifier.padding(end = 8.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 private fun LiveDot(modifier: Modifier = Modifier) {
     val color = EntityColors.live(isSystemInDarkTheme())
@@ -167,20 +202,12 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
         Column {
             if (row.section == LiveTabSection.RECENTLY_LIVE) {
                 RecentFeedRowContent(row.feedGuid, row.title, row.feedTitle, false, row.imageUrl, onPage)
-            } else EntityRowContent(row.title, row.feedTitle, false, row.imageUrl, null, null, null,
-                entity = RowDotColor.FEED, onClick = {
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                // The iPhone LiveStationAddRow: the label plays the row, and Add is at the end of the same line.
+                LiveItemLabel(row, Modifier.weight(1f)) {
                     if (row.canPlay) onPlay(row) else onPage(Page.Release(row.feedGuid, row.feedTitle ?: row.title))
-                })
-            Row(Modifier.fillMaxWidth().padding(start = 80.dp, end = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (row.showsLiveDot) LiveDot()
-                if (row.section == LiveTabSection.STARTING_SOON) row.scheduledStart?.let { start ->
-                    Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(start * 1000)),
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 }
-                if (row.canPlay) TextButton(onClick = { onPlay(row) }) { Text(stringResource(R.string.action_play)) }
-                if (showsAdd) TextButton(enabled = !row.added && !adding, onClick = {
+                if (showsAdd) TextButton(enabled = !row.added && !adding, modifier = Modifier.padding(end = 8.dp).widthIn(min = 88.dp), onClick = {
                     adding = true
                     error = null
                     live.add(row, stations, onError = { error = it }) { adding = false }
