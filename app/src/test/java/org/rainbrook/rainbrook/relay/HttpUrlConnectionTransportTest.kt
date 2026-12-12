@@ -106,6 +106,18 @@ class HttpUrlConnectionTransportTest {
         }
     }
 
+    @Test fun returnsResponseUrlAfterRedirectAndPost() = server { server, base ->
+        server.createContext("/redirect") { exchange ->
+            exchange.responseHeaders.add("Location", "$base/document")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/document") { exchange -> exchange.reply(200, "{}") }
+        val transport = HttpUrlConnectionTransport()
+        assertEquals("$base/document", transport.get("$base/redirect", "application/json", 10.0).url)
+        assertEquals("$base/document", transport.post("$base/document", byteArrayOf(), 10.0).url)
+    }
+
     @Test fun closeStopsABlockedRead() = server { server, base ->
         val release = CountDownLatch(1)
         server.createContext("/") { exchange ->

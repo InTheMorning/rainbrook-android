@@ -31,8 +31,9 @@ R-ANDROID-3).
   typed stations. The Live root shows the station list, **Add Station**, the station editor and **Delete Station**
   with the undo pill.
 - A tap on a station selects it and plays the first stream of the crate play result. The
-  `trackInfo` of a typed station gives the relay event. A station from a feed plays with no relay event. The live
-  value of a station from a feed and of a live row is open until the crate gives it (ADR 0008 R-LIVE-4 item 2).
+  `trackInfo` of a typed station gives the relay event. The live values of a station from a feed and of a live row
+  give the event through the crate (ADR 0008 R-LIVE-4 item 2). `LiveValueSource` reads the document and the probe.
+  `PlaybackService` starts the relay client or `SocketIoAdapter` for the source that the crate selects.
 - `LiveModel` keeps the `LiveTabList` of the crate (ADR 0008 R-LIVE-1 and R-LIVE-2). The Live root shows the segments
   **My Stations**, **Music** and **Podcasts**, and `LiveSegmentStore` keeps the last segment. **My Stations** shows the
   station list, then the followed sections. A row of **Music** or **Podcasts** has **Play** and **Add**. **Add** sends

@@ -4,6 +4,7 @@
   session relayed the parity step 4 brief on 2026-12-11. The orchestrator choices and the website session choices of
   musicindex ADR 0140 are open for the operator. No test enforces each rule, so this record stays current.
 - Date: 2026-12-11
+- Revised: 2026-12-11. R-LIVE-4 item 2 uses the live value event of musicindex-lib b9ca06b.
 - Owner: musicindex ADR 0140 owns each rule that this record restates. This record owns only the items that name
   this app in their text.
 - Bar: crosses repositories. The rules come from musicindex ADR 0140, and the crate `musicindex-api` of musicindex-lib
@@ -79,9 +80,11 @@ The crate has no rule at this time that changes the live values of a live item i
 
 1. The play result of the crate gives the streams, the live values and the `trackInfo` of the station. The app plays
    the first stream. The app has no alternate stream yet, so it does not use the second stream.
-2. For a typed station, `trackInfo` gives the relay event. A station from a feed and a row of **Music** or
-   **Podcasts** start the display session with no relay event, so their lines come from the ICY text, until the
-   crate gives the event of a live value.
+2. For a typed station, `trackInfo` gives the relay event. For a station from a feed and a row of **Music** or
+   **Podcasts**, the live values give the event through `planLiveItem` of the crate. The app reads the document of a
+   `musicindex` value and gives the answer to `resolveLiveItemDocument`. The crate selects the source, relay or
+   Socket.IO, with `decideLiveSource` when the event does not give it (Rainbrook ADR 0032 items 13 to 15 and rule 3).
+   With no event, the lines come from the ICY text.
 3. A tap on **Play** of a **Music** or **Podcasts** row plays the stream of the row. The row is not a station, so it
    does not change the selected station.
 
@@ -129,8 +132,9 @@ ADR 0117 R-CORE-1 item 4). The orchestrator gave the move to musicindex-lib.
 3. A unit test: `Segment` with **My Stations** before `Open` gives the followed sections (R-LIVE-3 item 1).
 4. A unit test: **Add** on a row gives a station from a feed in the station list, and the row then has `added` true
    (R-LIVE-2 items 4 and 5).
-5. A unit test: the play result of a typed station gives its relay event, and a station from a feed gives no relay
-   event (R-LIVE-4 item 2).
+5. A unit test: the play result of a typed station gives its relay event. The media item of a station from a feed
+   and of a live row keeps its live values. `LiveValueSourceTest` gives the event of a document and the source of a
+   probe (R-LIVE-4 item 2).
 6. A search for the earlier fixed list gives no line: `git grep -n "Station.all" app/src` (R-LIVE-5 item 1).
 
 ### Visual
@@ -142,3 +146,4 @@ These checks need a person with an Android phone:
 3. A station from a feed that is off air.
 4. A typed station and a station from a feed in **My Stations**.
 5. The followed sections under the stations.
+6. A station from a feed or a live row with a live value shows the lines of the relay or of Socket.IO.

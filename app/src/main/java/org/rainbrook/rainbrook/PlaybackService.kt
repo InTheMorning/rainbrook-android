@@ -35,6 +35,8 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import org.rainbrook.rainbrook.relay.EventStreamAdapter
 import org.rainbrook.rainbrook.relay.ShownTrack
+import org.rainbrook.rainbrook.relay.SocketIoAdapter
+import org.rainbrook.rainbrook.relay.LiveValueSource
 import uniffi.musicindex_ffi.DisplayEvent
 import uniffi.musicindex_ffi.DisplaySession
 import uniffi.musicindex_ffi.RelayEventStreamClient
@@ -73,6 +75,12 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val handler = Handler(Looper.getMainLooper())
     private var adapter: EventStreamAdapter? = null
+    private var socketAdapter: SocketIoAdapter? = null
+    private var socketClient: RelaySocketIoEventClient? = null
+    private var source: LiveSource? = null
+    private var sourceEvent: RelayEvent? = null
+    private var socketTrack: RelayTrackDisplay? = null
+    private var lastIcyText: String? = null
     private var displaySession: DisplaySession? = null
     private val displayWaits = mutableSetOf<Runnable>()
     private var client: RelayEventStreamClient? = null
@@ -81,6 +89,8 @@ class PlaybackService : MediaSessionService() {
     private var relayStation: List<String?>? = null
     /** The reads of the master playlists, off the main thread (Rainbrook ADR 0006 is the example). */
     private val resolver: ExecutorService = Executors.newSingleThreadExecutor()
+    private val liveValueExecutor: ExecutorService = Executors.newCachedThreadPool()
+    private val liveValues = LiveValueSource(liveValueExecutor)
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (engine.currentMediaItem != null) PlaybackCenter.log(if (playWhenReady) "Resume" else "Pause")
@@ -167,6 +177,7 @@ class PlaybackService : MediaSessionService() {
             Log.i(TAG, "ICY: ${text.text}$frame")
             val display = displaySession ?: return
             val player = session?.player ?: return
+            lastIcyText = text.text
             updateDisplay(player, display, DisplayEvent.IcyText(text))
         }
     }
@@ -342,15 +353,74 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun stationKey(item: MediaItem): List<String?> = listOf(item.mediaId,
-        item.requestMetadata.mediaUri?.toString(), item.mediaMetadata.extras?.getString(TRACK_INFO))
+        item.requestMetadata.mediaUri?.toString(), item.mediaMetadata.extras?.getString(TRACK_INFO)) +
+        stationLiveValues(item).flatMap { listOf(it.uri, it.protocol) }
 
     private fun startRelay(player: Player, station: MediaItem) {
         if (displaySession != null) return
-        val event = stationRelayEvent(station)
+        val values = stationLiveValues(station)
+        val event = if (values.isEmpty()) stationRelayEvent(station) else null
         val display = DisplaySession(event)
         displaySession = display
         relayStation = stationKey(station)
-        if (event == null) return
+        if (values.isNotEmpty()) {
+            liveValues.executor.execute {
+                val value = liveValues.resolve(values)
+                handler.post {
+                    if (displaySession !== display) return@post
+                    updateDisplay(player, display, DisplayEvent.EventChanged(value?.event))
+                    value?.let { selectSource(player, display, it.event, it.source) }
+                }
+            }
+        } else if (event != null) {
+            selectSource(player, display, event, null)
+        }
+    }
+
+    private fun selectSource(player: Player, display: DisplaySession, event: RelayEvent, selected: LiveSource?) {
+        if (selected == null && event.form == RelayEventForm.EVENT_QUERY) {
+            liveValues.executor.execute {
+                val choice = liveValues.decide(event)
+                handler.post {
+                    if (displaySession === display) startSource(player, display, event, choice)
+                }
+            }
+        } else {
+            startSource(player, display, event, selected ?: LiveSource.RELAY)
+        }
+    }
+
+    private fun startSource(player: Player, display: DisplaySession, event: RelayEvent, selected: LiveSource) {
+        source = selected
+        sourceEvent = event
+        if (selected == LiveSource.SOCKET_IO) {
+            showSocketTrack(player, display)
+            val socket = try {
+                RelaySocketIoEventClient(RelaySocketIoConfig(event.socketIoPollingUrl, "/event", "remoteValue"))
+            } catch (_: RelayException) {
+                return
+            }
+            val queue = Executors.newSingleThreadExecutor()
+            socketClient = socket
+            serial = queue
+            socketAdapter = SocketIoAdapter(socket, listener = { update ->
+                handler.post {
+                    if (displaySession !== display) return@post
+                    when (update) {
+                        is RelayUpdate.Event -> {
+                            val track = remoteValueTrack(update.value.data.toByteArray(Charsets.UTF_8))
+                            if (track != null) {
+                                socketTrack = track
+                                showSocketTrack(player, display)
+                            }
+                        }
+                        is RelayUpdate.Status -> Log.i(TAG, "Socket.IO client: ${update.value}")
+                        else -> Unit
+                    }
+                }
+            }, serial = queue).also { it.start() }
+            return
+        }
         val feed = RelayEventStreamClient(
             RelayEventStreamConfig(event.displayUrl, event.displayEventsUrl, "display",
                 // Rainbrook ADR 0018 and ADR 0030: the replay fills the ICY sync list on connect.
@@ -383,13 +453,26 @@ class PlaybackService : MediaSessionService() {
             displayWaits.add(runnable)
             handler.postDelayed(runnable, wait.milliseconds.toLong())
         }
-        if (result.changed) {
+        if (source == LiveSource.SOCKET_IO) {
+            showSocketTrack(player, display)
+        } else if (result.changed) {
             val track = display.view().shown?.let { shown ->
                 ShownTrack(shown.artist, shown.title, shown.artworkUrl, CoverSource.Relay)
             }
             Log.i(TAG, "Show: ${track?.artist} - ${track?.title}")
             showTrack(player, track)
         }
+    }
+
+    private fun showSocketTrack(player: Player, display: DisplaySession) {
+        val icyTrack = if (display.view().hasIcy) lastIcyText?.let(::icyTitleParse) else null
+        val lines = trackLinesSelect(socketTrack, icyTrack)
+        val artwork = when (val value = lines.artwork) {
+            is RelayArtwork.Url -> value.url
+            is RelayArtwork.Relay -> sourceEvent?.let { relayArtworkUrl(it, value.sha256) }
+            null -> null
+        }
+        showTrack(player, ShownTrack(lines.artist, lines.title, artwork, CoverSource.Relay))
     }
 
     /** Writes each relay state to the log when it arrives, so that the log shows when the display changes. */
@@ -407,8 +490,16 @@ class PlaybackService : MediaSessionService() {
     private fun stopRelay() {
         val stoppedAdapter = adapter
         val stoppedClient = client
+        val stoppedSocketAdapter = socketAdapter
+        val stoppedSocketClient = socketClient
         val queue = serial
         adapter = null
+        socketAdapter = null
+        socketClient = null
+        socketTrack = null
+        lastIcyText = null
+        source = null
+        sourceEvent = null
         relayStation = null
         displayWaits.forEach { handler.removeCallbacks(it) }
         displayWaits.clear()
@@ -417,12 +508,17 @@ class PlaybackService : MediaSessionService() {
         client = null
         serial = null
         stoppedAdapter?.stop()
-        if (stoppedClient != null && queue != null) {
+        stoppedSocketAdapter?.stop()
+        if (queue != null && (stoppedClient != null || stoppedSocketClient != null)) {
             // Stop uses the serial queue. Close the binding after its last call.
             try {
-                queue.execute { stoppedClient.close() }
+                queue.execute {
+                    stoppedClient?.close()
+                    stoppedSocketClient?.close()
+                }
             } catch (_: RejectedExecutionException) {
-                stoppedClient.close()
+                stoppedClient?.close()
+                stoppedSocketClient?.close()
             }
         }
     }
@@ -455,6 +551,7 @@ class PlaybackService : MediaSessionService() {
         stopRelay()
         handler.removeCallbacksAndMessages(null)
         resolver.shutdownNow()
+        liveValueExecutor.shutdownNow()
         session?.run {
             player.release()
             release()

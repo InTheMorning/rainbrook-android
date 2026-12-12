@@ -43,6 +43,40 @@ class StationMediaItemTest {
         assertTrue(isStationItem(item))
         assertFalse(item.mediaMetadata.extras!!.containsKey(TRACK_INFO))
         assertNull(stationRelayEvent(item))
+        assertTrue(stationLiveValues(item).isEmpty())
+        assertFalse(item.mediaMetadata.extras!!.containsKey(LIVE_VALUE_URIS))
+    }
+
+    @Test fun stationAndLiveRowKeepLiveValuesInFeedSequence() {
+        val values = listOf(
+            LiveValueTag("https://relay.example.org/event?event_id=abc", "socket.io"),
+            LiveValueTag("https://relay.example.org/v1/liveitems/abc", "musicindex"))
+        val station = stationMediaItem(StationPlay("feed", listOf("https://stream.example/live"), values, null), "Feed")
+        val row = LiveTabRow(MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
+            "feed", "Live show", "Feed", null, null, null, "https://stream.example/live", values, true, true)
+        listOf(station, liveRowMediaItem(row)).forEach { item ->
+            assertEquals(values, stationLiveValues(item))
+            val changed = item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setTitle("Song").build()).build()
+            assertEquals(values, stationLiveValues(changed))
+        }
+    }
+
+    @Test fun missingAndUnequalListsGiveNoLiveValues() {
+        val item = stationMediaItem(StationPlay("feed", listOf("https://stream.example/live"), emptyList(), null), "Feed")
+        assertEquals(emptyList<LiveValueTag>(), stationLiveValues(item))
+        assertFalse(item.mediaMetadata.extras!!.containsKey(LIVE_VALUE_URIS))
+        assertFalse(item.mediaMetadata.extras!!.containsKey(LIVE_VALUE_PROTOCOLS))
+        listOf(
+            Bundle().apply { putStringArrayList(LIVE_VALUE_URIS, arrayListOf("uri")) },
+            Bundle().apply { putStringArrayList(LIVE_VALUE_PROTOCOLS, arrayListOf("protocol")) },
+            Bundle().apply {
+                putStringArrayList(LIVE_VALUE_URIS, arrayListOf("uri"))
+                putStringArrayList(LIVE_VALUE_PROTOCOLS, arrayListOf("one", "two"))
+            },
+        ).forEach { extras ->
+            val changed = item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
+            assertTrue(stationLiveValues(changed).isEmpty())
+        }
     }
 
     @Test fun emptyOrRefusedAddressGivesNoRelayEvent() {

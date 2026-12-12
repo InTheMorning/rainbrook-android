@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import android.os.Bundle
+import uniffi.musicindex_ffi.LiveValueTag
 import uniffi.musicindex_ffi.StationPlay
 import uniffi.musicindex_ffi.RelayEvent
 import uniffi.musicindex_ffi.RelayParseException
@@ -26,6 +27,23 @@ const val STATION_ITEM = "org.rainbrook.rainbrook.STATION_ITEM"
 const val STATION_NAME = "org.rainbrook.rainbrook.STATION_NAME"
 const val TRACK_INFO = "org.rainbrook.rainbrook.TRACK_INFO"
 
+const val LIVE_VALUE_URIS = "org.rainbrook.rainbrook.LIVE_VALUE_URIS"
+const val LIVE_VALUE_PROTOCOLS = "org.rainbrook.rainbrook.LIVE_VALUE_PROTOCOLS"
+
+private fun Bundle.putLiveValues(values: List<LiveValueTag>) {
+    if (values.isEmpty()) return
+    putStringArrayList(LIVE_VALUE_URIS, ArrayList(values.map { it.uri }))
+    putStringArrayList(LIVE_VALUE_PROTOCOLS, ArrayList(values.map { it.protocol }))
+}
+
+fun stationLiveValues(item: MediaItem): List<LiveValueTag> {
+    val extras = item.mediaMetadata.extras ?: return emptyList()
+    val uris = extras.getStringArrayList(LIVE_VALUE_URIS) ?: return emptyList()
+    val protocols = extras.getStringArrayList(LIVE_VALUE_PROTOCOLS) ?: return emptyList()
+    if (uris.size != protocols.size) return emptyList()
+    return uris.zip(protocols) { uri, protocol -> LiveValueTag(uri, protocol) }
+}
+
 fun stationMediaItem(play: StationPlay, name: String): MediaItem = MediaItem.Builder()
     .setMediaId(play.id)
     .setUri(play.streams.first())
@@ -34,6 +52,7 @@ fun stationMediaItem(play: StationPlay, name: String): MediaItem = MediaItem.Bui
         putBoolean(STATION_ITEM, true)
         putString(STATION_NAME, name)
         putString(TRACK_INFO, play.trackInfo)
+        putLiveValues(play.liveValues)
     }).build())
     .build()
 
@@ -52,5 +71,6 @@ fun liveRowMediaItem(row: uniffi.musicindex_ffi.LiveTabRow): MediaItem = MediaIt
         .setArtworkUri(row.imageUrl?.toUri()).setExtras(coverExtras(CoverSource.Index).apply {
             putBoolean(STATION_ITEM, true)
             putString(STATION_NAME, row.title)
+            putLiveValues(row.liveValues)
         }).build())
     .build()
