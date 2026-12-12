@@ -215,7 +215,12 @@ class CoverLoaderTest {
     private fun stored(loader: ImageLoader): coil3.network.NetworkResponse? {
         val disk = loader.diskCache!!
         val metadata = disk.directory / "${request().data.toString().encodeUtf8().sha256().hex()}.0"
-        return if (disk.fileSystem.exists(metadata)) disk.fileSystem.read(metadata) { CacheNetworkResponse.readFrom(this) } else null
+        // The loader can delete the entry between a check and the read, so the read itself tells if the entry exists.
+        return try {
+            disk.fileSystem.read(metadata) { CacheNetworkResponse.readFrom(this) }
+        } catch (_: java.io.FileNotFoundException) {
+            null
+        }
     }
 
     @Test fun a304WithNoFileOrWithNoStoreLeavesNoEntry() = runBlocking {
