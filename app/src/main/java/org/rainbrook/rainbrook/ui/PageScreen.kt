@@ -145,11 +145,18 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         Button(onClick = { play(0) }, enabled = tracks.isNotEmpty(), modifier = Modifier.padding(16.dp)) {
             Text(stringResource(R.string.action_play))
         }
-        CompositionLocalProvider(LocalDurationColumn provides durationColumnText(tracks.map { it.durationSeconds })) {
-            LazyColumn {
-                itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
-                    LibraryTrackRow(track, onPlay = { play(index) }) { play(index) }
-                }
+        // musicindex ADR 0141 R-TRACKROW-4: this page shows the tracks of one release.
+        val columnText = numberColumnText(1..tracks.size) ?: "00"
+        val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
+        LazyColumn {
+            itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
+                val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid)
+                ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
+                    playsNow(track.feedGuid, track.trackGuid),
+                    { edge -> TrackArtwork(track.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) },
+                        org.rainbrook.rainbrook.cover.CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
+                    item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
+                    more = { LibraryItemMore(item) { play(index) } }) { play(index) }
             }
         }
     }

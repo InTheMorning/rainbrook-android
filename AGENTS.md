@@ -78,6 +78,10 @@ R-ANDROID-3).
 - Each release row and track row of Search and the Library shows its library state icon in a fixed column (ADR 0006,
   musicindex ADR 0126). The app shows only the states "Not in Library" and "In Library", because it has no downloads. A
   tap on the plus reads the release page through `PageModels.readRelease` and adds the item (`LibraryRowModel`).
+- The release page and the private release page show the tracks of one release with `ReleaseTrackRow`. The public
+  playlist page, the personal playlist page and the Library **Tracks** segment show tracks from many releases with
+  `PlaylistTrackRow` (musicindex ADR 0141 R-TRACKROW-1 to R-TRACKROW-4). `TrackRowText` and `numberColumnText` give
+  the row text and the width of the number column. Search, the Browse **Tracks** tab and **Up Next** keep their rows.
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
   musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps
   the timer and the view before the removal, and `restoreEvents` gives the events that put it back. A removal from

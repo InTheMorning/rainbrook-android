@@ -276,7 +276,8 @@ fun AppFrame(
         },
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<Layer>()),
     )
-    CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent) {
+    CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent,
+        LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid }) {
         NavDisplay(entries = outerEntries, onBack = onBack)
         PlaylistPicker(libraryContent) { nav = nav.push(it) }
         if (nav.playerOpen && upNextOpen) UpNextSheet(queue, { upNextOpen = false }, { event ->

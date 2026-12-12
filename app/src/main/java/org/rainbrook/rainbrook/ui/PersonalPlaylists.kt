@@ -23,6 +23,8 @@ import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.*
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryItem
+import androidx.compose.foundation.isSystemInDarkTheme
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageQueue
 import uniffi.musicindex_ffi.*
@@ -146,31 +148,33 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
             LazyColumn(state = list, modifier = Modifier.weight(1f)) {
                 itemsIndexed(playlist.entries, key = { _, entry -> entry.id }) { index, entry ->
                     var menu by remember { mutableStateOf(false) }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            EntityRowContent(entry.track.title, entry.track.artist, false, entry.track.artworkUrl,
-                                RowDotColor.TRACK to false, entry.track.typeWord, entry.track.durationSeconds, coverSource = keyCoverSource(entry.track.feedGuid), onClick = { play(index) })
-                        }
-                        val dragLabel = stringResource(R.string.reorder)
-                        Box(Modifier.size(48.dp).semantics { contentDescription = dragLabel }
-                            .pointerInput(entry.id, playlist.entries) {
-                                detectDragGesturesAfterLongPress(onDragStart = {
-                                    dragging = entry.id; target = index
-                                    dragY = list.layoutInfo.visibleItemsInfo.find { it.key == entry.id }?.let { it.offset + it.size / 2f } ?: 0f
-                                }, onDragCancel = { dragging = null }, onDragEnd = {
-                                    if (dragging == entry.id && target != index) library.movePlaylist(page.id, index,
-                                        if (target > index) target + 1 else target)
-                                    dragging = null
-                                }) { change, amount ->
-                                    change.consume()
-                                    dragY += amount.y
-                                    list.layoutInfo.visibleItemsInfo.find { dragY >= it.offset && dragY < it.offset + it.size }
-                                        ?.let { target = it.index }
-                                }
-                            }, contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.drag_handle_default), null,
-                                tint = if (dragging == entry.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                    val track = entry.track
+                    // musicindex ADR 0141 R-TRACKROW-4: a personal playlist shows tracks from many releases.
+                    PlaylistTrackRow(TrackRowText.playlist(track.title, track.artist, track.durationSeconds), track.artworkUrl,
+                        keyCoverSource(track.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
+                        playsNow(track.feedGuid, track.trackGuid), LibraryItem.Track(track.feedGuid, track.trackGuid),
+                        trailing = {
+                            val dragLabel = stringResource(R.string.reorder)
+                            Box(Modifier.size(48.dp).semantics { contentDescription = dragLabel }
+                                .pointerInput(entry.id, playlist.entries) {
+                                    detectDragGesturesAfterLongPress(onDragStart = {
+                                        dragging = entry.id; target = index
+                                        dragY = list.layoutInfo.visibleItemsInfo.find { it.key == entry.id }?.let { it.offset + it.size / 2f } ?: 0f
+                                    }, onDragCancel = { dragging = null }, onDragEnd = {
+                                        if (dragging == entry.id && target != index) library.movePlaylist(page.id, index,
+                                            if (target > index) target + 1 else target)
+                                        dragging = null
+                                    }) { change, amount ->
+                                        change.consume()
+                                        dragY += amount.y
+                                        list.layoutInfo.visibleItemsInfo.find { dragY >= it.offset && dragY < it.offset + it.size }
+                                            ?.let { target = it.index }
+                                    }
+                                }, contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.drag_handle_default), null,
+                                    tint = if (dragging == entry.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }, more = {
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more)) }
                             DropdownMenu(menu, { menu = false }) {
@@ -185,7 +189,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                                 })
                             }
                         }
-                    }
+                    }) { play(index) }
                 }
             }
         }

@@ -70,55 +70,78 @@ fun EntityRow(
     item: LibraryItem? = null,
     coverSource: CoverSource = CoverSource.Index,
     privateMark: String? = null,
-    onPlay: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val control = rememberRowState(item)
+    Column {
+        EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs, entity, control.state,
+            stateClick = control.click,
+            stateMenu = {
+                DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
+                    if (item != null) LibraryItemActions(item, null) { control.menu = false }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) }, onClick = {
+                        control.menu = false
+                        if (item != null) control.model?.remove(item)
+                    })
+                }
+            }, coverSource = coverSource, privateMark = privateMark, onClick = onClick)
+        RowFailureText(item, 80.dp)
+    }
+}
+
+/** The state of the library icon of one row (musicindex ADR 0126 R-LIBRARY-1 and R-LIBRARY-2). */
+internal class RowStateControl(val model: LibraryRowModel?, val state: LibraryItemState?, val click: (() -> Unit)?,
+    menuState: MutableState<Boolean>) {
+    var menu by menuState
+}
+
+@Composable
+internal fun rememberRowState(item: LibraryItem?): RowStateControl {
+    val model = LocalLibraryRows.current
+    val saved = model?.saved?.collectAsState()?.value
+    val state = item?.let { saved?.state(it) ?: LibraryItemState.NotInLibrary }
+    val menu = remember(item) { mutableStateOf(false) }
+    val click = if (model == null || item == null) null else { {
+        model.clearFailure()
+        if (state == LibraryItemState.NotInLibrary) model.add(item) else menu.value = true
+    } }
+    return RowStateControl(model, state, click, menu)
+}
+
+/** The play, Up Next and playlist actions of a Library item. */
+@Composable
+internal fun LibraryItemActions(item: LibraryItem, onPlay: (() -> Unit)?, close: () -> Unit) {
     val model = LocalLibraryRows.current
     val playlists = LocalPlaylistContent.current
-    val saved = model?.saved?.collectAsState()?.value
     val contents = model?.views?.collectAsState()?.value
     val canQueue = when (item) {
         is LibraryItem.Release -> contents?.releases?.any { it.feedGuid == item.feedGuid && it.tracks.isNotEmpty() } == true
         is LibraryItem.Track -> contents?.allTracks?.any { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid } == true
-        null -> false
     }
-    val failure = model?.failure?.collectAsState()?.value?.takeIf { it.item == item }
-    val state = item?.let { saved?.state(it) ?: LibraryItemState.NotInLibrary }
-    var menu by remember(item) { mutableStateOf(false) }
-    Column {
-        EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs, entity, state,
-            stateClick = if (model == null || item == null) null else { {
-                model.clearFailure()
-                if (state == LibraryItemState.NotInLibrary) model.add(item) else menu = true
-            } },
-            stateMenu = {
-                DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                    if (onPlay != null) DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) }, onClick = {
-                        menu = false; onPlay()
-                    })
-                    UpNextMenuItems(canQueue) { place ->
-                        menu = false
-                        if (item != null) model?.upNext(item, place)
-                    }
-                    DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) }, enabled = canQueue, onClick = {
-                        menu = false
-                        val tracks = when (item) {
-                            is LibraryItem.Release -> contents?.releases?.find { it.feedGuid == item.feedGuid }?.tracks.orEmpty()
-                            is LibraryItem.Track -> contents?.allTracks?.filter { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }.orEmpty()
-                            null -> emptyList()
-                        }
-                        if (tracks.isNotEmpty()) playlists?.playlistSelection?.value = tracks
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) }, onClick = {
-                        menu = false
-                        if (item != null) model?.remove(item)
-                    })
-                }
-            }, coverSource = coverSource, privateMark = privateMark, onClick = onClick)
-        if (failure != null) Text(failure.text ?: stringResource(R.string.index_not_available),
-            Modifier.padding(start = 80.dp, end = 16.dp, bottom = 8.dp),
-            color = SuiteColors.warning(isSystemInDarkTheme()), style = MaterialTheme.typography.bodySmall)
+    if (onPlay != null) DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) }, onClick = {
+        close(); onPlay()
+    })
+    UpNextMenuItems(canQueue) { place ->
+        close()
+        model?.upNext(item, place)
     }
+    DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) }, enabled = canQueue, onClick = {
+        close()
+        val tracks = when (item) {
+            is LibraryItem.Release -> contents?.releases?.find { it.feedGuid == item.feedGuid }?.tracks.orEmpty()
+            is LibraryItem.Track -> contents?.allTracks?.filter { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }.orEmpty()
+        }
+        if (tracks.isNotEmpty()) playlists?.playlistSelection?.value = tracks
+    })
+}
+
+/** The failure text of an add, below the row of that item. */
+@Composable
+internal fun RowFailureText(item: LibraryItem?, start: androidx.compose.ui.unit.Dp) {
+    val failure = LocalLibraryRows.current?.failure?.collectAsState()?.value?.takeIf { item != null && it.item == item }
+    if (failure != null) Text(failure.text ?: stringResource(R.string.index_not_available),
+        Modifier.padding(start = start, end = 16.dp, bottom = 8.dp),
+        color = SuiteColors.warning(isSystemInDarkTheme()), style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -222,13 +245,31 @@ fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> 
 }
 
 @Composable
-fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onPlay: (() -> Unit)? = null, onClick: () -> Unit) {
+fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
     val text = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
         try { uniffi.musicindex_ffi.privateTrackRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
     } else null
     EntityRow(text?.title ?: row.title, text?.secondLine ?: listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
         RowDotColor.TRACK to false, if (text == null) row.typeWord else null, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid),
-        coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark, onPlay = onPlay, onClick = onClick)
+        coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark, onClick = onClick)
+}
+
+/**
+ * A row of the Library Tracks segment. The segment shows tracks from many releases (musicindex ADR 0141
+ * R-TRACKROW-3). The crate gives the title, the mark and the credit of a private row.
+ */
+@Composable
+fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
+    val text = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
+        try { uniffi.musicindex_ffi.privateTrackRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
+    } else null
+    val artist = if (text?.isPrivate == true) uniffi.musicindex_ffi.trackCreditLine(row.medium, row.artist.ifEmpty { null })?.text
+        else row.artist
+    val item = LibraryItem.Track(row.feedGuid, row.trackGuid)
+    PlaylistTrackRow(TrackRowText.playlist(text?.title ?: row.title, artist, row.durationSeconds), row.artworkUrl,
+        keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
+        playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
+        more = { LibraryItemMore(item, null) }, onClick = onClick)
 }
 
 @Composable

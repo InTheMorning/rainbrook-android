@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageScreenState
@@ -137,31 +138,19 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
             } }
         }
+        // musicindex ADR 0141 R-TRACKROW-4: a release page shows the tracks of one release, and a public playlist
+        // shows tracks from many releases.
+        val manyReleases = state.header?.kind == PageKind.PUBLIC_PLAYLIST
+        val columnText = numberColumnText(1..state.rows.size) ?: "00"
         itemsIndexed(state.rows, key = { _, row -> row.id.toString() }) { index, row ->
             val unavailable = row.item == null && !row.pending
             val secondary = if (unavailable) muted.copy(alpha = .6f) else muted
-            val wraps = wrapsRowText()
-            val lines = if (wraps) Int.MAX_VALUE else 1
-            val duration: @Composable () -> Unit = {
-                if (state.showsLoading(row)) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                else row.durationSecs?.let { RowDuration(it, MaterialTheme.typography.bodySmall, secondary) }
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                .clickable(enabled = row.item != null) { state.queueFrom(row)?.let(onPlay) }
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text((index + 1).toString(), style = MaterialTheme.typography.bodySmall, color = muted)
-                PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, 44, entity)
-                Column(Modifier.weight(1f)) {
-                    Text(row.title, style = MaterialTheme.typography.bodyLarge,
-                        color = if (unavailable || row.titleIsFallback) secondary else SuiteColors.value("text", dark),
-                        maxLines = lines, overflow = TextOverflow.Ellipsis)
-                    row.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                        color = secondary, maxLines = lines, overflow = TextOverflow.Ellipsis) }
-                    if (wraps) duration()
-                }
-                if (!wraps) duration()
-                row.item?.let { track ->
+            val titleColor = if (unavailable || row.titleIsFallback) secondary else SuiteColors.value("text", dark)
+            val track = row.item
+            val item = track?.let { LibraryItem.Track(it.feedGuid, it.trackGuid) }
+            val playing = playsNow(track?.feedGuid, track?.trackGuid)
+            val more: @Composable () -> Unit = {
+                if (track != null) {
                     val containsTrack by remember(library, track.trackGuid) { library.containsTrack(track.trackGuid) }.collectAsState(false)
                     LibraryTrackMenu(containsTrack, state.canAddTrack, feedGuid != null,
                         { place -> onUpNext(listOf(track), place) },
@@ -171,6 +160,14 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                         })
                 }
             }
+            val play = { state.queueFrom(row)?.let(onPlay); Unit }
+            if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs),
+                row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
+                enabled = track != null, more = more, onClick = play)
+            else ReleaseTrackRow(TrackRowText.release(index + 1, row.title, row.durationSecs), columnText, playing,
+                { edge -> PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, edge.value.toInt(), entity) },
+                item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, more = more,
+                onClick = play)
         }
     }
     // The status bar shows over the page background when the header is not at the top.
