@@ -22,7 +22,6 @@ sealed interface MenuEntry {
 
 data class MenuGroupView(val group: MenuGroup, val entries: List<MenuEntry>, val selected: MenuEntry)
 
-enum class PlaylistSection { YourPlaylists, CuratorsYouFollow, PublicPlaylists }
 
 data class LibraryState(
     val segment: LibrarySegment = LibrarySegment.first,

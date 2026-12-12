@@ -10,6 +10,7 @@ sealed interface Page {
     data class StationEditor(val id: String?) : Page
     data object AddPrivateFeed : Page
     data object NewPlaylist : Page
+    data class PersonalPlaylist(val id: String, val name: String) : Page
     data object Playback : Page
     data object PlaybackLog : Page
     data object SavedFilter : Page
@@ -82,6 +83,7 @@ data class NavState(
                 when (page) {
                     Page.AddPrivateFeed -> add("addPrivateFeed")
                     Page.NewPlaylist -> add("newPlaylist")
+                    is Page.PersonalPlaylist -> { add("personalPlaylist"); add(page.id); add(page.name) }
                     Page.SavedFilter -> add("savedFilter")
                     Page.Diagnostics -> add("diagnostics")
                     Page.Playback -> add("playback")
@@ -111,6 +113,7 @@ data class NavState(
                     when (iterator.next()) {
                         "addPrivateFeed" -> Page.AddPrivateFeed
                         "newPlaylist" -> Page.NewPlaylist
+                        "personalPlaylist" -> Page.PersonalPlaylist(iterator.next(), iterator.next())
                         "savedFilter" -> Page.SavedFilter
                         "diagnostics" -> Page.Diagnostics
                         "playback" -> Page.Playback

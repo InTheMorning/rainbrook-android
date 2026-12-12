@@ -63,9 +63,6 @@
     <string name="view_tiles">Tiles</string>
     <string name="add_private_feed_row">Add Private Feed…</string>
     <string name="add_private_feed">Add Private Feed</string>
-    <string name="your_playlists">Your playlists</string>
-    <string name="curators_you_follow">Curators you follow</string>
-    <string name="public_playlists">Public playlists</string>
     <string name="new_action">New</string>
     <string name="new_playlist">New Playlist</string>
     <string name="note_releases">The releases that you added. A release streams. The icon shows a release that you downloaded for offline play.</string>
@@ -143,4 +140,17 @@
     <string name="live_add">Add</string>
     <string name="live_added">Added</string>
     <string name="live_empty">Nothing is live or starting soon.</string>
+    <string name="playlists_save_error">The playlists could not be saved. Try again.</string>
+    <string name="playlists_empty">Make a playlist with + New.</string>
+    <string name="playlist_name">Name</string>
+    <string name="playlist_create">Create</string>
+    <string name="add_to_playlist">Add to Playlist…</string>
+    <string name="delete_playlist">Delete Playlist</string>
+    <string name="remove_from_playlist">Remove from Playlist</string>
+    <string name="playlist_deleted">This playlist was deleted.</string>
+    <string name="your_playlist_phone">Your playlist · on this phone</string>
+    <plurals name="playlist_count">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
 </resources>

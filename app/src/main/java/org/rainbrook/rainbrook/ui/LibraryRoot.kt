@@ -52,7 +52,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import org.rainbrook.rainbrook.library.MenuEntry
 import org.rainbrook.rainbrook.library.MenuGroup
-import org.rainbrook.rainbrook.library.PlaylistSection
+import uniffi.musicindex_ffi.PlaylistsSection
+import uniffi.musicindex_ffi.playlistsSections
+import uniffi.musicindex_ffi.playlistsSectionTitle
 import org.rainbrook.rainbrook.navigation.Page
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,6 +68,9 @@ fun LibraryRoot(
 ) {
     val view by content.views.collectAsState()
     val rows = view.lists
+    val snapshot by content.playlistSnapshot.collectAsState()
+    val sort = rows.sorts[LibrarySegment.Playlists.listIndex]
+    val sections = remember(snapshot, view, sort) { playlistsSections(snapshot, view, sort) }
     LaunchedEffect(state.segment) { content.shown(state.segment) }
     var menuOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -168,20 +173,27 @@ fun LibraryRoot(
                         note(rows.artists.isEmpty())
                     }
                     LibrarySegment.Playlists -> {
-                        PlaylistSection.entries.forEach { section ->
+                        item { PlaylistError(content) }
+                        sections.sections.forEach { section ->
                             item { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(section.title), Modifier.weight(1f).semantics { heading() },
+                                Text(playlistsSectionTitle(section), Modifier.weight(1f).semantics { heading() },
                                     style = MaterialTheme.typography.titleMedium)
-                                if (section == PlaylistSection.YourPlaylists) TextButton(onClick = { onPage(Page.NewPlaylist) }) {
+                                if (section == PlaylistsSection.YOURS) TextButton(onClick = { content.playlistDraft = emptyList(); onPage(Page.NewPlaylist) }) {
                                     Icon(painterResource(R.drawable.add_default), null)
                                     Text(stringResource(R.string.new_action))
                                 }
                             } }
+                            if (section == PlaylistsSection.YOURS) {
+                                if (sections.personal.isEmpty()) item { Text(stringResource(R.string.playlists_empty), Modifier.padding(16.dp)) }
+                                items(sections.personal, key = { "personal:${it.id}" }) { playlist ->
+                                    PersonalPlaylistRow(playlist) { onPage(Page.PersonalPlaylist(playlist.id, playlist.name)) }
+                                }
+                            }
                             val publicRows = when (section) {
-                                PlaylistSection.YourPlaylists -> emptyList()
-                                PlaylistSection.CuratorsYouFollow -> rows.publicRows.filter { it.follow.kind == FollowKind.CURATOR }
-                                PlaylistSection.PublicPlaylists -> rows.publicRows.filter { it.follow.kind == FollowKind.PLAYLIST }
+                                PlaylistsSection.YOURS -> emptyList()
+                                PlaylistsSection.CURATORS -> sections.curators
+                                PlaylistsSection.PUBLIC_LIST -> sections.publicRows
                             }
                             items(publicRows, key = { it.id }) { row ->
                                 EntityRow(row.title, row.note, false, row.artworkUrl, null, row.curator?.label, null) {
@@ -226,10 +238,4 @@ private val MenuEntry.title: Int get() = when (this) {
         LibraryLayout.Rows -> R.string.view_rows
         LibraryLayout.Tiles -> R.string.view_tiles
     }
-}
-
-private val PlaylistSection.title: Int get() = when (this) {
-    PlaylistSection.YourPlaylists -> R.string.your_playlists
-    PlaylistSection.CuratorsYouFollow -> R.string.curators_you_follow
-    PlaylistSection.PublicPlaylists -> R.string.public_playlists
 }

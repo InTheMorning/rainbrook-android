@@ -14,6 +14,8 @@ import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.FeedPageView
 import uniffi.musicindex_ffi.LibraryAddTarget
 import uniffi.musicindex_ffi.ListState
+import uniffi.musicindex_ffi.LibraryAddException
+import uniffi.musicindex_ffi.libraryAddTracks
 
 data class RowFailure(val item: LibraryItem, val text: String?)
 
@@ -25,6 +27,28 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     private val mutableFailure = MutableStateFlow<RowFailure?>(null)
     val failure = mutableFailure.asStateFlow()
     private val adding = mutableMapOf<LibraryItem, Job>()
+
+    val playlistFailure = MutableStateFlow(false)
+    val playlistLoading = MutableStateFlow(false)
+    fun playlist(items: List<FeedPageItem>, source: FeedPageView?) {
+        if (playlistLoading.value || items.isEmpty()) return
+        playlistFailure.value = false
+        playlistLoading.value = true
+        viewModelScope.launch {
+            try {
+                val releases = items.map { it.feedGuid }.distinct().map { guid ->
+                    source?.takeIf { it.release?.feedGuid == guid } ?: pages.readRelease(guid) {
+                        it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
+                    }
+                }
+                library.playlistSelection.value = libraryAddTracks(items, releases)
+            } catch (_: LibraryAddException) {
+                playlistFailure.value = true
+            } finally {
+                playlistLoading.value = false
+            }
+        }
+    }
 
     fun clearFailure() { mutableFailure.value = null }
 

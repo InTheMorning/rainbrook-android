@@ -46,8 +46,12 @@ import uniffi.musicindex_ffi.*
 @Composable
 fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Unit,
     onOpen: (Page) -> Unit, onPlay: (PageQueue) -> Unit, library: LibraryContent, feedGuid: String?,
-    onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
+    onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit,
+    onPlaylist: (List<FeedPageItem>, FeedPageView?) -> Unit) {
     val containsFeed by remember(library, feedGuid) { library.containsFeed(feedGuid.orEmpty()) }.collectAsState(false)
+    val rowModel = LocalLibraryRows.current
+    val playlistFailed = rowModel?.playlistFailure?.collectAsState()?.value == true
+    val playlistLoading = rowModel?.playlistLoading?.collectAsState()?.value == true
     val dark = isSystemInDarkTheme()
     val background = SuiteColors.value("background", dark)
     val muted = SuiteColors.value("text-muted", dark)
@@ -111,13 +115,17 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                                         else -> Unit
                                     }
                                 }
-                                UpNextMoreMenu(state.queue().isNotEmpty()) { place -> onUpNext(state.queue(), place) }
+                                UpNextMoreMenu(state.queue().isNotEmpty(), {
+                                    onPlaylist(state.queue(), state.source)
+                                }) { place -> onUpNext(state.queue(), place) }
                             }
                         }
                     }
                 }
             }
         }
+        if (playlistFailed) item { Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
+        if (playlistLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (state.state == ListState.Loading && state.rows.isEmpty()) {
             item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
@@ -158,7 +166,9 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                     LibraryTrackMenu(containsTrack, state.canAddTrack, feedGuid != null,
                         { place -> onUpNext(listOf(track), place) },
                         { state.source?.let { library.add(LibraryAddTarget.Track(track.feedGuid, track.trackGuid), it) } },
-                        { library.removeTrack(track.trackGuid) })
+                        { library.removeTrack(track.trackGuid) }, {
+                            onPlaylist(listOf(track), state.source)
+                        })
                 }
             }
         }
@@ -237,7 +247,7 @@ private fun LibraryHeaderAction(contains: Boolean, canAdd: Boolean, add: () -> U
 
 @Composable
 private fun LibraryTrackMenu(contains: Boolean, canAdd: Boolean, showsLibrary: Boolean,
-    upNext: (UpNextPlace) -> Unit, add: () -> Unit, remove: () -> Unit) {
+    upNext: (UpNextPlace) -> Unit, add: () -> Unit, remove: () -> Unit, playlist: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -245,6 +255,7 @@ private fun LibraryTrackMenu(contains: Boolean, canAdd: Boolean, showsLibrary: B
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             UpNextMenuItems(true) { expanded = false; upNext(it) }
+            DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) }, onClick = { expanded = false; playlist() })
             if (showsLibrary) DropdownMenuItem(text = { Text(stringResource(if (contains) R.string.library_remove else R.string.library_add)) },
                 enabled = contains || canAdd,
                 onClick = { expanded = false; if (contains) remove() else add() })
@@ -253,7 +264,7 @@ private fun LibraryTrackMenu(contains: Boolean, canAdd: Boolean, showsLibrary: B
 }
 
 @Composable
-private fun UpNextMoreMenu(enabled: Boolean, onUpNext: (UpNextPlace) -> Unit) {
+private fun UpNextMoreMenu(enabled: Boolean, playlist: () -> Unit, onUpNext: (UpNextPlace) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -261,6 +272,8 @@ private fun UpNextMoreMenu(enabled: Boolean, onUpNext: (UpNextPlace) -> Unit) {
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             UpNextMenuItems(enabled) { expanded = false; onUpNext(it) }
+            DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) }, enabled = enabled,
+                onClick = { expanded = false; playlist() })
         }
     }
 }

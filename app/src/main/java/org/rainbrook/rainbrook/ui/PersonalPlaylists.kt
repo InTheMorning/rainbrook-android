@@ -1,0 +1,193 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.cover.*
+import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.page.PageQueue
+import uniffi.musicindex_ffi.*
+
+val LocalPlaylistContent = compositionLocalOf<LibraryContent?> { null }
+
+@Composable
+internal fun PlaylistError(library: LibraryContent) {
+    val failed by library.playlistError.collectAsState()
+    if (failed) Text(stringResource(R.string.playlists_save_error), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewPlaylistScreen(library: LibraryContent, onBack: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(title = { Text(stringResource(R.string.new_playlist)) }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back)) }
+        })
+        OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.playlist_name)) },
+            modifier = Modifier.fillMaxWidth().padding(16.dp), singleLine = true)
+        PlaylistError(library)
+        Button(enabled = name.trim().isNotEmpty() && !saving, modifier = Modifier.padding(horizontal = 16.dp), onClick = {
+            saving = true
+            scope.launch {
+                if (library.createPlaylist(name)) { library.playlistDraft = emptyList(); onBack() }
+                saving = false
+            }
+        }) { Text(stringResource(R.string.playlist_create)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlaylistPicker(library: LibraryContent, onPage: (Page) -> Unit) {
+    val selection by library.playlistSelection.collectAsState()
+    val tracks = selection ?: return
+    val view by library.playlists.collectAsState()
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = { library.playlistSelection.value = null }) {
+        Text(stringResource(R.string.add_to_playlist), Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
+        PlaylistError(library)
+        LazyColumn {
+            item { ListItem(modifier = Modifier.clickable(enabled = !saving) {
+                library.playlistDraft = tracks
+                library.playlistSelection.value = null
+                onPage(Page.NewPlaylist)
+            }) { Text(stringResource(R.string.new_playlist)) } }
+            items(view.playlists, key = { it.id }) { playlist ->
+                ListItem(modifier = Modifier.clickable(enabled = !saving) {
+                    saving = true
+                    scope.launch {
+                        if (library.addToPlaylist(playlist.id, tracks)) library.playlistSelection.value = null
+                        saving = false
+                    }
+                }) { Text(playlist.name) }
+            }
+        }
+    }
+}
+
+@Composable
+fun PersonalPlaylistRow(playlist: PersonalPlaylist, onClick: () -> Unit) {
+    ListItem(modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = {
+            TrackArtwork(playlist.entries.firstOrNull()?.track?.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) },
+                CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
+                MarkPlaceholder(EntityColors.color(RowDotColor.PLAYLIST, androidx.compose.foundation.isSystemInDarkTheme()))
+            }
+        }, supportingContent = {
+            Column {
+                Text(pluralStringResource(R.plurals.playlist_count, playlist.entries.size, playlist.entries.size))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.lock_default), null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.your_playlist_phone))
+                }
+            }
+        }) { Text(playlist.name) }
+}
+
+private fun LibraryTrack.playItem() = FeedPageItem(feedGuid, trackGuid, title, artist, artworkUrl, audioUrl, durationSeconds)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent, onBack: () -> Unit,
+    onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
+    val view by library.playlists.collectAsState()
+    val playlist = view.playlists.find { it.id == page.id }
+    val list = rememberLazyListState()
+    var more by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var target by remember { mutableIntStateOf(0) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    fun play(index: Int) {
+        playlist?.let { onPlay(PageQueue(it.entries.map { entry -> entry.track.playItem() }, index, CoverSource.PrivateFeed, it.name)) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(title = { Text(playlist?.name ?: page.name) }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back)) }
+        }, actions = {
+            if (playlist != null) Box {
+                IconButton(onClick = { more = true }) { Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more)) }
+                DropdownMenu(more, { more = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_playlist)) }, onClick = {
+                        more = false; library.deletePlaylist(playlist)
+                    })
+                }
+            }
+        })
+        PlaylistError(library)
+        if (playlist == null) Text(stringResource(R.string.playlist_deleted), Modifier.padding(16.dp))
+        else {
+            Button(onClick = { play(0) }, enabled = playlist.entries.isNotEmpty(), modifier = Modifier.padding(16.dp)) {
+                Text(stringResource(R.string.action_play))
+            }
+            LazyColumn(state = list, modifier = Modifier.weight(1f)) {
+                itemsIndexed(playlist.entries, key = { _, entry -> entry.id }) { index, entry ->
+                    var menu by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            EntityRowContent(entry.track.title, entry.track.artist, false, entry.track.artworkUrl,
+                                RowDotColor.TRACK to false, entry.track.typeWord, entry.track.durationSeconds, coverSource = CoverSource.PrivateFeed, onClick = { play(index) })
+                        }
+                        val dragLabel = stringResource(R.string.reorder)
+                        Box(Modifier.size(48.dp).semantics { contentDescription = dragLabel }
+                            .pointerInput(entry.id, playlist.entries) {
+                                detectDragGesturesAfterLongPress(onDragStart = {
+                                    dragging = entry.id; target = index
+                                    dragY = list.layoutInfo.visibleItemsInfo.find { it.key == entry.id }?.let { it.offset + it.size / 2f } ?: 0f
+                                }, onDragCancel = { dragging = null }, onDragEnd = {
+                                    if (dragging == entry.id && target != index) library.movePlaylist(page.id, index,
+                                        if (target > index) target + 1 else target)
+                                    dragging = null
+                                }) { change, amount ->
+                                    change.consume()
+                                    dragY += amount.y
+                                    list.layoutInfo.visibleItemsInfo.find { dragY >= it.offset && dragY < it.offset + it.size }
+                                        ?.let { target = it.index }
+                                }
+                            }, contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.drag_handle_default), null,
+                                tint = if (dragging == entry.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more)) }
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) }, onClick = { menu = false; play(index) })
+                                UpNextMenuItems(true) { menu = false; onUpNext(listOf(entry.track.playItem()), it) }
+                                DropdownMenuItem(text = { Text(stringResource(R.string.move_up)) }, enabled = index > 0,
+                                    onClick = { menu = false; library.movePlaylist(page.id, index, index - 1) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.move_down)) }, enabled = index + 1 < playlist.entries.size,
+                                    onClick = { menu = false; library.movePlaylist(page.id, index, index + 2) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.remove_from_playlist)) }, onClick = {
+                                    menu = false; library.removePlaylistEntry(page.id, entry)
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

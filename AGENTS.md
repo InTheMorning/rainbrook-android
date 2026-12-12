@@ -60,7 +60,12 @@ R-ANDROID-3).
   atomically in `filesDir` (musicindex ADR 0121 R-IO-1).
 - The Library root shows the release, artist, track and public follow lists of `LibraryView` in model sequence.
   The model owns sorting and the saved filter (musicindex ADR 0128 R-QUERY-27). The Show and View selections stay
-  in `LibraryState` (ADR 0004 R-NAV-13). The app has no downloads, private feed content or personal playlist.
+  in `LibraryState` (ADR 0004 R-NAV-13). The app has no downloads and no private feed
+  content. The **Add Private Feed** page has only its title.
+- `LibraryContent` also owns one `PlaylistsModel` of the binding, and `LibraryFiles` writes `playlists.json` from
+  `SavePlaylists` (ADR 0009 R-PLAYLIST-1). **Playlists** shows the sections of `playlistsSections`. A personal
+  playlist has its page with the reorder, **Remove from Playlist** and **Delete Playlist** with the undo pill.
+  **Add to Playlist…** follows **Add to Queue** in the menus and opens a bottom sheet (R-PLAYLIST-3).
 - Each release row and track row of Search and the Library shows its library state icon in a fixed column (ADR 0006,
   musicindex ADR 0126). The app shows only the states "Not in Library" and "In Library", because it has no downloads. A
   tap on the plus reads the release page through `PageModels.readRelease` and adds the item (`LibraryRowModel`).

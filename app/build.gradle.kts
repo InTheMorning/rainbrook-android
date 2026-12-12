@@ -53,6 +53,10 @@ android {
             it.jvmArgs("--enable-native-access=ALL-UNNAMED")
             // The JVM tests load the host library of the binding and read the case file of the same revision.
             it.systemProperty("jna.library.path", ffi.dir("host").asFile.path)
+            it.systemProperty("musicindex.iphonePlaylists", ffi.file("cases/iphone-playlists-current.json").asFile.path)
+            it.inputs.file(ffi.file("cases/iphone-playlists-current.json")).withPathSensitivity(PathSensitivity.NONE)
+            it.systemProperty("musicindex.iphonePrivateLibrary", ffi.file("cases/iphone-library-private.json").asFile.path)
+            it.inputs.file(ffi.file("cases/iphone-library-private.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.iphoneQueue", ffi.file("cases/iphone-queue.json").asFile.path)
             it.inputs.file(ffi.file("cases/iphone-queue.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.amounts", ffi.file("cases/amounts.json").asFile.path)

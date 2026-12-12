@@ -31,9 +31,11 @@ import org.rainbrook.rainbrook.navigation.Page
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageScreen(page: Page, onBack: () -> Unit, library: LibraryContent) {
+    if (page == Page.NewPlaylist) { NewPlaylistScreen(library, onBack); return }
     val title = when (page) {
         Page.AddPrivateFeed -> stringResource(R.string.add_private_feed)
         Page.NewPlaylist -> stringResource(R.string.new_playlist)
+        is Page.PersonalPlaylist -> page.name
         is Page.Release -> page.title
         is Page.Playlist -> page.title
         is Page.Curator -> page.name

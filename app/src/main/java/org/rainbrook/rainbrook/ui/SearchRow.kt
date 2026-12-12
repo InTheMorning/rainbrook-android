@@ -71,6 +71,7 @@ fun EntityRow(
     onClick: () -> Unit,
 ) {
     val model = LocalLibraryRows.current
+    val playlists = LocalPlaylistContent.current
     val saved = model?.saved?.collectAsState()?.value
     val contents = model?.views?.collectAsState()?.value
     val canQueue = when (item) {
@@ -93,6 +94,15 @@ fun EntityRow(
                         menu = false
                         if (item != null) model?.upNext(item, place)
                     }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) }, enabled = canQueue, onClick = {
+                        menu = false
+                        val tracks = when (item) {
+                            is LibraryItem.Release -> contents?.releases?.find { it.feedGuid == item.feedGuid }?.tracks.orEmpty()
+                            is LibraryItem.Track -> contents?.allTracks?.filter { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }.orEmpty()
+                            null -> emptyList()
+                        }
+                        if (tracks.isNotEmpty()) playlists?.playlistSelection?.value = tracks
+                    })
                     DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) }, onClick = {
                         menu = false
                         if (item != null) model?.remove(item)
@@ -118,6 +128,7 @@ internal fun EntityRowContent(
     state: LibraryItemState? = null,
     stateClick: (() -> Unit)? = null,
     stateMenu: @Composable () -> Unit = {},
+    coverSource: CoverSource = CoverSource.Index,
     onClick: () -> Unit,
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
@@ -132,7 +143,7 @@ internal fun EntityRowContent(
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
-            TrackArtwork(imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
+            TrackArtwork(imageUrl?.let { Cover(it, coverSource) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
                 if (color != null) MarkPlaceholder(color)
                 else Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant))
             }

@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.library
 
+import java.util.UUID
+import java.io.IOException
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
@@ -73,11 +75,21 @@ class LibraryContent(
     private val model = LibraryModel.withBaseUrl(NODE_BASE_URL)
     private val runner = ListRunner(LibraryBinding(model,
         files, unixSeconds), http, clock, viewModelScope, events, io)
+    private val playlistsModel = PlaylistsModel()
+    private val playlistState = MutableStateFlow(playlistsModel.view())
+    val playlists = playlistState.asStateFlow()
+    private val snapshotState = MutableStateFlow(playlistsModel.snapshot())
+    val playlistSnapshot = snapshotState.asStateFlow()
+    private val playlistErrorState = MutableStateFlow(false)
+    val playlistError = playlistErrorState.asStateFlow()
+    val playlistSelection = MutableStateFlow<List<LibraryTrack>?>(null)
+    var playlistDraft: List<LibraryTrack> = emptyList()
     private val pillModel = PillModel()
     private val pillState = MutableStateFlow<Pill?>(null)
     val pill: StateFlow<Pill?> = pillState.asStateFlow()
     private sealed interface Kept {
         data class Library(val view: LibraryView) : Kept
+        data class Playlists(val snapshot: PlaylistsSnapshot) : Kept
         data class UpNext(val items: List<IndexedQueueItem>) : Kept
         data class Station(val deletion: StationDeletion) : Kept
     }
@@ -103,7 +115,8 @@ class LibraryContent(
 
     init {
         viewModelScope.launch {
-            val bytes = withContext(io) { files.readLibrary() to files.readFollows() }
+            val bytes = withContext(io) { Triple(files.readLibrary(), files.readFollows(), files.readPlaylists()) }
+            withContext(events) { playlistsModel.update(PlaylistsEvent.Load(bytes.third)); publishPlaylists() }
             runner.send(LibraryEvent.Load(bytes.first, bytes.second))
             loaded.complete(Unit)
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) runner.pause()
@@ -121,6 +134,62 @@ class LibraryContent(
 
     private fun send(event: LibraryEvent) {
         viewModelScope.launch { loaded.await(); runner.send(event) }
+    }
+
+    private fun publishPlaylists() {
+        playlistState.value = playlistsModel.view()
+        snapshotState.value = playlistsModel.snapshot()
+    }
+
+    private fun savePlaylistChange(change: () -> List<PlaylistsEffect>): Boolean {
+        return try {
+            val effects = change()
+            effects.forEach { effect -> when (effect) {
+                is PlaylistsEffect.SavePlaylists -> files.savePlaylists(effect.json)
+            } }
+            publishPlaylists()
+            playlistErrorState.value = false
+            effects.isNotEmpty()
+        } catch (_: IOException) {
+            playlistFailed()
+            false
+        } catch (_: LibraryBindingException) {
+            playlistFailed()
+            false
+        }
+    }
+
+    private fun playlistFailed() {
+        playlistsModel.update(PlaylistsEvent.Load(runCatching { files.readPlaylists() }.getOrNull()))
+        publishPlaylists()
+        playlistErrorState.value = true
+    }
+
+    private suspend fun changePlaylist(event: PlaylistsEvent, removal: Removal? = null): Boolean = withContext(events) {
+        loaded.await()
+        val before = playlistsModel.snapshot()
+        if (savePlaylistChange { playlistsModel.update(event) }) {
+            if (removal != null) {
+                updatePill(PillEvent.Removed(++removalNumber, removal, undoTime(), clock().toULong()), views.value)
+                kept = Kept.Playlists(before)
+            } else updatePill(PillEvent.Action, views.value)
+            true
+        } else false
+    }
+
+    private fun entries(tracks: List<LibraryTrack>) = tracks.map { PersonalPlaylistEntry(UUID.randomUUID().toString(), it) }
+    suspend fun createPlaylist(name: String): Boolean = changePlaylist(PlaylistsEvent.Create(
+        UUID.randomUUID().toString(), name, entries(playlistDraft), System.currentTimeMillis().toULong()))
+    suspend fun addToPlaylist(id: String, tracks: List<LibraryTrack>): Boolean =
+        changePlaylist(PlaylistsEvent.Add(id, entries(tracks)))
+    fun movePlaylist(id: String, from: Int, to: Int) {
+        viewModelScope.launch { changePlaylist(PlaylistsEvent.Move(id, listOf(from.toUInt()), to.toUInt())) }
+    }
+    fun removePlaylistEntry(id: String, entry: PersonalPlaylistEntry) {
+        viewModelScope.launch { changePlaylist(PlaylistsEvent.Remove(id, listOf(entry.id)), Removal(RemovedItem.TRACK, entry.track.title, 1u)) }
+    }
+    fun deletePlaylist(playlist: PersonalPlaylist) {
+        viewModelScope.launch { changePlaylist(PlaylistsEvent.Delete(playlist.id), Removal(RemovedItem.PLAYLIST, playlist.name, 1u)) }
     }
 
     fun readFollowedFeeds(refresh: Boolean = false) {
@@ -157,6 +226,10 @@ class LibraryContent(
         val end = pillModel.update(event)
         val restore = if (end is UndoEnd.PutBack) when (val value = kept) {
             is Kept.Library -> restoreEvents(value.view, now)
+            is Kept.Playlists -> {
+                savePlaylistChange { playlistsModel.restore(value.snapshot) }
+                emptyList()
+            }
             is Kept.Station -> {
                 viewModelScope.launch(Dispatchers.Main.immediate) { restoreStation(value.deletion) }
                 emptyList()
@@ -259,6 +332,7 @@ class LibraryContent(
             pillTimer?.cancel()
             kept = null
             pillModel.close()
+            playlistsModel.close()
         }
     }
 }

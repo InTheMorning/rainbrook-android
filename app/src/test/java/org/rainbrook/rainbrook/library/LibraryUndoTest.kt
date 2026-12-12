@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.library
 
 import androidx.lifecycle.*
 import java.io.File
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,12 +22,14 @@ class LibraryUndoTest {
     }
     private fun TestScope.withLibrary(time: UndoPillTime = UndoPillTime.Usual,
         restoreUpNext: (List<IndexedQueueItem>) -> Unit = {},
+        playlists: Boolean = false,
         test: TestScope.(LibraryContent, LibraryFiles, Owner) -> Unit) {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val owner = Owner()
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
         val files = LibraryFiles(temporary.newFolder())
+        if (playlists) files.savePlaylists(File(requireNotNull(System.getProperty("musicindex.iphonePlaylists"))).readBytes())
         LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
             LibraryModel().use { model ->
@@ -203,6 +206,57 @@ class LibraryUndoTest {
             advanceTimeBy(3000)
             runCurrent()
             assertNull(library.pill.value)
+        }
+    }
+
+    @Test fun playlistRemovalAndDeletionUndoThroughTheSharedPill() = runTest {
+        withLibrary(playlists = true) { library, files, _ ->
+            val before = library.playlists.value
+            val playlist = before.playlists.first()
+            library.removePlaylistEntry(playlist.id, playlist.entries.first())
+            runCurrent()
+            assertTrue(library.playlists.value.playlists.first().entries.isEmpty())
+            val undo = requireNotNull(library.pill.value?.undo)
+            library.undo(undo)
+            runCurrent()
+            assertEquals(before, library.playlists.value)
+            PlaylistsModel().use { stored ->
+                stored.update(PlaylistsEvent.Load(files.readPlaylists()))
+                assertEquals(before, stored.view())
+            }
+            library.deletePlaylist(playlist)
+            runCurrent()
+            assertTrue(library.playlists.value.playlists.isEmpty())
+            library.undo(requireNotNull(library.pill.value?.undo))
+            runCurrent()
+            assertEquals(before, library.playlists.value)
+        }
+    }
+
+    @Test fun invalidPlaylistTrackRestoresTheStoredViewAndShowsFailure() = runTest {
+        withLibrary(playlists = true) { library, files, _ ->
+            val before = library.playlists.value
+            val bytes = files.readPlaylists()
+            val playlist = before.playlists.first()
+            launch { assertFalse(library.addToPlaylist(playlist.id,
+                listOf(playlist.entries.first().track.copy(valueBlocks = "{")))) }
+            runCurrent()
+            assertEquals(before, library.playlists.value)
+            assertArrayEquals(bytes, files.readPlaylists())
+            assertTrue(library.playlistError.value)
+            assertNull(library.pill.value)
+        }
+    }
+
+    @Test fun playlistWriteFailureDoesNotPublishTheUnsavedPlaylist() = runTest {
+        withLibrary { library, _, _ ->
+            val folder = temporary.root.listFiles()!!.single()
+            assertTrue(File(folder, "playlists.json").mkdir())
+            launch { assertFalse(library.createPlaylist("Unsaved")) }
+            runCurrent()
+            assertTrue(library.playlistError.value)
+            assertTrue(library.playlists.value.playlists.isEmpty())
+            assertTrue(File(folder, "playlists.json").isDirectory)
         }
     }
 

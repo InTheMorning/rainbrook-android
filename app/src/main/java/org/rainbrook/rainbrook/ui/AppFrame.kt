@@ -191,8 +191,9 @@ fun AppFrame(
                             val model = pageModels.model(page)
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
-                                { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext)
+                                { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext, rowModel::playlist)
                         }
+                        is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent)
@@ -274,8 +275,9 @@ fun AppFrame(
         },
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<Layer>()),
     )
-    CompositionLocalProvider(LocalLibraryRows provides rowModel) {
+    CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent) {
         NavDisplay(entries = outerEntries, onBack = onBack)
+        PlaylistPicker(libraryContent) { nav = nav.push(it) }
         if (nav.playerOpen && upNextOpen) UpNextSheet(queue, { upNextOpen = false }, { event ->
             val result = PlaybackCenter.queue(event)
             if (result is QueueResult.Removed) libraryContent.removedFromUpNext(result.items)
