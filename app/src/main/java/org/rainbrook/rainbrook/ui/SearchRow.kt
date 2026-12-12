@@ -216,7 +216,8 @@ fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> 
         try { uniffi.musicindex_ffi.privateReleaseRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
     } else null
     EntityRow(text?.title ?: row.title, text?.secondLine ?: row.artist, false, row.artworkUrl, RowDotColor.FEED to false,
-        row.typeWord, null, item = LibraryItem.Release(row.feedGuid), coverSource = keyCoverSource(row.feedGuid),
+        // The crate second line of a private row holds the type word.
+        if (text == null) row.typeWord else null, null, item = LibraryItem.Release(row.feedGuid), coverSource = keyCoverSource(row.feedGuid),
         privateMark = text?.mark, onClick = onClick)
 }
 
@@ -226,7 +227,7 @@ fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onPlay: (() -> Unit
         try { uniffi.musicindex_ffi.privateTrackRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
     } else null
     EntityRow(text?.title ?: row.title, text?.secondLine ?: listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
-        RowDotColor.TRACK to false, row.typeWord, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid),
+        RowDotColor.TRACK to false, if (text == null) row.typeWord else null, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid),
         coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark, onPlay = onPlay, onClick = onClick)
 }
 
