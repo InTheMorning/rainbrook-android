@@ -279,6 +279,24 @@ class LibraryCasesTest {
         runAdds(JSONObject(File(requireNotNull(file.parentFile), "library-read-add-cases.json").readText()).getJSONArray("add_cases").objects())
     }
 
+    // The Playlists segment shows the note of a public row as its second line (LibraryRoot).
+    // A placeholder release artist gives no note (musicindex ADR 0122 R-CLIENT-3 item 2).
+    @Test fun publicPlaylistRowWithPlaceholderArtistHasNoNote() {
+        val file = File(requireNotNull(System.getProperty("musicindex.libraryCases")))
+        val root = requireNotNull(file.parentFile)
+        val case = JSONObject(File(root, "library-public-cases.json").readText()).getJSONArray("cases").objects()
+            .single { it.getString("name") == "Public playlist rows get no Unknown artist" }
+        LibraryModel.withBaseUrl("https://node.example").use { model ->
+            PlaylistsModel().use { playlists ->
+                case.getJSONArray("steps").objects().forEach { model.update(event(it.getJSONObject("event"), root)) }
+                val view = model.view()
+                val sections = playlistsSections(playlists.snapshot(), view, view.lists.sorts[LibrarySegment.Playlists.listIndex])
+                val notes = sections.publicRows.associate { it.follow.key to it.note }
+                assertEquals(mapOf("p2" to null, "p1" to "Real Curator"), notes)
+            }
+        }
+    }
+
     @Test fun sharedTrackCases() {
         val cases = JSONObject(File(requireNotNull(System.getProperty("musicindex.libraryTrackCases"))).readText()).getJSONArray("cases").objects()
         for (case in cases) {
