@@ -152,4 +152,15 @@ class NavStateTest {
         assertEquals(diagnostics, log.back().state)
     }
 
+    @Test fun stationEditorKeepsTheLiveStackAndSavedId() {
+        val editor = Page.StationEditor("station")
+        val opened = NavState().push(editor)
+        val restored = NavState.decode(opened.encode())
+        assertEquals(opened, restored)
+        assertEquals(listOf(Page.Root(Destination.Live), editor), restored.stacks.getValue(Destination.Live))
+        assertEquals(NavState(), restored.back().state)
+        val add = NavState().push(Page.StationEditor(null))
+        assertEquals(add, NavState.decode(add.encode()))
+    }
+
 }

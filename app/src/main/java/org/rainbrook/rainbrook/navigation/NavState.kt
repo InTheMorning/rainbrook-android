@@ -7,6 +7,7 @@ enum class Destination {
 }
 
 sealed interface Page {
+    data class StationEditor(val id: String?) : Page
     data object AddPrivateFeed : Page
     data object NewPlaylist : Page
     data object Playback : Page
@@ -85,6 +86,7 @@ data class NavState(
                     Page.Diagnostics -> add("diagnostics")
                     Page.Playback -> add("playback")
                     Page.PlaybackLog -> add("playbackLog")
+                    is Page.StationEditor -> { add("stationEditor"); add(page.id.orEmpty()) }
                     is Page.Root -> { add("root"); add(page.destination.name) }
                     is Page.Release -> { add("release"); add(page.feedGuid); add(page.title) }
                     is Page.Playlist -> { add("playlist"); add(page.feedGuid); add(page.title) }
@@ -113,6 +115,7 @@ data class NavState(
                         "diagnostics" -> Page.Diagnostics
                         "playback" -> Page.Playback
                         "playbackLog" -> Page.PlaybackLog
+                        "stationEditor" -> Page.StationEditor(iterator.next().ifEmpty { null })
                         "root" -> Page.Root(Destination.valueOf(iterator.next()))
                         "release" -> Page.Release(iterator.next(), iterator.next())
                         "playlist" -> Page.Playlist(iterator.next(), iterator.next())

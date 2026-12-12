@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook
 
 import org.rainbrook.rainbrook.cover.*
 import org.rainbrook.rainbrook.player.*
+import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
 import androidx.media3.common.C
 import android.os.Handler
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var track by mutableStateOf<ShownTrack?>(null)
-    private var station by mutableStateOf(Station.all.first())
+    private var station by mutableStateOf("")
     private var mediaId by mutableStateOf<String?>(null)
     private var sourceLoaded by mutableStateOf(false)
     private var stationSource by mutableStateOf(true)
@@ -62,7 +63,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PlaybackCenter.initialize(this)
-        station = PlaybackCenter.station
+        StationsModel.initialize(this)
+        station = StationsModel.shared.selected?.name.orEmpty()
         enableEdgeToEdge()
         // After the end of the process, the system sends the old intent again. Do not open the player again.
         if (savedInstanceState == null) readPlayerIntent(intent)
@@ -82,7 +84,7 @@ class MainActivity : ComponentActivity() {
                     stationSource = stationSource,
                     playerRequest = playerRequest,
                     onPlayerRequestHandled = { playerRequest = false },
-                    onStation = ::onStation,
+                    onStation = ::play,
                     onMainAction = ::onMainAction,
                     onPlayQueue = ::playQueue,
                 )
@@ -134,8 +136,8 @@ class MainActivity : ComponentActivity() {
     private fun update(player: Player) {
         mediaId = player.currentMediaItem?.mediaId
         sourceLoaded = player.currentMediaItem != null
-        stationSource = !sourceLoaded || Station.byId(player.currentMediaItem?.mediaId) != null
-        Station.byId(player.currentMediaItem?.mediaId)?.let { station = it }
+        stationSource = !sourceLoaded || isStationItem(player.currentMediaItem)
+        player.currentMediaItem?.mediaMetadata?.extras?.getString(STATION_NAME)?.let { station = it }
         state = playbackState(player)
         source = transportSource(player)
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
@@ -149,14 +151,6 @@ class MainActivity : ComponentActivity() {
         track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_SHOWN_TRACK) == true) {
             metadata.shownTrack()
         } else null
-    }
-
-    /** Rainbrook ADR 0017: a tap on a station selects it and starts its playback. */
-    private fun onStation(selected: Station) {
-        if (Station.byId(controller?.currentMediaItem?.mediaId) == selected && (screen.control != MainControl.PLAY)) return
-        station = selected
-        PlaybackCenter.station = selected
-        play(selected)
     }
 
     private fun onMainAction() {
@@ -174,7 +168,7 @@ class MainActivity : ComponentActivity() {
                         player.setMediaItem(queueMediaItem(saved.current!!), (saved.resumeSeconds * 1000).toLong())
                         player.prepare()
                         player.play()
-                    } else play(station)
+                    } else StationsModel.shared.selected?.let { StationsModel.shared.play(it.id, ::play) }
                 }
             }
         }
@@ -216,9 +210,10 @@ class MainActivity : ComponentActivity() {
         player.play()
     }
 
-    private fun play(station: Station) {
+    private fun play(play: StationPlay) {
         val player = controller ?: return
-        player.setMediaItem(stationMediaItem(station))
+        station = StationsModel.shared.views.value.rows.find { it.id == play.id }?.name.orEmpty()
+        player.setMediaItem(stationMediaItem(play, station))
         player.prepare()
         player.play()
     }

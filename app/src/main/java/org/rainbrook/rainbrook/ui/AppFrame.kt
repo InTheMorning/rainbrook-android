@@ -46,11 +46,11 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
 import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.TransportSource
 import org.rainbrook.rainbrook.R
-import org.rainbrook.rainbrook.Station
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryRowModel
@@ -85,7 +85,7 @@ private fun Destination.icon(selected: Boolean): Int = when (this) {
 
 @Composable
 fun AppFrame(
-    station: Station,
+    station: String,
     state: PlayerScreenView,
     source: TransportSource,
     duration: Double?,
@@ -98,7 +98,7 @@ fun AppFrame(
     stationSource: Boolean,
     playerRequest: Boolean,
     onPlayerRequestHandled: () -> Unit,
-    onStation: (Station) -> Unit,
+    onStation: (StationPlay) -> Unit,
     onMainAction: () -> Unit,
     onPlayQueue: (PageQueue) -> Unit,
 ) {
@@ -120,9 +120,9 @@ fun AppFrame(
         SearchModel.create(savedFilter.text) { libraryContent.search(it) }
     } })
     libraryContent = viewModel(factory = viewModelFactory { initializer {
-        LibraryContent.create(context, savedFilter.text, searchModel.options) {
-            PlaybackCenter.queue(QueueEvent.RestoreUpNext(it))
-        }
+        LibraryContent.create(context, savedFilter.text, searchModel.options,
+            restoreUpNext = { PlaybackCenter.queue(QueueEvent.RestoreUpNext(it)) },
+            restoreStation = { StationsModel.shared.send(StationEvent.Restore(it)) })
     } })
     val pill by libraryContent.pill.collectAsState()
     val view = LocalView.current
@@ -131,7 +131,10 @@ fun AppFrame(
         pill?.takeIf { libraryContent.firstShow(it.number) }?.let { view.announceForAccessibility(it.text) }
     }
     val mainAction: () -> Unit = { libraryContent.action(); onMainAction() }
-    val selectStation: (Station) -> Unit = { libraryContent.action(); onStation(it) }
+    val selectStation: (StationRow) -> Unit = {
+        libraryContent.action()
+        StationsModel.shared.play(it.id, onStation, select = true)
+    }
     val playQueue: (PageQueue) -> Unit = { libraryContent.action(); onPlayQueue(it) }
     val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create(searchModel.options, savedFilter.text) } })
     val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
@@ -159,7 +162,8 @@ fun AppFrame(
                 NavEntry(page, contentKey = "${destination.name}:$page") {
                     when (page) {
                         is Page.Root -> when (page.destination) {
-                            Destination.Live -> LiveRoot(station, lists.getValue(Destination.Live), selectStation)
+                            Destination.Live -> LiveRoot(StationsModel.shared, lists.getValue(Destination.Live), selectStation,
+                                { nav = nav.push(Page.StationEditor(it)) }, libraryContent::removedStation)
                             Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) })
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText,
@@ -175,6 +179,7 @@ fun AppFrame(
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
                                 { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext)
                         }
+                        is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)

@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.MainControl
 import org.rainbrook.rainbrook.R
-import org.rainbrook.rainbrook.Station
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 @Composable
@@ -36,7 +35,7 @@ fun MainControl(state: PlayerScreenView, onMainAction: () -> Unit) {
 }
 
 @Composable
-fun MiniPlayer(station: Station, state: PlayerScreenView, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true) {
+fun MiniPlayer(station: String, state: PlayerScreenView, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -46,7 +45,7 @@ fun MiniPlayer(station: Station, state: PlayerScreenView, track: ShownTrack?, on
             ) {
                 TrackArtwork(track?.cover, CoverUse.Playback, size = 48.dp)
                 Column {
-                    Text(if (stationSource) track?.title?.takeIf { it.isNotBlank() } ?: station.name else track?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (stationSource) track?.title?.takeIf { it.isNotBlank() } ?: station else track?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     track?.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }

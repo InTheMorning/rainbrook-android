@@ -26,8 +26,13 @@ R-ANDROID-3).
   gives each ICY text and each relay state to the `DisplaySession` of the crate `musicindex-stream`. The crate selects
   the lines (Rainbrook ADR 0011). The service keeps the timer of each wait and sends the fire back. The app has no
   Kotlin rule for the relay display and no Kotlin parser for ICY text, ID3 text or a playlist.
-- `Station.all` is the one station list: the HeyCitizen Icecast stream and the HLS test station (task hls-001). A
-  tap on a station selects it and starts its playback. Each station has its relay address.
+- `StationsModel` keeps the `StationList` of the crate (ADR 0008 R-LIVE-3 to R-LIVE-5). `StationStore` writes it to
+  the key `rainbrook.stations`. With no stored list, it adds the HeyCitizen Icecast stream and the HLS test station as
+  typed stations. The Live root shows the station list, **Add Station**, the station editor and **Delete Station**
+  with the undo pill.
+- A tap on a station selects it and plays the first stream of the crate play result. The
+  `trackInfo` of a typed station gives the relay event. A station from a feed plays with no relay event. The live
+  value of a station from a feed and the segments of the Live tab are open (ADR 0008).
 - For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the
   variant with the Medium maximum, and an HLS item starts 30 seconds behind the live edge (Rainbrook ADR 0020). The
   app has no quality or HLS buffer setting.

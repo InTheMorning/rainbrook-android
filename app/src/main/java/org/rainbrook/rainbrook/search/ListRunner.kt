@@ -291,3 +291,32 @@ class RecentTracksBinding(private val list: RecentTracksList) : ListBinding<Rece
     override fun resumed(nowMs: ULong) = RecentTracksEvent.AppResumed(nowMs)
     override fun isClosed(event: RecentTracksEvent) = event == RecentTracksEvent.Closed
 }
+
+class StationListBinding(
+    private val list: StationList,
+    private val store: org.rainbrook.rainbrook.station.StationStore,
+    private val now: () -> Long,
+    private val result: (StationEvent, StationResult) -> Unit,
+) : ListBinding<StationEvent, StationListView> {
+    override fun update(event: StationEvent): List<ListEffect> {
+        val timed = when (event) {
+            is StationEvent.Open -> StationEvent.Open(now().toULong())
+            is StationEvent.Play -> StationEvent.Play(event.id, now().toULong())
+            is StationEvent.Clock -> StationEvent.Clock(now().toULong())
+            else -> event
+        }
+        val value = list.update(timed)
+        if (value.changed) store.save(list)
+        result(timed, value)
+        return value.effects
+    }
+    override fun view() = list.view()
+    override fun close() = list.close()
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        StationEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = StationEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = StationEvent.Clock(nowMs)
+    override fun paused() = StationEvent.Clock(now().toULong())
+    override fun resumed(nowMs: ULong) = StationEvent.Open(nowMs)
+    override fun isClosed(event: StationEvent) = false
+}

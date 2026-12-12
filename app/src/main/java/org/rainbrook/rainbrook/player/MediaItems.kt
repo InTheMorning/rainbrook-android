@@ -5,7 +5,11 @@ package org.rainbrook.rainbrook.player
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import org.rainbrook.rainbrook.Station
+import android.os.Bundle
+import uniffi.musicindex_ffi.StationPlay
+import uniffi.musicindex_ffi.RelayEvent
+import uniffi.musicindex_ffi.RelayParseException
+import uniffi.musicindex_ffi.parseRelayEvent
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverExtras
 import uniffi.musicindex_ffi.QueueItem
@@ -18,7 +22,24 @@ fun queueMediaItem(item: QueueItem): MediaItem = MediaItem.Builder()
         .setArtworkUri(item.imageUrl?.toUri()).setExtras(coverExtras(CoverSource.Index)).build())
     .build()
 
-fun stationMediaItem(station: Station): MediaItem = MediaItem.Builder()
-    .setMediaId(station.id)
-    .setMediaMetadata(MediaMetadata.Builder().setTitle(station.name).setArtist("Rainbrook").build())
+const val STATION_ITEM = "org.rainbrook.rainbrook.STATION_ITEM"
+const val STATION_NAME = "org.rainbrook.rainbrook.STATION_NAME"
+const val TRACK_INFO = "org.rainbrook.rainbrook.TRACK_INFO"
+
+fun stationMediaItem(play: StationPlay, name: String): MediaItem = MediaItem.Builder()
+    .setMediaId(play.id)
+    .setUri(play.streams.first())
+    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(play.streams.first().toUri()).build())
+    .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist("Rainbrook").setExtras(Bundle().apply {
+        putBoolean(STATION_ITEM, true)
+        putString(STATION_NAME, name)
+        putString(TRACK_INFO, play.trackInfo)
+    }).build())
     .build()
+
+fun isStationItem(item: MediaItem?): Boolean = item?.mediaMetadata?.extras?.getBoolean(STATION_ITEM) == true
+
+/** An empty address or an address that the crate refuses gives no relay event, so the lines come from the ICY text. */
+fun stationRelayEvent(item: MediaItem): RelayEvent? = item.mediaMetadata.extras?.getString(TRACK_INFO)
+    ?.takeIf { it.isNotBlank() }
+    ?.let { address -> try { parseRelayEvent(address) } catch (_: RelayParseException) { null } }

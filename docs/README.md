@@ -14,5 +14,6 @@ ADR has a `- Bar:` line or a `- Supersedes:` line.
 | [ADR 0005](adr/0005-the-saved-filter-setting.md) | The saved filter setting | accepted |
 | [ADR 0006](adr/0006-the-state-icons-come-from-material-symbols.md) | The state icons come from Material Symbols | accepted |
 | [ADR 0007](adr/0007-a-removal-shows-the-undo-pill.md) | A removal from the Library shows the undo pill | accepted |
+| [ADR 0008](adr/0008-the-live-tab-has-three-segments-and-stations-from-a-feed.md) | The Live tab has three segments and stations from a feed | accepted |
 
 The archive `adr/archive/` holds the superseded decisions. Read them for research only.

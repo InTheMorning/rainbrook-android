@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
+import org.rainbrook.rainbrook.search.NODE_BASE_URL
 import org.rainbrook.rainbrook.search.LibraryBinding
 import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.ListRunner
@@ -46,10 +47,12 @@ class LibraryContent(
     options: StateFlow<NodeOptions?>,
     private val undoTime: () -> UndoPillTime = { UndoPillTime.Usual },
     private val restoreUpNext: (List<IndexedQueueItem>) -> Unit = {},
+    private val restoreStation: (StationDeletion) -> Unit = {},
 ) : ViewModel() {
     companion object {
         fun create(context: Context, savedFilter: StateFlow<String>, options: StateFlow<NodeOptions?>,
-            restoreUpNext: (List<IndexedQueueItem>) -> Unit): LibraryContent {
+            restoreUpNext: (List<IndexedQueueItem>) -> Unit,
+            restoreStation: (StationDeletion) -> Unit = {}): LibraryContent {
             val transport = HttpUrlConnectionTransport()
             return LibraryContent(LibraryFiles(context.filesDir),
                 listHttp(transport),
@@ -63,11 +66,11 @@ class LibraryContent(
                             10000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toULong())
                         else -> UndoPillTime.Usual
                     }
-                }, restoreUpNext)
+                }, restoreUpNext, restoreStation)
         }
     }
 
-    private val model = LibraryModel.withBaseUrl("https://api.musicindex.org")
+    private val model = LibraryModel.withBaseUrl(NODE_BASE_URL)
     private val runner = ListRunner(LibraryBinding(model,
         files, unixSeconds), http, clock, viewModelScope, events, io)
     private val pillModel = PillModel()
@@ -76,6 +79,7 @@ class LibraryContent(
     private sealed interface Kept {
         data class Library(val view: LibraryView) : Kept
         data class UpNext(val items: List<IndexedQueueItem>) : Kept
+        data class Station(val deletion: StationDeletion) : Kept
     }
     private var kept: Kept? = null
     private var removalNumber = 0uL
@@ -145,6 +149,10 @@ class LibraryContent(
         val end = pillModel.update(event)
         val restore = if (end is UndoEnd.PutBack) when (val value = kept) {
             is Kept.Library -> restoreEvents(value.view, now)
+            is Kept.Station -> {
+                viewModelScope.launch(Dispatchers.Main.immediate) { restoreStation(value.deletion) }
+                emptyList()
+            }
             is Kept.UpNext -> {
                 viewModelScope.launch(Dispatchers.Main.immediate) { restoreUpNext(value.items) }
                 emptyList()
@@ -179,6 +187,21 @@ class LibraryContent(
                     Removal(RemovedItem.TRACK, items.first().item.title, items.size.toUInt()),
                     undoTime(), clock().toULong()), after)
                 kept = Kept.UpNext(items)
+            }
+        }
+    }
+
+    fun removedStation(deletion: StationDeletion) {
+        val name = when (val source = deletion.station.source) {
+            is StationSource.Typed -> source.name
+            is StationSource.Feed -> source.title
+        }
+        viewModelScope.launch {
+            loaded.await()
+            runner.send({ emptyList() }) { _, after ->
+                updatePill(PillEvent.Removed(++removalNumber,
+                    Removal(RemovedItem.STATION, name, 1u), undoTime(), clock().toULong()), after)
+                kept = Kept.Station(deletion)
             }
         }
     }

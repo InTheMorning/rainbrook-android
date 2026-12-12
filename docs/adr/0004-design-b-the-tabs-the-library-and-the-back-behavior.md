@@ -9,6 +9,7 @@
   **Playback** and the page **Playback log**. The orchestrator brief of the queue and player screens asked for them.
 - Owner: operator
 - Changed by: [ADR 0005](0005-the-saved-filter-setting.md)
+- Changed by: [ADR 0008](0008-the-live-tab-has-three-segments-and-stations-from-a-feed.md)
 - Supersedes: [ADR 0003](archive/0003-the-navigation-the-player-and-the-back-behavior.md). This record restates each
   live rule of ADR 0003 with the destinations of design B. The class line of ADR 0003 tells to supersede it when the
   app gets a different set of top-level destinations.
@@ -174,6 +175,9 @@ These conditions apply to each step:
    applies.
 
 ### R-NAV-10: The Live root
+
+ADR 0008 changes this rule. ADR 0008 R-LIVE-1 to R-LIVE-3 give the segments and the station list of the Live root.
+Item 2 stays.
 
 1. The **Stations** section of the **Live** root has one row for each station. A row shows the name of the station.
    A mark shows the selected station. A tap on a row selects the station and plays it (Rainbrook ADR 0040 item 6).

@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import uniffi.musicindex_ffi.RowDotColor
 
 object EntityColors {
+    fun live(dark: Boolean): Color = Color(if (dark) 0xFFFF453A else 0xFFD70015)
+
     const val dotSize = 8f
     const val ringWidth = 1.5f
 

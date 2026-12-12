@@ -23,6 +23,8 @@ import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import uniffi.musicindex_ffi.*
 
+const val NODE_BASE_URL = "https://api.musicindex.org"
+
 class SearchModel(
     http: ListHttp,
     private val clock: () -> Long,
@@ -42,7 +44,7 @@ class SearchModel(
         }
     }
 
-    private val base = "https://api.musicindex.org"
+    private val base = NODE_BASE_URL
     private val defaults = nodeOptions(0u, ByteArray(0))
     private val optionsState = MutableStateFlow<NodeOptions?>(null)
     val options = optionsState.asStateFlow()

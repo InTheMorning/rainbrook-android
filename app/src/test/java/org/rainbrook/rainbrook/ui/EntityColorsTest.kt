@@ -12,6 +12,8 @@ class EntityColorsTest {
         listOf("dark" to EntityColors.darkValues, "light" to EntityColors.lightValues).forEach { (theme, values) ->
             assertEquals(message, RowDotColor.entries.toSet(), values.keys)
             val colors = tokens.getJSONObject("entity").getJSONObject(theme)
+            val live = colors.getString("live").removePrefix("#").toLong(16) or 0xFF000000L
+            assertEquals(androidx.compose.ui.graphics.Color(live), EntityColors.live(theme == "dark"))
             RowDotColor.entries.forEach { dot ->
                 val expected = colors.getString(dot.name.lowercase()).removePrefix("#").toLong(16) or 0xFF000000L
                 assertEquals(message, expected, values.getValue(dot))

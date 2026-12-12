@@ -7,7 +7,6 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.rainbrook.rainbrook.Station
 import org.rainbrook.rainbrook.library.AtomicFiles
 import uniffi.musicindex_ffi.*
 
@@ -26,7 +25,6 @@ object PlaybackCenter {
     val log = logState.asStateFlow()
     private val actionState = MutableStateFlow(QueueEndAction.STOP)
     val endAction = actionState.asStateFlow()
-    var station: Station = Station.all.first()
 
     fun initialize(context: Context) {
         checkMainThread()

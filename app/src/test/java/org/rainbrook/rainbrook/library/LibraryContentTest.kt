@@ -137,4 +137,38 @@ class LibraryContentTest {
         }
     }
 
+    @Test fun stationPillRestoresBothSourceKindsThroughTheCallback() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val store = ViewModelStore()
+        val restored = mutableListOf<StationDeletion>()
+        val model = LibraryContent(LibraryFiles(temporary.root), { _, _, _ -> HttpResult(200, "{}".toByteArray()) },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
+            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null), restoreStation = { restored.add(it) })
+        store.put("library", model)
+        try {
+            StationList("https://node.example").use { stations ->
+                stations.update(StationEvent.AddTyped("typed", "Typed", "https://stream.example/live", "", ""))
+                stations.update(StationEvent.AddFeed("feed", "f", MediumGroup.PODCAST, "live", "Feed", null))
+                listOf("typed" to "Typed", "feed" to "Feed").forEach { (id, name) ->
+                    val deletion = stations.update(StationEvent.Delete(id)).deletion!!
+                    model.removedStation(deletion)
+                    runCurrent()
+                    val pill = model.pill.value!!
+                    assertTrue(pill.text.contains(name))
+                    model.undo(pill.number)
+                    runCurrent()
+                    assertEquals(deletion, restored.last())
+                    assertNull(model.pill.value)
+                }
+            }
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
 }

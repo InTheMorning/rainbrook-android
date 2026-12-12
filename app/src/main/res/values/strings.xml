@@ -120,4 +120,17 @@
     <string name="playback_log">Playback log</string>
     <string name="no_events">No events yet.</string>
     <string name="share">Share</string>
+    <string name="add_station">Add Station</string>
+    <string name="edit_station">Edit Station</string>
+    <string name="edit_station_action">Edit</string>
+    <string name="delete_station">Delete Station</string>
+    <string name="station_name">Station name</string>
+    <string name="station_stream">Stream</string>
+    <string name="alternate_stream">Alternate stream</string>
+    <string name="live_value_address">Live value address</string>
+    <string name="station_optional">Optional</string>
+    <string name="station_stream_example" translatable="false">https://radio.example.org/live</string>
+    <string name="live_value_help">Paste the live value address from the stream producer. Leave it empty to use the stream title only.</string>
+    <string name="save_station">Save</string>
+    <string name="off_air">Off air</string>
 </resources>
