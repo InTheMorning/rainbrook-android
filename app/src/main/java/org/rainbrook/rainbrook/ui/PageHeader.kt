@@ -1,0 +1,320 @@
+package org.rainbrook.rainbrook.ui
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.cover.Cover
+import org.rainbrook.rainbrook.cover.CoverUse
+import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.page.pageBarTitle
+import uniffi.musicindex_ffi.*
+
+/**
+ * A release, artist or playlist page (musicindex ADR 0142): the top bar over a list. The first list item is the
+ * header with the glow of the cover. The bar shows the title only after the header title goes under the bar
+ * (R-PAGEHEADER-1 item 2). [menu] gives the items of ⋯, or `null` for a page with no ⋯.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PageScaffold(
+    title: String?,
+    cover: Cover?,
+    onBack: () -> Unit,
+    menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)?,
+    header: @Composable (titlePlaced: (LayoutCoordinates) -> Unit) -> Unit,
+    list: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) {
+    val dark = isSystemInDarkTheme()
+    val background = SuiteColors.value("background", dark)
+    var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var titleBottom by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    var barHeight by remember { mutableIntStateOf(0) }
+    val barTitle by remember(title) { derivedStateOf {
+        pageBarTitle(title, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, titleBottom - barHeight)
+    } }
+    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
+    val titlePlaced: (LayoutCoordinates) -> Unit = { placed ->
+        root?.takeIf { it.isAttached }?.let { titleBottom = (it.localPositionOf(placed, Offset.Zero).y + placed.size.height).toInt() }
+    }
+    Box(Modifier.fillMaxSize().background(background)) {
+        LazyColumn(Modifier.fillMaxSize(), state = list) {
+            item(key = "page-header") {
+                Box(Modifier.onGloballyPositioned { root = it }) {
+                    HeaderGlow(cover, dark, Modifier.matchParentSize())
+                    Column {
+                        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                        Spacer(Modifier.height(64.dp))
+                        header(titlePlaced)
+                    }
+                }
+            }
+            content()
+        }
+        TopAppBar(title = { barTitle?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+            modifier = Modifier.onGloballyPositioned { barHeight = it.size.height },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
+                }
+            }, actions = { menu?.let { PageMoreButton(it) } },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = if (scrolled) background else Color.Transparent))
+    }
+}
+
+/** ⋯ of the top bar (R-PAGEHEADER-1 item 3). */
+@Composable
+private fun PageMoreButton(items: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more))
+        }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) { items { expanded = false } }
+    }
+}
+
+/**
+ * The items of ⋯ that the crate gives for a page (R-PAGEHEADER-1 item 3). [onUpNext] and [onPlaylist] act on all
+ * tracks of the page. Support links opens a second menu with the links.
+ */
+@Composable
+internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> Unit, onUpNext: (UpNextPlace) -> Unit,
+    onPlaylist: () -> Unit, links: List<RelaySupportLink> = emptyList()) {
+    var showLinks by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    if (showLinks) {
+        links.forEach { link ->
+            DropdownMenuItem(text = { Text(link.shownText) }, onClick = { close(); uriHandler.openUri(link.url) })
+        }
+        return
+    }
+    items.forEach { item ->
+        when (item) {
+            PageMenuItem.PLAY_NEXT -> DropdownMenuItem(text = { Text(stringResource(R.string.play_next)) },
+                onClick = { close(); onUpNext(UpNextPlace.NEXT) })
+            PageMenuItem.ADD_TO_QUEUE -> DropdownMenuItem(text = { Text(stringResource(R.string.add_to_queue)) },
+                onClick = { close(); onUpNext(UpNextPlace.END) })
+            PageMenuItem.ADD_TO_PLAYLIST -> DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) },
+                onClick = { close(); onPlaylist() })
+            PageMenuItem.SUPPORT_LINKS -> if (links.isNotEmpty()) DropdownMenuItem(
+                text = { Text(stringResource(R.string.support_links)) },
+                leadingIcon = { Icon(painterResource(R.drawable.link_default), null) },
+                onClick = { showLinks = true })
+            else -> Unit
+        }
+    }
+}
+
+/**
+ * The header of a page (R-PAGEHEADER-2): the artwork, the title, the credit line, the metadata line, the action row
+ * and the description. Each part with no value shows nothing.
+ */
+@Composable
+internal fun PageHeaderContent(
+    titlePlaced: (LayoutCoordinates) -> Unit,
+    artwork: @Composable () -> Unit,
+    title: String,
+    credit: String? = null,
+    onCredit: (() -> Unit)? = null,
+    metadata: String? = null,
+    play: PagePlay,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    right: (@Composable () -> Unit)? = null,
+    description: String? = null,
+    below: @Composable () -> Unit = {},
+) {
+    val dark = isSystemInDarkTheme()
+    val muted = SuiteColors.value("text-muted", dark)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        artwork()
+        Spacer(Modifier.height(16.dp))
+        Text(title, Modifier.onGloballyPositioned(titlePlaced).padding(horizontal = 16.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center, color = SuiteColors.value("text", dark))
+        credit?.let { text ->
+            Text(text, Modifier.padding(horizontal = 16.dp).then(if (onCredit != null)
+                Modifier.heightIn(min = 48.dp).clickable(onClick = onCredit).wrapContentHeight(Alignment.CenterVertically)
+                else Modifier.padding(top = 4.dp)),
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center)
+        }
+        metadata?.let { text ->
+            Text(text, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium,
+                color = muted, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(12.dp))
+        PageActionRow(play, onPlay, onShuffle, right)
+        below()
+        description?.let { PageDescription(it, title, muted) }
+    }
+}
+
+/**
+ * The action row (R-PAGEHEADER-3): Shuffle at the left, a large Play in the center and one circular button at the
+ * right. Play stays in the center when the page has no right button. A page that cannot play shows Play and Shuffle
+ * as not available (item 4).
+ */
+@Composable
+private fun PageActionRow(play: PagePlay, onPlay: () -> Unit, onShuffle: () -> Unit, right: (@Composable () -> Unit)?) {
+    if (play == PagePlay.NONE && right == null) return
+    val enabled = play == PagePlay.AVAILABLE
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            if (play != PagePlay.NONE) CircleButton(R.drawable.shuffle_default, stringResource(R.string.shuffle), enabled,
+                onShuffle)
+        }
+        if (play != PagePlay.NONE) Button(onClick = onPlay, enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 132.dp)) {
+            Icon(painterResource(R.drawable.play_arrow_fill1), null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.action_play))
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { right?.invoke() }
+    }
+}
+
+/** A circular button with an icon and no text. Its word is the accessibility label (R-PAGEHEADER-3 item 2). */
+@Composable
+internal fun CircleButton(icon: Int, label: String, enabled: Boolean = true, onClick: () -> Unit,
+    state: String? = null) {
+    FilledTonalIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp).semantics {
+        contentDescription = label
+        state?.let { stateDescription = it }
+    }) {
+        Icon(painterResource(icon), null)
+    }
+}
+
+/** The right button of a release page: the Library state (R-PAGEHEADER-3, musicindex ADR 0126 R-LIBRARY-2). */
+@Composable
+internal fun ReleaseStateButton(contains: Boolean, canAdd: Boolean, add: () -> Unit, remove: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        if (contains) CircleButton(R.drawable.check_default, stringResource(R.string.library_in), onClick = { expanded = true })
+        else CircleButton(R.drawable.add_default, stringResource(R.string.library_not_in), canAdd, add)
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) },
+                onClick = { expanded = false; remove() })
+        }
+    }
+}
+
+/** The right button of an artist page and a public playlist page (R-PAGEHEADER-3). */
+@Composable
+internal fun FollowCircleButton(follow: Follow, library: LibraryContent) {
+    val selected by remember(library, follow) { library.isFollowed(follow) }.collectAsState(false)
+    CircleButton(if (selected) R.drawable.check_default else R.drawable.add_default,
+        stringResource(if (selected) R.string.following else R.string.follow), state = follow.name,
+        onClick = { if (selected) library.unfollow(follow) else library.follow(follow) })
+}
+
+/**
+ * The description (R-PAGEHEADER-6): two lines, with MORE when the text is longer. A tap opens a sheet with the full
+ * text.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PageDescription(text: String, title: String, color: Color) {
+    var overflows by remember(text) { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    val more = stringResource(R.string.description_more)
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp).clickable(role = Role.Button, onClickLabel = more) { open = true }
+        .padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.Bottom) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 2,
+            overflow = TextOverflow.Ellipsis, onTextLayout = { overflows = it.hasVisualOverflow })
+        if (overflows) Text(more, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold, color = SuiteColors.value("text", isSystemInDarkTheme()))
+    }
+    if (open) ModalBottomSheet(onDismissRequest = { open = false }) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold)
+            IconButton(onClick = { open = false }) {
+                Icon(painterResource(R.drawable.close_default), stringResource(R.string.close))
+            }
+        }
+        Text(text, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** The text under the last row (R-PAGEHEADER-4 item 2): the date of a release, then the count and the total time. */
+internal fun LazyListScope.pageFooter(date: String?, total: String?) {
+    if (date == null && total == null) return
+    item(key = "page-footer") {
+        val muted = SuiteColors.value("text-muted", isSystemInDarkTheme())
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp)) {
+            date?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
+            total?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
+        }
+    }
+}
+
+/** The artwork of a page header, centered. An artist page has a circular image (R-PAGEHEADER-2 item 1.1). */
+@Composable
+internal fun PageHeaderArtwork(cover: Cover?, placeholder: Color, circle: Boolean = false) {
+    val edge = 200.dp
+    TrackArtwork(cover, CoverUse.Page, size = edge,
+        shape = if (circle) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(edge * .06f)) {
+        MarkPlaceholder(placeholder)
+    }
+}
+
+@Composable
+private fun HeaderGlow(cover: Cover?, dark: Boolean, modifier: Modifier) {
+    val background = SuiteColors.value("background", dark)
+    // The glow has the height of the header and stays in it. The veil ends at the page background.
+    BoxWithConstraints(modifier.clipToBounds()) {
+        if (cover != null && Build.VERSION.SDK_INT >= 31) {
+            TrackArtwork(cover, CoverUse.Page, side = 192, size = 700.dp, shape = RoundedCornerShape(0.dp), placeholder = {},
+                modifier = Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
+                    .requiredSize(maxWidth + 160.dp, 700.dp)
+                    .offset(x = (-80).dp, y = (-200).dp).blur(PageGlow.blur.dp).alpha(PageGlow.safeOpacity(dark)),
+                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(PageGlow.saturation) }))
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to background.copy(alpha = PageGlow.veilTop(dark)),
+            PageGlow.midStop to background.copy(alpha = PageGlow.veilMid(dark)),
+            1f to background)))
+    }
+}

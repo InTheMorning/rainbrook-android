@@ -77,6 +77,9 @@
     <string name="following">Following</string>
     <string name="more">More</string>
     <string name="now_playing">Now playing</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="description_more">MORE</string>
+    <string name="close">Close</string>
     <string name="index_not_available">musicindex is not available</string>
     <string name="letter_rail">Letter</string>
     <string name="letter_rail_symbol">Number or symbol</string>

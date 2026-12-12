@@ -8,6 +8,9 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +19,12 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.listHttp
+import uniffi.musicindex_ffi.ArtistRelease
+import uniffi.musicindex_ffi.FeedPageItem
 import uniffi.musicindex_ffi.FeedPageKind
+import uniffi.musicindex_ffi.ListState
+import uniffi.musicindex_ffi.RecentFeedRow
+import uniffi.musicindex_ffi.artistPlayItems
 import uniffi.musicindex_ffi.NodeOptions
 
 interface OpenPage {
@@ -76,6 +84,19 @@ class PageModels(
             reads.remove(model)
             model.close()
         }
+    }
+
+    /**
+     * The play list of an artist page (musicindex ADR 0142 "Open Points" item 2): the tracks of each release, newest
+     * release first. The page reads each release, and the crate gives the sequence.
+     */
+    suspend fun artistPlayItems(releases: List<RecentFeedRow>): List<FeedPageItem> = coroutineScope {
+        val pages = releases.map { row ->
+            async { ArtistRelease(row.releaseDate, readRelease(row.feedGuid) {
+                it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
+            }.queue()) }
+        }
+        artistPlayItems(pages.awaitAll())
     }
 
     fun artistName(page: Page.ArtistName): ArtistNamePageModel = models.getOrPut(page) {

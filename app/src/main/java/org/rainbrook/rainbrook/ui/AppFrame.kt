@@ -191,13 +191,14 @@ fun AppFrame(
                             val model = pageModels.model(page)
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
-                                { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext, rowModel::playlist)
+                                { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext, rowModel::playlist,
+                                (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) })
                         }
                         is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
-                            { nav = nav.push(it) }, libraryContent)
+                            { nav = nav.push(it) }, libraryContent, playQueue, upNext, pageModels::artistPlayItems)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
                         Page.Diagnostics -> DiagnosticsScreen(onBack) { nav = nav.push(Page.PlaybackLog) }
                         Page.Playback -> PlaybackSettingsScreen(onBack)

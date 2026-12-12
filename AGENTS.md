@@ -82,6 +82,12 @@ R-ANDROID-3).
   playlist page, the personal playlist page and the Library **Tracks** segment show tracks from many releases with
   `PlaylistTrackRow` (musicindex ADR 0141 R-TRACKROW-1 to R-TRACKROW-4). `TrackRowText` and `numberColumnText` give
   the row text and the width of the number column. Search, the Browse **Tracks** tab and **Up Next** keep their rows.
+- The release page, the private release page, the artist page and the two playlist pages show the page header of
+  musicindex ADR 0142 through `PageScaffold` and `PageHeaderContent`. The crate gives the action row, the items of ⋯,
+  the words of the metadata line, the total time and the plain description. `PageDates` formats each date in the
+  language and the time zone of the reader (R-PAGEHEADER-5 item 4). ⋯ shows only the items that the app has: Play
+  Next, Add to Queue, Add to Playlist and Support links. The app has no Download, Auto-boost, Select, Reverse order
+  or Share. Play on the artist page reads each release that the page has loaded.
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
   musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps
   the timer and the view before the removal, and `restoreEvents` gives the events that put it back. A removal from

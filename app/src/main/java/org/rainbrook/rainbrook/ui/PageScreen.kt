@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.io.IOException
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -25,7 +26,10 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.page.PageDates
+import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
+import org.rainbrook.rainbrook.page.inShuffleOrder
 import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,47 +121,52 @@ private fun AddPrivateFeedScreen(library: LibraryContent, onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onBack: () -> Unit,
     onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
     val view by library.views.collectAsState()
     val release = view.releases.find { it.feedGuid == page.feedGuid }
     val tracks = release?.tracks.orEmpty()
-    fun items(tracks: List<LibraryTrack>) = tracks.map {
+    val items = tracks.map {
         FeedPageItem(it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.durationSeconds)
     }
-    fun play(index: Int) = onPlay(PageQueue(items(tracks), index, CoverSource.PrivateFeed, release?.title ?: page.title))
-    var more by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(release?.title ?: page.title) }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back)) }
-        }, actions = {
-            Box {
-                IconButton(onClick = { more = true }) { Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more)) }
-                DropdownMenu(more, { more = false }) {
-                    UpNextMenuItems(tracks.isNotEmpty()) { more = false; onUpNext(items(tracks), it) }
-                    DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) }, enabled = tracks.isNotEmpty(),
-                        onClick = { more = false; library.playlistSelection.value = tracks })
-                }
-            }
-        })
-        Button(onClick = { play(0) }, enabled = tracks.isNotEmpty(), modifier = Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.action_play))
-        }
+    val title = release?.title ?: page.title
+    fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title))
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false)
+    val menu = PageMenu.shown(actions.menu)
+    val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
+    val cover = release?.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) }
+    PageScaffold(title, cover, onBack,
+        menu = if (menu.isEmpty()) null else { close ->
+            PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks })
+        },
+        header = { titlePlaced ->
+            PageHeaderContent(titlePlaced,
+                artwork = { PageHeaderArtwork(cover, placeholder) },
+                title = title,
+                credit = release?.artist?.takeIf { it.isNotBlank() },
+                metadata = releaseMetadataLine(release?.typeWord?.takeIf { it.isNotBlank() }, release?.releaseDate)
+                    ?.let { PageDates.metadataText(it) },
+                play = actions.play,
+                onPlay = { play(0) },
+                onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.PrivateFeed, title)) },
+                right = if (release != null) { {
+                    ReleaseStateButton(true, false, {}, { library.removeRelease(release.feedGuid) })
+                } } else null)
+        }) {
         // musicindex ADR 0141 R-TRACKROW-4: this page shows the tracks of one release.
         val columnText = numberColumnText(1..tracks.size) ?: "00"
-        val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
-        LazyColumn {
-            itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
-                val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid)
-                ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
-                    playsNow(track.feedGuid, track.trackGuid),
-                    { edge -> TrackArtwork(track.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) },
-                        org.rainbrook.rainbrook.cover.CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
-                    item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
-                    more = { LibraryItemMore(item) { play(index) } }) { play(index) }
-            }
+        itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
+            val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid)
+            ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
+                playsNow(track.feedGuid, track.trackGuid),
+                { edge -> TrackArtwork(track.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) },
+                    org.rainbrook.rainbrook.cover.CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
+                item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
+                more = { LibraryItemMore(item) { play(index) } }) { play(index) }
         }
+        // musicindex ADR 0142 R-PAGEHEADER-4: the date, the count and the total time under the last row.
+        if (tracks.isNotEmpty()) pageFooter(release?.releaseDate?.let { PageDates.date(it) },
+            pageTotalText(tracks.map { it.durationSeconds }))
     }
 }
