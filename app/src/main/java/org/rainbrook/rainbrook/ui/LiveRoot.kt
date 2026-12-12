@@ -1,6 +1,14 @@
 package org.rainbrook.rainbrook.ui
 
 import java.net.URI
+import java.text.DateFormat
+import java.util.Date
+import org.rainbrook.rainbrook.live.LiveModel
+import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.search.shownNote
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -27,71 +35,159 @@ import uniffi.musicindex_ffi.*
 
 @Composable
 fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (StationRow) -> Unit,
-    onEditor: (String?) -> Unit, onDeleted: (StationDeletion) -> Unit) {
+    onEditor: (String?) -> Unit, onDeleted: (StationDeletion) -> Unit,
+    live: LiveModel, library: LibraryContent, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit) {
     val stations by model.views.collectAsState()
+    val view by live.views.collectAsState()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(model) { model.open() }
+    LaunchedEffect(model, live) {
+        model.open()
+        val content = library.views.value
+        live.open(content.followedFeeds, content.follows)
+    }
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.destination_live)
-        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-            item { Text(stringResource(R.string.stations), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium) }
-            items(stations.rows, key = { it.id }) { item ->
-                var menu by remember { mutableStateOf(false) }
-                val selected = item.id == stations.selected
-                ListItem(
-                    supportingContent = {
-                        when (val state = item.state) {
-                            StationState.OffAir -> Text(stringResource(R.string.off_air))
-                            is StationState.Failed -> Text(state.text)
-                            else -> if (item.kind == StationKind.Typed) {
-                                Text(runCatching { URI(item.streams.first()).host }.getOrNull().orEmpty())
-                            }
-                        }
-                    },
-                    leadingContent = if (item.kind is StationKind.Feed) ({
-                        TrackArtwork(item.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 48.dp)
-                    }) else null,
-                    trailingContent = {
-                        Row {
-                            RadioButton(selected = selected, onClick = null)
-                            Box {
-                                IconButton(onClick = { menu = true }) {
-                                    Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more))
-                                }
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    if (item.kind == StationKind.Typed) DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.edit_station_action)) },
-                                        onClick = { menu = false; onEditor(item.id) })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_station)) }, onClick = {
-                                        menu = false
-                                        model.send(StationEvent.Delete(item.id), onError = { error = it }) { result ->
-                                            result.deletion?.let(onDeleted)
-                                        }
-                                    })
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.selectable(selected = selected, enabled = item.canPlay,
-                        role = Role.RadioButton, onClick = { onStation(item) }),
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (item.showsLiveDot) {
-                            val color = EntityColors.live(isSystemInDarkTheme())
-                            Canvas(Modifier.padding(top = 6.dp).size(EntityColors.dotSize.dp)) { drawCircle(color) }
-                        }
-                        Text(item.name)
-                    }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            view.segments.forEachIndexed { index, segment ->
+                SegmentedButton(selected = view.segment == segment, onClick = { live.select(segment) },
+                    shape = SegmentedButtonDefaults.itemShape(index, view.segments.size), icon = {}) {
+                    Text(stringResource(when (segment) {
+                        LiveSegment.MY_STATIONS -> R.string.live_my_stations
+                        LiveSegment.MUSIC -> R.string.live_music
+                        LiveSegment.PODCASTS -> R.string.live_podcasts
+                    }))
                 }
             }
-            item {
-                ListItem(leadingContent = { Icon(painterResource(R.drawable.add_default), null) },
-                    modifier = Modifier.clickable { onEditor(null) }) { Text(stringResource(R.string.add_station)) }
+        }
+        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+            if (view.segment == LiveSegment.MY_STATIONS) {
+                item { Text(stringResource(R.string.stations), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium) }
+                items(stations.rows, key = { it.id }) { item ->
+                    var menu by remember { mutableStateOf(false) }
+                    val selected = item.id == stations.selected
+                    ListItem(
+                        supportingContent = {
+                            when (val state = item.state) {
+                                StationState.OffAir -> Text(stringResource(R.string.off_air))
+                                is StationState.Failed -> Text(state.text)
+                                else -> if (item.kind == StationKind.Typed) {
+                                    Text(runCatching { URI(item.streams.first()).host }.getOrNull().orEmpty())
+                                }
+                            }
+                        },
+                        leadingContent = if (item.kind is StationKind.Feed) ({
+                            TrackArtwork(item.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 48.dp)
+                        }) else null,
+                        trailingContent = {
+                            Row {
+                                RadioButton(selected = selected, onClick = null)
+                                Box {
+                                    IconButton(onClick = { menu = true }) {
+                                        Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more))
+                                    }
+                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        if (item.kind == StationKind.Typed) DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.edit_station_action)) },
+                                            onClick = { menu = false; onEditor(item.id) })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.delete_station)) }, onClick = {
+                                            menu = false
+                                            model.send(StationEvent.Delete(item.id), onError = { error = it }) { result ->
+                                                result.deletion?.let(onDeleted)
+                                            }
+                                        })
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.selectable(selected = selected, enabled = item.canPlay,
+                            role = Role.RadioButton, onClick = { onStation(item) }),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (item.showsLiveDot) LiveDot(Modifier.padding(top = 6.dp))
+                            Text(item.name)
+                        }
+                    }
+                }
+                item {
+                    ListItem(leadingContent = { Icon(painterResource(R.drawable.add_default), null) },
+                        modifier = Modifier.clickable { onEditor(null) }) { Text(stringResource(R.string.add_station)) }
+                }
+                liveStatus(view.filter, view.state, live::retry)
+                liveRows(R.string.live_now, view.liveNow, false, live, model, onPlay, onPage)
+                liveRows(R.string.live_starting_soon, view.startingSoon, false, live, model, onPlay, onPage)
+                liveRows(R.string.live_recently_live, view.recentlyLive, false, live, model, onPlay, onPage)
+                if (view.newReleases.isNotEmpty()) {
+                    liveHeading(R.string.live_new_releases)
+                    recentFeedRows(view.newReleases, onPage, "live-release")
+                }
+            } else {
+                val segment = if (view.segment == LiveSegment.MUSIC) view.music else view.podcasts
+                liveStatus(segment.filter, segment.state, live::retry)
+                liveRows(R.string.live_now, segment.liveNow, true, live, model, onPlay, onPage)
+                liveRows(R.string.live_starting_soon, segment.startingSoon, true, live, model, onPlay, onPage)
+                if (segment.liveNow.isEmpty() && segment.startingSoon.isEmpty() &&
+                    (segment.state == ListState.Idle || segment.state is ListState.Failed)) item {
+                    Text(stringResource(R.string.live_empty), Modifier.padding(16.dp))
+                }
             }
             error?.let { text -> item {
                 Text(text, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.error)
             } }
+        }
+    }
+}
+
+@Composable
+private fun LiveDot(modifier: Modifier = Modifier) {
+    val color = EntityColors.live(isSystemInDarkTheme())
+    Canvas(modifier.size(EntityColors.dotSize.dp)) { drawCircle(color) }
+}
+
+private fun LazyListScope.liveHeading(title: Int) {
+    item(key = "heading:$title") {
+        Text(stringResource(title), Modifier.padding(16.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+private fun LazyListScope.liveStatus(filter: FilterState, state: ListState, retry: () -> Unit) {
+    filter.shownNote()?.let { note -> item { Text(note, Modifier.padding(16.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+    item { BrowseListEnd(state, retry) }
+}
+
+private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd: Boolean,
+    live: LiveModel, stations: StationsModel, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit) {
+    if (rows.isEmpty()) return
+    liveHeading(title)
+    items(rows, key = { "live:$title:${it.feedGuid}:${it.id}" }) { row ->
+        var error by remember(row.id) { mutableStateOf<String?>(null) }
+        var adding by remember(row.id) { mutableStateOf(false) }
+        Column {
+            if (row.section == LiveTabSection.RECENTLY_LIVE) {
+                RecentFeedRowContent(row.feedGuid, row.title, row.feedTitle, false, row.imageUrl, onPage)
+            } else EntityRowContent(row.title, row.feedTitle, false, row.imageUrl, null, null, null,
+                entity = RowDotColor.FEED, onClick = {
+                    if (row.canPlay) onPlay(row) else onPage(Page.Release(row.feedGuid, row.feedTitle ?: row.title))
+                })
+            Row(Modifier.fillMaxWidth().padding(start = 80.dp, end = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                if (row.showsLiveDot) LiveDot()
+                if (row.section == LiveTabSection.STARTING_SOON) row.scheduledStart?.let { start ->
+                    Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(start * 1000)),
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                }
+                if (row.canPlay) TextButton(onClick = { onPlay(row) }) { Text(stringResource(R.string.action_play)) }
+                if (showsAdd) TextButton(enabled = !row.added && !adding, onClick = {
+                    adding = true
+                    error = null
+                    live.add(row, stations, onError = { error = it }) { adding = false }
+                }) { Text(stringResource(if (row.added) R.string.live_added else R.string.live_add)) }
+            }
+            error?.let { Text(it, Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                color = MaterialTheme.colorScheme.error) }
         }
     }
 }

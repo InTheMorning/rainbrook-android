@@ -133,4 +133,14 @@
     <string name="live_value_help">Paste the live value address from the stream producer. Leave it empty to use the stream title only.</string>
     <string name="save_station">Save</string>
     <string name="off_air">Off air</string>
+    <string name="live_my_stations">My Stations</string>
+    <string name="live_music">Music</string>
+    <string name="live_podcasts">Podcasts</string>
+    <string name="live_now">Live now</string>
+    <string name="live_starting_soon">Starting soon</string>
+    <string name="live_recently_live">Recently live</string>
+    <string name="live_new_releases">New from your artists</string>
+    <string name="live_add">Add</string>
+    <string name="live_added">Added</string>
+    <string name="live_empty">Nothing is live or starting soon.</string>
 </resources>

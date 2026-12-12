@@ -1,0 +1,26 @@
+{
+  "data": [
+    {
+      "live_item_guid": "c",
+      "feed_guid": "f",
+      "title": "c",
+      "status": "live",
+      "confirming_relay": false,
+      "in_now_view": true,
+      "in_upcoming_view": false,
+      "link_scheme_added": false,
+      "alternate_enclosures": [],
+      "live_values": [],
+      "scheduled_end": 999999
+    }
+  ],
+  "pagination": {
+    "has_more": false,
+    "cursor": null,
+    "limit": 100
+  },
+  "meta": {
+    "api_version": "1",
+    "node_pubkey": "node"
+  }
+}

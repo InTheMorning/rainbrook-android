@@ -1,0 +1,52 @@
+{
+  "data": [
+    {
+      "live_item_guid": "a",
+      "feed_guid": "f",
+      "title": "a",
+      "status": "live",
+      "confirming_relay": false,
+      "in_now_view": true,
+      "in_upcoming_view": false,
+      "link_scheme_added": false,
+      "alternate_enclosures": [],
+      "live_values": [],
+      "enclosure_url": "https://stream.example/live",
+      "feed_title": "Followed feed",
+      "feed_image_url": "https://image.example/cover.jpg"
+    },
+    {
+      "live_item_guid": "a",
+      "feed_guid": "f",
+      "title": "ignored",
+      "status": "live",
+      "confirming_relay": false,
+      "in_now_view": true,
+      "in_upcoming_view": false,
+      "link_scheme_added": false,
+      "alternate_enclosures": [],
+      "live_values": []
+    },
+    {
+      "live_item_guid": "outside",
+      "feed_guid": "other",
+      "title": "outside",
+      "status": "live",
+      "confirming_relay": false,
+      "in_now_view": true,
+      "in_upcoming_view": false,
+      "link_scheme_added": false,
+      "alternate_enclosures": [],
+      "live_values": []
+    }
+  ],
+  "pagination": {
+    "has_more": false,
+    "cursor": null,
+    "limit": 100
+  },
+  "meta": {
+    "api_version": "1",
+    "node_pubkey": "node"
+  }
+}

@@ -43,3 +43,14 @@ fun isStationItem(item: MediaItem?): Boolean = item?.mediaMetadata?.extras?.getB
 fun stationRelayEvent(item: MediaItem): RelayEvent? = item.mediaMetadata.extras?.getString(TRACK_INFO)
     ?.takeIf { it.isNotBlank() }
     ?.let { address -> try { parseRelayEvent(address) } catch (_: RelayParseException) { null } }
+
+fun liveRowMediaItem(row: uniffi.musicindex_ffi.LiveTabRow): MediaItem = MediaItem.Builder()
+    .setMediaId("live:" + row.id)
+    .setUri(requireNotNull(row.streamUrl))
+    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(requireNotNull(row.streamUrl).toUri()).build())
+    .setMediaMetadata(MediaMetadata.Builder().setTitle(row.title).setArtist(row.feedTitle)
+        .setArtworkUri(row.imageUrl?.toUri()).setExtras(coverExtras(CoverSource.Index).apply {
+            putBoolean(STATION_ITEM, true)
+            putString(STATION_NAME, row.title)
+        }).build())
+    .build()

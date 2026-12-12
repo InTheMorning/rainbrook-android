@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         PlaybackCenter.initialize(this)
         StationsModel.initialize(this)
+        org.rainbrook.rainbrook.live.LiveModel.initialize(this)
         station = StationsModel.shared.selected?.name.orEmpty()
         enableEdgeToEdge()
         // After the end of the process, the system sends the old intent again. Do not open the player again.
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
                     playerRequest = playerRequest,
                     onPlayerRequestHandled = { playerRequest = false },
                     onStation = ::play,
+                    onLiveRow = ::playLiveRow,
                     onMainAction = ::onMainAction,
                     onPlayQueue = ::playQueue,
                 )
@@ -206,6 +208,14 @@ class MainActivity : ComponentActivity() {
         PlaybackCenter.queue(QueueEvent.StartContext(PlaybackCenter.newItems(queue.items), queue.start.toUInt(), queue.title))
         val item = PlaybackCenter.queue.value.current ?: return
         player.setMediaItem(queueMediaItem(item))
+        player.prepare()
+        player.play()
+    }
+
+    private fun playLiveRow(row: LiveTabRow) {
+        val player = controller ?: return
+        station = row.title
+        player.setMediaItem(liveRowMediaItem(row))
         player.prepare()
         player.play()
     }

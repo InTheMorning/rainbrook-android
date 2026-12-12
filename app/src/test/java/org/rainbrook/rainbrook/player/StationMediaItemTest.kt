@@ -31,6 +31,20 @@ class StationMediaItemTest {
         assertEquals("Feed", changed.mediaMetadata.extras!!.getString(STATION_NAME))
     }
 
+    @Test fun liveRowKeepsStreamAndCoverWithoutTrackInfoOrRelayEvent() {
+        val row = LiveTabRow(MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
+            "feed", "Live show", "Feed", "https://image.example/cover.jpg", null, null,
+            "https://stream.example/live", emptyList(), true, true)
+        val item = liveRowMediaItem(row)
+        assertEquals("live:item", item.mediaId)
+        assertEquals(row.streamUrl, item.localConfiguration!!.uri.toString())
+        assertEquals(row.title, item.mediaMetadata.title)
+        assertEquals(row.imageUrl, item.mediaMetadata.artworkUri.toString())
+        assertTrue(isStationItem(item))
+        assertFalse(item.mediaMetadata.extras!!.containsKey(TRACK_INFO))
+        assertNull(stationRelayEvent(item))
+    }
+
     @Test fun emptyOrRefusedAddressGivesNoRelayEvent() {
         listOf("", "not an address").forEach { address ->
             val item = stationMediaItem(StationPlay("typed", listOf("https://stream.example/live"), emptyList(), address), "Station")

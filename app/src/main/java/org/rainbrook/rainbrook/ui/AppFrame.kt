@@ -19,6 +19,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +100,7 @@ fun AppFrame(
     playerRequest: Boolean,
     onPlayerRequestHandled: () -> Unit,
     onStation: (StationPlay) -> Unit,
+    onLiveRow: (LiveTabRow) -> Unit,
     onMainAction: () -> Unit,
     onPlayQueue: (PageQueue) -> Unit,
 ) {
@@ -124,6 +126,17 @@ fun AppFrame(
             restoreUpNext = { PlaybackCenter.queue(QueueEvent.RestoreUpNext(it)) },
             restoreStation = { StationsModel.shared.send(StationEvent.Restore(it)) })
     } })
+    val liveModel = org.rainbrook.rainbrook.live.LiveModel.shared
+    DisposableEffect(liveModel, libraryContent, searchModel, savedFilter) {
+        val observation = liveModel.observe(libraryContent.views, StationsModel.shared.views, searchModel.options, savedFilter.text)
+        onDispose { observation.cancel() }
+    }
+    val libraryView by libraryContent.views.collectAsState()
+    var readFollows by remember(libraryContent) { mutableStateOf(false) }
+    LaunchedEffect(libraryContent, libraryView.follows, savedFilterText) {
+        libraryContent.readFollowedFeeds(refresh = readFollows)
+        readFollows = true
+    }
     val pill by libraryContent.pill.collectAsState()
     val view = LocalView.current
     LaunchedEffect(pill?.number) {
@@ -163,7 +176,8 @@ fun AppFrame(
                     when (page) {
                         is Page.Root -> when (page.destination) {
                             Destination.Live -> LiveRoot(StationsModel.shared, lists.getValue(Destination.Live), selectStation,
-                                { nav = nav.push(Page.StationEditor(it)) }, libraryContent::removedStation)
+                                { nav = nav.push(Page.StationEditor(it)) }, libraryContent::removedStation,
+                                liveModel, libraryContent, { libraryContent.action(); onLiveRow(it) }, { nav = nav.push(it) })
                             Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) })
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText,

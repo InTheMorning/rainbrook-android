@@ -56,12 +56,7 @@ internal fun LazyListScope.recentFeedItems(
         Text(stringResource(R.string.scope_releases), Modifier.padding(16.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium)
     }
-    items(view.rows, key = { "release:${it.id}" }) { row ->
-        EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, null, null, null, RowDotColor.FEED,
-            item = LibraryItem.Release(row.feedGuid)) {
-            onPage(Page.Release(row.feedGuid, row.title))
-        }
-    }
+    recentFeedRows(view.rows, onPage)
     item(key = endKey(view.rows.isEmpty())) {
         when {
             supported == false -> Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp))
@@ -82,5 +77,21 @@ internal fun BrowseListEnd(state: ListState, retry: () -> Unit) {
             TextButton(onClick = retry) { Text(stringResource(R.string.try_again)) }
         }
         else -> Unit
+    }
+}
+
+internal fun LazyListScope.recentFeedRows(rows: List<RecentFeedRow>, onPage: (Page) -> Unit,
+    prefix: String = "release") {
+    items(rows, key = { "$prefix:${it.id}" }) { row ->
+        RecentFeedRowContent(row.feedGuid, row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, onPage)
+    }
+}
+
+@Composable
+internal fun RecentFeedRowContent(feedGuid: String, title: String, subtitle: String?, subtitleIsFallback: Boolean,
+    imageUrl: String?, onPage: (Page) -> Unit) {
+    EntityRow(title, subtitle, subtitleIsFallback, imageUrl, null, null, null, RowDotColor.FEED,
+        item = LibraryItem.Release(feedGuid)) {
+        onPage(Page.Release(feedGuid, title))
     }
 }

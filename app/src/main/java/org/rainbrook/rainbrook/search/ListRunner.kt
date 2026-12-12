@@ -320,3 +320,19 @@ class StationListBinding(
     override fun resumed(nowMs: ULong) = StationEvent.Open(nowMs)
     override fun isClosed(event: StationEvent) = false
 }
+
+class LiveTabBinding(
+    private val list: LiveTabList,
+    private val unixSeconds: () -> Long,
+) : ListBinding<LiveTabEvent, LiveTabView> {
+    override fun update(event: LiveTabEvent) = list.update(event)
+    override fun view() = list.view()
+    override fun close() { list.update(LiveTabEvent.Closed); list.close() }
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        LiveTabEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = LiveTabEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = LiveTabEvent.Clock(nowMs, unixSeconds())
+    override fun paused() = LiveTabEvent.AppPaused
+    override fun resumed(nowMs: ULong) = LiveTabEvent.AppResumed(nowMs, unixSeconds())
+    override fun isClosed(event: LiveTabEvent) = event == LiveTabEvent.Closed
+}

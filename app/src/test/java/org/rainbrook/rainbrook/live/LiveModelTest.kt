@@ -1,0 +1,192 @@
+package org.rainbrook.rainbrook.live
+
+import androidx.lifecycle.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.rainbrook.rainbrook.relay.HttpResult
+import org.rainbrook.rainbrook.search.*
+import org.rainbrook.rainbrook.station.*
+import uniffi.musicindex_ffi.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveModelTest {
+    private class Owner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this)
+    }
+    private class Store(var value: LiveSegment?) : LiveSegmentStore {
+        override fun read() = value
+        override fun set(segment: LiveSegment) { value = segment }
+    }
+    private class Recording(private val binding: LiveTabBinding) : ListBinding<LiveTabEvent, LiveTabView> by binding {
+        val events = mutableListOf<LiveTabEvent>()
+        var closed = false
+        override fun update(event: LiveTabEvent): List<ListEffect> {
+            events.add(event)
+            return binding.update(event)
+        }
+        override fun update(batch: List<LiveTabEvent>) = batch.flatMap(::update)
+        override fun close() { closed = true; binding.close() }
+    }
+    private fun body(url: String) = LiveModelTest::class.java.getResourceAsStream("/live/" + when {
+        "view=upcoming" in url -> "upcoming"
+        "status=ended" in url -> "ended"
+        else -> "now"
+    } + ".json")!!.use { it.readBytes() }
+
+    private fun TestScope.withModel(stored: LiveSegment?, check: TestScope.(LiveModel, Store, Recording, Owner) -> Unit) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val store = Store(stored)
+        val binding = Recording(LiveTabBinding(LiveTabList("https://node.example")) { 1000000 })
+        val model = LiveModel(binding, store, { url, _, _ -> HttpResult(200, body(url)) },
+            { testScheduler.currentTime }, { 1000000 }, backgroundScope, dispatcher, dispatcher, owner.lifecycle)
+        try { check(model, store, binding, owner) } finally {
+            model.close()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun storedSegmentPrecedesOpenAndOpenRunsOnlyOnce() = runTest {
+        withModel(LiveSegment.MY_STATIONS) { model, store, binding, _ ->
+            model.open(listOf("f"), emptyList())
+            model.open(listOf("f"), emptyList())
+            runCurrent()
+            val opening = binding.events.filter { it is LiveTabEvent.Segment || it is LiveTabEvent.Open }
+            assertTrue(opening[0] is LiveTabEvent.Segment)
+            assertTrue(opening[1] is LiveTabEvent.Open)
+            assertEquals(1, binding.events.count { it is LiveTabEvent.Open })
+            assertEquals(LiveSegment.MY_STATIONS, model.views.value.segment)
+            model.select(LiveSegment.MUSIC)
+            runCurrent()
+            assertEquals(LiveSegment.MUSIC, model.views.value.segment)
+            assertEquals(LiveSegment.MUSIC, store.value)
+        }
+    }
+
+    @Test fun noStoredSegmentLeavesSelectionToCrateAndSelectionIsSaved() = runTest {
+        withModel(null) { model, store, binding, _ ->
+            model.open(listOf("f"), emptyList())
+            runCurrent()
+            assertEquals(1, binding.events.count { it is LiveTabEvent.Open })
+            assertFalse(binding.events.any { it is LiveTabEvent.Segment })
+            model.select(LiveSegment.MUSIC)
+            runCurrent()
+            assertEquals(LiveSegment.MUSIC, store.value)
+        }
+    }
+
+    @Test fun crateKeepsMyStationsAndLoadsFollowedSections() {
+        LiveTabList("https://node.example").use { list ->
+            list.update(LiveTabEvent.Segment(LiveSegment.MY_STATIONS, 0u, 1000000))
+            val pending = ArrayDeque(list.update(LiveTabEvent.Open(listOf("f"), emptyList(), 0u, 1000000)))
+            while (pending.isNotEmpty()) {
+                val effect = pending.removeFirst()
+                if (effect is ListEffect.Send) pending.addAll(list.update(
+                    LiveTabEvent.Response(effect.request, 200u, null, body(effect.url), 0u)))
+            }
+            val view = list.view()
+            assertEquals(LiveSegment.MY_STATIONS, view.segment)
+            assertEquals(listOf("a"), view.liveNow.map { it.id })
+            assertEquals(listOf("b"), view.startingSoon.map { it.id })
+            assertEquals(listOf("c"), view.recentlyLive.map { it.id })
+            assertEquals(ListState.Idle, view.state)
+        }
+    }
+
+    @Test fun addUsesStationListAndStationsEventSetsAddedWithoutHttp() = runTest {
+        withModel(LiveSegment.MUSIC) { model, _, binding, _ ->
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            var storedStations = "[]"
+            val store = StationStore(object : StationValues {
+                override fun read(key: String): String? = null
+                override fun write(json: String, selected: String?) { storedStations = json }
+            })
+            val stations = StationsModel(store.load("https://node.example"), store,
+                { _, _, _ -> error("Add must not send HTTP") }, { testScheduler.currentTime },
+                backgroundScope, dispatcher, dispatcher)
+            val library = LibraryModel.withBaseUrl("https://node.example")
+            try {
+                model.observe(MutableStateFlow(library.view()), stations.views,
+                    MutableStateFlow(null), MutableStateFlow(""))
+                model.open(emptyList(), emptyList())
+                runCurrent()
+                val row = model.views.value.music.liveNow.first { it.id == "a" }
+                assertFalse(row.added)
+                val requests = binding.events.count { it is LiveTabEvent.Response }
+                val selected = stations.views.value.selected
+                model.add(row, stations)
+                runCurrent()
+                val station = stations.views.value.rows.last()
+                assertEquals(row.feedGuid, stations.views.value.feedGuids.single())
+                assertEquals(row.title, station.name)
+                assertEquals("https://image.example/cover.jpg", row.imageUrl)
+                assertEquals(row.imageUrl, station.imageUrl)
+                val stored = org.json.JSONArray(storedStations)
+                assertEquals(row.id, stored.getJSONObject(stored.length() - 1).getString("liveItemGuid"))
+                assertEquals(StationKind.Feed(row.group, row.feedGuid), station.kind)
+                assertNotNull(java.util.UUID.fromString(station.id))
+                assertEquals(selected, stations.views.value.selected)
+                assertTrue(model.views.value.music.liveNow.first { it.id == "a" }.added)
+                assertEquals(requests, binding.events.count { it is LiveTabEvent.Response })
+            } finally { stations.close(); library.close() }
+        }
+    }
+
+    @Test fun libraryChangesSendFollowsWithArtistKeysAndIgnoreOtherViewChanges() = runTest {
+        withModel(LiveSegment.MY_STATIONS) { model, _, binding, _ ->
+            LibraryModel.withBaseUrl("https://node.example").use { library ->
+                StationList("https://node.example").use { stations ->
+                    val content = MutableStateFlow(library.view())
+                    model.observe(content, MutableStateFlow(stations.view()), MutableStateFlow(null), MutableStateFlow(""))
+                    model.open(emptyList(), emptyList())
+                    runCurrent()
+                    content.value = content.value.copy(followedFeeds = listOf("f"), follows = listOf(
+                        Follow(FollowKind.ARTIST_NAME, "artist", "Artist"),
+                        Follow(FollowKind.ARTIST_PUBLISHER, "publisher", "Publisher")))
+                    runCurrent()
+                    val follows = binding.events.filterIsInstance<LiveTabEvent.Follows>().last()
+                    assertEquals(listOf("f"), follows.feeds)
+                    assertEquals(listOf("artist"), follows.artistKeys)
+                    assertEquals(1000000L, follows.unixSecs)
+                    val count = binding.events.count { it is LiveTabEvent.Follows }
+                    content.value = content.value.copy(followedFeedsState = ListState.Loading)
+                    runCurrent()
+                    assertEquals(count, binding.events.count { it is LiveTabEvent.Follows })
+                }
+            }
+        }
+    }
+
+    @Test fun lifecycleAndRunnerTimerUseBothClocksAndCloseStopsEvents() = runTest {
+        withModel(LiveSegment.MUSIC) { model, _, binding, owner ->
+            model.open(emptyList(), emptyList())
+            runCurrent()
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            runCurrent()
+            assertTrue(binding.events.last() is LiveTabEvent.AppPaused)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            runCurrent()
+            val resumed = binding.events.filterIsInstance<LiveTabEvent.AppResumed>().last()
+            assertEquals(1000000L, resumed.unixSecs)
+            advanceTimeBy(60001)
+            runCurrent()
+            val clock = binding.events.filterIsInstance<LiveTabEvent.Clock>().first()
+            assertEquals(60000uL, clock.nowMs)
+            assertEquals(1000000L, clock.unixSecs)
+            model.close()
+            runCurrent()
+            assertTrue(binding.closed)
+            val count = binding.events.size
+            advanceTimeBy(120000)
+            runCurrent()
+            assertEquals(count, binding.events.size)
+        }
+    }
+}

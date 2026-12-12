@@ -123,6 +123,14 @@ class LibraryContent(
         viewModelScope.launch { loaded.await(); runner.send(event) }
     }
 
+    fun readFollowedFeeds(refresh: Boolean = false) {
+        viewModelScope.launch {
+            loaded.await()
+            configured.await()
+            runner.send(LibraryEvent.ReadFollowedFeeds(clock().toULong(), unixSeconds(), refresh))
+        }
+    }
+
     fun search(text: String) = send(LibraryEvent.Search(text))
     fun sort(list: LibraryList, sort: ListSort) = send(LibraryEvent.Sort(list, sort))
     fun removeRelease(feedGuid: String) = remove(LibraryEvent.RemoveRelease(feedGuid)) { view ->
