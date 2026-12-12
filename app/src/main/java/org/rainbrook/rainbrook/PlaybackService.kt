@@ -94,6 +94,7 @@ class PlaybackService : MediaSessionService() {
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (engine.currentMediaItem != null) PlaybackCenter.log(if (playWhenReady) "Resume" else "Pause")
+            if (playWhenReady) saveLastSource(engine.currentMediaItem)
             if (!playWhenReady) saveResume()
         }
 
@@ -153,7 +154,7 @@ class PlaybackService : MediaSessionService() {
                 if (engine.isPlaying) startDemand()
             }
             PlaybackCenter.log("New item: ${mediaItem?.mediaId.orEmpty()}")
-            if (!isLaunchItem(mediaItem)) LastSource.of(mediaItem?.mediaId, isStationItem(mediaItem))?.let(PlaybackCenter::setLastSource)
+            if (engine.playWhenReady) saveLastSource(mediaItem)
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -210,11 +211,14 @@ class PlaybackService : MediaSessionService() {
         player.addListener(listener)
         // The stored last source decides what the mini player shows. Playback does not start (Rainbrook ADR 0034 §Persistence).
         val saved = PlaybackCenter.queue.value
-        when (val launch = launchSource(PlaybackCenter.lastSource, StationsModel.shared.views.value.rows, null, saved.current != null)) {
-            is LaunchSource.Station -> player.setMediaItem(launchStationItem(launch.row))
-            LaunchSource.Queue -> saved.current?.let { player.setMediaItem(queueMediaItem(it), (saved.resumeSeconds * 1000).toLong()) }
-            LaunchSource.WaitForLive -> PlaybackCenter.waitsForLive = true
-            is LaunchSource.Live, LaunchSource.Empty -> Unit
+        val stations = StationsModel.shared.views.value.rows
+        val showQueueItem = { saved.current?.let { player.setMediaItem(queueMediaItem(it), (saved.resumeSeconds * 1000).toLong()) } }
+        when (val shown = launchShownFor(PlaybackCenter.lastSource, stations, null, saved.current != null)) {
+            is LaunchShown.Station -> stations.find { it.id == shown.id }?.let { player.setMediaItem(launchStationItem(it)) }
+            LaunchShown.QueueItem -> showQueueItem()
+            // The queue item shows while the activity waits for the first read of the Live tab.
+            LaunchShown.WaitForLive -> { showQueueItem(); PlaybackCenter.waitsForLive = true }
+            is LaunchShown.LiveItem, LaunchShown.Nothing -> Unit
         }
         handler.post(playTick)
     }
@@ -224,6 +228,11 @@ class PlaybackService : MediaSessionService() {
 
     private fun publishTargetDuration() {
         session?.setSessionExtras(Bundle().apply { putDouble(TARGET_DURATION, targetDuration()) })
+    }
+
+    /** The last source is the source that the listener started, so an item that shows at the start does not change it. */
+    private fun saveLastSource(item: MediaItem?) {
+        lastSourceOf(item?.mediaId, isStationItem(item))?.let(PlaybackCenter::setLastSource)
     }
 
     private fun saveResume() {

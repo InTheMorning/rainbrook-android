@@ -45,11 +45,12 @@ R-ANDROID-3).
   `playback-log.json` (Rainbrook ADR 0034 and ADR 0022). `QueuePlayer` sends previous and next to the queue. The player
   screen shows `playerScreen` of the binding: the seek row of a track and the window row of an HLS station (Rainbrook
   ADR 0035). The app has no Kotlin queue rule or transport rule.
-- `PlaybackCenter` also keeps the last source (a station, a live item or the queue) in `last-source.json`. After a
-  start, `launchSource` in `player/LaunchSource.kt` decides what the mini player shows, and playback does not start
-  (Rainbrook ADR 0034 §Persistence). A deleted station, or a live item that the Live tab does not give as live now,
-  gives the current queue item. The orchestrator selected that result on 2026-12-12, and it is open for the operator.
-  `LaunchSourceTest` holds the cases. The crate has no rule for this start state, so the rule is Kotlin code.
+- `PlaybackCenter` also keeps the last source (a station, a live item or the queue) in `last-source.json`, through
+  `lastSourceRead` and `lastSourceJson` of the binding. After a start, `launchShown` of the binding decides what the
+  mini player shows, and playback does not start (Rainbrook ADR 0034 §Persistence, musicindex ADR 0117 R-CORE-1
+  item 4). The app gives the crate only the stations with a stream and the live rows with a stream URL. While the app
+  waits for the first read of the Live tab, the queue item shows. The orchestrator selected the result for a deleted
+  station and for a live item that is not live now on 2026-12-12. That selection is open for the operator.
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
   Firebase (ADR 0002 R-FDROID-2). The signing key and the F-Droid build recipe are open.
 - The package `cover` has the one cover loader, `CoverLoader`, made with Coil. Each screen and the system controls load

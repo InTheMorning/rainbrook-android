@@ -135,18 +135,19 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    /** A stored live item shows when the Live tab gives it as live now. Else the queue item shows (Rainbrook ADR 0034 §Persistence). */
+    /**
+     * A stored live item shows when the Live tab gives it as live now. Until then, and in each other case, the queue
+     * item of the start stays (Rainbrook ADR 0034 §Persistence). A start of playback ends the wait.
+     */
     private fun showStoredLive(player: Player) {
         if (!PlaybackCenter.waitsForLive) return
-        if (player.currentMediaItem == null) {
-            val saved = PlaybackCenter.queue.value
-            val liveNow = liveNowRows(org.rainbrook.rainbrook.live.LiveModel.shared.views.value)
-            when (val launch = launchSource(PlaybackCenter.lastSource, StationsModel.shared.views.value.rows, liveNow, saved.current != null)) {
-                LaunchSource.WaitForLive -> return
-                is LaunchSource.Live -> player.setMediaItem(liveRowMediaItem(launch.row))
-                LaunchSource.Queue -> saved.current?.let { player.setMediaItem(queueMediaItem(it), (saved.resumeSeconds * 1000).toLong()) }
-                is LaunchSource.Station, LaunchSource.Empty -> Unit
-            }
+        val saved = PlaybackCenter.queue.value
+        val startItem = saved.current?.let { "queue:" + it.id }
+        if (!player.playWhenReady && player.currentMediaItem?.mediaId == startItem) {
+            val rows = liveNowRows(org.rainbrook.rainbrook.live.LiveModel.shared.views.value)
+            val shown = launchShownFor(PlaybackCenter.lastSource, StationsModel.shared.views.value.rows, rows, saved.current != null)
+            if (shown == LaunchShown.WaitForLive) return
+            if (shown is LaunchShown.LiveItem) rows?.find { it.id == shown.id }?.let { player.setMediaItem(liveRowMediaItem(it)) }
         }
         PlaybackCenter.waitsForLive = false
     }
