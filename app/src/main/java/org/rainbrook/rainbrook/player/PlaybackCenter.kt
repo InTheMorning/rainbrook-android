@@ -25,6 +25,11 @@ object PlaybackCenter {
     val log = logState.asStateFlow()
     private val actionState = MutableStateFlow(QueueEndAction.STOP)
     val endAction = actionState.asStateFlow()
+    /** The source that the listener started last, from `last-source.json` (Rainbrook ADR 0034 §Persistence). */
+    var lastSource: LastSource? = null
+        private set
+    /** The service found a stored live item at its start. The activity decides when the Live tab has read its items. */
+    var waitsForLive = false
 
     fun initialize(context: Context) {
         checkMainThread()
@@ -34,6 +39,7 @@ object PlaybackCenter {
         playbackLog = read("playback-log.json")?.let { runCatching { PlaybackLog.read(it) }.getOrNull() } ?: PlaybackLog()
         plays = OnDemandPlays()
         settings = QueueSettingsStore(context.applicationContext)
+        lastSource = LastSource.read(read("last-source.json"))
         queueState.value = model.view()
         logState.value = playbackLog.view()
         actionState.value = settings.read()
@@ -45,6 +51,13 @@ object PlaybackCenter {
         queueState.value = model.view()
         save("queue.json", model.toJson())
         return result
+    }
+
+    fun setLastSource(source: LastSource) {
+        checkMainThread()
+        if (source == lastSource) return
+        lastSource = source
+        save("last-source.json", source.toJson())
     }
 
     fun log(text: String) {

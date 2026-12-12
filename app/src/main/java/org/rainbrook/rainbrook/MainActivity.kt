@@ -135,7 +135,24 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    /** A stored live item shows when the Live tab gives it as live now. Else the queue item shows (Rainbrook ADR 0034 §Persistence). */
+    private fun showStoredLive(player: Player) {
+        if (!PlaybackCenter.waitsForLive) return
+        if (player.currentMediaItem == null) {
+            val saved = PlaybackCenter.queue.value
+            val liveNow = liveNowRows(org.rainbrook.rainbrook.live.LiveModel.shared.views.value)
+            when (val launch = launchSource(PlaybackCenter.lastSource, StationsModel.shared.views.value.rows, liveNow, saved.current != null)) {
+                LaunchSource.WaitForLive -> return
+                is LaunchSource.Live -> player.setMediaItem(liveRowMediaItem(launch.row))
+                LaunchSource.Queue -> saved.current?.let { player.setMediaItem(queueMediaItem(it), (saved.resumeSeconds * 1000).toLong()) }
+                is LaunchSource.Station, LaunchSource.Empty -> Unit
+            }
+        }
+        PlaybackCenter.waitsForLive = false
+    }
+
     private fun update(player: Player) {
+        showStoredLive(player)
         mediaId = player.currentMediaItem?.mediaId
         sourceLoaded = player.currentMediaItem != null
         stationSource = !sourceLoaded || isStationItem(player.currentMediaItem)
@@ -161,7 +178,10 @@ class MainActivity : ComponentActivity() {
             MainControl.STOP -> player.stop()
             MainControl.PAUSE -> player.pause()
             MainControl.PLAY -> {
-                if (player.currentMediaItem != null) {
+                val current = player.currentMediaItem
+                if (isLaunchItem(current) && isStationItem(current)) {
+                    StationsModel.shared.play(requireNotNull(current).mediaId, ::play)
+                } else if (current != null) {
                     if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) player.prepare()
                     player.play()
                 } else {

@@ -153,6 +153,7 @@ class PlaybackService : MediaSessionService() {
                 if (engine.isPlaying) startDemand()
             }
             PlaybackCenter.log("New item: ${mediaItem?.mediaId.orEmpty()}")
+            if (!isLaunchItem(mediaItem)) LastSource.of(mediaItem?.mediaId, isStationItem(mediaItem))?.let(PlaybackCenter::setLastSource)
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -207,10 +208,13 @@ class PlaybackService : MediaSessionService() {
             .setBitmapLoader(CoverBitmapLoader(this))
             .setCallback(callback).setSessionActivity(activity).build()
         player.addListener(listener)
-        PlaybackCenter.queue.value.let { saved ->
-            saved.current?.let { item ->
-                player.setMediaItem(queueMediaItem(item), (saved.resumeSeconds * 1000).toLong())
-            }
+        // The stored last source decides what the mini player shows. Playback does not start (Rainbrook ADR 0034 §Persistence).
+        val saved = PlaybackCenter.queue.value
+        when (val launch = launchSource(PlaybackCenter.lastSource, StationsModel.shared.views.value.rows, null, saved.current != null)) {
+            is LaunchSource.Station -> player.setMediaItem(launchStationItem(launch.row))
+            LaunchSource.Queue -> saved.current?.let { player.setMediaItem(queueMediaItem(it), (saved.resumeSeconds * 1000).toLong()) }
+            LaunchSource.WaitForLive -> PlaybackCenter.waitsForLive = true
+            is LaunchSource.Live, LaunchSource.Empty -> Unit
         }
         handler.post(playTick)
     }

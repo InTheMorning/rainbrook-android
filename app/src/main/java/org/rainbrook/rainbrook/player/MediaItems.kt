@@ -74,3 +74,17 @@ fun liveRowMediaItem(row: uniffi.musicindex_ffi.LiveTabRow): MediaItem = MediaIt
             putLiveValues(row.liveValues)
         }).build())
     .build()
+
+const val LAUNCH_ITEM = "org.rainbrook.rainbrook.LAUNCH_ITEM"
+
+/**
+ * The stored station that the app shows at its start, with no playback (Rainbrook ADR 0034 §Persistence).
+ * The play control starts it through the station list, as for a station that the listener selects.
+ */
+fun launchStationItem(row: uniffi.musicindex_ffi.StationRow): MediaItem {
+    val item = stationMediaItem(StationPlay(row.id, row.streams, row.liveValues, row.trackInfo), row.name)
+    val extras = Bundle(item.mediaMetadata.extras).apply { putBoolean(LAUNCH_ITEM, true) }
+    return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
+}
+
+fun isLaunchItem(item: MediaItem?): Boolean = item?.mediaMetadata?.extras?.getBoolean(LAUNCH_ITEM) == true
