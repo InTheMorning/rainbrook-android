@@ -12,7 +12,7 @@ class LinkMarkerTest {
             assertEquals(expected.marker, marker.marker)
             assertEquals(expected.helpText, marker.helpText)
             assertEquals(expected.label, marker.label)
-            assertEquals(if (state == LinkState.CONFIRMED || state == LinkState.NAME) null else expected.label, marker.word)
+            assertEquals(if (state == LinkState.CONFIRMED || state == LinkState.NAME) null else linkRowText(state, ""), marker.word)
             assertNull(linkMarkerPresentation(state, true, true).word)
         }
         assertEquals(LinkMarker.NONE, linkMarkerPresentation(LinkState.NAME, false, false).marker)
@@ -29,9 +29,10 @@ class LinkMarkerTest {
         for (state in listOf(null) + LinkState.entries) {
             val subtitle = PageSubtitle("Artist", false, state, null)
             assertEquals(when (state) {
-                LinkState.CLAIM, LinkState.ROLE_FROM_RELEASE -> linkStateView(state).label
+                LinkState.CLAIM, LinkState.ROLE_FROM_RELEASE -> linkRowText(state, "")
                 else -> null
             }, creditStateLabel(subtitle.state))
         }
+        assertEquals("role from the release", creditStateLabel(LinkState.ROLE_FROM_RELEASE))
     }
 }

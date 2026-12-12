@@ -199,7 +199,7 @@ fun PublisherPageScreen(
         }
         if (!works?.claims.isNullOrEmpty()) {
             item {
-                Text(linkStateView(LinkState.CLAIM).label, Modifier.padding(16.dp).semantics { heading() },
+                Text(stringResource(R.string.claims_heading), Modifier.padding(16.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             itemsIndexed(works.claims, key = { _, work -> "claim:${work.feedGuid}" }) { _, work ->

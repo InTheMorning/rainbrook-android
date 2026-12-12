@@ -22,7 +22,7 @@ show their works in two sections: the listed works and the claims.
 4. A row with a type word from the lib (search, artist browse, Library artist rows) already has the state word in
    its type word (R-LINKSTATE-2 item 2). It gets the marker only, and no second word.
 5. The release credit line shows the marker word. When the state is not `CONFIRMED` and not `NAME`, it shows
-   `linkStateView(state).label` in the muted text color (`MaterialTheme.colorScheme.onSurfaceVariant`). A work row
+   `linkRowText(state, "")` after the dot, for example "Bonzi · role from the release", in the muted text color (`MaterialTheme.colorScheme.onSurfaceVariant`). A work row
    on a publisher page or a curator page shows the marker and `linkStateView(state).label` for each state, also
    `CONFIRMED`. Thus a confirmed works row is not only a filled dot (R-LINKSTATE-3 item 2). The orchestrator gave
    this instruction on 2026-12-12. When lib gives `PageWork` its own row text, the row shows that text.
@@ -31,8 +31,8 @@ show their works in two sections: the listed works and the claims.
 8. `SearchListRowTarget.Search(query)` is new (R-LINKSTATE-2 item 4). Each `when` on the target handles it. A tap
    selects the Search destination and submits the query with `SearchModel.submit`. It opens no entity page and
    pushes no `Page`.
-9. The heading of the claims section is `linkStateView(LinkState.CLAIM).label`. The listed works have no heading
-   word of their own beyond the existing section style of the page.
+9. The heading of the claims section is the string `claims_heading`, "Claims" (R-LINKSTATE-4 item 2). The listed
+   works have no heading.
 10. The dot color of a work on an artist publisher page is `RowDotColor.ARTIST`. On a curator page it is
     `RowDotColor.CURATOR`.
 11. The release page shows the state only on the header credit line, as in Rainbrook for iPhone.
@@ -118,6 +118,5 @@ and comments in STE (`/home/citizen/.agents/skills/asd-ste100/SKILL.md`). Put fi
 
 ## Open Points
 
-1. Open for the operator: the heading of the claims section is the lib label "Claim". musicindex.org uses
-   "Claims".
-2. Open for the operator: a work row of state 2 shows the label "Role from the release" in the muted color.
+1. The orchestrator accepted on 2026-12-12: a work row of state 2 shows the label "Role from the release" in the
+   muted color, as Rainbrook for iPhone does.

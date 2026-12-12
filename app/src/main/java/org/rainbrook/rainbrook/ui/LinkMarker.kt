@@ -11,12 +11,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import uniffi.musicindex_ffi.LinkMarker
 import uniffi.musicindex_ffi.LinkState
+import uniffi.musicindex_ffi.linkRowText
 import uniffi.musicindex_ffi.linkStateView
 
 internal data class LinkMarkerPresentation(val marker: LinkMarker, val label: String?, val helpText: String?, val word: String? = null)
 
+// The word after the credit dot is the lib row text with no role word, for example "role from the release"
+// (musicindex ADR 0143 R-LINKSTATE-2 item 2).
 internal fun creditStateLabel(state: LinkState?): String? =
-    state?.takeUnless { it == LinkState.CONFIRMED || it == LinkState.NAME }?.let { linkStateView(it).label }
+    state?.takeUnless { it == LinkState.CONFIRMED || it == LinkState.NAME }?.let { linkRowText(it, "") }
 
 internal fun linkMarkerPresentation(state: LinkState?, hollow: Boolean?, hasTypeWord: Boolean): LinkMarkerPresentation {
     if (state != null) {

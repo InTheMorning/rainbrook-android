@@ -74,6 +74,8 @@
     <string name="library_remove">Remove from Library</string>
     <string name="follow">Follow</string>
     <string name="following">Following</string>
+    <!-- musicindex ADR 0143 R-LINKSTATE-4 item 2: the heading of the claim works on a publisher page. -->
+    <string name="claims_heading">Claims</string>
     <string name="more">More</string>
     <string name="now_playing">Now playing</string>
     <string name="shuffle">Shuffle</string>
