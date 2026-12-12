@@ -212,7 +212,7 @@ class PlaybackService : MediaSessionService() {
         // The stored last source decides what the mini player shows. Playback does not start (Rainbrook ADR 0034 §Persistence).
         val saved = PlaybackCenter.queue.value
         val stations = StationsModel.shared.views.value.rows
-        val showQueueItem = { saved.current?.let { player.setMediaItem(queueMediaItem(it), (saved.resumeSeconds * 1000).toLong()) } }
+        val showQueueItem = { saved.current?.let { player.setMediaItem(queueMediaItem(it, org.rainbrook.rainbrook.download.DownloadCenter.get(this).source(it)), (saved.resumeSeconds * 1000).toLong()) } }
         when (val shown = launchShownFor(PlaybackCenter.lastSource, stations, null, saved.current != null)) {
             is LaunchShown.Station -> stations.find { it.id == shown.id }?.let { player.setMediaItem(launchStationItem(it)) }
             LaunchShown.QueueItem -> showQueueItem()
@@ -273,7 +273,7 @@ class PlaybackService : MediaSessionService() {
             is QueueResult.Play -> {
                 demand(OnDemandEvent.Leave(false))
                 changingItem = true
-                engine.setMediaItem(queueMediaItem(result.item),
+                engine.setMediaItem(queueMediaItem(result.item, org.rainbrook.rainbrook.download.DownloadCenter.get(this).source(result.item)),
                     (PlaybackCenter.queue.value.resumeSeconds * 1000).toLong())
                 changingItem = false
                 engine.prepare()

@@ -15,7 +15,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.role
@@ -26,29 +25,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
-import org.rainbrook.rainbrook.library.LibraryItemState
-import kotlin.math.roundToInt
+import uniffi.musicindex_ffi.LibraryItemState
 
 /** The accessibility label of a state (musicindex ADR 0126 R-LIBRARY-3). */
 @Composable
-internal fun libraryStateLabel(state: LibraryItemState): String = when (state) {
-    LibraryItemState.NotInLibrary -> stringResource(R.string.library_not_in)
-    LibraryItemState.InLibrary -> stringResource(R.string.library_in)
-    LibraryItemState.Queued -> stringResource(R.string.library_queued)
-    is LibraryItemState.Downloading -> {
-        val percent = (state.fraction.progress() * 100).roundToInt()
-        pluralStringResource(R.plurals.library_downloading, percent, percent)
-    }
-    is LibraryItemState.Partly -> pluralStringResource(R.plurals.library_partly, state.count, state.count, state.total)
-    LibraryItemState.Downloaded -> stringResource(R.string.library_downloaded)
-    LibraryItemState.Failed -> stringResource(R.string.library_download_failed)
-}
+internal fun libraryStateLabel(state: LibraryItemState): String = uniffi.musicindex_ffi.libraryItemWord(state)
+
+/** The name of the tap action of a state. The crate gives the action (`libraryItemTap`). */
+@Composable
+internal fun libraryTapLabel(state: LibraryItemState): String = stringResource(when (uniffi.musicindex_ffi.libraryItemTap(state)) {
+    uniffi.musicindex_ffi.DownloadTap.ADD_TO_LIBRARY -> R.string.library_add
+    uniffi.musicindex_ffi.DownloadTap.MORE -> R.string.more
+    uniffi.musicindex_ffi.DownloadTap.STOP_DOWNLOAD -> R.string.stop_download
+    uniffi.musicindex_ffi.DownloadTap.RETRY_DOWNLOAD -> R.string.try_again
+})
 
 @Composable
-fun LibraryStateIcon(state: LibraryItemState, onClickLabel: String?, onClick: (() -> Unit)?) {
+fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?) {
     val description = libraryStateLabel(state)
+    val onClickLabel = libraryTapLabel(state)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (state is LibraryItemState.Partly) Text(stringResource(R.string.library_partly_count, state.count, state.total),
+        if (state is LibraryItemState.Partly) Text(stringResource(R.string.library_partly_count, state.downloaded.toInt(), state.of.toInt()),
             style = MaterialTheme.typography.labelSmall, maxLines = 1,
             modifier = Modifier.clearAndSetSemantics {})
         Box(Modifier.size(48.dp).testTag("library-state-frame")
@@ -69,10 +66,10 @@ fun LibraryStateIcon(state: LibraryItemState, onClickLabel: String?, onClick: ((
 /** The symbol of a state (musicindex ADR 0126 R-LIBRARY-2), with no label. */
 @Composable
 internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier) {
-    val color = when (state) {
-        LibraryItemState.NotInLibrary -> MaterialTheme.colorScheme.onSurfaceVariant
-        LibraryItemState.Failed -> SuiteColors.warning(isSystemInDarkTheme())
-        else -> MaterialTheme.colorScheme.primary
+    val color = when (uniffi.musicindex_ffi.libraryItemColorRole(state)) {
+        uniffi.musicindex_ffi.ItemColorRole.SECONDARY -> MaterialTheme.colorScheme.onSurfaceVariant
+        uniffi.musicindex_ffi.ItemColorRole.WARNING -> SuiteColors.warning(isSystemInDarkTheme())
+        uniffi.musicindex_ffi.ItemColorRole.ACCENT -> MaterialTheme.colorScheme.primary
     }
     val drawable = when (state) {
         LibraryItemState.NotInLibrary -> R.drawable.add_circle_default
@@ -105,4 +102,4 @@ internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier) {
     }
 }
 
-private fun Float.progress() = if (isFinite()) coerceIn(0f, 1f) else 0f
+private fun Double.progress() = if (isFinite()) coerceIn(0.0, 1.0).toFloat() else 0f

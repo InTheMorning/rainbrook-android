@@ -44,7 +44,10 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     PageScaffold(header?.title, cover, onBack,
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(state.queue(), place) },
-                { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty())
+                { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),
+                onDownload = if (feedGuid != null && header?.kind == PageKind.RELEASE && rowModel != null) {
+                    { rowModel.download(LibraryItem.Release(feedGuid)) }
+                } else null)
         },
         header = { titlePlaced ->
             if (header != null) PageHeaderContent(titlePlaced,
@@ -60,7 +63,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                     PageRightIcon.LIBRARY -> if (feedGuid != null) { {
                         ReleaseStateButton(containsFeed, state.canAddRelease,
                             { state.source?.let { library.add(LibraryAddTarget.ReleaseFeed(feedGuid), it) } },
-                            { library.removeRelease(feedGuid) })
+                            { library.removeRelease(feedGuid) }, LibraryItem.Release(feedGuid), library)
                     } } else null
                     PageRightIcon.FOLLOW -> follow?.let { { FollowCircleButton(it, library) } }
                     null -> null
@@ -94,7 +97,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
             val more: @Composable () -> Unit = {
                 if (track != null) {
                     val containsTrack by remember(library, track.trackGuid) { library.containsTrack(track.trackGuid) }.collectAsState(false)
-                    LibraryTrackMenu(containsTrack, state.canAddTrack, feedGuid != null,
+                    LibraryTrackMenu(LibraryItem.Track(track.feedGuid, track.trackGuid), containsTrack, state.canAddTrack, feedGuid != null,
                         { place -> onUpNext(listOf(track), place) },
                         { state.source?.let { library.add(LibraryAddTarget.Track(track.feedGuid, track.trackGuid), it) } },
                         { library.removeTrack(track.trackGuid) }, {
@@ -124,7 +127,7 @@ private fun PageArtwork(cover: Cover?, edge: Int, entity: Color) {
 }
 
 @Composable
-private fun LibraryTrackMenu(contains: Boolean, canAdd: Boolean, showsLibrary: Boolean,
+private fun LibraryTrackMenu(item: LibraryItem, contains: Boolean, canAdd: Boolean, showsLibrary: Boolean,
     upNext: (UpNextPlace) -> Unit, add: () -> Unit, remove: () -> Unit, playlist: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -134,6 +137,7 @@ private fun LibraryTrackMenu(contains: Boolean, canAdd: Boolean, showsLibrary: B
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             UpNextMenuItems(true) { expanded = false; upNext(it) }
             DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) }, onClick = { expanded = false; playlist() })
+            if (showsLibrary) DownloadMenuItems(item) { expanded = false }
             if (showsLibrary) DropdownMenuItem(text = { Text(stringResource(if (contains) R.string.library_remove else R.string.library_add)) },
                 enabled = contains || canAdd,
                 onClick = { expanded = false; if (contains) remove() else add() })

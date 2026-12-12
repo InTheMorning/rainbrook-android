@@ -125,6 +125,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.androidx.work)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     testImplementation(libs.robolectric)

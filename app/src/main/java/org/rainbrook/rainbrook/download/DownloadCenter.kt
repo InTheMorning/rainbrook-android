@@ -1,0 +1,101 @@
+package org.rainbrook.rainbrook.download
+
+import android.content.Context
+import android.os.SystemClock
+import java.io.File
+import java.net.URI
+import java.util.UUID
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import uniffi.musicindex_ffi.*
+
+interface DownloadTasks {
+    fun create(job: DownloadJob): String
+    fun resume(id: String)
+    fun cancel(id: String)
+    fun recovered(): List<ExistingTask>
+}
+
+class DownloadCenter(
+    val files: DownloadFiles,
+    private val tasks: DownloadTasks,
+    private val scope: CoroutineScope,
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
+) {
+    companion object {
+        @Volatile private var instance: DownloadCenter? = null
+        fun get(context: Context): DownloadCenter = instance ?: synchronized(this) {
+            instance ?: DownloadCenter(DownloadFiles(File(context.applicationContext.noBackupFilesDir, "downloads")),
+                WorkDownloadTasks(context.applicationContext), CoroutineScope(SupervisorJob() + Dispatchers.IO))
+                .also { instance = it; it.start() }
+        }
+    }
+    private val model = DownloadModel()
+    private val lock = Any()
+    private var wake: Job? = null
+    private val mutableRevision = MutableStateFlow(0L)
+    val revision = mutableRevision.asStateFlow()
+    val ready = CompletableDeferred<Unit>()
+
+    fun start() {
+        send(DownloadEvent.Launch(files.read("queue.json"), files.read("pending-deletions.json"), files.guids()))
+        scope.launch {
+            try {
+                val recovered = tasks.recovered()
+                send(DownloadEvent.Recovered(recovered, now()))
+                ready.complete(Unit)
+            } catch (error: Exception) { ready.completeExceptionally(error); throw error }
+        }
+    }
+    fun now() = clock().toULong()
+    fun send(event: DownloadEvent) = synchronized(lock) {
+        run(model.update(event))
+        mutableRevision.value++
+    }
+    private fun run(effects: List<DownloadEffect>) {
+        val started = mutableListOf<Pair<DownloadJob, String>>()
+        val invalid = mutableListOf<Pair<DownloadJob, String>>()
+        effects.forEach { effect -> when (effect) {
+            is DownloadEffect.StartDownload -> {
+                val valid = runCatching { URI(effect.job.audioUrl).scheme?.lowercase() in listOf("http", "https") }.getOrDefault(false)
+                val task = if (valid) runCatching { tasks.create(effect.job) }.getOrNull() else null
+                val id = task ?: UUID.randomUUID().toString()
+                started += effect.job to id
+                if (task == null) invalid += effect.job to id
+            }
+            is DownloadEffect.ResumeTask -> tasks.resume(effect.taskId)
+            is DownloadEffect.CancelTask -> tasks.cancel(effect.taskId)
+            is DownloadEffect.DeleteFiles -> files.delete(effect.trackGuids)
+            is DownloadEffect.SaveQueue -> files.write("queue.json", effect.json)
+            is DownloadEffect.SavePendingDeletions -> files.write("pending-deletions.json", effect.json)
+            is DownloadEffect.WakeAt -> {
+                wake?.cancel()
+                wake = scope.launch {
+                    delay((effect.atMs.toLong() - clock()).coerceAtLeast(0))
+                    send(DownloadEvent.Wake(now()))
+                }
+            }
+        } }
+        started.forEach { (job, id) -> run(model.update(DownloadEvent.TaskStarted(job.trackGuid, id))) }
+        invalid.forEach { (job, id) -> run(model.update(DownloadEvent.Completed(job.trackGuid, id,
+            DownloadOutcome.Failed(null, null), now()))) }
+    }
+    fun enqueue(tracks: List<LibraryTrack>) = send(DownloadEvent.Enqueue(tracks.map(::downloadJob), now()))
+    fun trackState(guid: String, member: Boolean) = synchronized(lock) { model.trackState(guid, member) }
+    fun releaseState(member: Boolean, tracks: List<DownloadTrack>) = synchronized(lock) { model.releaseState(member, tracks) }
+    fun hasDownload(guid: String) = synchronized(lock) { model.hasDownload(guid) }
+    fun canDownload(guid: String) = synchronized(lock) { model.canDownload(guid) }
+    fun store(temporary: File, job: DownloadJob, id: String): Boolean = synchronized(lock) {
+        if (!model.mayStore(job.trackGuid, id)) false else { files.store(temporary, job); true }
+    }
+    fun source(item: QueueItem): String = synchronized(lock) {
+        downloadPlaybackUri(item, files.guids().filter { model.playsFromFile(it) }, files)
+    }
+}
+
+fun downloadPlaybackUri(item: QueueItem, downloaded: List<String>, files: DownloadFiles): String =
+    when (val source = playbackSource(item, downloaded)) {
+        is PlaybackSource.File -> requireNotNull(files.file(source.trackGuid)).toURI().toString()
+        is PlaybackSource.Stream -> source.audioUrl
+    }

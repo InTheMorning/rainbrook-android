@@ -43,7 +43,7 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.library.LibraryContent
-import org.rainbrook.rainbrook.library.LibraryItemState
+import uniffi.musicindex_ffi.LibraryItemState
 import org.rainbrook.rainbrook.page.pageBarTitle
 import uniffi.musicindex_ffi.*
 
@@ -114,11 +114,11 @@ private fun PageMoreButton(items: @Composable ColumnScope.(close: () -> Unit) ->
 
 /**
  * The items of ⋯ that the crate gives for a page (R-PAGEHEADER-1 item 3). [onUpNext] and [onPlaylist] act on all
- * tracks of the page. Support links opens a second menu with the links.
+ * tracks of the page. Support links opens a second menu with the links. Download shows only with [onDownload].
  */
 @Composable
 internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> Unit, onUpNext: (UpNextPlace) -> Unit,
-    onPlaylist: () -> Unit, links: List<RelaySupportLink> = emptyList()) {
+    onPlaylist: () -> Unit, links: List<RelaySupportLink> = emptyList(), onDownload: (() -> Unit)? = null) {
     var showLinks by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     if (showLinks) {
@@ -133,6 +133,8 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
                 onClick = { close(); onUpNext(UpNextPlace.NEXT) })
             PageMenuItem.ADD_TO_QUEUE -> DropdownMenuItem(text = { Text(stringResource(R.string.add_to_queue)) },
                 onClick = { close(); onUpNext(UpNextPlace.END) })
+            PageMenuItem.DOWNLOAD -> if (onDownload != null) DropdownMenuItem(text = { Text(stringResource(R.string.download)) },
+                onClick = { close(); onDownload() })
             PageMenuItem.ADD_TO_PLAYLIST -> DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) },
                 onClick = { close(); onPlaylist() })
             PageMenuItem.SUPPORT_LINKS -> if (links.isNotEmpty()) DropdownMenuItem(
@@ -231,16 +233,24 @@ internal fun CircleButton(icon: Int, label: String, enabled: Boolean = true, onC
  * button (musicindex ADR 0126 R-LIBRARY-2). Its accessibility label is the label of that state (R-LIBRARY-3).
  */
 @Composable
-internal fun ReleaseStateButton(contains: Boolean, canAdd: Boolean, add: () -> Unit, remove: () -> Unit) {
+internal fun ReleaseStateButton(contains: Boolean, canAdd: Boolean, add: () -> Unit, remove: () -> Unit,
+    item: org.rainbrook.rainbrook.library.LibraryItem? = null, library: LibraryContent? = null) {
     var expanded by remember { mutableStateOf(false) }
-    val state = if (contains) LibraryItemState.InLibrary else LibraryItemState.NotInLibrary
+    library?.downloads?.revision?.collectAsState()?.value
+    library?.views?.collectAsState()?.value
+    val state = if (item != null && library != null) library.itemState(item)
+        else uniffi.musicindex_ffi.trackItemState(contains, false, null, null)
     val label = libraryStateLabel(state)
     Box {
-        FilledTonalIconButton(onClick = { if (contains) expanded = true else add() }, enabled = contains || canAdd,
+        FilledTonalIconButton(onClick = {
+            org.rainbrook.rainbrook.library.performLibraryItemTap(state, add, { expanded = true },
+                { if (item != null) library?.stopDownload(item) }, { if (item != null) library?.downloadStored(item) })
+        }, enabled = contains || canAdd,
             modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
             LibraryStateSymbol(state, Modifier.size(24.dp).alpha(if (contains || canAdd) 1f else .38f))
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            if (item != null) DownloadMenuItems(item) { expanded = false }
             DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) },
                 onClick = { expanded = false; remove() })
         }

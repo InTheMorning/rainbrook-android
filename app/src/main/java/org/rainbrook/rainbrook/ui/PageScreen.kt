@@ -125,6 +125,7 @@ private fun AddPrivateFeedScreen(library: LibraryContent, onBack: () -> Unit) {
 fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onBack: () -> Unit,
     onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
     val view by library.views.collectAsState()
+    val rowModel = LocalLibraryRows.current
     val release = view.releases.find { it.feedGuid == page.feedGuid }
     val tracks = release?.tracks.orEmpty()
     val items = tracks.map {
@@ -138,7 +139,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val cover = release?.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) }
     PageScaffold(title, cover, onBack,
         menu = if (menu.isEmpty()) null else { close ->
-            PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks })
+            PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
+                onDownload = rowModel?.let { { it.download(org.rainbrook.rainbrook.library.LibraryItem.Release(page.feedGuid)) } })
         },
         header = { titlePlaced ->
             PageHeaderContent(titlePlaced,
@@ -151,7 +153,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 onPlay = { play(0) },
                 onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.PrivateFeed, title)) },
                 right = if (release != null) { {
-                    ReleaseStateButton(true, false, {}, { library.removeRelease(release.feedGuid) })
+                    ReleaseStateButton(true, false, {}, { library.removeRelease(release.feedGuid) },
+                        org.rainbrook.rainbrook.library.LibraryItem.Release(release.feedGuid), library)
                 } } else null)
         }) {
         // musicindex ADR 0141 R-TRACKROW-4: this page shows the tracks of one release.

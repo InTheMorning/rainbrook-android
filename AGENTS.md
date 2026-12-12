@@ -66,7 +66,10 @@ R-ANDROID-3).
   atomically in `filesDir` (musicindex ADR 0121 R-IO-1).
 - The Library root shows the release, artist, track and public follow lists of `LibraryView` in model sequence.
   The model owns sorting and the saved filter (musicindex ADR 0128 R-QUERY-27). The Show and View selections stay
-  in `LibraryState` (ADR 0004 R-NAV-13). The app has no downloads.
+  in `LibraryState` (ADR 0004 R-NAV-13).
+- The download center holds one binding `DownloadModel` and runs its effects through WorkManager (ADR 0010).
+  `DownloadFiles` keeps the files in `noBackupFilesDir/downloads`. The player uses the binding source to select a file or a stream.
+  Library removals keep the files until the undo ends. Settings has **Download what you add**.
 - **Add Private Feed** runs the fetch step of the crate: `PrivateFeedHttp` does the GET with the crate headers and
   refuses an HTTP address, also after a redirect (ADR 0009 R-PRIVATE-1). A private release row shows the crate texts
   and the mark, and opens the page of its stored tracks. `isPrivateKey` of the binding selects that page and the cover
@@ -76,7 +79,7 @@ R-ANDROID-3).
   playlist has its page with the reorder, **Remove from Playlist** and **Delete Playlist** with the undo pill.
   **Add to Playlist…** follows **Add to Queue** in the menus and opens a bottom sheet (R-PLAYLIST-3).
 - Each release row and track row of Search and the Library shows its library state icon in a fixed column (ADR 0006,
-  musicindex ADR 0126). The app shows only the states "Not in Library" and "In Library", because it has no downloads. A
+  musicindex ADR 0126). The binding gives the item state, tap, word and color role (ADR 0010 R-DOWNLOAD-1). A
   tap on the plus reads the release page through `PageModels.readRelease` and adds the item (`LibraryRowModel`).
 - The release page and the private release page show the tracks of one release with `ReleaseTrackRow`. The public
   playlist page, the personal playlist page and the Library **Tracks** segment show tracks from many releases with
@@ -86,7 +89,7 @@ R-ANDROID-3).
   musicindex ADR 0142 through `PageScaffold` and `PageHeaderContent`. The crate gives the action row, the items of ⋯,
   the words of the metadata line, the total time and the plain description. `PageDates` formats each date in the
   language and the time zone of the reader (R-PAGEHEADER-5 item 4). ⋯ shows only the items that the app has: Play
-  Next, Add to Queue, Add to Playlist and Support links. The app has no Download, Auto-boost, Select, Reverse order
+  Next, Add to Queue, Add to Playlist, Download and Support links. The app has no Auto-boost, Select, Reverse order
   or Share. Play on the artist page reads each release that the page has loaded.
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
   musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps

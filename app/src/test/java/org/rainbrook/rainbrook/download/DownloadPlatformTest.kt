@@ -1,0 +1,60 @@
+package org.rainbrook.rainbrook.download
+
+import android.content.Context
+import androidx.work.NetworkType
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.rainbrook.rainbrook.library.performLibraryItemTap
+import org.rainbrook.rainbrook.player.QueueSettingsStore
+import org.rainbrook.rainbrook.player.queueMediaItem
+import uniffi.musicindex_ffi.*
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
+class DownloadPlatformTest {
+    @get:Rule val temporary = TemporaryFolder()
+    @Test fun fileSourceAndStreamSourceReachTheMediaItem() {
+        val files = DownloadFiles(temporary.root)
+        val item = QueueItem("id", "feed", "track", "Track", null, null, "https://example.com/audio.mp3", null)
+        files.store(files.temporary().apply { writeText("audio") }, downloadJobFrom(item))
+        val local = queueMediaItem(item, downloadPlaybackUri(item, files.guids(), files))
+        assertEquals("file", local.localConfiguration!!.uri.scheme)
+        assertEquals(files.file("track")!!.readText(), java.io.File(local.localConfiguration!!.uri.path!!).readText())
+        files.delete(listOf("track"))
+        val stream = queueMediaItem(item, downloadPlaybackUri(item, files.guids(), files))
+        assertEquals(item.audioUrl, stream.localConfiguration!!.uri.toString())
+    }
+    private fun downloadJobFrom(item: QueueItem) = DownloadJob(item.feedGuid, item.trackGuid, item.audioUrl)
+
+    @Test fun dataSaverSelectsTheNetworkConstraint() {
+        assertEquals(NetworkType.UNMETERED, downloadNetworkType(true))
+        assertEquals(NetworkType.CONNECTED, downloadNetworkType(false))
+    }
+    @Test fun automaticDownloadUsesBindingKeyAndDefault() {
+        val context = RuntimeEnvironment.getApplication()
+        val preferences = context.getSharedPreferences("rainbrook", Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
+        val store = QueueSettingsStore(context)
+        assertFalse(store.downloadWhatYouAdd())
+        assertEquals(downloadWhatYouAddDefault(), store.downloadWhatYouAdd())
+        store.setDownloadWhatYouAdd(true)
+        assertTrue(preferences.getBoolean(downloadWhatYouAddKey(), false))
+        assertTrue(QueueSettingsStore(context).downloadWhatYouAdd())
+    }
+    @Test fun eachStateDispatchesTheBindingTap() {
+        val states = listOf(LibraryItemState.NotInLibrary, LibraryItemState.InLibrary, LibraryItemState.Queued,
+            LibraryItemState.Downloading(0.4), LibraryItemState.Partly(1u, 2u), LibraryItemState.Downloaded, LibraryItemState.Failed)
+        states.forEach { state ->
+            val calls = mutableListOf<DownloadTap>()
+            performLibraryItemTap(state, { calls += DownloadTap.ADD_TO_LIBRARY }, { calls += DownloadTap.MORE },
+                { calls += DownloadTap.STOP_DOWNLOAD }, { calls += DownloadTap.RETRY_DOWNLOAD })
+            assertEquals(listOf(libraryItemTap(state)), calls)
+        }
+    }
+}

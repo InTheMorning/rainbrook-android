@@ -14,11 +14,7 @@ import uniffi.musicindex_ffi.PrivateFeedRequest
 import uniffi.musicindex_ffi.PrivateFeedResponse
 
 class PrivateFeedHttp(client: OkHttpClient = OkHttpClient()) {
-    private val client = client.newBuilder().followRedirects(true).followSslRedirects(true)
-        .addNetworkInterceptor { chain ->
-            if (!chain.request().url.isHttps) throw IOException("The private feed request requires HTTPS.")
-            chain.proceed(chain.request())
-        }.build()
+    private val client = mediaHttpClient(client, httpsOnly = true)
 
     private fun call(request: PrivateFeedRequest): Call {
         val builder = Request.Builder().url(request.url).get()
@@ -47,3 +43,10 @@ class PrivateFeedHttp(client: OkHttpClient = OkHttpClient()) {
         }
     }
 }
+
+fun mediaHttpClient(client: OkHttpClient = OkHttpClient(), httpsOnly: Boolean = false): OkHttpClient =
+    client.newBuilder().followRedirects(true).followSslRedirects(true)
+        .addNetworkInterceptor { chain ->
+            if (httpsOnly && !chain.request().url.isHttps) throw IOException("The private feed request requires HTTPS.")
+            chain.proceed(chain.request())
+        }.build()

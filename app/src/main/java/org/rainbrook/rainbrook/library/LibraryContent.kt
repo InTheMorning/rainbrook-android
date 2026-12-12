@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.library
 
+import org.rainbrook.rainbrook.download.DownloadCenter
+import org.rainbrook.rainbrook.player.QueueSettingsStore
 import java.util.UUID
 import java.io.IOException
 import android.annotation.SuppressLint
@@ -54,6 +56,8 @@ class LibraryContent(
     private val restoreUpNext: (List<IndexedQueueItem>) -> Unit = {},
     private val restoreStation: (StationDeletion) -> Unit = {},
     private val privateHttp: suspend (PrivateFeedRequest) -> PrivateFeedResponse = PrivateFeedHttp()::fetch,
+    val downloads: DownloadCenter? = null,
+    private val automaticDownload: () -> Boolean = { false },
 ) : ViewModel() {
     companion object {
         fun create(context: Context, savedFilter: StateFlow<String>, options: StateFlow<NodeOptions?>,
@@ -72,7 +76,8 @@ class LibraryContent(
                             10000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toULong())
                         else -> UndoPillTime.Usual
                     }
-                }, restoreUpNext, restoreStation)
+                }, restoreUpNext, restoreStation, downloads = DownloadCenter.get(context),
+                automaticDownload = { QueueSettingsStore(context).downloadWhatYouAdd() })
         }
     }
 
@@ -97,6 +102,7 @@ class LibraryContent(
         data class UpNext(val items: List<IndexedQueueItem>) : Kept
         data class Station(val deletion: StationDeletion) : Kept
     }
+    private var pendingDownloads: List<String> = emptyList()
     private var kept: Kept? = null
     private var removalNumber = 0uL
     private var pillTimer: Job? = null
@@ -215,6 +221,10 @@ class LibraryContent(
         val feed = outcome.feed ?: return PrivateFeedFetchError.UNREADABLE
         runner.dispatch { updatePill(PillEvent.Action, it) + LibraryEvent.AddPrivateFeed(feed, outcome.source, UUID.randomUUID().toString(),
             feed.items.map { UUID.randomUUID().toString() }) }
+        if (automaticDownload()) {
+            downloads?.ready?.await()
+            downloads?.enqueue(views.value.allTracks.filter { track -> views.value.privateFeeds.any { it.feedGuid == track.feedGuid && it.source == outcome.source } })
+        }
         return null
     }
 
@@ -231,7 +241,8 @@ class LibraryContent(
                     currentCoroutineContext().ensureActive()
                     runner.dispatch { current ->
                         if (current.privateFeeds == before.privateFeeds && current.releases.contains(release)) {
-                            listOf(LibraryEvent.ApplyPrivateFeed(entry.feedGuid, outcome, emptyList(),
+                            listOf(LibraryEvent.ApplyPrivateFeed(entry.feedGuid, outcome,
+                                before.allTracks.filter { downloads?.hasDownload(it.trackGuid) == true }.map { it.trackGuid },
                                 outcome.feed?.items.orEmpty().map { UUID.randomUUID().toString() }))
                         } else emptyList()
                     }
@@ -265,6 +276,8 @@ class LibraryContent(
                 if (before.releases != after.releases || before.singleTracks != after.singleTracks) {
                     removal(before)?.let {
                         updatePill(PillEvent.Removed(++removalNumber, it, undoTime(), clock().toULong()), after)
+                        pendingDownloads = before.allTracks.map { it.trackGuid }.filter { guid -> after.allTracks.none { it.trackGuid == guid } }
+                        downloads?.send(DownloadEvent.MarkForDeletion(pendingDownloads))
                         kept = Kept.Library(before)
                     }
                 }
@@ -290,7 +303,12 @@ class LibraryContent(
             }
             null -> emptyList()
         } else emptyList()
-        if (end != null) kept = null
+        if (end != null) {
+            downloads?.send(if (end is UndoEnd.PutBack) DownloadEvent.Keep(pendingDownloads)
+                else DownloadEvent.Commit(pendingDownloads, downloads.now()))
+            pendingDownloads = emptyList()
+            kept = null
+        }
         pillState.value = pillModel.view().pill
         pillTimer?.cancel()
         pillTimer = pillState.value?.endsAtMs?.let { at ->
@@ -353,13 +371,49 @@ class LibraryContent(
     }
     fun follow(follow: Follow) = sendAction(LibraryEvent.Follow(follow))
     fun unfollow(follow: Follow) = sendAction(LibraryEvent.Unfollow(follow.kind, follow.key))
-    fun add(target: LibraryAddTarget, page: FeedPageView): Boolean {
-        return try {
-            sendAction(LibraryEvent.Add(libraryAddItems(target, page)))
-            true
-        } catch (_: LibraryAddException) {
-            false
+    fun tracks(item: LibraryItem): List<LibraryTrack> = when (item) {
+        is LibraryItem.Release -> views.value.releases.find { it.feedGuid == item.feedGuid }?.tracks.orEmpty()
+        is LibraryItem.Track -> views.value.allTracks.filter { it.trackGuid == item.trackGuid }
+    }
+    fun itemState(item: LibraryItem): LibraryItemState {
+        val view = views.value
+        return when (item) {
+            is LibraryItem.Track -> downloads?.trackState(item.trackGuid, view.allTracks.any { it.trackGuid == item.trackGuid })
+                ?: saved.value.state(item)
+            is LibraryItem.Release -> downloads?.releaseState(view.releases.any { it.feedGuid == item.feedGuid },
+                tracks(item).map { DownloadTrack(it.trackGuid, true) }) ?: saved.value.state(item)
         }
+    }
+    fun stopDownload(item: LibraryItem) { downloads?.send(DownloadEvent.Stop(tracks(item).map { it.trackGuid }, downloads.now())) }
+    fun downloadStored(item: LibraryItem) { downloads?.enqueue(tracks(item)) }
+    fun removeDownload(item: LibraryItem) {
+        viewModelScope.launch {
+            loaded.await()
+            downloads?.ready?.await()
+            runner.send({ emptyList() }) { _, after ->
+                val tracks = tracks(item)
+                updatePill(PillEvent.Removed(++removalNumber, Removal(RemovedItem.DOWNLOAD,
+                    tracks.firstOrNull()?.title.orEmpty(), tracks.size.toUInt()), undoTime(), clock().toULong()), after)
+                pendingDownloads = tracks.map { it.trackGuid }
+                downloads?.send(DownloadEvent.MarkForDeletion(pendingDownloads))
+            }
+        }
+    }
+    fun add(target: LibraryAddTarget, page: FeedPageView, download: Boolean = false): Boolean {
+        return try {
+            val items = libraryAddItems(target, page)
+            viewModelScope.launch {
+                loaded.await()
+                downloads?.ready?.await()
+                runner.send({ updatePill(PillEvent.Action, it) + LibraryEvent.Add(items) }) { _, _ ->
+                    if (download || automaticDownload()) downloads?.enqueue(when (items) {
+                        is LibraryAddItems.Release -> items.release.tracks
+                        is LibraryAddItems.Tracks -> items.tracks
+                    })
+                }
+            }
+            true
+        } catch (_: LibraryAddException) { false }
     }
     fun shown(segment: LibrarySegment) {
         viewModelScope.launch {

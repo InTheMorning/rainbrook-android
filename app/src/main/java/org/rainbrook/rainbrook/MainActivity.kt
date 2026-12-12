@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val saved = PlaybackCenter.queue.value
                     if (saved.current != null) {
-                        player.setMediaItem(queueMediaItem(saved.current!!), (saved.resumeSeconds * 1000).toLong())
+                        player.setMediaItem(queueMediaItem(saved.current!!, org.rainbrook.rainbrook.download.DownloadCenter.get(this).source(saved.current!!)), (saved.resumeSeconds * 1000).toLong())
                         player.prepare()
                         player.play()
                     } else StationsModel.shared.selected?.let { StationsModel.shared.play(it.id, ::play) }
@@ -228,7 +228,7 @@ class MainActivity : ComponentActivity() {
         // StartContext gives QueueResult.None. The app plays the current item of the queue view.
         PlaybackCenter.queue(QueueEvent.StartContext(PlaybackCenter.newItems(queue.items), queue.start.toUInt(), queue.title))
         val item = PlaybackCenter.queue.value.current ?: return
-        player.setMediaItem(queueMediaItem(item))
+        player.setMediaItem(queueMediaItem(item, org.rainbrook.rainbrook.download.DownloadCenter.get(this).source(item)))
         player.prepare()
         player.play()
     }

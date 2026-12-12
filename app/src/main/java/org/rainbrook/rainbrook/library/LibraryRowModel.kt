@@ -23,6 +23,18 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     private val enqueue: (List<FeedPageItem>, UpNextPlace) -> Unit,
 ) : ViewModel() {
     val saved = library.saved
+    val downloadRevision = library.downloads?.revision
+    fun state(item: LibraryItem) = library.itemState(item)
+    fun stopDownload(item: LibraryItem) = library.stopDownload(item)
+    fun removeDownload(item: LibraryItem) = library.removeDownload(item)
+    fun hasDownload(item: LibraryItem) = library.tracks(item).any { library.downloads?.hasDownload(it.trackGuid) == true }
+    /** An item that is not in the Library can always download, because the download adds it first. */
+    fun canDownload(item: LibraryItem) = library.tracks(item).let { tracks ->
+        tracks.isEmpty() || tracks.any { library.downloads?.canDownload(it.trackGuid) == true }
+    }
+    fun download(item: LibraryItem) {
+        if (library.tracks(item).isNotEmpty()) library.downloadStored(item) else add(item, download = true)
+    }
     val views = library.views
     private val mutableFailure = MutableStateFlow<RowFailure?>(null)
     val failure = mutableFailure.asStateFlow()
@@ -52,7 +64,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
 
     fun clearFailure() { mutableFailure.value = null }
 
-    fun add(item: LibraryItem) {
+    fun add(item: LibraryItem, download: Boolean = false) {
         clearFailure()
         if (item in adding) return
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -64,7 +76,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                     is LibraryItem.Release -> LibraryAddTarget.ReleaseFeed(item.feedGuid)
                     is LibraryItem.Track -> LibraryAddTarget.Track(item.feedGuid, item.trackGuid)
                 }
-                if (!page.canAdd(item) || !library.add(target, page)) {
+                if (!page.canAdd(item) || !library.add(target, page, download)) {
                     mutableFailure.value = RowFailure(item, (page.state as? ListState.Failed)?.text)
                 }
             } finally {

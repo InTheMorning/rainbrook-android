@@ -33,7 +33,7 @@ import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.library.LibraryItem
-import org.rainbrook.rainbrook.library.LibraryItemState
+import uniffi.musicindex_ffi.LibraryItemState
 
 /** The feed GUID and the track GUID of the current queue item. */
 val LocalPlayingTrack = compositionLocalOf<Pair<String, String>?> { null }
@@ -88,9 +88,9 @@ internal fun TrackStateIcon(item: LibraryItem?) {
     val control = rememberRowState(item)
     val state = control.state ?: return
     Box {
-        LibraryStateIcon(state, stringResource(if (state == LibraryItemState.NotInLibrary) R.string.library_add else R.string.more),
-            control.click)
+        LibraryStateIcon(state, control.click)
         DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
+            DownloadMenuItems(item) { control.menu = false }
             DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) }, onClick = {
                 control.menu = false
                 control.model?.remove(item)

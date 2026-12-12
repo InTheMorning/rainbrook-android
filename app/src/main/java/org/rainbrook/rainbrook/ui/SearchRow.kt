@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
+import uniffi.musicindex_ffi.LibraryItemState
+
 import org.rainbrook.rainbrook.cover.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -98,12 +100,14 @@ internal class RowStateControl(val model: LibraryRowModel?, val state: LibraryIt
 @Composable
 internal fun rememberRowState(item: LibraryItem?): RowStateControl {
     val model = LocalLibraryRows.current
-    val saved = model?.saved?.collectAsState()?.value
-    val state = item?.let { saved?.state(it) ?: LibraryItemState.NotInLibrary }
+    model?.views?.collectAsState()?.value
+    model?.downloadRevision?.collectAsState()?.value
+    val state = item?.let { model?.state(it) ?: LibraryItemState.NotInLibrary }
     val menu = remember(item) { mutableStateOf(false) }
     val click = if (model == null || item == null) null else { {
         model.clearFailure()
-        if (state == LibraryItemState.NotInLibrary) model.add(item) else menu.value = true
+        org.rainbrook.rainbrook.library.performLibraryItemTap(requireNotNull(state), { model.add(item) },
+            { menu.value = true }, { model.stopDownload(item) }, { model.download(item) })
     } }
     return RowStateControl(model, state, click, menu)
 }
@@ -113,6 +117,7 @@ internal fun rememberRowState(item: LibraryItem?): RowStateControl {
 internal fun LibraryItemActions(item: LibraryItem, onPlay: (() -> Unit)?, close: () -> Unit) {
     val model = LocalLibraryRows.current
     val playlists = LocalPlaylistContent.current
+    DownloadMenuItems(item, close)
     val contents = model?.views?.collectAsState()?.value
     val canQueue = when (item) {
         is LibraryItem.Release -> contents?.releases?.any { it.feedGuid == item.feedGuid && it.tracks.isNotEmpty() } == true
@@ -213,8 +218,7 @@ internal fun EntityRowContent(
         trailingContent = if (state != null || (!wraps && columnWidth != null)) { {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state != null) Box {
-                    LibraryStateIcon(state, stringResource(if (state == LibraryItemState.NotInLibrary) R.string.library_add else R.string.more),
-                        stateClick)
+                    LibraryStateIcon(state, stateClick)
                     stateMenu()
                 }
                 if (!wraps && columnWidth != null) Box(Modifier.width(columnWidth), contentAlignment = Alignment.CenterEnd) {
@@ -282,4 +286,15 @@ fun LibrarySearchRow(row: uniffi.musicindex_ffi.LibrarySearchRow, onPage: (org.r
             onPage(libraryReleasePage(row.track.feedGuid, row.track.releaseTitle))
         }
     }
+}
+
+@Composable
+internal fun DownloadMenuItems(item: LibraryItem, close: () -> Unit) {
+    val model = LocalLibraryRows.current ?: return
+    model.views.collectAsState().value
+    model.downloadRevision?.collectAsState()?.value
+    if (model.canDownload(item)) DropdownMenuItem(text = { Text(stringResource(R.string.download)) },
+        onClick = { close(); model.download(item) })
+    if (model.hasDownload(item)) DropdownMenuItem(text = { Text(stringResource(R.string.remove_download)) },
+        onClick = { close(); model.removeDownload(item) })
 }

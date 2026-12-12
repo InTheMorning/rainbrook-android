@@ -10,6 +10,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import org.rainbrook.rainbrook.player.PlaybackCenter
@@ -41,6 +43,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -187,6 +192,10 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
 @Composable
 fun PlaybackSettingsScreen(onBack: () -> Unit) {
     val selected by PlaybackCenter.endAction.collectAsState()
+    val context = LocalContext.current
+    val settings = remember(context) { org.rainbrook.rainbrook.player.QueueSettingsStore(context) }
+    var automatic by remember { mutableStateOf(settings.downloadWhatYouAdd()) }
+    val downloadLabel = stringResource(R.string.download_what_you_add)
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(title = { Text(stringResource(R.string.playback)) }, navigationIcon = {
@@ -195,6 +204,10 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
                 }
             })
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(downloadLabel, Modifier.weight(1f))
+                    Switch(modifier = Modifier.semantics { contentDescription = downloadLabel }, checked = automatic, onCheckedChange = { automatic = it; settings.setDownloadWhatYouAdd(it) })
+                }
                 Text(stringResource(R.string.queue_end_action), style = MaterialTheme.typography.titleSmall)
                 Column(Modifier.selectableGroup()) {
                     QueueEndAction.entries.forEach { action ->

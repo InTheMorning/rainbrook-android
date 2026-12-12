@@ -15,10 +15,10 @@ import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverExtras
 import uniffi.musicindex_ffi.QueueItem
 
-fun queueMediaItem(item: QueueItem): MediaItem = MediaItem.Builder()
+fun queueMediaItem(item: QueueItem, source: String = item.audioUrl): MediaItem = MediaItem.Builder()
     .setMediaId("queue:" + item.id)
-    .setUri(item.audioUrl)
-    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(item.audioUrl.toUri()).build())
+    .setUri(source)
+    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(source.toUri()).build())
     .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setArtist(item.artist.orEmpty())
         .setArtworkUri(item.imageUrl?.toUri()).setExtras(coverExtras(CoverSource.Index)).build())
     .build()

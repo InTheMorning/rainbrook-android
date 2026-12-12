@@ -17,5 +17,7 @@ class QueueSettingsStore(context: Context) {
     fun set(action: QueueEndAction) {
         preferences.edit { putString(key, queueEndActionText(action)) }
     }
+    fun downloadWhatYouAdd(): Boolean = preferences.getBoolean(downloadWhatYouAddKey(), downloadWhatYouAddDefault())
+    fun setDownloadWhatYouAdd(value: Boolean) { preferences.edit { putBoolean(downloadWhatYouAddKey(), value) } }
     companion object { const val END_ACTION_KEY = "rainbrook.queue.endAction" }
 }

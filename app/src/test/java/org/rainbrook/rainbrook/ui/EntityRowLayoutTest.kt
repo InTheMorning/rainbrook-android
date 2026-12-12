@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Density
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.rainbrook.rainbrook.library.LibraryItemState
+import uniffi.musicindex_ffi.LibraryItemState
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -37,7 +37,7 @@ class EntityRowLayoutTest {
 
     @Test fun symbolKeepsItsColumnForEveryStateDurationAndTap() {
         val states = listOf(LibraryItemState.NotInLibrary, LibraryItemState.InLibrary, LibraryItemState.Queued,
-            LibraryItemState.Downloading(.4f), LibraryItemState.Partly(2, 3), LibraryItemState.Downloaded, LibraryItemState.Failed)
+            LibraryItemState.Downloading(.4), LibraryItemState.Partly(2u, 3u), LibraryItemState.Downloaded, LibraryItemState.Failed)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         var case by mutableStateOf(Case(states.first(), 185, false, 1f, false))
