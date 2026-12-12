@@ -193,6 +193,7 @@ fun AppFrame(
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
                                 { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext, rowModel::playlist)
                         }
+                        is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,

@@ -12,6 +12,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,7 +45,7 @@ class LibraryContent(
     private val clock: () -> Long,
     private val unixSeconds: () -> Long,
     private val events: CoroutineDispatcher,
-    io: CoroutineDispatcher,
+    private val io: CoroutineDispatcher,
     // The app supplies the process lifecycle. Tests supply a LifecycleRegistry.
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
     savedFilter: StateFlow<String>,
@@ -50,6 +53,7 @@ class LibraryContent(
     private val undoTime: () -> UndoPillTime = { UndoPillTime.Usual },
     private val restoreUpNext: (List<IndexedQueueItem>) -> Unit = {},
     private val restoreStation: (StationDeletion) -> Unit = {},
+    private val privateHttp: suspend (PrivateFeedRequest) -> PrivateFeedResponse = PrivateFeedHttp()::fetch,
 ) : ViewModel() {
     companion object {
         fun create(context: Context, savedFilter: StateFlow<String>, options: StateFlow<NodeOptions?>,
@@ -190,6 +194,52 @@ class LibraryContent(
     }
     fun deletePlaylist(playlist: PersonalPlaylist) {
         viewModelScope.launch { changePlaylist(PlaylistsEvent.Delete(playlist.id), Removal(RemovedItem.PLAYLIST, playlist.name, 1u)) }
+    }
+
+    private val privateRefresh = Mutex()
+
+    private suspend fun fetchPrivateFeed(step: PrivateFeedStep): PrivateFeedOutcome = when (step) {
+        is PrivateFeedStep.Done -> step.outcome
+        is PrivateFeedStep.Request -> {
+            val response = withContext(io) { privateHttp(step.request) }
+            currentCoroutineContext().ensureActive()
+            privateFeedFinish(step.request, response)
+        }
+    }
+
+    suspend fun addPrivateFeed(url: String): PrivateFeedFetchError? {
+        loaded.await()
+        val outcome = fetchPrivateFeed(privateFeedAdd(url.trim(), System.currentTimeMillis().toULong()))
+        currentCoroutineContext().ensureActive()
+        outcome.error?.let { return it }
+        val feed = outcome.feed ?: return PrivateFeedFetchError.UNREADABLE
+        runner.dispatch { updatePill(PillEvent.Action, it) + LibraryEvent.AddPrivateFeed(feed, outcome.source, UUID.randomUUID().toString(),
+            feed.items.map { UUID.randomUUID().toString() }) }
+        return null
+    }
+
+    suspend fun refreshPrivateFeeds() {
+        loaded.await()
+        if (!privateRefresh.tryLock()) return
+        try {
+            for (entry in views.value.privateFeeds) {
+                val before = views.value
+                if (!before.privateFeeds.contains(entry)) continue
+                val release = before.releases.find { it.feedGuid == entry.feedGuid } ?: continue
+                try {
+                    val outcome = fetchPrivateFeed(privateFeedRefresh(entry.source, System.currentTimeMillis().toULong()))
+                    currentCoroutineContext().ensureActive()
+                    runner.dispatch { current ->
+                        if (current.privateFeeds == before.privateFeeds && current.releases.contains(release)) {
+                            listOf(LibraryEvent.ApplyPrivateFeed(entry.feedGuid, outcome, emptyList(),
+                                outcome.feed?.items.orEmpty().map { UUID.randomUUID().toString() }))
+                        } else emptyList()
+                    }
+                } catch (_: IOException) {
+                } catch (_: LibraryBindingException) {
+                }
+            }
+        } finally { privateRefresh.unlock() }
     }
 
     fun readFollowedFeeds(refresh: Boolean = false) {

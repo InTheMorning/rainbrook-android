@@ -16,6 +16,33 @@ import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryRowModelTest {
+    @Test fun privateQueueActionsUseStoredTracksWithoutIndexRequests() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val options = MutableStateFlow<NodeOptions?>(null)
+        val pages = PageModels({ _, _, _ -> error("No index request was expected.") }, options,
+            MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val files = LibraryFiles(temporary.newFolder())
+        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes())
+        val library = LibraryContent(files, { _, _, _ -> error("No Library request was expected.") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle, MutableStateFlow(""), options)
+        val queued = mutableListOf<List<FeedPageItem>>()
+        val row = LibraryRowModel(library, pages) { tracks, _ -> queued.add(tracks) }
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+        try {
+            runCurrent()
+            val release = library.views.value.releases.single()
+            val track = release.tracks.single()
+            row.upNext(LibraryItem.Release(release.feedGuid), UpNextPlace.entries.first())
+            row.upNext(LibraryItem.Track(track.feedGuid, track.trackGuid), UpNextPlace.entries.first())
+            runCurrent()
+            assertEquals(2, queued.size)
+            assertTrue(queued.all { it.single().trackGuid == track.trackGuid })
+        } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @get:Rule val temporary = TemporaryFolder()
     private class Owner : LifecycleOwner {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
@@ -129,7 +156,7 @@ class LibraryRowModelTest {
                 assertTrue(library.views.value.allTracks.isEmpty())
                 row.clearFailure()
                 assertNull(row.failure.value)
-                row.upNext(item, UpNextPlace.NEXT)
+                row.upNext(item, UpNextPlace.entries.first())
                 runCurrent()
                 assertEquals(item, row.failure.value?.item)
                 if (mode == "failed") assertFalse(row.failure.value?.text.isNullOrEmpty())

@@ -92,7 +92,7 @@ fun PlaylistPicker(library: LibraryContent, onPage: (Page) -> Unit) {
 fun PersonalPlaylistRow(playlist: PersonalPlaylist, onClick: () -> Unit) {
     ListItem(modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
-            TrackArtwork(playlist.entries.firstOrNull()?.track?.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) },
+            TrackArtwork(playlist.entries.firstOrNull()?.track?.artworkUrl?.let { Cover(it, keyCoverSource(playlist.entries.firstOrNull()?.track?.feedGuid)) },
                 CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
                 MarkPlaceholder(EntityColors.color(RowDotColor.PLAYLIST, androidx.compose.foundation.isSystemInDarkTheme()))
             }
@@ -122,7 +122,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     var target by remember { mutableIntStateOf(0) }
     var dragY by remember { mutableFloatStateOf(0f) }
     fun play(index: Int) {
-        playlist?.let { onPlay(PageQueue(it.entries.map { entry -> entry.track.playItem() }, index, CoverSource.PrivateFeed, it.name)) }
+        playlist?.let { onPlay(PageQueue(it.entries.map { entry -> entry.track.playItem() }, index, keyCoverSource(it.entries.getOrNull(index)?.track?.feedGuid), it.name)) }
     }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(playlist?.name ?: page.name) }, navigationIcon = {
@@ -149,7 +149,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
                             EntityRowContent(entry.track.title, entry.track.artist, false, entry.track.artworkUrl,
-                                RowDotColor.TRACK to false, entry.track.typeWord, entry.track.durationSeconds, coverSource = CoverSource.PrivateFeed, onClick = { play(index) })
+                                RowDotColor.TRACK to false, entry.track.typeWord, entry.track.durationSeconds, coverSource = keyCoverSource(entry.track.feedGuid), onClick = { play(index) })
                         }
                         val dragLabel = stringResource(R.string.reorder)
                         Box(Modifier.size(48.dp).semantics { contentDescription = dragLabel }

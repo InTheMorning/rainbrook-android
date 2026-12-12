@@ -7,7 +7,8 @@
   that this record restates. musicindex ADR 0124 owns the private feed rules. This record owns only the items that
   name this app in their text.
 - Bar: crosses repositories. The rules come from Rainbrook ADR 0044 and ADR 0045. The crate `musicindex-api` of
-  musicindex-lib `bd7c753` (api task 028) holds the logic. An agent can also make the opposite choice by mistake.
+  musicindex-lib `bd7c753` (api task 028) and `8887587` holds the logic. An agent can also make the opposite choice
+  by mistake.
   Without this record, an agent can write a Kotlin copy of the playlist sections or of the fetch decision.
 - Uses: musicindex ADR 0117 R-CORE-1 and R-CORE-4, musicindex ADR 0121 R-IO-1 and R-IO-2, musicindex ADR 0125
   R-VIEW-1, musicindex ADR 0139 R-NOTICE-2, [ADR 0004](0004-design-b-the-tabs-the-library-and-the-back-behavior.md)
@@ -78,7 +79,8 @@ events `AddPrivateFeed` and `ApplyPrivateFeed`, and the private row texts.
    field and shows `privateFeedAlertTitle` with `privateFeedErrorText`.
 2. A private release row and a private track row show the texts of `privateReleaseRow` and `privateTrackRow`, with
    the mark of `privateFeedRowMark`. A private release opens a page of its stored tracks. The app makes no index
-   request for it (Rainbrook ADR 0045 item 3).
+   request for it (Rainbrook ADR 0045 item 3). `isPrivateKey` of the binding tells if a feed key is private. The app
+   uses it for the page and the cover source, and has no Kotlin test of the key prefix.
 3. The app refreshes the private feeds when the Library root opens. `ApplyPrivateFeed` gets an empty list of
    downloaded track keys, because the app has no downloads.
 

@@ -78,6 +78,17 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     fun upNext(item: LibraryItem, place: UpNextPlace) {
         clearFailure()
         viewModelScope.launch {
+            val stored = when (item) {
+                is LibraryItem.Release -> library.views.value.releases.find { it.feedGuid == item.feedGuid }
+                    ?.takeIf { uniffi.musicindex_ffi.privateReleaseRow(it).isPrivate }?.tracks
+                is LibraryItem.Track -> library.views.value.allTracks.filter {
+                    it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid && uniffi.musicindex_ffi.privateTrackRow(it).isPrivate
+                }.takeIf { it.isNotEmpty() }
+            }
+            if (stored != null) {
+                enqueue(stored.map { FeedPageItem(it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.durationSeconds) }, place)
+                return@launch
+            }
             val page = pages.readRelease(item.feedGuid) {
                 it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
             }

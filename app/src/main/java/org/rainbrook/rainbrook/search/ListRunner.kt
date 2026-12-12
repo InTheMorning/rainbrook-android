@@ -14,6 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -70,6 +71,12 @@ class ListRunner<E, V>(
             loadNeeded()
             after(before, list.view())
         }
+    }
+
+    suspend fun dispatch(build: (V) -> List<E>) = withContext(events) {
+        if (closed.get()) return@withContext
+        list.update(build(list.view())).forEach(::perform)
+        loadNeeded()
     }
 
     /** Loads pages until the need ends. A subsequent need replaces this one. */

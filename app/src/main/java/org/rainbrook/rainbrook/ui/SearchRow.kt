@@ -68,6 +68,9 @@ fun EntityRow(
     durationSecs: Long?,
     entity: RowDotColor? = dot?.first,
     item: LibraryItem? = null,
+    coverSource: CoverSource = CoverSource.Index,
+    privateMark: String? = null,
+    onPlay: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val model = LocalLibraryRows.current
@@ -90,6 +93,9 @@ fun EntityRow(
             } },
             stateMenu = {
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    if (onPlay != null) DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) }, onClick = {
+                        menu = false; onPlay()
+                    })
                     UpNextMenuItems(canQueue) { place ->
                         menu = false
                         if (item != null) model?.upNext(item, place)
@@ -108,7 +114,7 @@ fun EntityRow(
                         if (item != null) model?.remove(item)
                     })
                 }
-            }, onClick = onClick)
+            }, coverSource = coverSource, privateMark = privateMark, onClick = onClick)
         if (failure != null) Text(failure.text ?: stringResource(R.string.index_not_available),
             Modifier.padding(start = 80.dp, end = 16.dp, bottom = 8.dp),
             color = SuiteColors.warning(isSystemInDarkTheme()), style = MaterialTheme.typography.bodySmall)
@@ -129,6 +135,7 @@ internal fun EntityRowContent(
     stateClick: (() -> Unit)? = null,
     stateMenu: @Composable () -> Unit = {},
     coverSource: CoverSource = CoverSource.Index,
+    privateMark: String? = null,
     onClick: () -> Unit,
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
@@ -149,31 +156,34 @@ internal fun EntityRowContent(
             }
         },
         supportingContent = {
-            val rowDot: @Composable (Modifier) -> Unit = { modifier ->
-                if (dot != null && color != null) Canvas(modifier.size(EntityColors.dotSize.dp)) {
-                    if (dot.second) {
-                        val width = EntityColors.ringWidth.dp.toPx()
-                        drawCircle(color, radius = (size.minDimension - width) / 2, style = Stroke(width))
-                    } else drawCircle(color)
+            Column {
+                privateMark?.let { Text(it) }
+                val rowDot: @Composable (Modifier) -> Unit = { modifier ->
+                    if (dot != null && color != null) Canvas(modifier.size(EntityColors.dotSize.dp)) {
+                        if (dot.second) {
+                            val width = EntityColors.ringWidth.dp.toPx()
+                            drawCircle(color, radius = (size.minDimension - width) / 2, style = Stroke(width))
+                        } else drawCircle(color)
+                    }
                 }
-            }
-            if (wraps) Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // The dot stays at the middle of the first line.
-                    val rise = with(LocalDensity.current) { DOT_RISE.roundToPx() }
-                    rowDot(Modifier.alignBy { it.measuredHeight / 2 + rise })
-                    if (typeWord != null || subtitle != null) Text(buildAnnotatedString {
-                        typeWord?.let { append(it) }
-                        subtitle?.let { withStyle(SpanStyle(subtitleColor)) { append((if (typeWord != null) " · " else "") + it) } }
-                    }, Modifier.alignByBaseline())
-                }
-                duration?.invoke()
-            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                rowDot(Modifier)
-                typeWord?.let { Text(it, maxLines = 1) }
-                subtitle?.let {
-                    Text((if (typeWord != null) "· " else "") + it, color = subtitleColor,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (wraps) Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // The dot stays at the middle of the first line.
+                        val rise = with(LocalDensity.current) { DOT_RISE.roundToPx() }
+                        rowDot(Modifier.alignBy { it.measuredHeight / 2 + rise })
+                        if (typeWord != null || subtitle != null) Text(buildAnnotatedString {
+                            typeWord?.let { append(it) }
+                            subtitle?.let { withStyle(SpanStyle(subtitleColor)) { append((if (typeWord != null) " · " else "") + it) } }
+                        }, Modifier.alignByBaseline())
+                    }
+                    duration?.invoke()
+                } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    rowDot(Modifier)
+                    typeWord?.let { Text(it, maxLines = 1) }
+                    subtitle?.let {
+                        Text((if (typeWord != null) "· " else "") + it, color = subtitleColor,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         },
@@ -192,26 +202,42 @@ internal fun EntityRowContent(
     ) { Text(title, maxLines = lines, overflow = TextOverflow.Ellipsis) }
 }
 
+/** The crate tells if a feed key is the key of a private feed (Rainbrook ADR 0045). */
+internal fun keyCoverSource(feedGuid: String?): CoverSource =
+    if (feedGuid != null && uniffi.musicindex_ffi.isPrivateKey(feedGuid)) CoverSource.PrivateFeed else CoverSource.Index
+
+internal fun libraryReleasePage(feedGuid: String, title: String): org.rainbrook.rainbrook.navigation.Page =
+    if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) org.rainbrook.rainbrook.navigation.Page.PrivateRelease(feedGuid, title)
+    else org.rainbrook.rainbrook.navigation.Page.Release(feedGuid, title)
+
 @Composable
 fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> Unit) {
-    EntityRow(row.title, row.artist, false, row.artworkUrl, RowDotColor.FEED to false,
-        row.typeWord, null, item = LibraryItem.Release(row.feedGuid), onClick = onClick)
+    val text = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
+        try { uniffi.musicindex_ffi.privateReleaseRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
+    } else null
+    EntityRow(text?.title ?: row.title, text?.secondLine ?: row.artist, false, row.artworkUrl, RowDotColor.FEED to false,
+        row.typeWord, null, item = LibraryItem.Release(row.feedGuid), coverSource = keyCoverSource(row.feedGuid),
+        privateMark = text?.mark, onClick = onClick)
 }
 
 @Composable
-fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
-    EntityRow(row.title, listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
-        RowDotColor.TRACK to false, row.typeWord, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid), onClick = onClick)
+fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onPlay: (() -> Unit)? = null, onClick: () -> Unit) {
+    val text = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
+        try { uniffi.musicindex_ffi.privateTrackRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
+    } else null
+    EntityRow(text?.title ?: row.title, text?.secondLine ?: listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
+        RowDotColor.TRACK to false, row.typeWord, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid),
+        coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark, onPlay = onPlay, onClick = onClick)
 }
 
 @Composable
 fun LibrarySearchRow(row: uniffi.musicindex_ffi.LibrarySearchRow, onPage: (org.rainbrook.rainbrook.navigation.Page) -> Unit) {
     when (row) {
         is uniffi.musicindex_ffi.LibrarySearchRow.Release -> LibraryReleaseRow(row.release) {
-            onPage(org.rainbrook.rainbrook.navigation.Page.Release(row.release.feedGuid, row.release.title))
+            onPage(libraryReleasePage(row.release.feedGuid, row.release.title))
         }
         is uniffi.musicindex_ffi.LibrarySearchRow.Track -> LibraryTrackRow(row.track) {
-            onPage(org.rainbrook.rainbrook.navigation.Page.Release(row.track.feedGuid, row.track.releaseTitle))
+            onPage(libraryReleasePage(row.track.feedGuid, row.track.releaseTitle))
         }
     }
 }

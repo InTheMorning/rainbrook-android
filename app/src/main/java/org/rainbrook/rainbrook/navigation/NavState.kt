@@ -16,6 +16,7 @@ sealed interface Page {
     data object SavedFilter : Page
     data object Diagnostics : Page
     data class Root(val destination: Destination) : Page
+    data class PrivateRelease(val feedGuid: String, val title: String) : Page
     data class Release(val feedGuid: String, val title: String) : Page
     data class Playlist(val feedGuid: String, val title: String) : Page
     data class Curator(val feedGuid: String, val name: String) : Page
@@ -90,6 +91,7 @@ data class NavState(
                     Page.PlaybackLog -> add("playbackLog")
                     is Page.StationEditor -> { add("stationEditor"); add(page.id.orEmpty()) }
                     is Page.Root -> { add("root"); add(page.destination.name) }
+                    is Page.PrivateRelease -> { add("privateRelease"); add(page.feedGuid); add(page.title) }
                     is Page.Release -> { add("release"); add(page.feedGuid); add(page.title) }
                     is Page.Playlist -> { add("playlist"); add(page.feedGuid); add(page.title) }
                     is Page.Curator -> { add("curator"); add(page.feedGuid); add(page.name) }
@@ -120,6 +122,7 @@ data class NavState(
                         "playbackLog" -> Page.PlaybackLog
                         "stationEditor" -> Page.StationEditor(iterator.next().ifEmpty { null })
                         "root" -> Page.Root(Destination.valueOf(iterator.next()))
+                        "privateRelease" -> Page.PrivateRelease(iterator.next(), iterator.next())
                         "release" -> Page.Release(iterator.next(), iterator.next())
                         "playlist" -> Page.Playlist(iterator.next(), iterator.next())
                         "curator" -> Page.Curator(iterator.next(), iterator.next())

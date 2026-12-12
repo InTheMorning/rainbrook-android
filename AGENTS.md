@@ -60,8 +60,11 @@ R-ANDROID-3).
   atomically in `filesDir` (musicindex ADR 0121 R-IO-1).
 - The Library root shows the release, artist, track and public follow lists of `LibraryView` in model sequence.
   The model owns sorting and the saved filter (musicindex ADR 0128 R-QUERY-27). The Show and View selections stay
-  in `LibraryState` (ADR 0004 R-NAV-13). The app has no downloads and no private feed
-  content. The **Add Private Feed** page has only its title.
+  in `LibraryState` (ADR 0004 R-NAV-13). The app has no downloads.
+- **Add Private Feed** runs the fetch step of the crate: `PrivateFeedHttp` does the GET with the crate headers and
+  refuses an HTTP address, also after a redirect (ADR 0009 R-PRIVATE-1). A private release row shows the crate texts
+  and the mark, and opens the page of its stored tracks. `isPrivateKey` of the binding selects that page and the cover
+  source. The app refreshes the private feeds when the Library root opens (R-PRIVATE-2).
 - `LibraryContent` also owns one `PlaylistsModel` of the binding, and `LibraryFiles` writes `playlists.json` from
   `SavePlaylists` (ADR 0009 R-PLAYLIST-1). **Playlists** shows the sections of `playlistsSections`. A personal
   playlist has its page with the reorder, **Remove from Playlist** and **Delete Playlist** with the undo pill.

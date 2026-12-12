@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NavStateTest {
+    @Test fun privateReleaseRestoresWithoutAnIndexRoute() {
+        val state = NavState().select(Destination.Library).state.push(Page.PrivateRelease("stored-feed", "Example show"))
+        assertEquals(state, NavState.decode(state.encode()))
+        assertEquals(Page.PrivateRelease("stored-feed", "Example show"), NavState.decode(state.encode()).stacks.getValue(Destination.Library).last())
+    }
+
     @Test fun startStateHasFourOrderedRoots() {
         val state = NavState()
         assertEquals(listOf(Destination.Live, Destination.Library, Destination.Settings, Destination.Search), Destination.entries)

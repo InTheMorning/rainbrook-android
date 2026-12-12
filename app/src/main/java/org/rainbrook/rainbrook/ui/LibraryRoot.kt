@@ -71,6 +71,7 @@ fun LibraryRoot(
     val snapshot by content.playlistSnapshot.collectAsState()
     val sort = rows.sorts[LibrarySegment.Playlists.listIndex]
     val sections = remember(snapshot, view, sort) { playlistsSections(snapshot, view, sort) }
+    LaunchedEffect(content) { content.refreshPrivateFeeds() }
     LaunchedEffect(state.segment) { content.shown(state.segment) }
     var menuOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -148,14 +149,14 @@ fun LibraryRoot(
                         } }
                         rows.releases.forEach { row ->
                             heading(letter(row.feedGuid))
-                            item(key = row.feedGuid) { LibraryReleaseRow(row) { onPage(Page.Release(row.feedGuid, row.title)) } }
+                            item(key = row.feedGuid) { LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title)) } }
                         }
                         note(rows.releases.isEmpty())
                     }
                     LibrarySegment.Tracks -> {
                         rows.tracks.forEach { row ->
                             heading(letter(row.trackGuid))
-                            item(key = row.trackGuid) { LibraryTrackRow(row) { onPage(Page.Release(row.feedGuid, row.releaseTitle)) } }
+                            item(key = row.trackGuid) { LibraryTrackRow(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle)) } }
                         }
                         note(rows.tracks.isEmpty())
                     }
