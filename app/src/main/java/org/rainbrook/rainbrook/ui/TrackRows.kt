@@ -18,6 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -172,7 +175,7 @@ internal fun PlaylistTrackRow(
     onClick: () -> Unit,
 ) {
     val wraps = wrapsRowText()
-    val lines = if (wraps) Int.MAX_VALUE else 1
+    val resources = LocalResources.current
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(enabled = enabled, onClick = onClick)
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
@@ -190,18 +193,14 @@ internal fun PlaylistTrackRow(
             Column(Modifier.weight(1f)) {
                 Text(text.title, style = MaterialTheme.typography.bodyLarge,
                     color = if (playing) MaterialTheme.colorScheme.primary else titleColor,
-                    maxLines = lines, overflow = TextOverflow.Ellipsis)
+                    maxLines = if (wraps) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
                 privateMark?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondaryColor) }
-                if (wraps) text.secondLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondaryColor) }
-                else Row {
-                    // The app cuts a long artist name first (R-TRACKROW-3 item 1.2).
-                    val artist = text.artist?.takeIf { it.isNotBlank() }
-                    artist?.let { Text(it, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium,
-                        color = secondaryColor, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    text.durationSeconds?.let { seconds ->
-                        if (artist != null) Text(" · ", style = MaterialTheme.typography.bodyMedium, color = secondaryColor, maxLines = 1)
-                        RowDuration(seconds, MaterialTheme.typography.bodyMedium, secondaryColor)
-                    }
+                // A long second line wraps, and the duration stays in view (R-TRACKROW-3 item 1.2).
+                text.secondLine?.let { line ->
+                    val spoken = listOfNotNull(text.artist?.takeIf { it.isNotBlank() },
+                        text.durationSeconds?.let { PlayTimeText.spoken(it.toDouble(), resources) }).joinToString(", ")
+                    Text(line, Modifier.semantics { contentDescription = spoken },
+                        style = MaterialTheme.typography.bodyMedium, color = secondaryColor)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
