@@ -195,7 +195,7 @@ fun PublisherPageScreen(
             } }
         }
         itemsIndexed(works?.listed.orEmpty(), key = { _, work -> "listed:${work.feedGuid}" }) { _, work ->
-            PublisherWorkRow(work, dot, onPage, onSearch)
+            PublisherWorkRow(work, onPage, onSearch)
         }
         if (!works?.claims.isNullOrEmpty()) {
             item {
@@ -203,17 +203,17 @@ fun PublisherPageScreen(
                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             itemsIndexed(works.claims, key = { _, work -> "claim:${work.feedGuid}" }) { _, work ->
-                PublisherWorkRow(work, dot, onPage, onSearch)
+                PublisherWorkRow(work, onPage, onSearch)
             }
         }
     }
 }
 
 @Composable
-private fun PublisherWorkRow(work: PageWork, dot: RowDotColor, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
+private fun PublisherWorkRow(work: PageWork, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
     // ADR 0143 R-LINKSTATE-3 item 2: each works row has a text line, so a confirmed row is not only a filled dot.
-    // The lib gives the text (R-LINKSTATE-2 item 2).
-    EntityRow(work.title, work.rowText, false, work.imageUrl, dot to false, null, null,
+    // The lib gives the text (R-LINKSTATE-2 item 2), and the dot of the first role.
+    EntityRow(work.title, work.rowText, false, work.imageUrl, work.dot to work.hollow, null, null,
         linkState = work.state, hasStateWord = true) {
         work.target.open(onPage, onSearch)
     }
