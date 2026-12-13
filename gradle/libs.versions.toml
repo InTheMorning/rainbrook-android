@@ -16,7 +16,15 @@ coil = "3.7.0"
 robolectric = "4.18.1"
 robolectric-sdk = "15-robolectric-14663667-2-i7"
 
+camera = "1.7.0"
+zxing = "3.5.4"
+
 [libraries]
+camera-core = { module = "androidx.camera:camera-core", version.ref = "camera" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camera" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camera" }
+camera-view = { module = "androidx.camera:camera-view", version.ref = "camera" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-work = { module = "androidx.work:work-runtime-ktx", version = "2.11.0" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }

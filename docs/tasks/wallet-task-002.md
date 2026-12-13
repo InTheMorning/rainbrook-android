@@ -116,4 +116,69 @@ the diff and makes the commit.
 
 ## Result
 
-Not started.
+Implemented. The changes remain in the working tree. No commit was made.
+
+Changed files:
+
+- `AGENTS.md`
+- `gradle/libs.versions.toml`
+- `app/build.gradle.kts`
+- `app/src/main/AndroidManifest.xml`
+- `app/src/main/java/org/rainbrook/rainbrook/wallet/QrScanner.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/wallet/WalletModel.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/SettingsScreens.kt`
+- `app/src/main/res/values/strings.xml`
+- `app/src/test/java/org/rainbrook/rainbrook/wallet/QrScannerTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/wallet/CameraManifestTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/wallet/WalletModelTest.kt`
+- `docs/tasks/wallet-task-002.md` (this section only)
+
+`WalletModel` parses each text in one connect step. Paste and scans use that step.
+An accepted scan closes the scanner before storage. Storage continues in the model scope after the scanner closes.
+A refused text shows `nwcNotAWalletConnectionText()` in the scanner and keeps the scanner open.
+
+The Wallet screen uses the specified footer when Scan QR Code shows. Without a camera, it keeps the wallet-001 footer.
+CameraX gives frames to ZXing on a background thread. The scanner closes each frame and releases its camera when removed.
+
+Mechanical results:
+
+| Criterion | Result | Test |
+| --- | --- | --- |
+| 1. QR decoding | Pass | `QrScannerTest` makes a QR image from a lib case URI and checks the decoded text. It also checks padded frames and a blank frame. |
+| 2. One connect step | Pass | `WalletModelTest` compares scan and Paste results, retained storage, scanner error text, and storage errors. It checks the callback before storage. |
+| 3. Merged manifest | Pass | `CameraManifestTest` checks the CAMERA permission and the two optional camera features through Robolectric. |
+| 4. Free dependencies | Pass | The release dependency command returned 0. Its report contains no `com.google.mlkit`, `com.google.android.gms`, or `camera-mlkit-vision`. |
+| 5. Gate | Pass | The specified gate command returned 0. The log is `build/gate/wallet2-codex.log`. |
+
+The dependency report is `build/gate/wallet2-dependencies.log`.
+`./gradlew --stop` returned 0 after the dependency command.
+The manifest also makes `android.hardware.camera` optional. This prevents the CAMERA permission from requiring a rear camera.
+The gate generates a release artifact list for the dependency test. The test refuses each prohibited module.
+
+License check, 2026-12-12:
+
+| POM | License |
+| --- | --- |
+| `androidx.camera:camera-lifecycle:1.7.0` | Apache License 2.0 |
+| `androidx.camera:camera-view:1.7.0` | Apache License 2.0 |
+
+The POMs came from the Google Maven repository. The copies are `build/camera-lifecycle-1.7.0.pom` and `build/camera-view-1.7.0.pom`.
+
+The test count increased from 289 to 297. All 297 tests passed, with no failures, errors, or skipped tests.
+The gate also passed the APK build, Android lint, ADR links, and entity token checks.
+`./gradlew --stop` returned 0 after each gate run. No builds ran at the same time.
+The APK lists the two camera features as optional, with no implied camera requirement.
+
+Visual results:
+
+| Item | Result |
+| --- | --- |
+| 1. Permission request only after a tap | Pass on the emulator. The app start shows no request. The request shows after the tap on Scan QR Code. Shots `s1-light-wallet-empty` and `s1-light-permission`. |
+| 2. Alby Hub connection QR code | Open. The emulator camera shows no QR code. A person must read the QR code from a different screen with a phone. |
+| 3. Other QR code keeps the scanner open | Open. The emulator camera shows no QR code. A person must examine the error text and the scanner on a phone. |
+| 4. Refused camera access | Pass on the emulator. "Don't allow" shows the access text and opens no scanner. Shot `s1-light-denied`. |
+
+The main session examined the emulator on 2026-12-12. After the permission grant, the scanner opens with Cancel and the scanner text, and Cancel closes it. Shots `q1-light-scanner`, `q1-dark-scanner` and `q1-light-after-cancel`. The shots are in `~/build/musicindex-research/check-apks/rainbrook-android-wallet2-shots/`.
+A camera start failure also shows the access text.
+The main session ran the gate again: 297 tests, with no failures and no errors.
+The binding remains at `b45bbe5`. The binding build script and musicindex-lib remain unchanged.

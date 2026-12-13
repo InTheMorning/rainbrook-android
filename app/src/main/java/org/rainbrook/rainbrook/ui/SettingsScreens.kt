@@ -275,6 +275,20 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
     val state by model.state.collectAsState()
     val context = LocalContext.current
     var confirming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var scanning by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var cameraDenied by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val hasCamera = remember(context) {
+        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)
+    }
+    val cameraPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        cameraDenied = !granted
+        if (granted) {
+            model.clearScanError()
+            scanning = true
+        }
+    }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(title = { Text(stringResource(R.string.wallet)) }, navigationIcon = {
@@ -292,6 +306,17 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
                         val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context).toString() else ""
                         model.connect(text)
                     }) { Text(stringResource(R.string.wallet_paste)) }
+                    if (hasCamera) TextButton(enabled = !state.busy,
+                        modifier = Modifier.padding(horizontal = 16.dp), onClick = {
+                            cameraDenied = false
+                            if (androidx.core.content.ContextCompat.checkSelfPermission(context,
+                                    android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                model.clearScanError()
+                                scanning = true
+                            } else {
+                                cameraPermission.launch(android.Manifest.permission.CAMERA)
+                            }
+                        }) { Text(stringResource(R.string.wallet_scan)) }
                 } else {
                     ListItem(supportingContent = { Text(summary.relayHost) }) {
                         Text(stringResource(R.string.wallet_relay))
@@ -308,7 +333,13 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
                 state.error?.let {
                     Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                 }
-                Text(stringResource(if (summary == null) R.string.wallet_connect_help else R.string.wallet_connected_help),
+                if (cameraDenied) Text(stringResource(R.string.wallet_camera_access), Modifier.padding(16.dp),
+                    color = MaterialTheme.colorScheme.error)
+                Text(stringResource(when {
+                    summary != null -> R.string.wallet_connected_help
+                    hasCamera -> R.string.wallet_connect_scan_help
+                    else -> R.string.wallet_connect_help
+                }),
                     Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (summary != null) {
@@ -321,6 +352,14 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
             }
         }
     }
+    if (scanning) org.rainbrook.rainbrook.wallet.QrScanner(
+        error = state.scanError,
+        onText = { text ->
+            model.connectScanned(text) { scanning = false }.await()
+        },
+        onCancel = { scanning = false },
+        onCameraFailure = { scanning = false; cameraDenied = true },
+    )
     if (confirming) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirming = false },
         title = { Text(stringResource(R.string.wallet_disconnect_question)) },

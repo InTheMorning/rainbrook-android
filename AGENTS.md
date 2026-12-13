@@ -18,9 +18,13 @@ R-ANDROID-3).
   (`ValueProbe`, ADR 0004 R-NAV-7 item 3).
   `AmountCasesTest` runs the amount case file through the binding. `NwcUriCaseTest` calls `parseNwcUri` with two
   URI cases, so the gate proves that the NWC functions load.
-- Settings has the Wallet screen with Paste, the binding summary and Disconnect (Rainbrook ADR 0007 and ADR 0048).
+- Settings has the Wallet screen with Paste, Scan QR Code, the binding summary and Disconnect
+  (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app has no NWC network client.
+- Scan QR Code shows only with a camera and requests access after a tap (Rainbrook ADR 0007 §QR code scanning).
+  CameraX and ZXing read QR text. `WalletModel` uses the same connect step for Paste and scans.
+  A refused URI shows the binding text in the scanner. An accepted URI closes the scanner before storage.
 - The package `relay` runs the two relay clients of the binding (musicindex ADR 0121).
   The crate decodes each payload and keeps the client state. The app has no Kotlin parser for a relay payload.
   `PlaybackService` runs the display feed and sets the Media3 metadata of the selected lines.

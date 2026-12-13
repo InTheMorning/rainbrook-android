@@ -51,6 +51,51 @@ class WalletModelTest {
         assertFalse(model.state.value.toString().contains(invalid))
     }
 
+    @Test fun validScanUsesThePasteConnectStepAndAcceptsBeforeStorage() = runTest {
+        val pasteStore = WalletSecretStore(temporary.newFolder(), TestWalletKeys())
+        val scanStore = WalletSecretStore(temporary.newFolder(), TestWalletKeys())
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val paste = WalletModel(pasteStore, this, dispatcher)
+        val scan = WalletModel(scanStore, this, dispatcher)
+        paste.connect(validUri()).join()
+        var accepted = false
+        assertTrue(scan.connectScanned(validUri()) {
+            assertNull(scanStore.read().uri)
+            accepted = true
+        }.await())
+        assertTrue(accepted)
+        assertEquals(paste.state.value, scan.state.value)
+        assertEquals(pasteStore.read().uri, scanStore.read().uri)
+    }
+
+    @Test fun invalidScanKeepsTheWalletAndShowsOnlyTheScannerText() = runTest {
+        val store = WalletSecretStore(temporary.root, TestWalletKeys())
+        val model = WalletModel(store, this, StandardTestDispatcher(testScheduler))
+        model.connect(validUri()).join()
+        val before = model.state.value
+        val uri = store.read().uri
+        val invalid = uriCase("https scheme")
+        assertFalse(model.connectScanned(invalid) { fail("Invalid text must not close the scanner.") }.await())
+        assertEquals(before.copy(scanError = nwcNotAWalletConnectionText()), model.state.value)
+        assertEquals(uri, store.read().uri)
+        assertFalse(model.state.value.toString().contains(invalid))
+        model.clearScanError()
+        assertEquals(before, model.state.value)
+        assertTrue(model.connectScanned(validUri()).await())
+        assertEquals(before, model.state.value)
+    }
+
+    @Test fun scanStorageFailureStillAcceptsTheUriAndMatchesPaste() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val paste = WalletModel(FailedSecrets(), this, dispatcher)
+        val scan = WalletModel(FailedSecrets(), this, dispatcher)
+        paste.connect(validUri()).join()
+        var accepted = false
+        assertTrue(scan.connectScanned(validUri()) { accepted = true }.await())
+        assertTrue(accepted)
+        assertEquals(paste.state.value, scan.state.value)
+    }
+
     @Test fun summaryIncludesTheOptionalAddress() = runTest {
         val store = WalletSecretStore(temporary.root, TestWalletKeys())
         val model = WalletModel(store, this, StandardTestDispatcher(testScheduler))

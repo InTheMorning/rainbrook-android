@@ -12,6 +12,21 @@ val copyRobolectricSdk = tasks.register<Copy>("copyRobolectricSdk") {
     into(layout.buildDirectory.dir("robolectric"))
 }
 
+val releaseDependencyReport = layout.buildDirectory.file("reports/release-dependencies.txt")
+val writeReleaseDependencies = tasks.register("writeReleaseDependencies") {
+    val reportFile = releaseDependencyReport
+    val components = configurations.getByName("releaseRuntimeClasspath").incoming.artifacts.resolvedArtifacts.map { artifacts ->
+        artifacts.map { it.id.componentIdentifier.displayName }.distinct().sorted().joinToString("\n")
+    }
+    inputs.property("components", components)
+    outputs.file(releaseDependencyReport)
+    doLast {
+        val report = reportFile.get().asFile
+        report.parentFile.mkdirs()
+        report.writeText(components.get())
+    }
+}
+
 android {
     namespace = "org.rainbrook.rainbrook"
     // ADR 0001 R-ANDROID-4.
@@ -46,7 +61,9 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            it.dependsOn(copyRobolectricSdk)
+            it.dependsOn(copyRobolectricSdk, writeReleaseDependencies)
+            it.systemProperty("rainbrook.releaseDependencies", releaseDependencyReport.get().asFile.path)
+            it.inputs.file(releaseDependencyReport).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("robolectric.offline", "true")
             it.systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path)
             // JNA loads the host library. JDK 24 and later warn about native access without this option.
@@ -125,6 +142,11 @@ android {
 }
 
 dependencies {
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.zxing.core)
     implementation(libs.androidx.work)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)

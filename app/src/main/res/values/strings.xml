@@ -155,6 +155,10 @@
     <string name="wallet">Wallet</string>
     <string name="wallet_connected">Connected</string>
     <string name="wallet_not_connected">Not connected</string>
+    <string name="wallet_scan">Scan QR Code</string>
+    <string name="wallet_scan_help">Scan the connection QR code of your wallet.</string>
+    <string name="wallet_camera_access">Allow camera access in Settings to scan a QR code.</string>
+    <string name="wallet_connect_scan_help">Copy the connection text from your wallet, then tap Paste. Or scan its connection QR code.</string>
     <string name="wallet_paste">Paste</string>
     <string name="wallet_relay">Relay</string>
     <string name="wallet_address">Address</string>
