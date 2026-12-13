@@ -22,15 +22,19 @@ R-ANDROID-3).
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `689dd9e497eee2c20398ccebb35226a0b71557d7`.
+  The binding is at musicindex-lib `c0f36fff42dc519e0c2d27c86d78ab7274c0ea32`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
   `BoostSettingsModel` uses the binding edit results and keeps field text through a configuration change.
   `BoostSettingsStore` and `SpendingLimitStore` store each correct change in the SharedPreferences file `rainbrook`
   (Rainbrook ADR 0048 items 16 to 18 and 26 to 29, ADR 0039).
-  The unit tests read `settings-cases.json` and `limit-cases.json` from the same binding revision.
+  The unit tests read `settings-cases.json`, `limit-cases.json` and `override-cases.json` from the same binding revision.
   The shown value words follow `~/build/musicindex/docs/glossary.md` (musicindex ADR 0087 R-WORD-12).
+- The Auto-boost screen lists release and station overrides after **Where it applies**.
+  A public release page opens the override sheet from **Auto-boost** in ⋯ (Rainbrook ADR 0047 §Overrides).
+  `BoostOverrideStore` stores the lib form in `rainbrook.autoBoost.overrides` (Rainbrook ADR 0047 §Overrides item 10).
+  The model keeps the sheet state through a configuration change.
 - Scan QR Code shows only with a camera and requests access after a tap (Rainbrook ADR 0007 §QR code scanning).
   CameraX and ZXing read QR text. `WalletModel` uses the same connect step for Paste and scans.
   A refused URI shows the binding text in the scanner. An accepted URI closes the scanner before storage.
@@ -107,8 +111,8 @@ R-ANDROID-3).
   musicindex ADR 0142 through `PageScaffold` and `PageHeaderContent`. The crate gives the action row, the items of ⋯,
   the words of the metadata line, the total time and the plain description. `PageDates` formats each date in the
   language and the time zone of the reader (R-PAGEHEADER-5 item 4). ⋯ shows only the items that the app has: Play
-  Next, Add to Queue, Add to Playlist, Download and Support links. The app has no Auto-boost, Select, Reverse order
-  or Share. Play on the artist page reads each release that the page has loaded.
+  Next, Add to Queue, Add to Playlist, Download, Auto-boost and Support links.
+  The app has no Select, Reverse order or Share. Play on the artist page reads each release that the page has loaded.
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
   musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps
   the timer and the view before the removal, and `restoreEvents` gives the events that put it back. A removal from

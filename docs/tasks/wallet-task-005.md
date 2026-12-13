@@ -182,4 +182,81 @@ not commit. Leave each change in the working tree. The main session reads the di
 
 ## Result
 
-Not started.
+Implemented on 2026-12-13. The changes remain in the working tree. No commit was made.
+
+The public release menu opens the override sheet. The Auto-boost screen lists release and station overrides.
+The model keeps the sheet edits through a configuration change. The binding reads, changes and writes each override.
+The private release screen has no change.
+
+### Mechanical criteria
+
+| Criterion | Result |
+| --- | --- |
+| 1 | Passed. The store tests replay all 82 read steps and all 20 write steps. They verify cleanup writes and rejected writes. |
+| 2 | Passed. The model tests replay all 7 change steps, with removal through **Use the default**. |
+| 3 | Passed. A save error keeps the sheet open and keeps the earlier list. A retry can store the change. |
+| 4 | Passed. An invalid amount shows the lib error and disables **Save**. Cancel writes nothing. |
+| 5 | Passed. A stored amount opens **A different amount**. A target without an override opens **Use the default**. |
+| 6 | Passed. The release menu keeps **Auto-boost** in the sequence of the crate. The existing screen test checks it too. |
+| 7 | Passed. The label test checks 250 sats, 1 sat, Off and no override. The singular resources use "sat". |
+| 8 | Passed. The binding resolves `boostReadOverrides` at lib `c0f36fff42dc519e0c2d27c86d78ab7274c0ea32`. The settings tests pass with the singular cases. |
+| 9 | Passed. `scripts/check.sh` returned exit 0. The build, unit tests, lint, ADR links and entity tokens passed. |
+
+Test count: 322 existing tests plus 8 new tests gives 330 tests. All 330 passed, with no errors or skips.
+The stored reports before this task listed 320 tests. No baseline gate ran before the changes.
+
+The first gate found two test errors. The singular resource and the existing menu test were corrected.
+The second gate found two lint errors. Resource access uses `LocalResources`.
+The preference write keeps the commit result because the KTX edit function returns `Unit`.
+
+The third gate passed. `./gradlew --stop` ran after each gate.
+
+The gate logs are in `build/gate/wallet5-codex.log`, `build/gate/wallet5-codex-first.log` and `build/gate/wallet5-codex-second.log`.
+The binding build log is in `build/gate/wallet5-binding.log`.
+The binding script regenerated the excluded files in `vendor/musicindex-ffi/`.
+
+### Visual criteria
+
+Visual criteria 1 to 7 remain open. A person must examine these criteria. No emulator was started.
+
+### Check in the main session
+
+Operator choice, 2026-12-13: the main session corrected one defect after the emulator check. The sheet compared
+each amount edit with the value of the earlier keystroke. After a delete from 100 to 0, the error named 1 sat. Each
+edit now compares with the amount when the sheet opened (`openAmount`), so the error names 100 sats. The test
+`invalidAmountUsesTheOpenAmountAndCancelStoresNothing` checks this. Part 1 corrected the same defect in the settings
+fields.
+
+The main session ran the gate on the gate copy after the correction: exit 0, 330 tests, 0 failures and 0 errors.
+
+The emulator check with the test wallet gave these results for the visual criteria:
+
+- 1: the page ⋯ of a public release shows **Auto-boost**. The private release page was not examined. The code gives
+  it no handler.
+- 2 to 6: correct. The menu label went from "Auto-boost: 500 sats" to "Auto-boost: Off" to "Auto-boost". The group
+  **Overrides** showed "500 sats", then "Off", then went away. "Off" stayed after a restart of the app.
+- 7: correct in the dark theme and after a rotation.
+
+The shots are in `~/build/musicindex-research/check-apks/rainbrook-android-wallet5-shots/`. A person must still
+examine the screens on a phone.
+
+### Changed files
+
+- `AGENTS.md`
+- `scripts/build-musicindex-ffi.sh`
+- `app/build.gradle.kts`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/BoostOverrideStore.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/BoostSettingsModel.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/page/PageHeaderText.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/AppFrame.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/BoostOverrideSheet.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/BoostSettingsScreens.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/FeedPageScreen.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/PageHeader.kt`
+- `app/src/main/res/values/strings.xml`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/BoostOverrideTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/BoostSettingsModelTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/BoostSettingsStoreTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/page/PageHeaderTextTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/page/PageScreenStateTest.kt`
+- `docs/tasks/wallet-task-005.md` (§Result only)

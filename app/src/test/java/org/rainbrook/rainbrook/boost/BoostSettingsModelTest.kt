@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import uniffi.musicindex_ffi.*
 
-private class FakeSettings : BoostSettingsStorage {
+internal class FakeSettings : BoostSettingsStorage {
     override var isEnabled = boostSettingsConstants().defaultEnabled
     override var amountSats = boostStoredAmountSats(null)
     override var message = ""
@@ -21,7 +21,7 @@ private class FakeSettings : BoostSettingsStorage {
     override var other = RelayBlockSelection().other
 }
 
-private class FakeLimit : SpendingLimitStorage {
+internal class FakeLimit : SpendingLimitStorage {
     var stored = storedDailySats(null)
     var daily: DailyLimit = dailyLimitConstants().defaultDailyLimit
     var day = "2026-12-12"
@@ -55,7 +55,7 @@ class BoostSettingsModelTest {
             if (op == "edit_amount") settings.amountSats = e.getLong("stored")
             if (op == "edit_minimum_play_seconds") settings.minimumPlaySeconds = e.getLong("stored")
             if (op == "edit_daily_limit") limits.stored = e.getLong("stored")
-            val model = BoostSettingsModel(settings, limits)
+            val model = BoostSettingsModel(settings, limits, FakeOverrides())
             val before: Any = when (op) {
                 "edit_amount" -> settings.amountSats
                 "edit_minimum_play_seconds" -> settings.minimumPlaySeconds
@@ -103,7 +103,7 @@ class BoostSettingsModelTest {
     @Test fun switchesAndChoicesStoreDuringTheCall() {
         val settings = FakeSettings()
         val limits = FakeLimit()
-        val model = BoostSettingsModel(settings, limits)
+        val model = BoostSettingsModel(settings, limits, FakeOverrides())
         model.setIsEnabled(true); assertTrue(settings.isEnabled)
         model.setStationsAndLiveItems(false); assertFalse(settings.stationsAndLiveItems)
         model.setOncePerSongEachDay(false); assertFalse(settings.oncePerSongEachDay)
@@ -117,7 +117,7 @@ class BoostSettingsModelTest {
     }
 
     @Test fun customStaysSelectedWhenItsAmountIsAListChoice() {
-        val model = BoostSettingsModel(FakeSettings(), FakeLimit())
+        val model = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
         model.selectLimit(LimitChoice.Custom)
         model.editCustomLimit(model.choices.first().toString())
         assertEquals(LimitChoice.Custom, model.state.value.limitChoice)
@@ -125,7 +125,7 @@ class BoostSettingsModelTest {
 
     @Test fun invalidEditsKeepTheLastValidValueAndDraftUntilThePageOpensAgain() {
         val settings = FakeSettings()
-        val model = BoostSettingsModel(settings, FakeLimit())
+        val model = BoostSettingsModel(settings, FakeLimit(), FakeOverrides())
         model.editAmountSats("250")
         model.commitAmountSats()
         model.editAmountSats("0")
@@ -140,7 +140,7 @@ class BoostSettingsModelTest {
     @Test fun numberFieldsStoreOnlyWhenTheEditEnds() {
         val settings = FakeSettings().apply { amountSats = 100; minimumPlaySeconds = 30 }
         val limits = FakeLimit().apply { stored = 5000 }
-        val model = BoostSettingsModel(settings, limits)
+        val model = BoostSettingsModel(settings, limits, FakeOverrides())
         model.editAmountSats("10"); model.editAmountSats("1")
         assertEquals(100L, settings.amountSats)
         model.editAmountSats("")
@@ -167,7 +167,7 @@ class BoostSettingsModelTest {
 
     @Test fun customCommitDoesNothingAfterAnotherChoice() {
         val limits = FakeLimit()
-        val model = BoostSettingsModel(FakeSettings(), limits)
+        val model = BoostSettingsModel(FakeSettings(), limits, FakeOverrides())
         model.selectLimit(LimitChoice.Custom)
         model.selectLimit(LimitChoice.NoLimit)
         model.commitCustomLimit()
@@ -176,7 +176,7 @@ class BoostSettingsModelTest {
 
     @Test fun sentTodayUsesTheBindingDayResetWithoutWritingSpending() {
         val limits = FakeLimit().apply { spent = 500; day = "2026-12-11" }
-        val model = BoostSettingsModel(FakeSettings(), limits)
+        val model = BoostSettingsModel(FakeSettings(), limits, FakeOverrides())
         assertEquals(0L, model.state.value.spentSats)
         limits.day = limits.today()
         model.refreshSpent()

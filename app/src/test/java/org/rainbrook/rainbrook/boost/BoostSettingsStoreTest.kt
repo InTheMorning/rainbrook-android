@@ -112,7 +112,7 @@ class BoostSettingsStoreTest {
         limits.setDailyLimit(DailyLimit.NoLimit)
         assertEquals(750L, prefs.getLong("rainbrook.dailyLimitSats", 0))
         assertTrue(prefs.getBoolean("rainbrook.dailyLimitOff", false))
-        val model = BoostSettingsModel(BoostSettingsStore(prefs), SpendingLimitStore(prefs))
+        val model = BoostSettingsModel(BoostSettingsStore(prefs), SpendingLimitStore(prefs), BoostOverrideStore(prefs))
         model.selectLimit(LimitChoice.Custom)
         assertEquals(BoostField("750"), model.state.value.customLimit)
         assertEquals(DailyLimit.Sats(750), limits.limit(limits.today()).daily)

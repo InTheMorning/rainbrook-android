@@ -46,12 +46,12 @@ private fun BoostPage(@StringRes title: Int, onBack: () -> Unit, content: @Compo
 }
 
 @Composable
-private fun BoostHeading(@StringRes label: Int) {
+internal fun BoostHeading(@StringRes label: Int) {
     Text(stringResource(label), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall)
 }
 
 @Composable
-private fun BoostFieldRow(
+internal fun BoostFieldRow(
     @StringRes label: Int,
     field: BoostField,
     enabled: Boolean,
@@ -163,6 +163,21 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
         BoostSwitch(R.string.boost_show, state.podcast, blocksEnabled, model::setPodcast)
         BoostSwitch(R.string.boost_other, state.other, blocksEnabled, model::setOther)
         if (!state.stationsAndLiveItems) Text(stringResource(R.string.boost_blocks_help), style = MaterialTheme.typography.bodySmall)
+        if (state.overrides.isNotEmpty()) {
+            BoostHeading(R.string.boost_overrides)
+            state.overrides.forEach { override ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable { model.openOverride(override.target, override.name) },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(override.name, Modifier.weight(1f))
+                    Text(when (val choice = override.choice) {
+                        is uniffi.musicindex_ffi.BoostOverrideChoice.Amount -> boostSatsText(choice.sats)
+                        uniffi.musicindex_ffi.BoostOverrideChoice.Never -> stringResource(R.string.boost_off)
+                    })
+                    Icon(painterResource(R.drawable.chevron_right_default), null)
+                }
+            }
+        }
     }
 }
 

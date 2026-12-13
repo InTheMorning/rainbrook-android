@@ -121,7 +121,8 @@ private fun PageMoreButton(items: @Composable ColumnScope.(close: () -> Unit) ->
  */
 @Composable
 internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> Unit, onUpNext: (UpNextPlace) -> Unit,
-    onPlaylist: () -> Unit, links: List<RelaySupportLink> = emptyList(), onDownload: (() -> Unit)? = null) {
+    onPlaylist: () -> Unit, links: List<RelaySupportLink> = emptyList(), onDownload: (() -> Unit)? = null,
+    onAutoBoost: (() -> Unit)? = null, autoBoostLabel: String = stringResource(R.string.auto_boost)) {
     var showLinks by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     if (showLinks) {
@@ -136,6 +137,8 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
                 onClick = { close(); onUpNext(UpNextPlace.NEXT) })
             PageMenuItem.ADD_TO_QUEUE -> DropdownMenuItem(text = { Text(stringResource(R.string.add_to_queue)) },
                 onClick = { close(); onUpNext(UpNextPlace.END) })
+            PageMenuItem.AUTO_BOOST -> if (onAutoBoost != null) DropdownMenuItem(text = { Text(autoBoostLabel) },
+                onClick = { close(); onAutoBoost() })
             PageMenuItem.DOWNLOAD -> if (onDownload != null) DropdownMenuItem(text = { Text(stringResource(R.string.download)) },
                 onClick = { close(); onDownload() })
             PageMenuItem.ADD_TO_PLAYLIST -> DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) },

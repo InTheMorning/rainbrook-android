@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
@@ -29,7 +30,8 @@ import uniffi.musicindex_ffi.*
 fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Unit,
     onOpen: (Page) -> Unit, onPlay: (PageQueue) -> Unit, library: LibraryContent, feedGuid: String?,
     onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit,
-    onPlaylist: (List<FeedPageItem>, FeedPageView?) -> Unit, follow: Follow? = null, onSearch: (String) -> Unit) {
+    onPlaylist: (List<FeedPageItem>, FeedPageView?) -> Unit, follow: Follow? = null, onSearch: (String) -> Unit,
+    boosts: BoostSettingsModel) {
     val containsFeed by remember(library, feedGuid) { library.containsFeed(feedGuid.orEmpty()) }.collectAsState(false)
     val rowModel = LocalLibraryRows.current
     val playlistFailed = rowModel?.playlistFailure?.collectAsState()?.value == true
@@ -40,6 +42,9 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         RowDotColor.PLAYLIST else RowDotColor.FEED, dark)
     val header = state.header
     val cover = header?.imageUrl?.let { Cover(it, state.coverSource) }
+    val boostState by boosts.state.collectAsState()
+    val target = feedGuid?.let { BoostOverrideTarget.Release(it) }
+    val choice = boostState.overrides.firstOrNull { it.target == target }?.choice
     val menu = state.menu
     PageScaffold(header?.title, cover, onBack,
         menu = if (menu.isEmpty()) null else { close ->
@@ -47,7 +52,11 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),
                 onDownload = if (feedGuid != null && header?.kind == PageKind.RELEASE && rowModel != null) {
                     { rowModel.download(LibraryItem.Release(feedGuid)) }
-                } else null)
+                } else null,
+                onAutoBoost = if (target != null && header?.kind == PageKind.RELEASE) {
+                    { boosts.openOverride(target, header.title) }
+                } else null,
+                autoBoostLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice))
         },
         header = { titlePlaced ->
             if (header != null) PageHeaderContent(titlePlaced,

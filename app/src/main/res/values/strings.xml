@@ -186,13 +186,13 @@
     <string name="boost_seconds">seconds</string>
     <string name="boost_once_each_day">Once per song each day</string>
     <plurals name="boost_amount_help">
-        <item quantity="one">Auto-boost pays your boost amount of %1$d sats, unless an override applies.</item>
+        <item quantity="one">Auto-boost pays your boost amount of %1$d sat, unless an override applies.</item>
         <item quantity="other">Auto-boost pays your boost amount of %1$d sats, unless an override applies.</item>
     </plurals>
     <string name="boost_limit">Limit</string>
     <string name="boost_daily_limit">Daily limit</string>
     <plurals name="boost_sats_value">
-        <item quantity="one">%1$d sats</item>
+        <item quantity="one">%1$d sat</item>
         <item quantity="other">%1$d sats</item>
     </plurals>
     <string name="boost_custom">Custom</string>
@@ -208,4 +208,12 @@
     <string name="boost_show">Show</string>
     <string name="boost_other">Other blocks</string>
     <string name="boost_blocks_help">Turn on Stations and live items to use these.</string>
+    <string name="boost_overrides">Overrides</string>
+    <string name="boost_override_default">Use the default</string>
+    <string name="boost_override_amount">A different amount</string>
+    <string name="boost_override_never">Never auto-boost</string>
+    <string name="boost_override_save">Save</string>
+    <string name="boost_override_cancel">Cancel</string>
+    <string name="boost_override_save_error">The override was not saved. Tap Save to try again.</string>
+    <string name="boost_override_menu">Auto-boost: %1$s</string>
 </resources>

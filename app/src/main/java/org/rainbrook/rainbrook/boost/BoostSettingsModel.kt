@@ -13,6 +13,20 @@ sealed interface LimitChoice {
     data object NoLimit : LimitChoice
 }
 
+enum class OverrideSelection { Default, Amount, Never }
+
+data class BoostOverrideSheetState(
+    val target: BoostOverrideTarget,
+    val name: String,
+    val selection: OverrideSelection,
+    val amount: BoostField,
+    /** The amount when the sheet opened. Each edit compares with it, so the error names the value that stays. */
+    val openAmount: Long,
+    val saveError: Boolean = false,
+) {
+    val canSave: Boolean get() = selection != OverrideSelection.Amount || amount.error == null
+}
+
 data class BoostSettingsState(
     val isEnabled: Boolean,
     val amountSats: BoostField,
@@ -30,11 +44,14 @@ data class BoostSettingsState(
     val limitChoice: LimitChoice,
     val customLimit: BoostField,
     val spentSats: Long,
+    val overrides: List<BoostOverride>,
+    val overrideSheet: BoostOverrideSheetState? = null,
 )
 
 class BoostSettingsModel(
     private val settings: BoostSettingsStorage,
     private val limits: SpendingLimitStorage,
+    private val overrides: BoostOverrideStorage,
 ) : ViewModel() {
     val choices = dailyLimitConstants().choices
     private val mutable = MutableStateFlow(read())
@@ -44,6 +61,7 @@ class BoostSettingsModel(
         val limit = limits.limit(today)
         val daily = limit.daily
         return BoostSettingsState(
+            overrides = overrides.read(),
             isEnabled = settings.isEnabled,
             amountSats = BoostField(settings.amountSats.toString()),
             message = BoostField(settings.message),
@@ -64,6 +82,54 @@ class BoostSettingsModel(
             customLimit = BoostField(limits.storedDailySats().toString()),
             spentSats = spendingLimitRecording(limit, 0, today).spentSats,
         )
+    }
+
+    fun openOverride(target: BoostOverrideTarget, name: String) {
+        val choice = state.value.overrides.firstOrNull { it.target == target }?.choice
+        val amount = (choice as? BoostOverrideChoice.Amount)?.sats ?: settings.amountSats
+        val selection = when (choice) {
+            is BoostOverrideChoice.Amount -> OverrideSelection.Amount
+            BoostOverrideChoice.Never -> OverrideSelection.Never
+            null -> OverrideSelection.Default
+        }
+        mutable.update { it.copy(overrideSheet = BoostOverrideSheetState(target, name, selection,
+            BoostField(amount.toString()), amount)) }
+    }
+
+    fun selectOverride(selection: OverrideSelection) {
+        mutable.update { it.copy(overrideSheet = it.overrideSheet?.copy(selection = selection, saveError = false)) }
+    }
+
+    fun editOverrideAmount(text: String) {
+        mutable.update { state ->
+            val sheet = state.overrideSheet ?: return@update state
+            val edit = boostEditAmount(text, sheet.openAmount)
+            state.copy(overrideSheet = sheet.copy(amount = BoostField(text, edit.error()), saveError = false))
+        }
+    }
+
+    fun saveOverride() {
+        val sheet = state.value.overrideSheet ?: return
+        if (!sheet.canSave) return
+        val choice = when (sheet.selection) {
+            OverrideSelection.Default -> null
+            OverrideSelection.Never -> BoostOverrideChoice.Never
+            OverrideSelection.Amount -> {
+                val edit = boostEditAmount(sheet.amount.text, sheet.openAmount)
+                if (edit !is BoostNumberEdit.Valid) return
+                BoostOverrideChoice.Amount(edit.value)
+            }
+        }
+        val changed = boostSetOverride(state.value.overrides, choice, sheet.target, sheet.name)
+        if (changed == null || !overrides.write(changed)) {
+            mutable.update { it.copy(overrideSheet = sheet.copy(saveError = true)) }
+            return
+        }
+        mutable.update { it.copy(overrides = changed, overrideSheet = null) }
+    }
+
+    fun cancelOverride() {
+        mutable.update { it.copy(overrideSheet = null) }
     }
 
     fun openBoosts() {

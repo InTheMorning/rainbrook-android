@@ -121,6 +121,7 @@ fun AppFrame(
         org.rainbrook.rainbrook.boost.BoostSettingsModel(
             org.rainbrook.rainbrook.boost.BoostSettingsStore(context),
             org.rainbrook.rainbrook.boost.SpendingLimitStore(context),
+            org.rainbrook.rainbrook.boost.BoostOverrideStore(context),
         )
     }
     val boostState by boosts.state.collectAsState()
@@ -209,7 +210,7 @@ fun AppFrame(
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
                                 { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext, rowModel::playlist,
-                                (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) }, search)
+                                (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) }, search, boosts)
                         }
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
                             onBack, { nav = nav.push(it) }, search, libraryContent, playQueue, upNext,
@@ -304,6 +305,7 @@ fun AppFrame(
     CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent,
         LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid }) {
         NavDisplay(entries = outerEntries, onBack = onBack)
+        BoostOverrideSheet(boosts)
         PlaylistPicker(libraryContent) { nav = nav.push(it) }
         if (nav.playerOpen && upNextOpen) UpNextSheet(queue, { upNextOpen = false }, { event ->
             val result = PlaybackCenter.queue(event)
