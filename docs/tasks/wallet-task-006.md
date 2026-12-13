@@ -277,8 +277,7 @@ The model has `positionLost()`, but the service has no corresponding input. This
 Open point 1 remains: lib gap L10 prevents the on-demand value read. A queue track shows the empty heart.
 The heart has no tap handler, as choice 2 specifies.
 
-Visual criteria 1 to 8 remain open. A person must examine them on an emulator or a phone.
-No emulator was started.
+The run started no emulator. The section "Emulator walk in the main session" gives the emulator results.
 
 ### Check in the main session
 
@@ -316,3 +315,17 @@ The main session read the diff and found these differences from the iPhone app. 
 - `app/src/test/java/org/rainbrook/rainbrook/boost/DailySongRecordStoreTest.kt`
 - `app/src/test/java/org/rainbrook/rainbrook/boost/RelayValueUpdateTest.kt`
 - `docs/tasks/wallet-task-006.md` (§Result only)
+
+### Emulator walk in the main session
+
+The main session examined the gate APK of a76c7b0 on the emulator on 2026-12-13. The station was
+**HeyCitizen Test Radio**, with its real relay. The emulator had network. The wallet was the test NWC text.
+
+- Visual criteria 1, 2, 3, 4, 6, 7 and 8 are shown on the emulator.
+- Visual criterion 5 is partly shown. The UI Automator dump gives the label "Boost", but it does not include the
+  state description. A person with TalkBack must examine the value.
+- Logcat gave `Boost decision: 3 parts` at the end of a song that played for more than 60 seconds.
+- In landscape, the heart is below the screen edge until the player scrolls.
+
+A person must still examine the criteria on a phone. The shots and the log lines are in
+`~/build/musicindex-research/check-apks/rainbrook-android-wallet6-shots/`.

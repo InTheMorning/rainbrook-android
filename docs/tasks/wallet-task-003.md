@@ -184,8 +184,8 @@ The shared STE checker passed for this Result section and the changed paragraph 
 ### Visual criteria
 
 1. Partly examined. The main session examined the emulator on 2026-12-12. **Test Connection** shows below the
-   summary and above **Disconnect**. Shot `t3-light-connected`. The indicator stays open: in this sandbox, the
-   emulator has no network route, so each test fails at once. A person must see the indicator on a phone.
+   summary and above **Disconnect**. Shot `t3-light-connected`. The indicator stays open: the relay of the test
+   wallet (`relay.example.com`) does not exist, so each test fails at once. A person must see the indicator on a phone.
 2. Partly examined. A relay that the emulator cannot reach shows "Rainbrook cannot connect to the relay." at once.
    Shots `t7-light-result` and `t9-light-result`. The 10-second limit with a relay that does not answer stays open
    for a phone. The driver test `test time limit` covers the limit.
