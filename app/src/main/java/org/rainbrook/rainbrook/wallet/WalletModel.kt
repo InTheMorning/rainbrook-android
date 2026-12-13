@@ -1,5 +1,8 @@
 package org.rainbrook.rainbrook.wallet
 
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,12 +34,19 @@ data class WalletState(
     val rowValue: Int get() = if (summary == null) R.string.wallet_not_connected else R.string.wallet_connected
 }
 
+// A ViewModel, so the state and a running test stay through a configuration change. The app gives no scope and uses
+// viewModelScope. Tests give their own scope.
 class WalletModel(
     private val secrets: WalletSecrets,
-    private val scope: CoroutineScope,
+    scope: CoroutineScope? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val driver: NwcSessionRunner = NwcSessionDriver(org.rainbrook.rainbrook.library.mediaHttpClient()),
-) {
+) : ViewModel() {
+    companion object {
+        fun create(context: Context): WalletModel = WalletModel(WalletSecretStore(context.applicationContext))
+    }
+
+    private val scope: CoroutineScope = scope ?: viewModelScope
     private val mutableState = MutableStateFlow(WalletState())
     val state = mutableState.asStateFlow()
     private val mutex = Mutex()

@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.lifecycle.viewmodel.initializer
 import android.content.Intent
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -270,6 +271,14 @@ fun PlaybackLogScreen(onBack: () -> Unit) {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+// Gives the wallet model of the activity. The ViewModel store keeps it through a configuration change, so load runs
+// once, and the test text, the warning and a running test stay.
+@Composable
+fun walletModel(create: () -> org.rainbrook.rainbrook.wallet.WalletModel): org.rainbrook.rainbrook.wallet.WalletModel =
+    androidx.lifecycle.viewmodel.compose.viewModel(factory = androidx.lifecycle.viewmodel.viewModelFactory {
+        initializer { create().also { it.load() } }
+    })
+
 @Composable
 fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -> Unit) {
     val state by model.state.collectAsState()

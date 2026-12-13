@@ -115,12 +115,7 @@ fun AppFrame(
     val lists = Destination.entries.associateWith { rememberLazyListState() }
     val browseLists = org.rainbrook.rainbrook.search.BrowseTab.entries.associateWith { rememberLazyListState() }
     val context = LocalContext.current.applicationContext
-    val walletScope = androidx.compose.runtime.rememberCoroutineScope()
-    val wallet = remember(context) {
-        org.rainbrook.rainbrook.wallet.WalletModel(org.rainbrook.rainbrook.wallet.WalletSecretStore(context), walletScope,
-            driver = org.rainbrook.rainbrook.wallet.NwcSessionDriver(org.rainbrook.rainbrook.library.mediaHttpClient()))
-    }
-    LaunchedEffect(wallet) { wallet.load() }
+    val wallet = walletModel { org.rainbrook.rainbrook.wallet.WalletModel.create(context) }
     val walletState by wallet.state.collectAsState()
     val savedFilter = remember(context) { SavedFilterStore.create(context) }
     val savedFilterText by savedFilter.text.collectAsState()

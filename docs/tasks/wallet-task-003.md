@@ -198,8 +198,14 @@ Main session correction: the label of **Test Connection** had a start padding of
 label then started to the right of **Disconnect**. The padding now applies only during a test. Shot
 `t9-light-result`. The main session ran the gate again after this change: 307 tests, with no failures and no errors.
 
-Open finding: a change of the theme makes the activity again. `AppFrame` then makes a new `WalletModel`, and the
-test text goes away. Shot `t9-dark-result`. The task does not store the result, and slice 1 made the model in this
-form. No change now.
+Orchestrator choice, 2026-12-12: correct the loss of the test text in this slice, as a defect correction. A change
+of the theme or a rotation made the activity again. `AppFrame` then made a new `WalletModel`, and the test text, the
+warning and a running test went away. `WalletModel` is now a `ViewModel`. `AppFrame` gets it through `walletModel`
+in `ui/SettingsScreens.kt`, with `viewModel(factory = viewModelFactory { ... })`, as the other screen models of the
+app. `load` runs one time in the factory. `WalletModelRecreateTest` makes the activity again during a test and
+after it, and checks that the model, the text and the warning stay.
+The main session ran the gate after this change: 308 tests, with no failures and no errors. On the emulator, the
+failure text stays after a change to the dark theme, after a rotation and after the return to the light theme. Shots
+`u4-light-result`, `u4-dark-result`, `u4-dark-rotated` and `u4-light-after`.
 
 No architecture selection was necessary.
