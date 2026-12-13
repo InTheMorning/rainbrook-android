@@ -4,6 +4,7 @@ import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -132,6 +133,93 @@ class WalletModelTest {
         val restarted = WalletModel(store, this, StandardTestDispatcher(testScheduler))
         restarted.load().join()
         assertEquals(WalletState(busy = false), restarted.state.value)
+    }
+
+    private class FakeDriver : NwcSessionRunner {
+        var calls = 0
+        var cancelled = false
+        var result: NwcTestResult = NwcTestResult.Success("My wallet", listOf("get_info"), NwcCipher.NIP44_V2)
+        var waiting = false
+        override suspend fun run(uri: String, session: NwcSession): NwcSessionEffect {
+            calls++
+            if (waiting) try { kotlinx.coroutines.awaitCancellation() } finally { cancelled = true }
+            return NwcSessionEffect.TestFinished(result)
+        }
+    }
+
+    @Test fun testSuccessUsesTheBindingTextsAndFailureKeepsTheWarning() = runTest {
+        val driver = FakeDriver()
+        val model = WalletModel(WalletSecretStore(temporary.root, TestWalletKeys()), this,
+            StandardTestDispatcher(testScheduler), driver)
+        model.connect(validUri()).join()
+        model.test().join()
+        val success = driver.result as NwcTestResult.Success
+        assertEquals(nwcConnectedText(success.alias, success.methods.size.toUInt()), model.state.value.testText)
+        val warning = nwcKeysendWarning(success.methods)
+        assertNotNull(warning)
+        assertEquals(warning, model.state.value.keysendWarning)
+        driver.result = NwcTestResult.Failure(NwcTestFailure.Timeout)
+        model.test().join()
+        assertEquals(nwcTestFailureText(NwcTestFailure.Timeout), model.state.value.testText)
+        assertEquals(warning, model.state.value.keysendWarning)
+        assertFalse(model.state.value.testing)
+        driver.result = NwcTestResult.Success(null, listOf("get_info", "pay_keysend"), NwcCipher.NIP44_V2)
+        model.test().join()
+        assertNull(model.state.value.keysendWarning)
+    }
+
+    @Test fun testDoesNotStartWithoutAWalletOrDuringAnotherTestAndDisconnectCancels() = runTest {
+        val driver = FakeDriver().apply { waiting = true }
+        val model = WalletModel(WalletSecretStore(temporary.root, TestWalletKeys()), this,
+            StandardTestDispatcher(testScheduler), driver)
+        model.test().join()
+        assertEquals(0, driver.calls)
+        model.connect(validUri()).join()
+        val running = model.test()
+        runCurrent()
+        assertTrue(model.state.value.testing)
+        model.test().join()
+        assertEquals(1, driver.calls)
+        model.disconnect().join()
+        running.join()
+        assertTrue(driver.cancelled)
+        assertFalse(model.state.value.testing)
+        assertNull(model.state.value.testText)
+        assertNull(model.state.value.keysendWarning)
+    }
+
+    @Test fun loadConnectScanAndDisconnectClearBothTexts() = runTest {
+        val driver = FakeDriver()
+        val model = WalletModel(WalletSecretStore(temporary.root, TestWalletKeys()), this,
+            StandardTestDispatcher(testScheduler), driver)
+        model.connect(validUri()).join()
+        repeat(4) { operation ->
+            model.test().join()
+            assertNotNull(model.state.value.testText)
+            assertNotNull(model.state.value.keysendWarning)
+            when (operation) {
+                0 -> model.load().join()
+                1 -> model.connect(validUri()).join()
+                2 -> model.connectScanned(validUri()).await()
+                3 -> model.disconnect().join()
+            }
+            assertNull(model.state.value.testText)
+            assertNull(model.state.value.keysendWarning)
+        }
+    }
+
+    @Test fun aNewConnectionCancelsAnEarlierTest() = runTest {
+        val driver = FakeDriver().apply { waiting = true }
+        val model = WalletModel(WalletSecretStore(temporary.root, TestWalletKeys()), this,
+            StandardTestDispatcher(testScheduler), driver)
+        model.connect(validUri()).join()
+        val running = model.test()
+        runCurrent()
+        model.connect(validUri()).join()
+        running.join()
+        assertTrue(driver.cancelled)
+        assertNull(model.state.value.testText)
+        assertFalse(model.state.value.testing)
     }
 
     private class FailedSecrets : WalletSecrets {

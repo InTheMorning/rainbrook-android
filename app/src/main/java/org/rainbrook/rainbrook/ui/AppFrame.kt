@@ -117,7 +117,8 @@ fun AppFrame(
     val context = LocalContext.current.applicationContext
     val walletScope = androidx.compose.runtime.rememberCoroutineScope()
     val wallet = remember(context) {
-        org.rainbrook.rainbrook.wallet.WalletModel(org.rainbrook.rainbrook.wallet.WalletSecretStore(context), walletScope)
+        org.rainbrook.rainbrook.wallet.WalletModel(org.rainbrook.rainbrook.wallet.WalletSecretStore(context), walletScope,
+            driver = org.rainbrook.rainbrook.wallet.NwcSessionDriver(org.rainbrook.rainbrook.library.mediaHttpClient()))
     }
     LaunchedEffect(wallet) { wallet.load() }
     val walletState by wallet.state.collectAsState()

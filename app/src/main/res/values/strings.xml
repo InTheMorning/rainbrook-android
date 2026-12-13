@@ -166,4 +166,5 @@
     <string name="wallet_disconnect_question">Disconnect the wallet?</string>
     <string name="wallet_connect_help">Copy the connection text from your wallet, then tap Paste.</string>
     <string name="wallet_connected_help">The boost settings are on the Boosts screen.</string>
+    <string name="wallet_test">Test Connection</string>
 </resources>

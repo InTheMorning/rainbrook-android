@@ -330,6 +330,22 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
                         }
                     }
                 }
+                if (summary != null) {
+                    TextButton(enabled = !state.busy && !state.testing,
+                        modifier = Modifier.padding(horizontal = 16.dp), onClick = { model.test() }) {
+                        if (state.testing) androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.wallet_test), if (state.testing) Modifier.padding(start = 8.dp) else Modifier)
+                    }
+                    state.testText?.let { Text(it, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium) }
+                    state.keysendWarning?.let {
+                        val warningColor = SuiteColors.warning(isSystemInDarkTheme())
+                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(painterResource(R.drawable.warning_default), stringResource(R.string.warning), tint = warningColor)
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = warningColor)
+                        }
+                    }
+                }
                 state.error?.let {
                     Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                 }

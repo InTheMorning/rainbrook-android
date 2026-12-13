@@ -46,7 +46,7 @@ Status: the task can start. Lib part L2 is in lib `720343d`, which the orchestra
 ## Files to change
 
 - `scripts/build-musicindex-ffi.sh`: `lib_revision` becomes `720343d4e398d0dd222662dacd2947fc239bfc0b`. Then run
-  the script. It writes `vendor/musicindex-ffi/`, which Git does not track.
+  the script. It writes `vendor/musicindex-ffi/`, which Git excludes.
 - New: `app/src/main/java/org/rainbrook/rainbrook/wallet/NwcSessionDriver.kt`.
 - `wallet/WalletModel.kt`, `ui/SettingsScreens.kt`, `ui/AppFrame.kt` and `res/values/strings.xml`.
 - New tests in `app/src/test/java/org/rainbrook/rainbrook/wallet/`, and `WalletModelTest.kt`.
@@ -139,4 +139,67 @@ not commit. Leave each change in the working tree. The main session reads the di
 
 ## Result
 
-Not started.
+The app has the connection test. No commit was made. All changes stay in the working tree.
+No emulator was started. No file in musicindex-lib was changed.
+
+### Changed files
+
+- `scripts/build-musicindex-ffi.sh`: the binding revision is `720343d4e398d0dd222662dacd2947fc239bfc0b`.
+- `app/src/main/java/org/rainbrook/rainbrook/wallet/NwcSessionDriver.kt`: the socket, clock, timer, and `nwcRequestEvent` calls run the session effects.
+- `app/src/main/java/org/rainbrook/rainbrook/wallet/WalletModel.kt`: the model runs the test and shows the binding texts.
+- `app/src/main/java/org/rainbrook/rainbrook/ui/SettingsScreens.kt`: the Wallet screen has the button, indicator, and result texts.
+- `app/src/main/java/org/rainbrook/rainbrook/ui/AppFrame.kt`: the model gets the driver with one OkHttp client.
+- `app/src/main/res/values/strings.xml`: the button has the text **Test Connection**.
+- `app/src/test/java/org/rainbrook/rainbrook/wallet/NwcSessionDriverTest.kt`: the tests use the session cases and a fake socket.
+- `app/src/test/java/org/rainbrook/rainbrook/wallet/WalletModelTest.kt`: the tests use a fake driver.
+- `AGENTS.md`: the Wallet description names the test and the binding revision.
+- `docs/tasks/wallet-task-003.md`: this Result section records the work.
+
+The binding script passed. It wrote the generated files in `vendor/musicindex-ffi/`, which Git excludes.
+The generated files and logs are in `build/`.
+
+### Mechanical criteria
+
+| Criterion | Result | Tests |
+| --- | --- | --- |
+| 1 | Pass | `NwcSessionDriverTest` runs `test success`, `test time limit`, `test connection failure opening`, and `test request error`. It compares the inputs, sent texts, and last result with the cases. |
+| 2 | Pass | `cancellationClosesTheSocket` cancels the coroutine and checks that the fake socket closes. |
+| 3 | Pass | `relayCloseGivesConnectionFailed` gives the relay closure callback and checks `ConnectionFailed` and the binding result. |
+| 4 | Pass | `WalletModelTest` checks the binding texts, the retained warning, one test at a time, cancellation, and text removal. It also checks `connectScanned`. |
+| 5 | Pass | The tests load `NwcSession` from binding revision `720343d`. |
+| 6 | Pass | The required gate passed. The log is `build/gate/wallet3-codex.log`. Gradle stopped after each run. |
+
+The test count increased from 297 to 307. All 307 tests passed, with no failures, errors, or skipped tests.
+The first gate run reported `Unresolved reference 'runCurrent'` and a lint analysis error.
+The calls use the imported extension function. The gate passed after this change.
+
+The gate command was:
+
+```sh
+MUSICINDEX_LIB=$HOME/build/musicindex-lib MUSICINDEX_ASSETS=$HOME/build/musicindex-assets env 'ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process' timeout 1500 scripts/check.sh > build/gate/wallet3-codex.log 2>&1
+```
+
+The shared STE checker passed for this Result section and the changed paragraph in `AGENTS.md`.
+
+### Visual criteria
+
+1. Partly examined. The main session examined the emulator on 2026-12-12. **Test Connection** shows below the
+   summary and above **Disconnect**. Shot `t3-light-connected`. The indicator stays open: in this sandbox, the
+   emulator has no network route, so each test fails at once. A person must see the indicator on a phone.
+2. Partly examined. A relay that the emulator cannot reach shows "Rainbrook cannot connect to the relay." at once.
+   Shots `t7-light-result` and `t9-light-result`. The 10-second limit with a relay that does not answer stays open
+   for a phone. The driver test `test time limit` covers the limit.
+3. Open: a person must examine an Alby Hub connection on a phone.
+4. Open: a person must examine the warning with a wallet that has no `pay_keysend` method.
+
+The shots are in `~/build/musicindex-research/check-apks/rainbrook-android-wallet3-shots/`.
+
+Main session correction: the label of **Test Connection** had a start padding of 8 dp also with no indicator. The
+label then started to the right of **Disconnect**. The padding now applies only during a test. Shot
+`t9-light-result`. The main session ran the gate again after this change: 307 tests, with no failures and no errors.
+
+Open finding: a change of the theme makes the activity again. `AppFrame` then makes a new `WalletModel`, and the
+test text goes away. Shot `t9-dark-result`. The task does not store the result, and slice 1 made the model in this
+form. No change now.
+
+No architecture selection was necessary.

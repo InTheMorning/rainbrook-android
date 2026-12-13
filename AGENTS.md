@@ -21,7 +21,9 @@ R-ANDROID-3).
 - Settings has the Wallet screen with Paste, Scan QR Code, the binding summary and Disconnect
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
-  The app has no NWC network client.
+  The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
+  The binding is at musicindex-lib `720343d4e398d0dd222662dacd2947fc239bfc0b`.
+  The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Scan QR Code shows only with a camera and requests access after a tap (Rainbrook ADR 0007 §QR code scanning).
   CameraX and ZXing read QR text. `WalletModel` uses the same connect step for Paste and scans.
   A refused URI shows the binding text in the scanner. An accepted URI closes the scanner before storage.
