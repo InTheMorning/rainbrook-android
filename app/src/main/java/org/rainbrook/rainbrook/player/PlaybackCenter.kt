@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.player
 
+import org.rainbrook.rainbrook.boost.*
+import org.rainbrook.rainbrook.station.StationsModel
 import android.content.Context
 import android.os.Looper
 import android.util.Log
@@ -17,6 +19,8 @@ object PlaybackCenter {
     private lateinit var playbackLog: PlaybackLog
     private lateinit var settings: QueueSettingsStore
     lateinit var plays: OnDemandPlays
+        private set
+    lateinit var autoBoost: AutoBoostModel
         private set
     private val serial = Executors.newSingleThreadExecutor()
     private val queueState = MutableStateFlow(QueueView(emptyList(), null, null, emptyList(), emptyList(), null, null, 0.0))
@@ -38,6 +42,9 @@ object PlaybackCenter {
         model = read("queue.json")?.let { PlaybackQueue.read(it) } ?: PlaybackQueue()
         playbackLog = read("playback-log.json")?.let { runCatching { PlaybackLog.read(it) }.getOrNull() } ?: PlaybackLog()
         plays = OnDemandPlays()
+        autoBoost = AutoBoostModel(AudioClock(), BoostSettingsStore(context), BoostOverrideStore(context),
+            SpendingLimitStore(context), DailySongRecordStore(context.applicationContext.filesDir),
+            { StationsModel.shared.selected?.id })
         settings = QueueSettingsStore(context.applicationContext)
         lastSource = lastSourceRead(read("last-source.json"))
         queueState.value = model.view()

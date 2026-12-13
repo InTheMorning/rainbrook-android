@@ -216,4 +216,5 @@
     <string name="boost_override_cancel">Cancel</string>
     <string name="boost_override_save_error">The override was not saved. Tap Save to try again.</string>
     <string name="boost_override_menu">Auto-boost: %1$s</string>
+    <string name="boost">Boost</string>
 </resources>

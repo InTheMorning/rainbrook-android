@@ -108,7 +108,7 @@ android {
             it.inputs.file(ffi.file("cases/library-track-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.iphoneLibrary", ffi.file("cases/iphone-library-current.json").asFile.path)
             it.inputs.file(ffi.file("cases/iphone-library-current.json")).withPathSensitivity(PathSensitivity.NONE)
-            listOf("settings", "limit", "override").forEach { subject ->
+            listOf("settings", "limit", "override", "song-record", "live-value").forEach { subject ->
                 it.systemProperty("musicindex.${subject}Cases", ffi.file("cases/$subject-cases.json").asFile.path)
                 it.inputs.file(ffi.file("cases/$subject-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             }

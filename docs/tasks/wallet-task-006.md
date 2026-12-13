@@ -229,4 +229,90 @@ not commit. Leave each change in the working tree. The main session reads the di
 
 ## Result
 
-Not started.
+Implemented on 2026-12-13. The changes remain in the working tree. No commit was made.
+
+The station and live item paths use the lib trigger, pairing, decisions and heart.
+The service runs a second relay value client and supplies the Socket.IO song keys.
+The audio clock stops during a pause. The song record uses an atomic file write on a background thread.
+The player shows the heart, amount and TalkBack value. The heart uses the wallet state of the activity.
+
+The model sends no payment. A decision adds no paid block or song identity.
+The binding revision remains `c0f36fff42dc519e0c2d27c86d78ab7274c0ea32`.
+The binding script ran and regenerated the excluded files in `vendor/musicindex-ffi/`.
+
+### Mechanical criteria
+
+| Criterion | Result |
+| --- | --- |
+| 1 | Passed. The clock test checks a pause, continued play and two playing inputs with the same value. |
+| 2 | Passed. The store tests replay all three `record_read` steps and the `record_roundtrip` step. A missing file gives an empty record. |
+| 3 | Passed. The model test checks the first text, the threshold, the amount and the selected `blockGuid`. |
+| 4 | Passed. A short play gives `TooShort`. The session end drops the candidate. The next text gives no new decision. |
+| 5 | Open as written. The pinned lib pairs a payload at arrival, before its audio time. The test checks the waiting deadline and `hearPayloads`. |
+| 6 | Passed. A station **Never auto-boost** override gives no decision, fill or amount. A release override supplies its amount. |
+| 7 | Passed. A stored song gives `SongPaidToday` only with the setting on. Two `Pay` decisions add no record. |
+| 8 | Passed. A Socket.IO Restart drops the candidate. Its first key gives no candidate or decision. |
+| 9 | Passed. The decoder test replays 39 live cases as events and replays, plus six metadata cases. Each decoded payload enters the pairing. |
+| 10 | Passed. `scripts/check.sh` returned exit 0. The build, tests, lint, ADR links and entity tokens passed. |
+
+The reports before the changes listed 330 tests. No baseline gate ran before the changes.
+The test count increased from 330 to 345. All 345 tests passed, with no failures, errors or skips.
+
+The first gate reported one test failure: the assertion compared the `TooShort` companion with a `TooShort` value.
+The assertion compares `TooShort(10)` with the returned value.
+The gate passed after this correction and after the service dispatch used the tested model function.
+`./gradlew --stop` ran after each gate. Temporary task logs were removed.
+
+### Open points and visual criteria
+
+Criterion 5 conflicts with Rainbrook ADR 0047 §Manual boost and the pinned lib code.
+That section states that pairing does not wait. `BoostPairing.receive` stores a payload at arrival.
+`BoostPairing.payload` can select that payload before `hear`. The audio deadline changes the heard state.
+
+No Kotlin pairing rule was added. The criterion needs correction.
+
+Open point 2 is confirmed. The Android HLS code has no path that replaces the item after a long pause.
+The model has `positionLost()`, but the service has no corresponding input. This task adds no replacement path.
+
+Open point 1 remains: lib gap L10 prevents the on-demand value read. A queue track shows the empty heart.
+The heart has no tap handler, as choice 2 specifies.
+
+Visual criteria 1 to 8 remain open. A person must examine them on an emulator or a phone.
+No emulator was started.
+
+### Check in the main session
+
+Main session correction, 2026-12-13: mechanical criterion 5 was not correct. ADR 0047 §Manual boost says that the
+pairing of a payload to a track does not wait. The lib pairing at `c0f36ff` keeps a payload when it arrives, and
+`hearPayloads` changes only the heard state. The test `waitingPayloadKeepsDeadlineUntilAudioIsHeard` checks the
+lib behavior. The criterion is met in that form.
+
+The main session ran the gate on the gate copy: exit 0, 345 tests, 0 failures and 0 errors.
+
+The main session read the diff and found these differences from the iPhone app. Each one is open for a later part:
+
+- Before a source is selected, the service keeps each ICY text. A station with no relay event never selects a
+  source, so its texts do not go to the trigger. The iPhone app gives them to the trigger. With no relay, no payload
+  exists, so no payment can occur. Only the heart reason differs.
+- A Socket.IO repeat compares the full state. ADR 0032 rule 10 compares the value identities when both states have
+  one. A changed field with the same identity gives the same song key, so `SocketIoSongKeys` gives no new candidate.
+
+### Changed files
+
+- `AGENTS.md`
+- `scripts/build-musicindex-ffi.sh`
+- `app/build.gradle.kts`
+- `app/src/main/java/org/rainbrook/rainbrook/PlaybackService.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/player/PlaybackCenter.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/player/AudioClock.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/AutoBoostModel.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/DailySongRecordStore.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/RelayValueUpdate.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/AutoBoostHeart.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/PlayerScreen.kt`
+- `app/src/main/res/values/strings.xml`
+- `app/src/test/java/org/rainbrook/rainbrook/player/AudioClockTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/AutoBoostModelTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/DailySongRecordStoreTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/RelayValueUpdateTest.kt`
+- `docs/tasks/wallet-task-006.md` (§Result only)

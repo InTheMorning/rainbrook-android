@@ -147,6 +147,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically) {
+                    AutoBoostHeart(stationSource)
                     val queue = transportPreviousNext(source) == PreviousNext.QUEUE_TRACKS
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         if (queue || state.windowRow != null) TextButton(onClick = onPrevious) {

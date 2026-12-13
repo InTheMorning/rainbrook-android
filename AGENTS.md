@@ -31,6 +31,14 @@ R-ANDROID-3).
   (Rainbrook ADR 0048 items 16 to 18 and 26 to 29, ADR 0039).
   The unit tests read `settings-cases.json`, `limit-cases.json` and `override-cases.json` from the same binding revision.
   The shown value words follow `~/build/musicindex/docs/glossary.md` (musicindex ADR 0087 R-WORD-12).
+- `PlaybackCenter` holds `AutoBoostModel` for stations and live items (Rainbrook ADR 0047).
+  `PlaybackService` gives the ICY texts, selected tracks, Socket.IO keys and value payloads to the binding.
+  `AudioClock` counts only playing time. `DailySongRecordStore` keeps `auto-boost-songs.json` through `AtomicFiles`.
+  The player shows the binding heart, with the amount and the TalkBack value. An animator scale of 0 selects quarter steps.
+
+  The model keeps and logs decisions. It sends no payment and adds no paid block or song identity.
+  The on-demand value read waits for lib gap L10. The heart has no tap handler (Rainbrook ADR 0048 item 39).
+  The unit tests read `song-record-cases.json` and `live-value-cases.json` from the same binding revision.
 - The Auto-boost screen lists release and station overrides after **Where it applies**.
   A public release page opens the override sheet from **Auto-boost** in ⋯ (Rainbrook ADR 0047 §Overrides).
   `BoostOverrideStore` stores the lib form in `rainbrook.autoBoost.overrides` (Rainbrook ADR 0047 §Overrides item 10).

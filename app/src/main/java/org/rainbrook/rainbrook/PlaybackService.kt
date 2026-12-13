@@ -5,6 +5,8 @@ package org.rainbrook.rainbrook
 import org.rainbrook.rainbrook.cover.*
 import android.app.PendingIntent
 import android.content.Intent
+import org.rainbrook.rainbrook.boost.*
+import android.os.SystemClock
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -68,10 +70,20 @@ class PlaybackService : MediaSessionService() {
             if (engine.currentMediaItem?.mediaId?.startsWith("queue:") == true) {
                 if (engine.isPlaying) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
             }
+            boost.refresh()
+            armBoostWait()
             handler.postDelayed(this, 1000)
         }
     }
 
+    private val boost get() = PlaybackCenter.autoBoost
+    private var valueAdapter: EventStreamAdapter? = null
+    private var valueClient: RelayEventStreamClient? = null
+    private var valueSerial: ExecutorService? = null
+    private var boostWait: Runnable? = null
+    private var socketKeys = SocketIoSongKeys()
+    private var lastSocketTrack: RelayTrackDisplay? = null
+    private var pendingBoostText: String? = null
     private var session: MediaSession? = null
     private val handler = Handler(Looper.getMainLooper())
     private var adapter: EventStreamAdapter? = null
@@ -99,6 +111,9 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            boost.clock.playing(isPlaying)
+            boost.refresh()
+            armBoostWait()
             if (isPlaying) startDemand() else {
                 if (loadedQueueId != null) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
                 demand(OnDemandEvent.Pause)
@@ -125,6 +140,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            boost.sessionEnded()
             PlaybackCenter.log("Item failed: ${error.errorCodeName}")
         }
 
@@ -138,6 +154,8 @@ class PlaybackService : MediaSessionService() {
                 val seconds = newPosition.positionMs / 1000.0
                 demand(OnDemandEvent.Seek(seconds))
                 if (transportSource(engine) == TransportSource.HLS_STATION) {
+                    boost.positionJumped()
+                    armBoostWait()
                     hlsWindow(engine, targetDuration())?.use { window ->
                         PlaybackCenter.log(String.format(Locale.US, "Seek: %.1f s behind live", window.distanceBehind(seconds)))
                     }
@@ -148,6 +166,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val nextId = mediaItem?.mediaId?.takeIf { it.startsWith("queue:") }
+            if (nextId != null) boost.selectedTrack(null, false)
             if (nextId != loadedQueueId) {
                 demand(OnDemandEvent.Leave(false))
                 loadedQueueId = nextId
@@ -181,6 +200,11 @@ class PlaybackService : MediaSessionService() {
             val player = session?.player ?: return
             lastIcyText = text.text
             updateDisplay(player, display, DisplayEvent.IcyText(text))
+            when (source) {
+                LiveSource.RELAY -> boost.icyText(text.text, display.view().relayTrack)
+                LiveSource.SOCKET_IO -> Unit
+                null -> pendingBoostText = text.text
+            }
         }
     }
 
@@ -406,6 +430,8 @@ class PlaybackService : MediaSessionService() {
     private fun startSource(player: Player, display: DisplaySession, event: RelayEvent, selected: LiveSource) {
         source = selected
         sourceEvent = event
+        if (selected == LiveSource.RELAY) pendingBoostText?.let { boost.icyText(it, display.view().relayTrack) }
+        pendingBoostText = null
         if (selected == LiveSource.SOCKET_IO) {
             showSocketTrack(player, display)
             val socket = try {
@@ -421,19 +447,32 @@ class PlaybackService : MediaSessionService() {
                     if (displaySession !== display) return@post
                     when (update) {
                         is RelayUpdate.Event -> {
-                            val track = remoteValueTrack(update.value.data.toByteArray(Charsets.UTF_8))
+                            val body = update.value.data.toByteArray(Charsets.UTF_8)
+                            val track = remoteValueTrack(body)
                             if (track != null) {
+                                if (track == lastSocketTrack) {
+                                    socketKeys.repeatedState()
+                                } else {
+                                    val settings = BoostSettingsStore(this@PlaybackService)
+                                    val key = relaySongKey(track, relayBlockType(body) ?: RelayBlockType.OTHER,
+                                        RelayBlockSelection(settings.music, settings.chapter, settings.podcast, settings.other))
+                                    boost.socketKey(socketKeys.key(key), track)
+                                    lastSocketTrack = track
+                                }
+                                decodeBoostValue(update)?.let { boost.payload(it) }
                                 socketTrack = track
+                                boost.selectedTrack(track, false)
                                 showSocketTrack(player, display)
-                            }
+                            } else decodeBoostValue(update)?.let { boost.payload(it) }
                         }
-                        is RelayUpdate.Status -> Log.i(TAG, "Socket.IO client: ${update.value}")
+                        is RelayUpdate.Status -> { socketKeys.status(update.value); Log.i(TAG, "Socket.IO client: ${update.value}") }
                         else -> Unit
                     }
                 }
             }, serial = queue).also { it.start() }
             return
         }
+        startValueClient(player, display, event)
         val feed = RelayEventStreamClient(
             RelayEventStreamConfig(event.displayUrl, event.displayEventsUrl, "display",
                 // Rainbrook ADR 0018 and ADR 0030: the replay fills the ICY sync list on connect.
@@ -465,6 +504,10 @@ class PlaybackService : MediaSessionService() {
             }
             displayWaits.add(runnable)
             handler.postDelayed(runnable, wait.milliseconds.toLong())
+        }
+        if (source != LiveSource.SOCKET_IO) {
+            val view = display.view()
+            boost.selectedTrack(view.relayTrack, view.valueEnded)
         }
         if (source == LiveSource.SOCKET_IO) {
             showSocketTrack(player, display)
@@ -500,7 +543,56 @@ class PlaybackService : MediaSessionService() {
         Log.i(TAG, "Relay $kind arrived: ${track?.artist} - ${track?.title}")
     }
 
+    private fun startValueClient(player: Player, display: DisplaySession, event: RelayEvent) {
+        val feed = RelayEventStreamClient(RelayEventStreamConfig(event.metadataUrl, event.valueEventsUrl,
+            "remoteValue", boostPairingCapacity().toULong(), listOf("metadata_not_found"), 35u))
+        val queue = Executors.newSingleThreadExecutor()
+        valueClient = feed
+        valueSerial = queue
+        valueAdapter = EventStreamAdapter(feed, listener = { update ->
+            handler.post {
+                if (displaySession !== display) return@post
+                decodeBoostValue(update)?.let { payload ->
+                    val seconds = displayDelayMilliseconds(player.totalBufferedDuration / 1000.0).toDouble() / 1000.0
+                    boost.payload(payload, boost.clock.seconds() + seconds, SystemClock.elapsedRealtime() / 1000.0 + seconds)
+                    armBoostWait()
+                }
+            }
+        }, serial = queue).also { it.start() }
+    }
+
+    private fun armBoostWait() {
+        boostWait?.let(handler::removeCallbacks)
+        boostWait = null
+        if (!engine.isPlaying) return
+        val due = boost.nextAudioTime() ?: return
+        val wait = Runnable {
+            boostWait = null
+            boost.hearPayloads(boost.clock.seconds())
+            armBoostWait()
+        }
+        boostWait = wait
+        handler.postDelayed(wait, ((due - boost.clock.seconds()) * 1000).toLong().coerceAtLeast(1))
+    }
+
     private fun stopRelay() {
+        boost.sessionEnded()
+        boostWait?.let(handler::removeCallbacks)
+        boostWait = null
+        pendingBoostText = null
+        socketKeys.reset()
+        lastSocketTrack = null
+        val stoppedValueClient = valueClient
+        val stoppedValueSerial = valueSerial
+        valueAdapter?.stop()
+        valueAdapter = null
+        valueClient = null
+        valueSerial = null
+        if (stoppedValueSerial != null) {
+            try { stoppedValueSerial.execute { stoppedValueClient?.close() } }
+            catch (_: RejectedExecutionException) { stoppedValueClient?.close() }
+        }
+
         val stoppedAdapter = adapter
         val stoppedClient = client
         val stoppedSocketAdapter = socketAdapter
@@ -560,6 +652,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         saveResume()
         demand(OnDemandEvent.Leave(false))
+        boost.clock.playing(false)
         engine.removeListener(listener)
         stopRelay()
         handler.removeCallbacksAndMessages(null)

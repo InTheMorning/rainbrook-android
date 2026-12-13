@@ -1,0 +1,87 @@
+package org.rainbrook.rainbrook.ui
+
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.wallet.WalletModel
+import java.text.NumberFormat
+
+@Composable
+fun AutoBoostHeart(stationSource: Boolean) {
+    val context = LocalContext.current
+    val model = PlaybackCenter.autoBoost
+    val heart by model.heart.collectAsState()
+    val wallet = walletModel { WalletModel.create(context) }
+    val walletState by wallet.state.collectAsState()
+    DisposableEffect(context.contentResolver, model) {
+        val resolver = context.contentResolver
+        fun update() { model.setReduceMotion(Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) }
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { update() }
+        }
+        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        update()
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+    val label = stringResource(R.string.boost)
+    val color = if (walletState.summary == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+    val background = MaterialTheme.colorScheme.surface
+    val fill = if (stationSource) heart.fill.toFloat() else 0f
+    val amount = if (stationSource) heart.amount else null
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {
+        contentDescription = label
+        if (stationSource) heart.accessibilityValue?.let { stateDescription = it }
+    }) {
+        Canvas(Modifier.size(48.dp)) {
+            scale(size.width / 48f, size.height / 48f, pivot = Offset.Zero) {
+                val path = Path().apply {
+                    moveTo(24f, 39f)
+                    cubicTo(19f, 34f, 7f, 27f, 7f, 18f)
+                    cubicTo(7f, 7f, 20f, 6f, 24f, 15f)
+                    cubicTo(28f, 6f, 41f, 7f, 41f, 18f)
+                    cubicTo(41f, 27f, 29f, 34f, 24f, 39f)
+                    close()
+                }
+                val bolt = Path().apply {
+                    moveTo(26f, 16f)
+                    lineTo(19f, 25f)
+                    lineTo(24f, 25f)
+                    lineTo(22f, 33f)
+                    lineTo(30f, 22f)
+                    lineTo(25f, 22f)
+                    close()
+                }
+                drawPath(path, color, style = Stroke(2f))
+                drawPath(bolt, color)
+                clipRect(top = 40f - 32f * fill, bottom = 40f) {
+                    drawPath(path, color)
+                    drawPath(bolt, background)
+                }
+            }
+        }
+        // The amount keeps its space when the heart is empty.
+        Text(amount?.let { NumberFormat.getIntegerInstance().format(it) } ?: " ", style = MaterialTheme.typography.labelSmall, color = color)
+    }
+}
