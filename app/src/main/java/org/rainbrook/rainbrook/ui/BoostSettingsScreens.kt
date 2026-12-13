@@ -6,18 +6,22 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
@@ -34,7 +38,8 @@ private fun BoostPage(@StringRes title: Int, onBack: () -> Unit, content: @Compo
                     Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
                 }
             })
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
@@ -53,13 +58,22 @@ private fun BoostFieldRow(
     onEdit: (String) -> Unit,
     @StringRes unit: Int? = null,
     hint: String? = null,
+    onCommit: (() -> Unit)? = null,
 ) {
+    val focusManager = LocalFocusManager.current
+    var wasFocused by remember { mutableStateOf(false) }
+    if (onCommit != null) DisposableEffect(Unit) { onDispose { onCommit() } }
     OutlinedTextField(value = field.text, onValueChange = onEdit, enabled = enabled,
-        modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(label)) },
+        modifier = Modifier.fillMaxWidth().onFocusChanged {
+            if (wasFocused && !it.isFocused) onCommit?.invoke()
+            wasFocused = it.isFocused
+        }, label = { Text(stringResource(label)) },
         placeholder = hint?.let { { Text(it) } },
         suffix = unit?.let { { Text(stringResource(it)) } },
         singleLine = label != R.string.boost_message,
-        keyboardOptions = KeyboardOptions(keyboardType = if (unit != null) KeyboardType.Number else KeyboardType.Text),
+        keyboardOptions = KeyboardOptions(keyboardType = if (unit != null) KeyboardType.Number else KeyboardType.Text,
+            imeAction = if (onCommit != null) ImeAction.Done else ImeAction.Default),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         isError = field.error != null,
         supportingText = field.error?.let { { Text(it) } })
 }
@@ -83,17 +97,15 @@ fun BoostsScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Un
             Text(stringResource(R.string.boost_wallet_notice))
             TextButton(onClick = onWallet) { Text(stringResource(R.string.connect_a_wallet)) }
         }
-        ListItem(trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(if (state.isEnabled) R.string.boost_on else R.string.boost_off))
-                Icon(painterResource(R.drawable.chevron_right_default), null)
-            }
-        }, modifier = Modifier.clickable(enabled = connected, onClick = onAutoBoost),
-            colors = ListItemDefaults.colors(
-                headlineColor = if (connected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                trailingIconColor = if (connected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))) { Text(stringResource(R.string.auto_boost)) }
+        val rowColor = if (connected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = connected, onClick = onAutoBoost),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.auto_boost), Modifier.weight(1f), color = rowColor)
+            Text(stringResource(if (state.isEnabled) R.string.boost_on else R.string.boost_off), color = rowColor)
+            Icon(painterResource(R.drawable.chevron_right_default), null, tint = rowColor)
+        }
         BoostHeading(R.string.each_boost)
-        BoostFieldRow(R.string.boost_amount, state.amountSats, connected, model::editAmountSats, R.string.boost_sats)
+        BoostFieldRow(R.string.boost_amount, state.amountSats, connected, model::editAmountSats, R.string.boost_sats, onCommit = model::commitAmountSats)
         BoostFieldRow(R.string.boost_message, state.message, connected, model::editMessage)
         BoostFieldRow(R.string.boost_from, state.senderName, connected, model::editSenderName, hint = stringResource(R.string.boost_your_name))
         BoostFieldRow(R.string.boost_app_name, state.appName, connected, model::editAppName, hint = remember { boostSettingsConstants().defaultAppName })
@@ -115,7 +127,7 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
     BoostPage(R.string.auto_boost, onBack) {
         BoostHeading(R.string.auto_boost)
         BoostSwitch(R.string.auto_boost, state.isEnabled, connected, model::setIsEnabled)
-        BoostFieldRow(R.string.boost_minimum_play, state.minimumPlaySeconds, connected, model::editMinimumPlaySeconds, R.string.boost_seconds)
+        BoostFieldRow(R.string.boost_minimum_play, state.minimumPlaySeconds, connected, model::editMinimumPlaySeconds, R.string.boost_seconds, onCommit = model::commitMinimumPlaySeconds)
         BoostSwitch(R.string.boost_once_each_day, state.oncePerSongEachDay, connected, model::setOncePerSongEachDay)
         Text(pluralStringResource(R.plurals.boost_amount_help, state.storedAmountSats.toInt(), state.storedAmountSats), style = MaterialTheme.typography.bodySmall)
         BoostHeading(R.string.boost_limit)
@@ -136,9 +148,10 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
             }
         }
         if (state.limitChoice == LimitChoice.Custom)
-            BoostFieldRow(R.string.boost_sats_each_day, state.customLimit, connected, model::editCustomLimit, R.string.boost_sats)
-        ListItem(trailingContent = { Text(boostSatsText(state.spentSats)) }) {
-            Text(stringResource(R.string.boost_sent_today))
+            BoostFieldRow(R.string.boost_sats_each_day, state.customLimit, connected, model::editCustomLimit, R.string.boost_sats, onCommit = model::commitCustomLimit)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.boost_sent_today), Modifier.weight(1f))
+            Text(boostSatsText(state.spentSats))
         }
         Text(stringResource(R.string.boost_limit_help), style = MaterialTheme.typography.bodySmall)
         BoostHeading(R.string.boost_where)

@@ -273,3 +273,32 @@ The main session examined the diff and started the gate in `build/gate-tree`. Th
 The main session examined the app on the emulator with no wallet. The screenshots are
 `build/emulator/dl-shots/b1-*.png` and `b3-*.png`. The emulator has no wallet connection, so a person must examine
 the open items on a phone with a wallet.
+
+### Check with the test wallet
+
+On 2026-12-13 the main session connected a test NWC wallet on the emulator and examined items 1 to 7 again.
+All seven visual items pass. The shots and their dumps are in
+`~/build/musicindex-research/check-apks/rainbrook-android-wallet4-shots/`, with `README.md` as the index.
+
+### Orchestrator decisions of 2026-12-13
+
+- Operator choice: after a restart, a Custom daily limit of 1000 shows as the list selection "1000 sats".
+  This is correct, because the store keeps only the amount and the No limit value (Rainbrook ADR 0039 item 5).
+  The iPhone app shows the same result.
+- Operator choice: the amount field stored each valid keystroke. A delete from 100 to 0 stored 1, and the
+  error said "stays 1 sats". This is a defect.
+- Correction: the field now stores its value only when the edit ends, on IME
+  Done or when the focus leaves the field. An invalid text keeps the value from before the edit, and the
+  error names that value. The test `numberFieldsStoreOnlyWhenTheEditEnds` checks this at the model layer.
+  The text "1 sats" is lib text, and the orchestrator sends it to lib.
+- Operator choice: the main session applied the same rule to the minimum play time and **Sats each day**.
+  A Custom commit does nothing after the listener selects a different limit
+  (`customCommitDoesNothingAfterAnotherChoice`).
+- Operator choice: the rows "Auto-boost" and "Sats sent today" started 16 dp to the right of the headings,
+  and the wallet state had an empty band above "Auto-boost". This is a defect. The two rows are now plain
+  rows with the same start as the headings and a minimum height of 48 dp. The page column has no top
+  padding, so the first row starts at the same height as the first row of the Settings screen.
+
+The gate passed after the corrections with exit 0: 322 tests, 0 failures and 0 errors.
+The new shots d02, d06 and d08 replace the earlier ones in the shots folder. The new shots d08a and d08b
+show the error while the field has focus, and the amount 100 after the Boosts screen opens again.

@@ -96,12 +96,16 @@ class BoostSettingsModel(
 
     fun setIsEnabled(value: Boolean) { settings.isEnabled = value; mutable.update { it.copy(isEnabled = value) } }
 
+    // A number field stores its value only when the edit ends (IME Done or focus loss).
+    // While the listener types, the lib error names the value from before the edit.
     fun editAmountSats(text: String) {
-        val error = when (val edit = boostEditAmount(text, settings.amountSats)) {
-            is BoostNumberEdit.Valid -> { settings.amountSats = edit.value; null }
-            is BoostNumberEdit.Invalid -> edit.text
-        }
-        mutable.update { it.copy(amountSats = BoostField(text, error), storedAmountSats = settings.amountSats) }
+        mutable.update { it.copy(amountSats = BoostField(text, boostEditAmount(text, settings.amountSats).error())) }
+    }
+
+    fun commitAmountSats() {
+        val edit = boostEditAmount(state.value.amountSats.text, settings.amountSats)
+        if (edit is BoostNumberEdit.Valid) settings.amountSats = edit.value
+        mutable.update { it.copy(amountSats = it.amountSats.copy(error = edit.error()), storedAmountSats = settings.amountSats) }
     }
 
     fun editMessage(text: String) {
@@ -129,11 +133,13 @@ class BoostSettingsModel(
     }
 
     fun editMinimumPlaySeconds(text: String) {
-        val error = when (val edit = boostEditMinimumPlaySeconds(text, settings.minimumPlaySeconds)) {
-            is BoostNumberEdit.Valid -> { settings.minimumPlaySeconds = edit.value; null }
-            is BoostNumberEdit.Invalid -> edit.text
-        }
-        mutable.update { it.copy(minimumPlaySeconds = BoostField(text, error)) }
+        mutable.update { it.copy(minimumPlaySeconds = BoostField(text, boostEditMinimumPlaySeconds(text, settings.minimumPlaySeconds).error())) }
+    }
+
+    fun commitMinimumPlaySeconds() {
+        val edit = boostEditMinimumPlaySeconds(state.value.minimumPlaySeconds.text, settings.minimumPlaySeconds)
+        if (edit is BoostNumberEdit.Valid) settings.minimumPlaySeconds = edit.value
+        mutable.update { it.copy(minimumPlaySeconds = it.minimumPlaySeconds.copy(error = edit.error())) }
     }
 
     fun setStationsAndLiveItems(value: Boolean) { settings.stationsAndLiveItems = value; mutable.update { it.copy(stationsAndLiveItems = value) } }
@@ -149,10 +155,15 @@ class BoostSettingsModel(
     fun setOther(value: Boolean) { settings.other = value; mutable.update { it.copy(other = value) } }
 
     fun editCustomLimit(text: String) {
-        val error = when (val edit = boostEditDailyLimit(text, limits.storedDailySats())) {
-            is BoostNumberEdit.Valid -> { limits.setDailyLimit(DailyLimit.Sats(edit.value)); null }
-            is BoostNumberEdit.Invalid -> edit.text
-        }
-        mutable.update { it.copy(customLimit = BoostField(text, error)) }
+        mutable.update { it.copy(customLimit = BoostField(text, boostEditDailyLimit(text, limits.storedDailySats()).error())) }
+    }
+
+    fun commitCustomLimit() {
+        if (state.value.limitChoice != LimitChoice.Custom) return
+        val edit = boostEditDailyLimit(state.value.customLimit.text, limits.storedDailySats())
+        if (edit is BoostNumberEdit.Valid) limits.setDailyLimit(DailyLimit.Sats(edit.value))
+        mutable.update { it.copy(customLimit = it.customLimit.copy(error = edit.error())) }
     }
 }
+
+private fun BoostNumberEdit.error(): String? = (this as? BoostNumberEdit.Invalid)?.text

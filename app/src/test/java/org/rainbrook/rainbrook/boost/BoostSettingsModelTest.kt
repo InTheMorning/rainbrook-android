@@ -66,12 +66,12 @@ class BoostSettingsModelTest {
             }
             val text = e.getString("text")
             val field = when (op) {
-                "edit_amount" -> { model.editAmountSats(text); model.state.value.amountSats }
-                "edit_minimum_play_seconds" -> { model.editMinimumPlaySeconds(text); model.state.value.minimumPlaySeconds }
+                "edit_amount" -> { model.editAmountSats(text); model.commitAmountSats(); model.state.value.amountSats }
+                "edit_minimum_play_seconds" -> { model.editMinimumPlaySeconds(text); model.commitMinimumPlaySeconds(); model.state.value.minimumPlaySeconds }
                 "edit_message" -> { model.editMessage(text); model.state.value.message }
                 "edit_sender_name" -> { model.editSenderName(text); model.state.value.senderName }
                 "edit_app_name" -> { model.editAppName(text); model.state.value.appName }
-                else -> { model.selectLimit(LimitChoice.Custom); model.editCustomLimit(text); model.state.value.customLimit }
+                else -> { model.selectLimit(LimitChoice.Custom); model.editCustomLimit(text); model.commitCustomLimit(); model.state.value.customLimit }
             }
             val actual: Any = when (op) {
                 "edit_amount" -> settings.amountSats
@@ -127,12 +127,51 @@ class BoostSettingsModelTest {
         val settings = FakeSettings()
         val model = BoostSettingsModel(settings, FakeLimit())
         model.editAmountSats("250")
+        model.commitAmountSats()
         model.editAmountSats("0")
+        model.commitAmountSats()
         assertEquals(250L, settings.amountSats)
         assertEquals("0", model.state.value.amountSats.text)
         assertEquals("Enter 1 to 100,000 sats. The amount stays 250 sats.", model.state.value.amountSats.error)
         model.openBoosts()
         assertEquals(BoostField("250"), model.state.value.amountSats)
+    }
+
+    @Test fun numberFieldsStoreOnlyWhenTheEditEnds() {
+        val settings = FakeSettings().apply { amountSats = 100; minimumPlaySeconds = 30 }
+        val limits = FakeLimit().apply { stored = 5000 }
+        val model = BoostSettingsModel(settings, limits)
+        model.editAmountSats("10"); model.editAmountSats("1")
+        assertEquals(100L, settings.amountSats)
+        model.editAmountSats("")
+        assertEquals(100L, settings.amountSats)
+        model.commitAmountSats()
+        assertEquals(100L, settings.amountSats)
+        assertEquals(100L, model.state.value.storedAmountSats)
+        assertEquals("Enter 1 to 100,000 sats. The amount stays 100 sats.", model.state.value.amountSats.error)
+        model.editAmountSats("7")
+        assertEquals(100L, settings.amountSats)
+        model.commitAmountSats()
+        assertEquals(7L, settings.amountSats)
+        assertEquals(7L, model.state.value.storedAmountSats)
+        model.editMinimumPlaySeconds("9")
+        assertEquals(30L, settings.minimumPlaySeconds)
+        model.commitMinimumPlaySeconds()
+        assertEquals(9L, settings.minimumPlaySeconds)
+        model.selectLimit(LimitChoice.Custom)
+        model.editCustomLimit("1234")
+        assertEquals(DailyLimit.Sats(5000), limits.daily)
+        model.commitCustomLimit()
+        assertEquals(DailyLimit.Sats(1234), limits.daily)
+    }
+
+    @Test fun customCommitDoesNothingAfterAnotherChoice() {
+        val limits = FakeLimit()
+        val model = BoostSettingsModel(FakeSettings(), limits)
+        model.selectLimit(LimitChoice.Custom)
+        model.selectLimit(LimitChoice.NoLimit)
+        model.commitCustomLimit()
+        assertEquals(DailyLimit.NoLimit, limits.daily)
     }
 
     @Test fun sentTodayUsesTheBindingDayResetWithoutWritingSpending() {
