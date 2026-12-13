@@ -46,6 +46,7 @@ The search also found more gaps. Each gap is a Swift rule in the iPhone app now.
 | L7. The boost settings: the edit result of each text field and number field (Rainbrook ADR 0048 item 18), with the daily limit field, the default amount, the message and name lengths, the default app name, the minimum play time range and default, and the parse of an amount and of a play time | `Core/BoostSettings.swift` | Only `boostAmountRange`. |
 | L8. The boost sheet: the route rows and their text, the routing fee preview and the sheet texts | `Core/BoostRoutes.swift`, `Core/BoostRoutingFee.swift`, `Core/BoostSheetText.swift` | `boostShares` gives the shares. No row text or fee preview. Musicindex ADR 0082 owns the look. |
 | L9. The stored form of the override list: the read and the write, in JSON, with cases from the iPhone form | `Core/BoostOverride.swift` | No read or write of the override list. |
+| L10. The value of an on-demand track: the request `GET /v1/feeds/{feed_guid}/tracks/{track_guid}?include=payment_routes` and the decode of `payment_routes` into a `RelayTrackPlay`. Task wallet-006 found this gap on 2026-12-13, at lib `c0f36ff`. | `Core/MusicIndexAPI.swift` (`valuePlay`), `BoostModel.swift` (`startOnDemandPlay`) | `onDemandPayload` and `payableDestination` are in `ffi/src/relay.rs`. No FFI function reads or decodes `payment_routes`. |
 
 ## The Slices
 
@@ -65,7 +66,7 @@ revision.
 
 ## Open Points
 
-1. The lib tasks for L1 to L9. The orchestrator sends them to `lib`. Kotlin copies no Swift rule while it waits.
+1. The lib tasks for L1 to L10. The orchestrator sends them to `lib`. Kotlin copies no Swift rule while it waits.
 
 ## Choices
 
@@ -78,3 +79,6 @@ revision.
   orchestrator asks the rainbrook session about the four targets of Rainbrook ADR 0048 item 29. Each change comes
   through lib.
 - Orchestrator choice, 2026-12-12: the relay value feed is a platform part of the app, in part 3 of slice 4.
+- Orchestrator choice, 2026-12-13: each count text uses the count text function of lib L8, for example "5,000
+  sats" and "1 sat". The change occurs when L8 is in a gated lib revision. The daily limit choices show "5000 sats"
+  and "10000 sats" now.
