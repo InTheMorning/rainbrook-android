@@ -145,7 +145,7 @@ class NavStateTest {
     }
 
     @Test fun settingsRootHasPlaybackWalletSavedFilterThenDiagnostics() {
-        assertEquals(listOf(Page.Playback, Page.Wallet, Page.SavedFilter, Page.Diagnostics), SettingsRows.rows)
+        assertEquals(listOf(Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics), SettingsRows.rows)
     }
     @Test fun playbackPagesRestoreAndBackReturnsThroughDiagnostics() {
         val root = NavState().select(Destination.Settings).state
@@ -169,4 +169,9 @@ class NavStateTest {
         assertEquals(add, NavState.decode(add.encode()))
     }
 
+    @Test fun boostPagesKeepTheirRouteKeys() {
+        val state = NavState().select(Destination.Settings).state.push(Page.Boosts).push(Page.AutoBoost)
+        assertEquals(state, NavState.decode(state.encode()))
+        assertEquals(Page.Boosts, SettingsRows.rows[SettingsRows.rows.indexOf(Page.Wallet) + 1])
+    }
 }

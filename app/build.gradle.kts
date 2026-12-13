@@ -108,6 +108,10 @@ android {
             it.inputs.file(ffi.file("cases/library-track-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.iphoneLibrary", ffi.file("cases/iphone-library-current.json").asFile.path)
             it.inputs.file(ffi.file("cases/iphone-library-current.json")).withPathSensitivity(PathSensitivity.NONE)
+            listOf("settings", "limit").forEach { subject ->
+                it.systemProperty("musicindex.${subject}Cases", ffi.file("cases/$subject-cases.json").asFile.path)
+                it.inputs.file(ffi.file("cases/$subject-cases.json")).withPathSensitivity(PathSensitivity.NONE)
+            }
             it.systemProperty("musicindex.nwcCases", ffi.file("cases/nwc-cases.json").asFile.path)
             // Gradle runs the tests again when the case file or the library changes.
             it.inputs.file(ffi.file("cases/amounts.json")).withPathSensitivity(PathSensitivity.NONE)

@@ -72,6 +72,8 @@ fun SettingsRoot(
     listState: LazyListState,
     savedFilterText: String,
     walletState: org.rainbrook.rainbrook.wallet.WalletState,
+    autoBoostEnabled: Boolean,
+    onBoosts: () -> Unit,
     onPlayback: () -> Unit,
     onWallet: () -> Unit,
     onSavedFilter: () -> Unit,
@@ -95,6 +97,16 @@ fun SettingsRoot(
                     },
                     modifier = Modifier.clickable(onClick = onWallet),
                 ) { Text(stringResource(R.string.wallet)) }
+                if (row == Page.Boosts) ListItem(
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(if (autoBoostEnabled) R.string.auto_boost_on else R.string.auto_boost_off),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(painterResource(R.drawable.chevron_right_default), null)
+                        }
+                    },
+                    modifier = Modifier.clickable(onClick = onBoosts),
+                ) { Text(stringResource(R.string.boosts)) }
                 if (row == Page.SavedFilter) ListItem(
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -396,3 +408,9 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
         dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
+
+@Composable
+fun boostSettingsModel(create: () -> org.rainbrook.rainbrook.boost.BoostSettingsModel): org.rainbrook.rainbrook.boost.BoostSettingsModel =
+    androidx.lifecycle.viewmodel.compose.viewModel(factory = androidx.lifecycle.viewmodel.viewModelFactory {
+        initializer { create() }
+    })

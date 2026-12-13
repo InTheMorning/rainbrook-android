@@ -45,10 +45,11 @@ The search also found more gaps. Each gap is a Swift rule in the iPhone app now.
 | L6. The history: the history entry, the capacity of 200, the history file form and the history texts. L5 (musicindex-lib api task 036) gives the part result types and the retry payment. | `Core/BoostHistory.swift` | Only `boostRetryText`. |
 | L7. The boost settings: the edit result of each text field and number field (Rainbrook ADR 0048 item 18), with the daily limit field, the default amount, the message and name lengths, the default app name, the minimum play time range and default, and the parse of an amount and of a play time | `Core/BoostSettings.swift` | Only `boostAmountRange`. |
 | L8. The boost sheet: the route rows and their text, the routing fee preview and the sheet texts | `Core/BoostRoutes.swift`, `Core/BoostRoutingFee.swift`, `Core/BoostSheetText.swift` | `boostShares` gives the shares. No row text or fee preview. Musicindex ADR 0082 owns the look. |
+| L9. The stored form of the override list: the read and the write, in JSON, with cases from the iPhone form | `Core/BoostOverride.swift` | No read or write of the override list. |
 
 ## The Slices
 
-Each slice is one task file and one commit. A slice starts only after the lib gaps in its row are in a gated lib
+Each slice is one task file and one commit. Slice 4 has three parts, and each part is one task file and one commit. A slice starts only after the lib gaps in its row are in a gated lib
 revision.
 
 | Slice | Content | Lib gaps | Android platform part |
@@ -56,14 +57,24 @@ revision.
 | 1 | The **Wallet** row of Settings and the Wallet screen: **Paste**, the summary and **Disconnect** (Rainbrook ADR 0048 items 12 and 24) | L1 | The secret store of ADR 0011 and the clipboard read |
 | 2 | **Scan QR Code** | None | The camera and a QR decoder. CameraX with ZXing core, both Apache-2.0 (ADR 0002 R-FDROID-2). The slice 2 task file records the license check. |
 | 3 | **Test Connection** and the keysend warning | L2 | An OkHttp WebSocket for the relay. OkHttp is in the app now. |
-| 4 | The **Boosts** row and screen with the daily limit (Rainbrook ADR 0048 items 26 to 28, ADR 0039), the Auto-boost screen, the overrides, the heart, and the trigger and the pairing in the player | L7 | The settings store, the limit store, the override store, the song record file, the clock and the play events |
-| 5 | The boost sheet, the manual boost and the auto-boost payment | L3, L4, L5, L8 | The NWC pay requests over the slice 3 socket, and the HTTPS calls of L4 through OkHttp |
-| 6 | The history and **Retry** | L6 | The history file and the history screen |
+| 4, part 1 | The **Boosts** row and screen (Rainbrook ADR 0048 items 12, 26 and 27), and the Auto-boost screen with the daily limit (item 29, ADR 0039). No overrides group. | L7 | The settings store, the limit store and the clock |
+| 4, part 2 | The overrides: the **Auto-boost** item of ⋯ on a release page, the override sheet and the group **Overrides**. The targets are a release and a station, as in lib `BoostOverrideTarget`. | L9 | The override store, which keeps the bytes of the L9 form |
+| 4, part 3 | The trigger, the pairing and the heart in the player, and the daily song record file | L7 | The relay value feed: the app reads the relay value events with `decodeLiveValue` and `decodeMetadataSnapshot` of lib. Also the song record file, the clock and the play events. |
+| 5 | The boost sheet, the manual boost, the auto-boost payment and the group **Last boost** of the Boosts screen | L3, L4, L5, L8 | The NWC pay requests over the slice 3 socket, and the HTTPS calls of L4 through OkHttp |
+| 6 | The history, **Retry** and the row **Boost history** of the Boosts screen | L6 | The history file and the history screen |
 
 ## Open Points
 
-1. The lib tasks for L1 to L8. The orchestrator sends them to `lib`. Kotlin copies no Swift rule while it waits.
+1. The lib tasks for L1 to L9. The orchestrator sends them to `lib`. Kotlin copies no Swift rule while it waits.
 
 ## Choices
 
 - Orchestrator choice, 2026-12-12: slice 2 uses CameraX with ZXing core.
+- Orchestrator choice, 2026-12-12: slice 4 has three parts: the settings, the overrides and the player. The group
+  **Last boost** goes to slice 5, and the row **Boost history** goes to slice 6.
+- Orchestrator choice, 2026-12-12: lib owns the stored form of the override list (L9). Part 2 of slice 4 starts when
+  L9 is in a gated lib revision.
+- Orchestrator choice, 2026-12-12: part 2 of slice 4 uses the release target and the station target of lib. The
+  orchestrator asks the rainbrook session about the four targets of Rainbrook ADR 0048 item 29. Each change comes
+  through lib.
+- Orchestrator choice, 2026-12-12: the relay value feed is a platform part of the app, in part 3 of slice 4.

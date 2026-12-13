@@ -1,0 +1,159 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.boost.*
+import uniffi.musicindex_ffi.boostSettingsConstants
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BoostPage(@StringRes title: Int, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(title = { Text(stringResource(title)) }, navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
+                }
+            })
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
+    }
+}
+
+@Composable
+private fun BoostHeading(@StringRes label: Int) {
+    Text(stringResource(label), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall)
+}
+
+@Composable
+private fun BoostFieldRow(
+    @StringRes label: Int,
+    field: BoostField,
+    enabled: Boolean,
+    onEdit: (String) -> Unit,
+    @StringRes unit: Int? = null,
+    hint: String? = null,
+) {
+    OutlinedTextField(value = field.text, onValueChange = onEdit, enabled = enabled,
+        modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(label)) },
+        placeholder = hint?.let { { Text(it) } },
+        suffix = unit?.let { { Text(stringResource(it)) } },
+        singleLine = label != R.string.boost_message,
+        keyboardOptions = KeyboardOptions(keyboardType = if (unit != null) KeyboardType.Number else KeyboardType.Text),
+        isError = field.error != null,
+        supportingText = field.error?.let { { Text(it) } })
+}
+
+@Composable
+private fun BoostSwitch(@StringRes label: Int, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val text = stringResource(label)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), color = if (enabled) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled,
+            modifier = Modifier.semantics { contentDescription = text })
+    }
+}
+
+@Composable
+fun BoostsScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Unit, onWallet: () -> Unit, onAutoBoost: () -> Unit) {
+    val state by model.state.collectAsState()
+    BoostPage(R.string.boosts, onBack) {
+        if (!connected) {
+            Text(stringResource(R.string.boost_wallet_notice))
+            TextButton(onClick = onWallet) { Text(stringResource(R.string.connect_a_wallet)) }
+        }
+        ListItem(trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(if (state.isEnabled) R.string.boost_on else R.string.boost_off))
+                Icon(painterResource(R.drawable.chevron_right_default), null)
+            }
+        }, modifier = Modifier.clickable(enabled = connected, onClick = onAutoBoost),
+            colors = ListItemDefaults.colors(
+                headlineColor = if (connected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                trailingIconColor = if (connected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))) { Text(stringResource(R.string.auto_boost)) }
+        BoostHeading(R.string.each_boost)
+        BoostFieldRow(R.string.boost_amount, state.amountSats, connected, model::editAmountSats, R.string.boost_sats)
+        BoostFieldRow(R.string.boost_message, state.message, connected, model::editMessage)
+        BoostFieldRow(R.string.boost_from, state.senderName, connected, model::editSenderName, hint = stringResource(R.string.boost_your_name))
+        BoostFieldRow(R.string.boost_app_name, state.appName, connected, model::editAppName, hint = remember { boostSettingsConstants().defaultAppName })
+    }
+}
+
+@Composable
+fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Unit) {
+    val state by model.state.collectAsState()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(model, lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) model.refreshSpent()
+        }
+        lifecycle.addObserver(observer)
+        model.refreshSpent()
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    BoostPage(R.string.auto_boost, onBack) {
+        BoostHeading(R.string.auto_boost)
+        BoostSwitch(R.string.auto_boost, state.isEnabled, connected, model::setIsEnabled)
+        BoostFieldRow(R.string.boost_minimum_play, state.minimumPlaySeconds, connected, model::editMinimumPlaySeconds, R.string.boost_seconds)
+        BoostSwitch(R.string.boost_once_each_day, state.oncePerSongEachDay, connected, model::setOncePerSongEachDay)
+        Text(pluralStringResource(R.plurals.boost_amount_help, state.storedAmountSats.toInt(), state.storedAmountSats), style = MaterialTheme.typography.bodySmall)
+        BoostHeading(R.string.boost_limit)
+        Text(stringResource(R.string.boost_daily_limit))
+        Column(Modifier.selectableGroup()) {
+            val options = model.choices.map { LimitChoice.Amount(it) } + listOf(LimitChoice.Custom, LimitChoice.NoLimit)
+            options.forEach { choice ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                    selected = state.limitChoice == choice, enabled = connected, role = Role.RadioButton,
+                    onClick = { model.selectLimit(choice) }), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = state.limitChoice == choice, enabled = connected, onClick = null)
+                    Text(when (choice) {
+                        is LimitChoice.Amount -> boostSatsText(choice.sats)
+                        LimitChoice.Custom -> stringResource(R.string.boost_custom)
+                        LimitChoice.NoLimit -> stringResource(R.string.boost_no_limit)
+                    }, Modifier.padding(start = 16.dp))
+                }
+            }
+        }
+        if (state.limitChoice == LimitChoice.Custom)
+            BoostFieldRow(R.string.boost_sats_each_day, state.customLimit, connected, model::editCustomLimit, R.string.boost_sats)
+        ListItem(trailingContent = { Text(boostSatsText(state.spentSats)) }) {
+            Text(stringResource(R.string.boost_sent_today))
+        }
+        Text(stringResource(R.string.boost_limit_help), style = MaterialTheme.typography.bodySmall)
+        BoostHeading(R.string.boost_where)
+        BoostSwitch(R.string.boost_stations_live, state.stationsAndLiveItems, connected, model::setStationsAndLiveItems)
+        Text(stringResource(R.string.boost_live_blocks), style = MaterialTheme.typography.titleSmall)
+        val blocksEnabled = connected && state.stationsAndLiveItems
+        BoostSwitch(R.string.boost_songs, state.music, blocksEnabled, model::setMusic)
+        BoostSwitch(R.string.boost_chapters, state.chapter, blocksEnabled, model::setChapter)
+        BoostSwitch(R.string.boost_show, state.podcast, blocksEnabled, model::setPodcast)
+        BoostSwitch(R.string.boost_other, state.other, blocksEnabled, model::setOther)
+        if (!state.stationsAndLiveItems) Text(stringResource(R.string.boost_blocks_help), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun boostSatsText(sats: Long): String = pluralStringResource(
+    R.plurals.boost_sats_value, sats.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), sats,
+)

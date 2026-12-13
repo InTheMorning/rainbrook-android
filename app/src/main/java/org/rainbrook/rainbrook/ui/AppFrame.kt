@@ -117,6 +117,13 @@ fun AppFrame(
     val context = LocalContext.current.applicationContext
     val wallet = walletModel { org.rainbrook.rainbrook.wallet.WalletModel.create(context) }
     val walletState by wallet.state.collectAsState()
+    val boosts = boostSettingsModel {
+        org.rainbrook.rainbrook.boost.BoostSettingsModel(
+            org.rainbrook.rainbrook.boost.BoostSettingsStore(context),
+            org.rainbrook.rainbrook.boost.SpendingLimitStore(context),
+        )
+    }
+    val boostState by boosts.state.collectAsState()
     val savedFilter = remember(context) { SavedFilterStore.create(context) }
     val savedFilterText by savedFilter.text.collectAsState()
     lateinit var libraryContent: LibraryContent
@@ -188,7 +195,8 @@ fun AppFrame(
                                 liveModel, libraryContent, { libraryContent.action(); onLiveRow(it) }, { nav = nav.push(it) })
                             Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search)
                             Destination.Settings -> SettingsRoot(
-                                lists.getValue(Destination.Settings), savedFilterText, walletState,
+                                lists.getValue(Destination.Settings), savedFilterText, walletState, boostState.isEnabled,
+                                onBoosts = { boosts.openBoosts(); nav = nav.push(Page.Boosts) },
                                 onPlayback = { nav = nav.push(Page.Playback) },
                                 onWallet = { nav = nav.push(Page.Wallet) },
                                 onSavedFilter = { nav = nav.push(Page.SavedFilter) },
@@ -213,6 +221,9 @@ fun AppFrame(
                             { nav = nav.push(it) }, libraryContent, playQueue, upNext, pageModels::artistPlayItems)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
                         Page.Diagnostics -> DiagnosticsScreen(onBack) { nav = nav.push(Page.PlaybackLog) }
+                        Page.Boosts -> BoostsScreen(boosts, walletState.summary != null, onBack,
+                            { nav = nav.push(Page.Wallet) }, { boosts.openAutoBoost(); nav = nav.push(Page.AutoBoost) })
+                        Page.AutoBoost -> AutoBoostScreen(boosts, walletState.summary != null, onBack)
                         Page.Wallet -> WalletScreen(wallet, onBack)
                         Page.Playback -> PlaybackSettingsScreen(onBack)
                         Page.PlaybackLog -> PlaybackLogScreen(onBack)

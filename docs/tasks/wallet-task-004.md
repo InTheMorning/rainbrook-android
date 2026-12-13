@@ -9,8 +9,8 @@ part 1. Open point 1 gives the proposed parts.
 
 Musicindex ADR 0117 R-CORE-1 puts each rule in musicindex-lib. This task writes no Kotlin copy of a rule.
 
-Status: the task can start when the orchestrator accepts open point 1. Lib part L7 is in lib `689dd9e`, which the
-orchestrator accepted on 2026-12-12.
+Status: the task can start. Lib part L7 is in lib `689dd9e`, which the orchestrator accepted on 2026-12-12. The
+orchestrator accepted the parts of open point 1 on 2026-12-12.
 
 ## Goal
 
@@ -166,25 +166,39 @@ complete.
 
 ## Open Points
 
-1. Proposal for the orchestrator: divide slice 4 into three parts, each with one task file and one commit. This
+1. Orchestrator choice, 2026-12-12: slice 4 has three parts, each with one task file and one commit. This
    task is part 1.
    - Part 1: this task.
    - Part 2: the overrides. The **Auto-boost** item of ⋯ on a release page (ADR 0048 item 32.4; the crate gives
      `PageMenuItem.AUTO_BOOST`, and `PageMenu.supported` removes it now), the override sheet and the group
-     **Overrides**. Two questions block it. (a) Lib has no stored form for the override list. The iPhone app keeps
+     **Overrides**. The orchestrator answered two questions. (a) Lib has no stored form for the override list. The iPhone app keeps
      its own Swift JSON form. Lib gives the stored form of `DailySongRecord` and, from L6, of the history. The
      recommendation is a lib read and write of the override list, as a new lib part. (b) ADR 0048 item 29 names
      four targets: a release, an episode, a show and a station. `BoostOverrideTarget` of lib and the iPhone code
      have only a release and a station.
    - Part 3: the player. The trigger, the pairing, the heart and the song record file. The app has no relay value
      feed now: no file in `app/src/main` reads a `RelayValuePayload`. The pairing needs that feed. Lib gives
-     `decodeLiveValue` and `decodeMetadataSnapshot`. The feed is a platform part that the plan row of slice 4 does
-     not name.
+     `decodeLiveValue` and `decodeMetadataSnapshot`.
+   - Lib part L9 gives the stored form of the override list. Part 2 uses the release target and the station target
+     of lib. Part 3 has the relay value feed as a platform part of the app.
    - Reason: the three parts have different stores, different screens and different checks. One commit would hold
-     about 15 production files and two blocked questions.
-2. The group **Last boost** shows a boost result, and slice 5 makes the first result. The row **Boost history**
-   opens the history of slice 6. This task adds neither, so that no row opens a screen that does not exist. Slice 5
+     about 15 production files.
+2. Orchestrator choice, 2026-12-12: the group **Last boost** shows a boost result, and slice 5 makes the first
+   result. The row **Boost history** opens the history of slice 6. This task adds neither, so that no row opens a screen that does not exist. Slice 5
    adds **Last boost** and slice 6 adds **Boost history**.
+
+## Checks
+
+- Start the gate with this command, from the repository root:
+
+  ```sh
+  MUSICINDEX_LIB=$HOME/build/musicindex-lib MUSICINDEX_ASSETS=$HOME/build/musicindex-assets env 'ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process' timeout 1500 scripts/check.sh > build/gate/wallet4-codex.log 2>&1
+  ```
+
+- Stop Gradle with `./gradlew --stop` after each gate. Do not start two builds at the same time.
+- Put logs and other temporary files in `build/`, not in `/tmp`. Remove the temporary files that you made at the
+  end.
+- Do not start an emulator.
 
 ## Report
 
@@ -193,4 +207,69 @@ not commit. Leave each change in the working tree. The main session reads the di
 
 ## Result
 
-Not started.
+Implemented on 2026-12-12. The changes stay in the working tree. No commit was made.
+
+### Changed files
+
+- `AGENTS.md`
+- `app/build.gradle.kts`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/BoostSettingsStore.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/SpendingLimitStore.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/BoostSettingsModel.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/BoostSettingsScreens.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/SettingsScreens.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/AppFrame.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/navigation/NavState.kt`
+- `app/src/main/res/values/strings.xml`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/BoostSettingsModelTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/BoostSettingsStoreTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/navigation/NavStateTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/wallet/WalletModelTest.kt`
+- `scripts/build-musicindex-ffi.sh`
+- `docs/tasks/wallet-task-004.md`, only this section.
+
+The binding script also regenerated the excluded folder `vendor/musicindex-ffi/` at the required revision.
+The existing changes to the plan and to the earlier sections of this task stay as found.
+
+### Mechanical criteria
+
+| Criterion | Result | Checks |
+| --- | --- | --- |
+| 1 | Pass | The model test reads all 46 non-limit field edit steps from `settings-cases.json`. |
+| 2 | Pass | The same test reads all 29 `edit_daily_limit` steps through the custom field. |
+| 3 | Pass | The store test reads all 11 `stored_limit` steps with test preferences and a fixed clock. |
+| 4 | Pass | The store test compares each missing value with its binding default. |
+| 5 | Pass | The test selects No limit, constructs a new store, and selects Custom with the saved amount. |
+| 6 | Pass | The model test checks each switch and daily limit selection immediately after the call. |
+| 7 | Pass | The model test keeps Custom selected when its amount equals a list selection. |
+| 8 | Pass | The navigation tests check the row sequence and the two page keys. |
+| 9 | Pass | The field tests call `boostEditAmount` from lib `689dd9e497eee2c20398ccebb35226a0b71557d7`. |
+| 10 | Pass | `scripts/check.sh` passed with exit 0. |
+
+Before: 307 tests in the existing unit test reports. After: 320 tests, 0 failures and 0 errors.
+
+The lib behavior differs from §What to build item 3: `spendingLimitFromStored` preserves the stored day and spent amount.
+The last stored-limit case requires that behavior.
+The model calls `spendingLimitRecording(limit, 0, today)` for the display, so lib resets an earlier day's total to 0.
+This call writes no spending and adds no Kotlin day rule.
+
+### Visual criteria
+
+| Criterion | Result |
+| --- | --- |
+| 1: Settings row values | Pass for "Auto-boost off". The "on" value needs a wallet and is open. |
+| 2: Wallet notice, disabled rows and Wallet navigation | Pass on the emulator |
+| 3: Connected screen content and row sequence | Open: needs a wallet |
+| 4: Invalid amount and restart persistence | Open: needs a wallet |
+| 5: Custom field and No limit | Open: needs a wallet |
+| 6: Disabled live block switches and footer | Open: needs a wallet |
+| 7: Dark theme, rotation and invalid field text | Pass for the screen with no wallet, in the dark theme and in landscape. The field text after the screen turns needs a wallet and is open. |
+
+### Main session check
+
+The main session examined the diff and started the gate in `build/gate-tree`. The gate passed with exit 0:
+320 tests, 0 failures and 0 errors. The earlier count was 308.
+
+The main session examined the app on the emulator with no wallet. The screenshots are
+`build/emulator/dl-shots/b1-*.png` and `b3-*.png`. The emulator has no wallet connection, so a person must examine
+the open items on a phone with a wallet.
