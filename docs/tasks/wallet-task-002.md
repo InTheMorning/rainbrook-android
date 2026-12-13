@@ -106,7 +106,8 @@ complete.
 
 ## Open Points
 
-None.
+1. Open finding, 2026-12-12: when the camera does not start, the Wallet screen shows the camera access text. This
+   text is for a refused permission. The orchestrator accepted the slice with this finding. No change now.
 
 ## Report
 
