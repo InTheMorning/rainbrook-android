@@ -70,7 +70,9 @@ import org.rainbrook.rainbrook.search.savedFilterRowValue
 fun SettingsRoot(
     listState: LazyListState,
     savedFilterText: String,
+    walletState: org.rainbrook.rainbrook.wallet.WalletState,
     onPlayback: () -> Unit,
+    onWallet: () -> Unit,
     onSavedFilter: () -> Unit,
     onDiagnostics: () -> Unit,
 ) {
@@ -82,6 +84,16 @@ fun SettingsRoot(
                     trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
                     modifier = Modifier.clickable(onClick = onPlayback),
                 ) { Text(stringResource(R.string.playback)) }
+                if (row == Page.Wallet) ListItem(
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(walletState.rowValue), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(painterResource(R.drawable.chevron_right_default), null)
+                        }
+                    },
+                    modifier = Modifier.clickable(onClick = onWallet),
+                ) { Text(stringResource(R.string.wallet)) }
                 if (row == Page.SavedFilter) ListItem(
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -255,4 +267,68 @@ fun PlaybackLogScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -> Unit) {
+    val state by model.state.collectAsState()
+    val context = LocalContext.current
+    var confirming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(title = { Text(stringResource(R.string.wallet)) }, navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
+                }
+            })
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (state.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                val summary = state.summary
+                if (summary == null) {
+                    TextButton(enabled = !state.busy, modifier = Modifier.padding(horizontal = 16.dp), onClick = {
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        val clip = clipboard.primaryClip
+                        val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context).toString() else ""
+                        model.connect(text)
+                    }) { Text(stringResource(R.string.wallet_paste)) }
+                } else {
+                    ListItem(supportingContent = { Text(summary.relayHost) }) {
+                        Text(stringResource(R.string.wallet_relay))
+                    }
+                    ListItem(supportingContent = { Text(summary.walletKeyPrefix + "…") }) {
+                        Text(stringResource(R.string.wallet))
+                    }
+                    summary.lud16?.let { address ->
+                        ListItem(supportingContent = { Text(address) }) {
+                            Text(stringResource(R.string.wallet_address))
+                        }
+                    }
+                }
+                state.error?.let {
+                    Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                }
+                Text(stringResource(if (summary == null) R.string.wallet_connect_help else R.string.wallet_connected_help),
+                    Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (summary != null) {
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                    TextButton(enabled = !state.busy, modifier = Modifier.padding(horizontal = 16.dp),
+                        onClick = { confirming = true }) {
+                        Text(stringResource(R.string.wallet_disconnect), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+    if (confirming) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirming = false },
+        title = { Text(stringResource(R.string.wallet_disconnect_question)) },
+        confirmButton = {
+            TextButton(onClick = { confirming = false; model.disconnect() }) {
+                Text(stringResource(R.string.wallet_disconnect), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(android.R.string.cancel)) } },
+    )
 }

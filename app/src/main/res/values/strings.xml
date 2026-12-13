@@ -151,4 +151,15 @@
     <string name="stop_download">Stop Download</string>
     <string name="remove_download">Remove Download</string>
     <string name="download_what_you_add">Download what you add</string>
+    <!-- ~/build/musicindex/docs/glossary.md: Settings and Connected rows. -->
+    <string name="wallet">Wallet</string>
+    <string name="wallet_connected">Connected</string>
+    <string name="wallet_not_connected">Not connected</string>
+    <string name="wallet_paste">Paste</string>
+    <string name="wallet_relay">Relay</string>
+    <string name="wallet_address">Address</string>
+    <string name="wallet_disconnect">Disconnect</string>
+    <string name="wallet_disconnect_question">Disconnect the wallet?</string>
+    <string name="wallet_connect_help">Copy the connection text from your wallet, then tap Paste.</string>
+    <string name="wallet_connected_help">The boost settings are on the Boosts screen.</string>
 </resources>

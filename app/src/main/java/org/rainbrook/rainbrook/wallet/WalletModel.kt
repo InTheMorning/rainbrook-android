@@ -1,0 +1,81 @@
+package org.rainbrook.rainbrook.wallet
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.rainbrook.rainbrook.R
+import uniffi.musicindex_ffi.*
+
+// The screen state contains only the summary and the texts of the binding.
+data class WalletState(
+    val summary: NwcWalletSummary? = null,
+    val error: String? = null,
+    val busy: Boolean = true,
+) {
+    val rowValue: Int get() = if (summary == null) R.string.wallet_not_connected else R.string.wallet_connected
+}
+
+class WalletModel(
+    private val secrets: WalletSecrets,
+    private val scope: CoroutineScope,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val mutableState = MutableStateFlow(WalletState())
+    val state = mutableState.asStateFlow()
+    private val mutex = Mutex()
+
+    fun load() = scope.launch(dispatcher) {
+        mutex.withLock {
+            mutableState.value = WalletState(busy = true)
+            mutableState.value = try {
+                val read = secrets.read()
+                when {
+                    read.failed -> WalletState(error = nwcStorageFailureText(), busy = false)
+                    read.uri == null -> WalletState(busy = false)
+                    else -> WalletState(summary = nwcWalletSummary(read.uri), busy = false)
+                }
+            } catch (_: Exception) {
+                try { secrets.delete() } catch (_: Exception) {
+                    // The screen must show the storage error if deletion fails.
+                }
+                WalletState(error = nwcStorageFailureText(), busy = false)
+            }
+        }
+    }
+
+    fun connect(text: String) = scope.launch(dispatcher) {
+        mutex.withLock {
+            mutableState.value = mutableState.value.copy(busy = true, error = null)
+            val connection = try {
+                parseNwcUri(text)
+            } catch (error: NwcException) {
+                mutableState.value = mutableState.value.copy(error = nwcErrorText(error), busy = false)
+                return@withLock
+            }
+            try {
+                val summary = nwcWalletSummary(connection.uri)
+                secrets.write(connection.uri)
+                mutableState.value = WalletState(summary = summary, busy = false)
+            } catch (_: Exception) {
+                mutableState.value = mutableState.value.copy(error = nwcStorageFailureText(), busy = false)
+            }
+        }
+    }
+
+    fun disconnect() = scope.launch(dispatcher) {
+        mutex.withLock {
+            mutableState.value = mutableState.value.copy(busy = true)
+            mutableState.value = try {
+                secrets.delete()
+                WalletState(busy = false)
+            } catch (_: Exception) {
+                mutableState.value.copy(error = nwcStorageFailureText(), busy = false)
+            }
+        }
+    }
+}

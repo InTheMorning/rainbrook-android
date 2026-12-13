@@ -11,6 +11,7 @@ sealed interface Page {
     data object AddPrivateFeed : Page
     data object NewPlaylist : Page
     data class PersonalPlaylist(val id: String, val name: String) : Page
+    data object Wallet : Page
     data object Playback : Page
     data object PlaybackLog : Page
     data object SavedFilter : Page
@@ -25,7 +26,7 @@ sealed interface Page {
 }
 
 object SettingsRows {
-    val rows: List<Page> = listOf(Page.Playback, Page.SavedFilter, Page.Diagnostics)
+    val rows: List<Page> = listOf(Page.Playback, Page.Wallet, Page.SavedFilter, Page.Diagnostics)
 }
 
 sealed interface NavEffect {
@@ -87,6 +88,7 @@ data class NavState(
                     is Page.PersonalPlaylist -> { add("personalPlaylist"); add(page.id); add(page.name) }
                     Page.SavedFilter -> add("savedFilter")
                     Page.Diagnostics -> add("diagnostics")
+                    Page.Wallet -> add("wallet")
                     Page.Playback -> add("playback")
                     Page.PlaybackLog -> add("playbackLog")
                     is Page.StationEditor -> { add("stationEditor"); add(page.id.orEmpty()) }
@@ -118,6 +120,7 @@ data class NavState(
                         "personalPlaylist" -> Page.PersonalPlaylist(iterator.next(), iterator.next())
                         "savedFilter" -> Page.SavedFilter
                         "diagnostics" -> Page.Diagnostics
+                        "wallet" -> Page.Wallet
                         "playback" -> Page.Playback
                         "playbackLog" -> Page.PlaybackLog
                         "stationEditor" -> Page.StationEditor(iterator.next().ifEmpty { null })

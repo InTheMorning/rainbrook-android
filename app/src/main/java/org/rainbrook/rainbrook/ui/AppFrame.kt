@@ -115,6 +115,12 @@ fun AppFrame(
     val lists = Destination.entries.associateWith { rememberLazyListState() }
     val browseLists = org.rainbrook.rainbrook.search.BrowseTab.entries.associateWith { rememberLazyListState() }
     val context = LocalContext.current.applicationContext
+    val walletScope = androidx.compose.runtime.rememberCoroutineScope()
+    val wallet = remember(context) {
+        org.rainbrook.rainbrook.wallet.WalletModel(org.rainbrook.rainbrook.wallet.WalletSecretStore(context), walletScope)
+    }
+    LaunchedEffect(wallet) { wallet.load() }
+    val walletState by wallet.state.collectAsState()
     val savedFilter = remember(context) { SavedFilterStore.create(context) }
     val savedFilterText by savedFilter.text.collectAsState()
     lateinit var libraryContent: LibraryContent
@@ -186,8 +192,9 @@ fun AppFrame(
                                 liveModel, libraryContent, { libraryContent.action(); onLiveRow(it) }, { nav = nav.push(it) })
                             Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search)
                             Destination.Settings -> SettingsRoot(
-                                lists.getValue(Destination.Settings), savedFilterText,
+                                lists.getValue(Destination.Settings), savedFilterText, walletState,
                                 onPlayback = { nav = nav.push(Page.Playback) },
+                                onWallet = { nav = nav.push(Page.Wallet) },
                                 onSavedFilter = { nav = nav.push(Page.SavedFilter) },
                                 onDiagnostics = { nav = nav.push(Page.Diagnostics) },
                             )
@@ -210,6 +217,7 @@ fun AppFrame(
                             { nav = nav.push(it) }, libraryContent, playQueue, upNext, pageModels::artistPlayItems)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
                         Page.Diagnostics -> DiagnosticsScreen(onBack) { nav = nav.push(Page.PlaybackLog) }
+                        Page.Wallet -> WalletScreen(wallet, onBack)
                         Page.Playback -> PlaybackSettingsScreen(onBack)
                         Page.PlaybackLog -> PlaybackLogScreen(onBack)
                         else -> PageScreen(page, onBack, libraryContent)

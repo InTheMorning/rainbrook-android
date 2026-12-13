@@ -117,4 +117,54 @@ not commit. Leave each change in the working tree. The main session reads the di
 
 ## Result
 
-Not started.
+Implemented. The changes remain in the working tree. No commit was made.
+
+Changed files:
+
+- `AGENTS.md`
+- `app/src/main/java/org/rainbrook/rainbrook/navigation/NavState.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/AppFrame.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/SettingsScreens.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/wallet/WalletSecretStore.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/wallet/WalletModel.kt`
+- `app/src/main/res/values/strings.xml`
+- `app/src/test/java/org/rainbrook/rainbrook/navigation/NavStateTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/wallet/WalletSecretStoreTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/wallet/WalletModelTest.kt`
+- `docs/tasks/wallet-task-001.md` (this section only)
+
+Mechanical results:
+
+| Criterion | Result | Test |
+| --- | --- | --- |
+| 1. Write, read and delete | Pass | `WalletSecretStoreTest.writeReadAndDelete` checks the URI and key deletion. |
+| 2. No secret text in the file | Pass | `WalletSecretStoreTest.fileContainsNoSecretText` checks the encrypted file and temporary file removal. |
+| 3. File below `noBackupFilesDir` | Pass | `WalletSecretStoreTest.fileIsBelowNoBackupFilesDir` checks the Android directory and file name. |
+| 4. Changed bytes | Pass | `WalletSecretStoreTest.changedCiphertextRemovesTheFileAndKey` checks the read result, file removal and key removal. |
+| 5. Correct URI | Pass | `WalletModelTest.validPasteStoresTheCanonicalUriAndBindingSummary` checks the canonical URI and binding summary. |
+| 6. Incorrect URI | Pass | `WalletModelTest.incorrectPasteKeepsTheWalletAndUsesBindingErrorText` checks the stored URI, summary, error text and secret exclusion. |
+| 7. Settings rows | Pass | `WalletModelTest.settingsSequenceAndWalletStackAreSaved` checks the sequence and saved stack. The model supplies the row value. |
+| 8. No Kotlin URI rules | Pass | `WalletModelTest.walletHasNoKotlinUriOrSummaryRules` checks the prohibited source patterns. The specified `rg` command also gave no result. |
+| 9. Gate | Pass | The specified gate command returned 0. The log is `build/gate/wallet1-codex.log`. |
+
+The test count increased from 271 to 289. All 289 tests passed, with no errors or skipped tests.
+The gate also passed the APK build, Android lint, ADR links and entity token checks.
+`./gradlew --stop` returned 0 after the gate. No builds ran at the same time.
+
+The binding remains at `b45bbe5`. The build script and musicindex-lib remain unchanged.
+The wallet status words cite `~/build/musicindex/docs/glossary.md` in `strings.xml`.
+
+Visual results:
+
+| Item | Result |
+| --- | --- |
+| 1. Paste an Alby Hub URI without showing the secret | Open for an Alby Hub URI. On the emulator, the lib test URI "lud16 and two relays" shows the relay host, `abcdef01…` and the address. No screen dump and no byte of `connection.bin` contains the secret. |
+| 2. Paste incorrect text and examine the error and retained state | Emulator: an empty clipboard shows "This is not a Nostr Wallet Connect link.", and the screen keeps Paste. A person must examine it on a phone. |
+| 3. Confirm Disconnect and restart the app | Emulator: the dialog "Disconnect the wallet?" removes the wallet and `no_backup/wallet` is empty. After a forced stop, Settings shows "Not connected". A person must examine it on a phone. |
+| 4. Examine Connected and Not connected on the Settings row | Emulator: each value shows in dark and in light, and "Connected" stays after a forced stop. A person must examine it on a phone. |
+| 5. Read the connection while locked after a phone restart and one unlock | Open. A person must examine a phone. |
+| ADR 0011: reinstall gives no wallet | Open. A person must examine a phone. |
+
+The main session took the emulator shots. They are in
+`~/build/musicindex-research/check-apks/rainbrook-android-wallet1-shots/`.
+The main session ran the gate again after the last change: 289 tests, 0 failures.
