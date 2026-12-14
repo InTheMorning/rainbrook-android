@@ -14,8 +14,8 @@ part 1. Part 2 is the boost sheet and the manual boost (task writer choice 1).
 
 Musicindex ADR 0117 R-CORE-1 puts each rule in musicindex-lib. This task writes no Kotlin copy of a rule.
 
-Status: the task can start, except the spent sats of open point 1. The lib revision changes from `84e12c2` to
-`e390b1f`, which the orchestrator accepted on 2026-12-13.
+Status: done. The lib revision is `537e64b`, which the orchestrator accepted on 2026-12-13. That revision gives the
+spent sats of open point 1.
 
 ## Goal
 
@@ -154,7 +154,8 @@ Visual, a person judges these on the emulator or a phone:
    rounds the total to the next full sat. The lib at `e390b1f` has no function that gives this number. The iPhone
    computes it in Swift (`BoostModel.swift`, `pay`). A Kotlin copy of the rounding is a copy of a rule (musicindex
    ADR 0117 R-CORE-1). Orchestrator choice, 2026-12-13: lib adds `boost_spent_sats(result)`. The record of the
-   spent sats waits for that lib revision. The other parts of this task start now.
+   spent sats waits for that lib revision. The orchestrator gated lib `537e64b` with `boostSpentSats` on
+   2026-12-13.
 2. The output route, the Info control and the library state icon of ADR 0048 item 39 stay open from task wallet-007.
 
 ## Choices
@@ -252,3 +253,15 @@ Visual criteria 1, 2 and 3 remain open. A person must examine the pulse, the err
 
 The main session removed two log lines from the path with no wallet. With no wallet, the log gives only "Boost not
 paid: no wallet", as the iPhone log does. The main session ran the gate again after this change.
+
+### The spent sats
+
+The main session wrote this change after lib `537e64b`. The pin moved from `e390b1f` to `537e64b`.
+
+- `SpendingLimitStorage.record(sats, day)` stores the result of `spendingLimitRecording` in `rainbrook.spentSats` and
+  `rainbrook.spentDay`.
+- After each payment, `AutoBoostModel` gives `boostSpentSats(boostResultSummary(parts))` to the store, when the value
+  is more than 0.
+- `BoostSettingsStoreTest.recordAddsSpentSatsAndANewDayStartsAgain` proves the store write. The test
+  `AutoBoostModelTest.eachSendAddsOnePulseAndSuccessUsesLibStatus` proves the spent sats of two paid boosts.
+  `paymentReservesBeforeAnswerAndReleasesAfterFailure` proves that failed parts record 0 sats.

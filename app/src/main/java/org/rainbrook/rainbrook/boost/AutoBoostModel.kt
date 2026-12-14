@@ -124,6 +124,8 @@ class AutoBoostModel(
                             mutablePulseCount.value += 1
                             val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amount.sats, sender, context), uri)
                             val result = boostResultSummary(parts)
+                            // ADR 0047 §The limits: the lib gives the paid and unknown sats, rounded up.
+                            boostSpentSats(result).takeIf { it > 0 }?.let { limits.record(it) }
                             mutableStatus.value = boostStatusText(result)
                             heartMark.record(boostResultFailed(result), playId, trigger.running()?.id)
                             logger("Boost done: ${result.paidParts} paid, ${result.unknownParts} unknown, ${result.totalParts} total parts")

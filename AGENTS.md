@@ -22,7 +22,7 @@ R-ANDROID-3).
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `e390b1f3e9e1858f8dd37ca3343f7f7c254e0151`.
+  The binding is at musicindex-lib `537e64b571d426d113b74caf888fcd698dd83548`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -38,10 +38,10 @@ R-ANDROID-3).
 
   The model pays station auto-boosts through `BoostPayerRunner`, HTTPS and the NWC payment session (Rainbrook ADR 0047).
   It records paid blocks and daily song identities before payment. The daily limit includes reserved sats during payment.
-  Spent-sats recording waits for the lib function of wallet task 008, open point 1.
+  After each payment, `SpendingLimitStore` records the spent sats of the lib function `boostSpentSats`.
 
   The heart pulses at each send and shows the lib error mark. Boosts shows **Last boost** (Rainbrook ADR 0048 item 27.3).
-  The on-demand value read waits for lib gap L10. The heart has no tap handler (Rainbrook ADR 0048 item 39).
+  The on-demand value read is slice 4 part 4. The heart has no tap handler (Rainbrook ADR 0048 item 39).
   The unit tests read `song-record-cases.json` and `live-value-cases.json` from the same binding revision.
 - The Auto-boost screen lists release and station overrides after **Where it applies**.
   A public release page opens the override sheet from **Auto-boost** in ⋯ (Rainbrook ADR 0047 §Overrides).

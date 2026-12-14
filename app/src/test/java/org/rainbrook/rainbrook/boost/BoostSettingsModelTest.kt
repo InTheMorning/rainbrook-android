@@ -33,6 +33,11 @@ internal class FakeLimit : SpendingLimitStorage {
         daily = value
         if (value is DailyLimit.Sats) stored = value.sats
     }
+    override fun record(sats: Long, day: String) {
+        val updated = spendingLimitRecording(limit(day), sats, day)
+        spent = updated.spentSats
+        this.day = updated.day
+    }
 }
 
 internal fun caseSteps(subject: String): List<JSONObject> {

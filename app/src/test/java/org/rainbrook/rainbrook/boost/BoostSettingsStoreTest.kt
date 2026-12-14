@@ -129,4 +129,16 @@ class BoostSettingsStoreTest {
         assertFalse(prefs.contains("rainbrook.spentSats"))
         assertFalse(prefs.contains("rainbrook.spentDay"))
     }
+
+    @Test fun recordAddsSpentSatsAndANewDayStartsAgain() {
+        val prefs = preferences()
+        val limits = SpendingLimitStore(prefs)
+        limits.record(100, "2026-12-12")
+        limits.record(25, "2026-12-12")
+        assertEquals(125L, limits.limit("2026-12-12").spentSats)
+        assertEquals(125L, prefs.getLong("rainbrook.spentSats", 0))
+        assertEquals("2026-12-12", prefs.getString("rainbrook.spentDay", null))
+        limits.record(10, "2026-12-13")
+        assertEquals(10L, limits.limit("2026-12-13").spentSats)
+    }
 }

@@ -215,7 +215,7 @@ class AutoBoostModelTest {
         assertEquals(boostStatusText(boostResultSummary(parts)), model.status.value)
         assertFalse(model.mark.value)
         assertEquals(0L, model.reservedSats)
-        assertEquals(0L, limits.spent)
+        assertEquals(2 * boostSpentSats(boostResultSummary(parts)), limits.spent)
     }
 
     @Test fun noWalletSetsStatusAndMarkWithoutPulse() {

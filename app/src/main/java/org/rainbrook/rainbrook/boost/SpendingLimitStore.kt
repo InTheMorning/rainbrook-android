@@ -12,6 +12,8 @@ interface SpendingLimitStorage {
     fun limit(today: String = today()): SpendingLimit
     fun storedDailySats(): Long
     fun setDailyLimit(value: DailyLimit)
+    /** Adds the spent sats to the day total through the lib rule `spendingLimitRecording`. */
+    fun record(sats: Long, day: String = today())
 }
 
 class SpendingLimitStore(
@@ -32,6 +34,13 @@ class SpendingLimitStore(
                 is DailyLimit.Sats -> { putLong("rainbrook.dailyLimitSats", value.sats); putBoolean("rainbrook.dailyLimitOff", false) }
                 DailyLimit.NoLimit -> putBoolean("rainbrook.dailyLimitOff", true)
             }
+        }
+    }
+    override fun record(sats: Long, day: String) {
+        val updated = spendingLimitRecording(limit(day), sats, day)
+        preferences.edit {
+            putLong("rainbrook.spentSats", updated.spentSats)
+            putString("rainbrook.spentDay", updated.day)
         }
     }
 }
