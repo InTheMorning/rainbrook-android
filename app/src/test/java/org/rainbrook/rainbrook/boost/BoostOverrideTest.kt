@@ -110,6 +110,7 @@ class BoostOverrideStoreTest {
     @Test fun labelsUseTheResourcesAndSingularUnit() {
         val resources = RuntimeEnvironment.getApplication().resources
         assertEquals("Auto-boost: 250 sats", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(250)))
+        assertEquals("Auto-boost: 5,000 sats", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(5000)))
         assertEquals("Auto-boost: 1 sat", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(1)))
         assertEquals("Auto-boost: Off", boostOverrideMenuLabel(resources, BoostOverrideChoice.Never))
         assertEquals("Auto-boost", boostOverrideMenuLabel(resources, null))

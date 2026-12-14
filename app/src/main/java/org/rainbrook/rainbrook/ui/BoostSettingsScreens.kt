@@ -15,7 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -129,7 +129,7 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
         BoostSwitch(R.string.auto_boost, state.isEnabled, connected, model::setIsEnabled)
         BoostFieldRow(R.string.boost_minimum_play, state.minimumPlaySeconds, connected, model::editMinimumPlaySeconds, R.string.boost_seconds, onCommit = model::commitMinimumPlaySeconds)
         BoostSwitch(R.string.boost_once_each_day, state.oncePerSongEachDay, connected, model::setOncePerSongEachDay)
-        Text(pluralStringResource(R.plurals.boost_amount_help, state.storedAmountSats.toInt(), state.storedAmountSats), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.boost_amount_help, boostSatsText(state.storedAmountSats)), style = MaterialTheme.typography.bodySmall)
         BoostHeading(R.string.boost_limit)
         Text(stringResource(R.string.boost_daily_limit))
         Column(Modifier.selectableGroup()) {
@@ -182,6 +182,4 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
 }
 
 @Composable
-private fun boostSatsText(sats: Long): String = pluralStringResource(
-    R.plurals.boost_sats_value, sats.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), sats,
-)
+private fun boostSatsText(sats: Long): String = boostSatsText(LocalResources.current, sats)

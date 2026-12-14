@@ -177,6 +177,7 @@
     <string name="connect_a_wallet">Connect a Wallet</string>
     <string name="each_boost">Each boost</string>
     <string name="boost_amount">Boost amount</string>
+    <string name="boost_sat">sat</string>
     <string name="boost_sats">sats</string>
     <string name="boost_message">Boost message</string>
     <string name="boost_from">From</string>
@@ -185,16 +186,9 @@
     <string name="boost_minimum_play">Minimum play time</string>
     <string name="boost_seconds">seconds</string>
     <string name="boost_once_each_day">Once per song each day</string>
-    <plurals name="boost_amount_help">
-        <item quantity="one">Auto-boost pays your boost amount of %1$d sat, unless an override applies.</item>
-        <item quantity="other">Auto-boost pays your boost amount of %1$d sats, unless an override applies.</item>
-    </plurals>
+    <string name="boost_amount_help">Auto-boost pays your boost amount of %1$s, unless an override applies.</string>
     <string name="boost_limit">Limit</string>
     <string name="boost_daily_limit">Daily limit</string>
-    <plurals name="boost_sats_value">
-        <item quantity="one">%1$d sat</item>
-        <item quantity="other">%1$d sats</item>
-    </plurals>
     <string name="boost_custom">Custom</string>
     <string name="boost_no_limit">No limit</string>
     <string name="boost_sats_each_day">Sats each day</string>
