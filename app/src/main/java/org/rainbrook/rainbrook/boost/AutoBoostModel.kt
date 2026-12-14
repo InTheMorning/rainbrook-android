@@ -94,17 +94,19 @@ class AutoBoostModel(
     )
 
     private fun decide(completed: BoostCompleted, candidateId: String?) {
-        val amount = amount(completed.track, completed.inScope) as? AutoBoostAmount.Amount ?: return
+        // ADR 0047 §The limits: the disabled check comes first, so an override gives no text while auto-boost is off.
+        val amount = when (val value = amount(completed.track, completed.inScope)) {
+            is AutoBoostAmount.Amount -> value
+            is AutoBoostAmount.Never -> return skipped(BoostSkipReason.Never(value.target))
+            AutoBoostAmount.NotPermitted -> return skipped(BoostSkipReason.OutOfScope)
+        }
         val day = limits.today()
         val decision = boostDecide(settings.isEnabled, amount.sats, completed.track, pairing, paidBlocks.toList(),
             spendingLimitRecording(limits.limit(day), reservedSats, day), day, completed.playedSeconds,
             settings.minimumPlaySeconds, completed.inScope, if (settings.oncePerSongEachDay) songRecord else null)
         newestDecision = decision
         when (decision) {
-            is BoostDecision.Skip -> {
-                logger("Boost skipped: ${decision.reason}: ${boostSkipText(decision.reason).orEmpty()}")
-                if (settings.isEnabled) boostSkipText(decision.reason)?.let { mutableStatus.value = it }
-            }
+            is BoostDecision.Skip -> skipped(decision.reason)
             is BoostDecision.Pay -> {
                 paidBlocks.add(decision.payload.blockGuid)
                 dailySongIdentity(decision.payload)?.let { songRecord.insert(it, day); recordStore.write(songRecord) }
@@ -139,6 +141,11 @@ class AutoBoostModel(
                 }
             }
         }
+    }
+
+    private fun skipped(reason: BoostSkipReason) {
+        logger("Boost skipped: $reason: ${boostSkipText(reason).orEmpty()}")
+        if (settings.isEnabled) boostSkipText(reason)?.let { mutableStatus.value = it }
     }
 
     fun stationHeart(reduceMotion: Boolean): AutoBoostHeart {

@@ -59,6 +59,23 @@ class AutoBoostModelTest {
         assertNull(model.nextAudioTime())
     }
 
+    @Test fun outOfScopeAmountSetsSkipTextOnlyWhenEnabled() {
+        settings.stationsAndLiveItems = false
+        val model = model()
+        model.payload(payload())
+        start(model)
+        now += 20_000
+        complete(model)
+        assertEquals(boostSkipText(BoostSkipReason.OutOfScope), model.status.value)
+        settings.isEnabled = false
+        val off = model()
+        off.payload(payload())
+        start(off)
+        now += 20_000
+        complete(off)
+        assertNull(off.status.value)
+    }
+
     @Test fun waitingPayloadKeepsDeadlineUntilAudioIsHeard() {
         val model = model()
         model.payload(payload(), 20.0, 100.0)
