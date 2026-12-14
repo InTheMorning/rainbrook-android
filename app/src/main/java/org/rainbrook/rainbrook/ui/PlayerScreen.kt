@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +47,6 @@ import androidx.compose.material3.SliderState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Slider
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -99,70 +100,101 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     Icon(painterResource(R.drawable.queue_music_default), stringResource(R.string.up_next))
                 }
             })
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                state.status?.let { Text(it, textAlign = TextAlign.Center) }
-                TrackArtwork(track?.cover, CoverUse.Playback)
-                track?.let {
-                    Text(it.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    it.artist?.let { artist -> Text(artist, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val artworkSize = (maxHeight - 16.dp).coerceIn(0.dp, 240.dp)
+                val compact = maxHeight < 480.dp
+                LaunchedEffect(compact) {
+                    if (compact) scrollState.scrollTo(0)
                 }
-                var draft by remember(mediaId) { mutableStateOf<Float?>(null) }
-                val seekRow = state.seekRow
-                val windowRow = state.windowRow
-                if (source == TransportSource.TRACK || transportHasWindow(source)) {
-                    val start = windowRow?.start?.toFloat() ?: 0f
-                    val end = windowRow?.latestPosition?.toFloat() ?: duration?.toFloat() ?: 0f
-                    val position = windowRow?.barPosition?.toFloat() ?: ((seekRow?.fraction ?: 0.0) * (duration ?: 0.0)).toFloat()
-                    val spoken = seekRow?.spokenValue ?: windowRow?.spokenBehindLive.orEmpty()
-                    val positionLabel = stringResource(R.string.position)
-                    Column(Modifier.fillMaxWidth()) {
-                        if ((seekRow != null || windowRow != null) && end > start) {
-                            val slider = remember(start, end) {
-                                SliderState((draft ?: position).coerceIn(start, end), trackRange = start..end)
+                @Composable
+                fun Controls() {
+                    state.status?.let { Text(it, textAlign = TextAlign.Center) }
+                    track?.let {
+                        Text(it.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
+                            maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+                        it.artist?.let { artist ->
+                            Text(artist, textAlign = TextAlign.Center, maxLines = if (compact) 1 else 2,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    var draft by remember(mediaId) { mutableStateOf<Float?>(null) }
+                    val seekRow = state.seekRow
+                    val windowRow = state.windowRow
+                    if (source == TransportSource.TRACK || transportHasWindow(source)) {
+                        val start = windowRow?.start?.toFloat() ?: 0f
+                        val end = windowRow?.latestPosition?.toFloat() ?: duration?.toFloat() ?: 0f
+                        val position = windowRow?.barPosition?.toFloat() ?: ((seekRow?.fraction ?: 0.0) * (duration ?: 0.0)).toFloat()
+                        val spoken = seekRow?.spokenValue ?: windowRow?.spokenBehindLive.orEmpty()
+                        val positionLabel = stringResource(R.string.position)
+                        Column(Modifier.fillMaxWidth()) {
+                            if ((seekRow != null || windowRow != null) && end > start) {
+                                val slider = remember(start, end) {
+                                    SliderState((draft ?: position).coerceIn(start, end), trackRange = start..end)
+                                }
+                                SideEffect { slider.value = (draft ?: position).coerceIn(start, end) }
+                                Slider(state = slider,
+                                    onValueChange = {
+                                        draft = it
+                                        slider.value = it
+                                    },
+                                    onValueChangeFinished = {
+                                        draft?.let { onSeek(it.toDouble()) }
+                                        draft = null
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
+                                        contentDescription = positionLabel
+                                        if (spoken.isNotEmpty()) stateDescription = spoken
+                                    })
+                            } else Spacer(Modifier.height(48.dp))
+                            if (seekRow != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(seekRow.elapsed)
+                                Text(seekRow.remaining)
+                            } else Text(windowRow?.behindLive ?: " ")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        val queue = transportPreviousNext(source) == PreviousNext.QUEUE_TRACKS
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            if (queue || state.windowRow != null) IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
+                                Icon(painterResource(if (queue) R.drawable.skip_previous_fill1 else R.drawable.replay_default),
+                                    stringResource(if (queue) R.string.previous else R.string.back_15_seconds))
                             }
-                            SideEffect { slider.value = (draft ?: position).coerceIn(start, end) }
-                            Slider(state = slider,
-                                onValueChange = {
-                                    draft = it
-                                    slider.value = it
-                                },
-                                onValueChangeFinished = {
-                                    draft?.let { onSeek(it.toDouble()) }
-                                    draft = null
-                                },
-                                modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
-                                    contentDescription = positionLabel
-                                    if (spoken.isNotEmpty()) stateDescription = spoken
-                                })
-                        } else Spacer(Modifier.height(48.dp))
-                        if (seekRow != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(seekRow.elapsed)
-                            Text(seekRow.remaining)
-                        } else Text(windowRow?.behindLive ?: " ")
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            FilledIconButton(onClick = onMainAction, enabled = state.isControlEnabled, modifier = Modifier.size(80.dp)) {
+                                Icon(painterResource(controlIcon(state.control)), controlLabel(state.control), Modifier.size(40.dp))
+                            }
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            if (queue || state.windowRow?.showsGoLive == true) IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                                Icon(painterResource(if (queue) R.drawable.skip_next_fill1 else R.drawable.skip_next_default),
+                                    stringResource(if (queue) R.string.next else R.string.go_live))
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        AutoBoostHeart(stationSource)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    AutoBoostHeart(stationSource)
-                    val queue = transportPreviousNext(source) == PreviousNext.QUEUE_TRACKS
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (queue || state.windowRow != null) TextButton(onClick = onPrevious) {
-                            Text(stringResource(if (queue) R.string.previous else R.string.back_15_seconds))
+                if (compact) {
+                    Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        TrackArtwork(track?.cover, CoverUse.Playback,
+                            size = artworkSize)
+                        Column(Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Controls()
                         }
                     }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        FilledIconButton(onClick = onMainAction, enabled = state.isControlEnabled, modifier = Modifier.size(64.dp)) {
-                            Icon(painterResource(controlIcon(state.control)), controlLabel(state.control))
-                        }
-                    }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (queue || state.windowRow?.showsGoLive == true) TextButton(onClick = onNext) {
-                            Text(stringResource(if (queue) R.string.next else R.string.go_live))
-                        }
+                } else {
+                    Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        TrackArtwork(track?.cover, CoverUse.Playback)
+                        Controls()
                     }
                 }
             }

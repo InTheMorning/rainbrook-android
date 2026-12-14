@@ -45,8 +45,13 @@ fun AutoBoostHeart(stationSource: Boolean) {
         update()
         onDispose { resolver.unregisterContentObserver(observer) }
     }
+    AutoBoostHeartView(heart, walletState.summary != null, stationSource)
+}
+
+@Composable
+fun AutoBoostHeartView(heart: uniffi.musicindex_ffi.AutoBoostHeart, walletConnected: Boolean, stationSource: Boolean) {
     val label = stringResource(R.string.boost)
-    val color = if (walletState.summary == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+    val color = if (!walletConnected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
     val background = MaterialTheme.colorScheme.surface
     val fill = if (stationSource) heart.fill.toFloat() else 0f
     val amount = if (stationSource) heart.amount else null
