@@ -42,9 +42,14 @@ object PlaybackCenter {
         model = read("queue.json")?.let { PlaybackQueue.read(it) } ?: PlaybackQueue()
         playbackLog = read("playback-log.json")?.let { runCatching { PlaybackLog.read(it) }.getOrNull() } ?: PlaybackLog()
         plays = OnDemandPlays()
+        val client = okhttp3.OkHttpClient()
+        val payer = BoostPayerRunner(BoostHttp(client)::fetch, org.rainbrook.rainbrook.wallet.NwcSessionDriver(client))
+        val wallet = org.rainbrook.rainbrook.wallet.WalletSecretStore(context.applicationContext)
         autoBoost = AutoBoostModel(AudioClock(), BoostSettingsStore(context), BoostOverrideStore(context),
             SpendingLimitStore(context), DailySongRecordStore(context.applicationContext.filesDir),
-            { StationsModel.shared.selected?.id })
+            { StationsModel.shared.selected?.id }, logger = ::log,
+            walletText = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallet.read().uri } },
+            pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name })
         settings = QueueSettingsStore(context.applicationContext)
         lastSource = lastSourceRead(read("last-source.json"))
         queueState.value = model.view()

@@ -90,7 +90,7 @@ private fun BoostSwitch(@StringRes label: Int, checked: Boolean, enabled: Boolea
 }
 
 @Composable
-fun BoostsScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Unit, onWallet: () -> Unit, onAutoBoost: () -> Unit) {
+fun BoostsScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Unit, onWallet: () -> Unit, onAutoBoost: () -> Unit, lastBoost: String? = null) {
     val state by model.state.collectAsState()
     BoostPage(R.string.boosts, onBack) {
         if (!connected) {
@@ -109,6 +109,10 @@ fun BoostsScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Un
         BoostFieldRow(R.string.boost_message, state.message, connected, model::editMessage)
         BoostFieldRow(R.string.boost_from, state.senderName, connected, model::editSenderName, hint = stringResource(R.string.boost_your_name))
         BoostFieldRow(R.string.boost_app_name, state.appName, connected, model::editAppName, hint = remember { boostSettingsConstants().defaultAppName })
+        if (lastBoost != null) {
+            BoostHeading(R.string.last_boost)
+            Text(lastBoost)
+        }
     }
 }
 

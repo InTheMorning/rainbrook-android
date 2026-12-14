@@ -1,5 +1,8 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
@@ -33,11 +36,18 @@ fun AutoBoostHeart(stationSource: Boolean) {
     val context = LocalContext.current
     val model = PlaybackCenter.autoBoost
     val heart by model.heart.collectAsState()
+    val pulseCount by model.pulseCount.collectAsState()
+    val mark by model.mark.collectAsState()
+    val status by model.status.collectAsState()
+    var reduceMotion by remember { mutableStateOf(false) }
     val wallet = walletModel { WalletModel.create(context) }
     val walletState by wallet.state.collectAsState()
     DisposableEffect(context.contentResolver, model) {
         val resolver = context.contentResolver
-        fun update() { model.setReduceMotion(Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) }
+        fun update() {
+            reduceMotion = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+            model.setReduceMotion(reduceMotion)
+        }
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) { update() }
         }
@@ -45,11 +55,26 @@ fun AutoBoostHeart(stationSource: Boolean) {
         update()
         onDispose { resolver.unregisterContentObserver(observer) }
     }
-    AutoBoostHeartView(heart, walletState.summary != null, stationSource)
+    AutoBoostHeartView(heart, walletState.summary != null, stationSource, pulseCount, mark, status, reduceMotion)
 }
 
 @Composable
-fun AutoBoostHeartView(heart: uniffi.musicindex_ffi.AutoBoostHeart, walletConnected: Boolean, stationSource: Boolean) {
+fun AutoBoostHeartView(
+    heart: uniffi.musicindex_ffi.AutoBoostHeart, walletConnected: Boolean, stationSource: Boolean,
+    pulseCount: Long = 0, marked: Boolean = false, status: String? = null, reduceMotion: Boolean = false,
+) {
+    val pulse = remember { Animatable(1f) }
+    var previousPulse by remember { mutableLongStateOf(pulseCount) }
+    LaunchedEffect(pulseCount, reduceMotion) {
+        val sent = pulseCount != previousPulse
+        previousPulse = pulseCount
+        pulse.snapTo(1f)
+        if (sent && !reduceMotion && stationSource) {
+            pulse.animateTo(1.15f, tween(100))
+            pulse.animateTo(1f, tween(180))
+        }
+    }
+    val errorColor = MaterialTheme.colorScheme.error
     val label = stringResource(R.string.boost)
     val color = if (!walletConnected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
     val background = MaterialTheme.colorScheme.surface
@@ -57,9 +82,10 @@ fun AutoBoostHeartView(heart: uniffi.musicindex_ffi.AutoBoostHeart, walletConnec
     val amount = if (stationSource) heart.amount else null
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {
         contentDescription = label
-        if (stationSource) heart.accessibilityValue?.let { stateDescription = it }
+        if (stationSource) listOfNotNull(heart.accessibilityValue, status).joinToString(" ")
+            .takeIf { it.isNotEmpty() }?.let { stateDescription = it }
     }) {
-        Canvas(Modifier.size(48.dp)) {
+        Canvas(Modifier.size(48.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }) {
             scale(size.width / 48f, size.height / 48f, pivot = Offset.Zero) {
                 val path = Path().apply {
                     moveTo(24f, 39f)
@@ -83,6 +109,9 @@ fun AutoBoostHeartView(heart: uniffi.musicindex_ffi.AutoBoostHeart, walletConnec
                 clipRect(top = 40f - 32f * fill, bottom = 40f) {
                     drawPath(path, color)
                     drawPath(bolt, background)
+                }
+                if (marked && stationSource) {
+                    drawCircle(errorColor, radius = 4f, center = Offset(40f, 8f))
                 }
             }
         }

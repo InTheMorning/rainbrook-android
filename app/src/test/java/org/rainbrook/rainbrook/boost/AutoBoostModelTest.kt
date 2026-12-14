@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.boost
 
 import java.io.File
+import kotlinx.coroutines.*
 import java.util.concurrent.Executor
 import org.junit.Assert.*
 import org.junit.Rule
@@ -16,7 +17,7 @@ class AutoBoostModelTest {
     private val overrides = FakeOverrides()
     private val limits = FakeLimit()
     private val store by lazy { DailySongRecordStore(folder.root, Executor { it.run() }) }
-    private fun model() = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store, { "station" }, {})
+    private fun model() = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store, { "station" }, {}, scope = CoroutineScope(Dispatchers.Unconfined))
     private fun track(block: String = "block") = RelayTrackDisplay("Artist", "Song", null,
         RelayValueIdentity("event", block), null, null, null, emptyList(), null)
     private fun payload(block: String = "block") = requireNotNull(decodeLiveValue(
@@ -49,6 +50,7 @@ class AutoBoostModelTest {
         now += 9000
         complete(model)
         assertEquals(BoostSkipReason.TooShort(10), (model.newestDecision as BoostDecision.Skip).reason)
+        assertEquals(boostSkipText(BoostSkipReason.TooShort(10)), model.status.value)
         val last = model.newestDecision
         model.sessionEnded()
         assertEquals(0.0, model.heart.value.fill, 0.0)
@@ -91,7 +93,7 @@ class AutoBoostModelTest {
         assertEquals(321L, model.heart.value.amount)
     }
 
-    @Test fun oncePerSongUsesStoredRecordOnlyWhenEnabledAndAddsNoRecords() {
+    @Test fun oncePerSongUsesStoredRecordOnlyWhenEnabled() {
         val record = DailySongRecord()
         record.insert("feed item", limits.today())
         store.write(record)
@@ -112,17 +114,122 @@ class AutoBoostModelTest {
         assertEquals(1, org.json.JSONObject(store.read().write().toString(Charsets.UTF_8)).getJSONArray("identities").length())
     }
 
-    @Test fun repeatedPayDecisionsAddNeitherPaidBlocksNorSongIdentities() {
+    @Test fun repeatedBlockIsRecordedBeforeAnotherDecision() {
         val model = model()
-        repeat(2) { i ->
+        model.payload(payload())
+        start(model)
+        now += 10_000
+        complete(model)
+        assertTrue(model.newestDecision is BoostDecision.Pay)
+        assertTrue(store.read().contains("feed item", limits.today()))
+        model.icyText("fourth", track())
+        now += 10_000
+        model.icyText("fifth", track("next"))
+        assertEquals(BoostSkipReason.AlreadyPaid, (model.newestDecision as BoostDecision.Skip).reason)
+    }
+
+    @Test fun paymentReservesBeforeAnswerAndReleasesAfterFailure() = runBlocking {
+        val answer = CompletableDeferred<List<BoostPartResult>>()
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits,
+            store, { "station" }, {}, walletText = { "wallet" }, pay = { payer, _ ->
+                var effect = payer.start()
+                while (effect !is BoostPayerEffect.Finished) effect = payer.step(when (effect) {
+                    is BoostPayerEffect.Fetch -> BoostPayerInput.FetchFailed
+                    else -> BoostPayerInput.WalletFailed
+                })
+                val parts = effect.parts
+                answer.await()
+                parts
+            }, scope = CoroutineScope(Dispatchers.Unconfined))
+        model.payload(payload())
+        start(model)
+        now += 10_000
+        complete(model)
+        assertEquals(settings.amountSats, model.reservedSats)
+        assertTrue(store.read().contains("feed item", limits.today()))
+        assertEquals(1L, model.pulseCount.value)
+        assertNull(model.status.value)
+        val decision = model.newestDecision as BoostDecision.Pay
+        model.icyText("fourth", track())
+        now += 10_000
+        model.icyText("fifth", track("later"))
+        assertEquals(BoostSkipReason.AlreadyPaid, (model.newestDecision as BoostDecision.Skip).reason)
+        assertEquals(settings.amountSats, model.reservedSats)
+        assertEquals(1L, model.pulseCount.value)
+        answer.complete(emptyList())
+        yield()
+        assertEquals(0L, model.reservedSats)
+        assertEquals(0L, limits.spent)
+        assertTrue(model.mark.value)
+        val failedPayer = BoostPayer.pay(decision.parts, decision.payload, settings.amountSats,
+            BoostSender(null, null, "Rainbrook"), BoostContext(BoostAction.AUTO, "id", "Station"))
+        var effect = failedPayer.start()
+        while (effect !is BoostPayerEffect.Finished) effect = failedPayer.step(when (effect) {
+            is BoostPayerEffect.Fetch -> BoostPayerInput.FetchFailed
+            else -> BoostPayerInput.WalletFailed
+        })
+        assertEquals(boostStatusText(boostResultSummary(effect.parts)), model.status.value)
+        model.icyText("sixth", track("sixth"))
+        assertFalse(model.mark.value)
+    }
+
+    @Test fun reservedSatsPreventConcurrentBoostFromPassingLimit() = runBlocking {
+        val answer = CompletableDeferred<List<BoostPartResult>>()
+        limits.daily = DailyLimit.Sats(settings.amountSats)
+        settings.oncePerSongEachDay = false
+        val job = SupervisorJob()
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits,
+            store, { "station" }, {}, walletText = { "wallet" }, pay = { _, _ -> answer.await() },
+            scope = CoroutineScope(job + Dispatchers.Unconfined))
+        try {
             model.payload(payload())
-            model.icyText("a$i", track())
-            model.icyText("b$i", track())
+            model.payload(payload("next"))
+            start(model)
             now += 10_000
-            model.icyText("c$i", track())
-            assertTrue(model.newestDecision is BoostDecision.Pay)
-        }
-        assertNull(store.read().day())
+            complete(model)
+            assertEquals(settings.amountSats, model.reservedSats)
+            now += 10_000
+            model.icyText("fourth", track("fourth"))
+            assertTrue((model.newestDecision as BoostDecision.Skip).reason is BoostSkipReason.OverDailyLimit)
+            assertEquals(1L, model.pulseCount.value)
+        } finally { job.cancel() }
+        assertEquals(0L, model.reservedSats)
+    }
+
+    @Test fun eachSendAddsOnePulseAndSuccessUsesLibStatus() {
+        settings.oncePerSongEachDay = false
+        val parts = listOf(BoostPartResult(null, BoostPartKind.KEYSEND, 100_000,
+            BoostPaymentResult.CONFIRMED, null, null, 1, BoostPaymentPath.KEYSEND))
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits,
+            store, { "station" }, {}, walletText = { "wallet" }, pay = { _, _ -> parts },
+            scope = CoroutineScope(Dispatchers.Unconfined))
+        model.payload(payload())
+        model.payload(payload("next"))
+        start(model)
+        now += 10_000
+        complete(model)
+        assertEquals(1L, model.pulseCount.value)
+        now += 10_000
+        model.icyText("fourth", track("fourth"))
+        assertEquals(2L, model.pulseCount.value)
+        assertEquals(boostStatusText(boostResultSummary(parts)), model.status.value)
+        assertFalse(model.mark.value)
+        assertEquals(0L, model.reservedSats)
+        assertEquals(0L, limits.spent)
+    }
+
+    @Test fun noWalletSetsStatusAndMarkWithoutPulse() {
+        val model = model()
+        model.payload(payload())
+        start(model)
+        now += 10_000
+        complete(model)
+        assertEquals(boostNoWalletText(), model.status.value)
+        assertEquals(0L, model.pulseCount.value)
+        assertEquals(0L, model.reservedSats)
+        assertTrue(model.mark.value)
+        model.icyText("fourth", track("fourth"))
+        assertFalse(model.mark.value)
     }
 
     @Test fun socketRestartDropsCandidateAndNewKeyStartsNone() {

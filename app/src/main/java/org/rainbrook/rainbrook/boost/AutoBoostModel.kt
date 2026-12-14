@@ -1,6 +1,8 @@
 package org.rainbrook.rainbrook.boost
 
 import android.util.Log
+import java.util.UUID
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.rainbrook.rainbrook.player.AudioClock
@@ -12,10 +14,24 @@ class AutoBoostModel(
     private val settings: BoostSettingsStorage,
     private val overrides: BoostOverrideStorage,
     private val limits: SpendingLimitStorage,
-    recordStore: DailySongRecordStore,
+    private val recordStore: DailySongRecordStore,
     private val stationId: () -> String?,
     private val logger: (String) -> Unit = { Log.i("Rainbrook", it); Unit },
+    private val walletText: suspend () -> String? = { null },
+    private val pay: suspend (BoostPayer, String) -> List<BoostPartResult> = { _, _ -> emptyList() },
+    private val stationName: () -> String? = { null },
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
+    private val heartMark = AutoBoostHeartMark()
+    private var shownPlayId: String? = null
+    var reservedSats = 0L
+        private set
+    private val mutableStatus = MutableStateFlow<String?>(null)
+    val status = mutableStatus.asStateFlow()
+    private val mutablePulseCount = MutableStateFlow(0L)
+    val pulseCount = mutablePulseCount.asStateFlow()
+    private val mutableMark = MutableStateFlow(false)
+    val mark = mutableMark.asStateFlow()
     private val trigger = BoostTrigger()
     private val pairing = BoostPairing()
     private val paidBlocks = mutableSetOf<String>()
@@ -30,7 +46,8 @@ class AutoBoostModel(
 
     fun icyText(text: String, track: RelayTrackDisplay?) {
         trigger.setStationsAndLiveItems(settings.stationsAndLiveItems)
-        trigger.receiveText(text, track, clock.seconds())?.let(::decide)
+        val candidateId = trigger.running()?.id
+        trigger.receiveText(text, track, clock.seconds())?.let { decide(it, candidateId) }
         refresh()
     }
 
@@ -44,7 +61,8 @@ class AutoBoostModel(
 
     fun selectedTrack(track: RelayTrackDisplay?, valueEnded: Boolean) {
         trigger.setStationsAndLiveItems(settings.stationsAndLiveItems)
-        trigger.selectedTrack(track, clock.seconds())?.let(::decide)
+        val candidateId = trigger.running()?.id
+        trigger.selectedTrack(track, clock.seconds())?.let { decide(it, candidateId) }
         currentTrack = track
         currentValueEnded = valueEnded
         refresh()
@@ -75,17 +93,50 @@ class AutoBoostModel(
         stationId()?.let { BoostOverrideTarget.Station(it) }, settings.amountSats,
     )
 
-    private fun decide(completed: BoostCompleted) {
+    private fun decide(completed: BoostCompleted, candidateId: String?) {
         val amount = amount(completed.track, completed.inScope) as? AutoBoostAmount.Amount ?: return
         val day = limits.today()
         val decision = boostDecide(settings.isEnabled, amount.sats, completed.track, pairing, paidBlocks.toList(),
-            spendingLimitRecording(limits.limit(day), 0, day), day, completed.playedSeconds,
+            spendingLimitRecording(limits.limit(day), reservedSats, day), day, completed.playedSeconds,
             settings.minimumPlaySeconds, completed.inScope, if (settings.oncePerSongEachDay) songRecord else null)
         newestDecision = decision
-        logger(when (decision) {
-            is BoostDecision.Skip -> "Boost skipped: ${decision.reason}: ${boostSkipText(decision.reason).orEmpty()}"
-            is BoostDecision.Pay -> "Boost decision: ${decision.parts.size} parts"
-        })
+        when (decision) {
+            is BoostDecision.Skip -> {
+                logger("Boost skipped: ${decision.reason}: ${boostSkipText(decision.reason).orEmpty()}")
+                if (settings.isEnabled) boostSkipText(decision.reason)?.let { mutableStatus.value = it }
+            }
+            is BoostDecision.Pay -> {
+                paidBlocks.add(decision.payload.blockGuid)
+                dailySongIdentity(decision.payload)?.let { songRecord.insert(it, day); recordStore.write(songRecord) }
+                reservedSats += amount.sats
+                logger("Boost started: ${amount.sats} sats, ${decision.parts.size} parts")
+                val playId = candidateId
+                val sender = BoostSender(settings.message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostAppName(settings.appName))
+                val context = BoostContext(BoostAction.AUTO, UUID.randomUUID().toString(), stationName())
+                scope.launch {
+                    try {
+                        val uri = walletText()
+                        if (uri == null) {
+                            mutableStatus.value = boostNoWalletText()
+                            heartMark.record(true, playId, trigger.running()?.id)
+                            logger("Boost not paid: no wallet")
+                        } else {
+                            mutablePulseCount.value += 1
+                            val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amount.sats, sender, context), uri)
+                            val result = boostResultSummary(parts)
+                            mutableStatus.value = boostStatusText(result)
+                            heartMark.record(boostResultFailed(result), playId, trigger.running()?.id)
+                            logger("Boost done: ${result.paidParts} paid, ${result.unknownParts} unknown, ${result.totalParts} total parts")
+                            val addresses = parts.filter { it.kind == BoostPartKind.LIGHTNING_ADDRESS }
+                            logger("Boost lightning address paths: ${addresses.count { it.path == BoostPaymentPath.KEYSEND }} keysend, ${addresses.count { it.path == BoostPaymentPath.INVOICE }} invoice")
+                        }
+                    } finally {
+                        reservedSats -= amount.sats
+                        refresh()
+                    }
+                }
+            }
+        }
     }
 
     fun stationHeart(reduceMotion: Boolean): AutoBoostHeart {
@@ -95,6 +146,12 @@ class AutoBoostModel(
             boostRunningPlayedSeconds(running, clock.seconds()), settings.minimumPlaySeconds.toDouble(), reduceMotion)
     }
 
-    fun refresh() { mutableHeart.value = stationHeart(reduceMotion) }
+    fun refresh() {
+        val id = trigger.running()?.id
+        if (id != null && id != shownPlayId) heartMark.playStarted(id)
+        shownPlayId = id
+        mutableMark.value = heartMark.isShown()
+        mutableHeart.value = stationHeart(reduceMotion)
+    }
     fun setReduceMotion(value: Boolean) { reduceMotion = value; refresh() }
 }

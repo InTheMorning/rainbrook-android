@@ -178,3 +178,77 @@ Give the changed files, the test names for each mechanical criterion, and the ga
 are open.
 
 ## Result
+
+Implemented on 2026-12-13, with musicindex-lib `e390b1f3e9e1858f8dd37ca3343f7f7c254e0151`.
+The app runs the lib payer through HTTPS and NWC. It records blocks and song identities before payment.
+The daily limit includes reserved sats during payment. The heart has the pulse, the error mark and the TalkBack result text.
+The Boosts screen shows **Last boost** when the model has result text.
+
+Spent-sats recording stays open, as specified in open point 1. This change adds no history entry or retry.
+`SpendingLimitStore` needs no change until the lib supplies the spent-sats function.
+`AutoBoostHeart` owns the player changes, so `PlayerScreen` needs no change.
+
+### Mechanical checks
+
+| Criterion | Function |
+| --- | --- |
+| 1: keysend | `BoostPayerRunnerTest.keysendPartIsPaid` |
+| 1: invoice | `BoostPayerRunnerTest.lightningAddressUsesInvoicePath` |
+| 1: fetch and wallet errors | `BoostPayerRunnerTest.fetchFailureAndWalletFailureGiveFailedParts` |
+| 1: no wallet and refused wallet text | `BoostPayerRunnerTest.noWalletStartsNoSessionAndInvalidWalletGivesFailure` |
+| 2 | `BoostPayerRunnerTest.httpAddressAndSlowServerGiveFetchFailed` |
+| 3: block and song records | `AutoBoostModelTest.repeatedBlockIsRecordedBeforeAnotherDecision` |
+| 3: records and reserved sats before the answer | `AutoBoostModelTest.paymentReservesBeforeAnswerAndReleasesAfterFailure` |
+| 3: daily limit with reserved sats | `AutoBoostModelTest.reservedSatsPreventConcurrentBoostFromPassingLimit` |
+| 4: reserved sats after each path | The preceding two tests, `noWalletSetsStatusAndMarkWithoutPulse` and `eachSendAddsOnePulseAndSuccessUsesLibStatus` |
+| 5: result text | `AutoBoostModelTest.paymentReservesBeforeAnswerAndReleasesAfterFailure` and `eachSendAddsOnePulseAndSuccessUsesLibStatus` |
+| 5: no wallet text | `AutoBoostModelTest.noWalletSetsStatusAndMarkWithoutPulse` |
+| 5: skip text | `AutoBoostModelTest.shortPlaySkipsAndSessionEndDropsCandidate` |
+| 6 | `AutoBoostModelTest.eachSendAddsOnePulseAndSuccessUsesLibStatus` and `noWalletSetsStatusAndMarkWithoutPulse` |
+| 7 | `AutoBoostModelTest.paymentReservesBeforeAnswerAndReleasesAfterFailure` and `noWalletSetsStatusAndMarkWithoutPulse` |
+| 8 | `LastBoostSettingsTest.lastBoostGroupShowsOnlyWithStatus` |
+| 9 | `scripts/check.sh` |
+| TalkBack result text | `AutoBoostHeartSemanticsTest.failedHeartAddsStatusToTalkBackValue` |
+
+`scripts/check.sh` passed in the tree copy, with exit 0. The 359 tests had zero failures, errors or skips.
+The command used these environment values:
+
+- `MUSICINDEX_LIB=/home/citizen/build/musicindex-lib`
+- `MUSICINDEX_ASSETS=/home/citizen/build/musicindex-assets`
+- `GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process`
+
+Compilation ran in Gradle because Kotlin scanned the shared temporary directory for a compiler daemon.
+The STE file checks report findings in unchanged text. The added prose has no reported error.
+No commit was made. The `.git` folder was not changed.
+
+The artifacts are these files:
+
+- APK: `build/wallet-task-008-debug.apk`
+- Gate log: `build/wallet008-gate-final.log`
+- Unit-test results: `build/wallet008-test-results/`
+
+### Visual checks
+
+Visual criteria 1, 2 and 3 remain open. A person must examine the pulse, the error mark and **Last boost**.
+
+### Changed files
+
+- `AGENTS.md`
+- `scripts/build-musicindex-ffi.sh`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/BoostPayerRunner.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/AutoBoostModel.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/player/PlaybackCenter.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/AppFrame.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/AutoBoostHeart.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/BoostSettingsScreens.kt`
+- `app/src/main/res/values/strings.xml`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/BoostPayerRunnerTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/AutoBoostModelTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/ui/AutoBoostHeartSemanticsTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/ui/LastBoostSettingsTest.kt`
+- `docs/tasks/wallet-task-008.md` (Result only)
+
+### Main session review
+
+The main session removed two log lines from the path with no wallet. With no wallet, the log gives only "Boost not
+paid: no wallet", as the iPhone log does. The main session ran the gate again after this change.

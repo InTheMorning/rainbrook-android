@@ -35,14 +35,18 @@ class AutoBoostHeartSemanticsTest {
         checkHeart("Auto-boost 100 sats at 1:00", stationSource = false, expectedValue = null)
     }
 
-    private fun checkHeart(value: String?, stationSource: Boolean, expectedValue: String?) {
+    @Test fun failedHeartAddsStatusToTalkBackValue() {
+        checkHeart("Auto-boost", true, "Auto-boost Payment failed", "Payment failed")
+    }
+
+    private fun checkHeart(value: String?, stationSource: Boolean, expectedValue: String?, status: String? = null) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         try {
             activity.setContent {
                 MaterialTheme {
                     AutoBoostHeartView(AutoBoostHeart(1.0, 100L, value), walletConnected = true,
-                        stationSource = stationSource)
+                        stationSource = stationSource, status = status, marked = status != null)
                 }
             }
             val root = activity.window.decorView
