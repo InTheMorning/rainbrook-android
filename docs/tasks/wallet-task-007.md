@@ -186,3 +186,15 @@ Visual criteria:
 4. Open: a person must examine the full heart with "100" below it on the emulator.
 
 No emulator was started. No commit was made.
+
+### Emulator walk in the main session
+
+On 2026-12-13 the main session examined the APK of commit a0b011f on the emulator, with HeyCitizen Test Radio,
+the test wallet and **Auto-boost** on. The shots are in
+`~/build/musicindex-research/check-apks/rainbrook-android-wallet7-shots/`.
+
+1. Shown: in portrait and the light theme, the main control is at x=540 of 1080. **Back 15 seconds** is an icon on
+   one line. The heart is in its own row.
+2. Open: the walk did not play a queue track.
+3. Shown: in landscape and the dark theme, the artwork is complete at the left, and the controls show with no scroll.
+4. Shown: the full heart shows "100" below it, in the button row.
