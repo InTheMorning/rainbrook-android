@@ -93,6 +93,24 @@ class AutoBoostModelTest {
         assertEquals(0L, model.reservedSats)
     }
 
+    @Test fun openSheetKeepsItsPayloadWhenNinePayloadsArrive() = runBlocking {
+        var calls = 0
+        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "station" }, {},
+            scope = CoroutineScope(Dispatchers.Unconfined), walletText = { "wallet" }, pay = { _, _ -> calls++; emptyList() })
+        model.payload(payload())
+        model.selectedTrack(track(), false)
+        val target = requireNotNull(model.manualTarget.value)
+        val sheet = org.rainbrook.rainbrook.ui.BoostSheetState(target, "100", payTarget = model.pinnedManualTarget(target))
+        for (i in 1..9) model.payload(payload("block$i"))
+        val skip = boostDecideManual(100, target, BoostPairing()) as BoostDecision.Skip
+        assertEquals(boostSkipText(skip.reason) ?: "No boost. No V4V track plays.", model.sendManualBoost(target, 100, ""))
+        assertEquals(0, calls)
+        sheet.send(model::sendManualBoost)
+        assertEquals(1, calls)
+        assertEquals(target, sheet.target)
+        assertFalse(model.manualPreview(sheet.payTarget, 100).shares.isEmpty())
+    }
+
     @Test fun manualSkipAndMissingWalletPayNothing() = runBlocking {
         var calls = 0
         val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "station" }, {},

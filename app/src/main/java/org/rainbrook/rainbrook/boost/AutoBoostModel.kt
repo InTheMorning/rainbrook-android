@@ -64,6 +64,16 @@ class AutoBoostModel(
         )
     }
 
+    /**
+     * The payment target of a boost sheet. A station target becomes an on-demand target with the payload of this
+     * moment, so a payload that leaves the pairing cache while the sheet is open does not change Send into a skip.
+     */
+    fun pinnedManualTarget(target: ManualBoostTarget): ManualBoostTarget = when (target) {
+        is ManualBoostTarget.Station -> pairing.payload(target.track)
+            ?.let { ManualBoostTarget.OnDemand(target.track.title, target.track.artist, it) } ?: target
+        is ManualBoostTarget.OnDemand -> target
+    }
+
     /** Runs a manual send in the scope of this model, so that a closed activity does not stop a payment. */
     fun launchManual(block: suspend () -> Unit) {
         scope.launch { block() }

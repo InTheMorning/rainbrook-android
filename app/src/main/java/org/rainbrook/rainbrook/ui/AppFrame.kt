@@ -130,7 +130,8 @@ fun AppFrame(
     val openBoost: () -> Unit = {
         manualTarget?.takeIf { walletState.summary != null }?.let {
             boosts.openBoosts()
-            manualSheet.open(it, boosts.state.value.amountSats.text, PlaybackCenter.autoBoost.manualOverrideTargets(it))
+            manualSheet.open(it, boosts.state.value.amountSats.text, PlaybackCenter.autoBoost.manualOverrideTargets(it),
+                PlaybackCenter.autoBoost.pinnedManualTarget(it))
         }
     }
     val savedFilter = remember(context) { SavedFilterStore.create(context) }

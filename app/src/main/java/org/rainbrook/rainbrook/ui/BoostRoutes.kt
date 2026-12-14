@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.geometry.Offset
@@ -19,13 +21,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlin.math.sqrt
 import org.rainbrook.rainbrook.R
 import uniffi.musicindex_ffi.*
 
 @Composable
-private fun RouteBar(fraction: Double, fee: Boolean, modifier: Modifier, other: Boolean = false) {
+private fun RouteBar(fraction: Double, fee: Boolean, modifier: Modifier) {
     val dark = isSystemInDarkTheme()
-    val color = SuiteColors.value(if (other) "text-muted" else "share", dark)
+    val color = SuiteColors.value("share", dark)
     val track = SuiteColors.value("share-track", dark)
     Canvas(modifier.height(8.dp)) {
         drawRect(track)
@@ -42,17 +45,79 @@ private fun RouteBar(fraction: Double, fee: Boolean, modifier: Modifier, other: 
     }
 }
 
+// musicindex ADR 0082 R-ROUTES-1 item 6 and R-ROUTES-4 item 3 give the sizes of the summary bar.
+private val routeBarHeight = 8.dp
+private val routeBarGap = 2.dp
+private val routeBarMinimum = 3.dp
+private val routeBarStripe = 2.dp
+
+/**
+ * The widths of the segments of the summary bar (musicindex ADR 0082 R-ROUTES-1 item 6).
+ * Each segment gets at least [minimum]. The rest of the width, without the gaps, is shared by fraction.
+ * The Rainbrook iPhone bar uses the same rule (BoostSheetSections.swift, BoostRoutesBar).
+ */
+fun routeSegmentWidths(fractions: List<Double>, width: Float, gap: Float, minimum: Float): List<Float> {
+    if (fractions.isEmpty()) return emptyList()
+    val available = maxOf(0f, width - (fractions.size - 1) * gap)
+    val least = minOf(minimum, available / fractions.size)
+    val widths = MutableList(fractions.size) { 0f }
+    val remaining = fractions.indices.toMutableList()
+    var space = available
+    while (remaining.isNotEmpty()) {
+        val total = maxOf(remaining.sumOf { fractions[it] }, 0.000001)
+        val small = remaining.filter { space * fractions[it] / total < least }
+        if (small.isEmpty()) {
+            for (index in remaining) widths[index] = (space * fractions[index] / total).toFloat()
+            break
+        }
+        for (index in small) widths[index] = least
+        space -= small.size * least
+        remaining.removeAll(small)
+    }
+    return widths
+}
+
+@Composable
+private fun RouteSummaryBar(segments: List<BoostRouteSegment>, modifier: Modifier) {
+    val dark = isSystemInDarkTheme()
+    val share = SuiteColors.value("share", dark)
+    val shareTrack = SuiteColors.value("share-track", dark)
+    val muted = SuiteColors.value("text-muted", dark)
+    Canvas(modifier.height(routeBarHeight).clip(CircleShape)) {
+        val widths = routeSegmentWidths(segments.map { it.fraction }, size.width, routeBarGap.toPx(), routeBarMinimum.toPx())
+        val stripe = routeBarStripe.toPx()
+        var left = 0f
+        segments.forEachIndexed { index, segment ->
+            val right = left + widths[index]
+            clipRect(left = left, right = right) {
+                // musicindex ADR 0082 R-ROUTES-1 item 5: a fee segment has diagonal stripes of the share color
+                // and the share track color, each one stripe wide. The share track color is translucent, so it
+                // goes on the surface below the share stripes, as on musicindex.org.
+                if (segment.fee) {
+                    drawRect(shareTrack)
+                    val step = stripe * 2 * sqrt(2f)
+                    var x = left - size.height
+                    while (x < right) {
+                        drawLine(share, Offset(x, size.height), Offset(x + size.height, 0f), stripe)
+                        x += step
+                    }
+                } else {
+                    drawRect(if (segment.isOther) muted else share)
+                }
+            }
+            left = right + routeBarGap.toPx()
+        }
+    }
+}
+
 @Composable
 fun BoostRoutes(preview: ManualBoostPreview, target: ManualBoostTarget, amount: Long) {
     if (preview.shares.isEmpty()) return
     val routes = boostRoutes(preview.shares)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.payments), style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.fillMaxWidth().semantics { contentDescription = routes.accessibilityName }) {
-            for (segment in routes.segments) {
-                if (segment.fraction > 0) RouteBar(1.0, segment.fee, Modifier.weight(segment.fraction.toFloat()), segment.isOther)
-            }
-        }
+        RouteSummaryBar(routes.segments.filter { it.fraction > 0 },
+            Modifier.fillMaxWidth().semantics { contentDescription = routes.accessibilityName })
         Text(routes.namesLine, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         for (group in routes.groups) {
             Text(group.title, style = MaterialTheme.typography.titleSmall)

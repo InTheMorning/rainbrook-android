@@ -252,3 +252,35 @@ these results on 2026-12-14. A person did not check them yet. The shots are in
 
 Open: the fee stripes need a station with a fee split. The gap between the parts of the summary bar is a question
 for the comparison with the iPhone sheet.
+
+## Corrections after the walk
+
+The orchestrator sent two corrections on 2026-12-14.
+
+1. Defect: the summary bar. musicindex ADR 0082 R-ROUTES-1 items 5 and 6 and R-ROUTES-4 item 3 own the bar.
+   `RouteSummaryBar` in `BoostRoutes.kt` now draws one segment for each recipient. The bar is 8 dp high, with a
+   gap of 2 dp and a capsule clip on the full bar.
+
+   The pure function `routeSegmentWidths` gives each small segment
+   the minimum width of 3 dp first, and shares the remaining width by fraction. `RouteSegmentWidthsTest` checks a
+   minimum segment, a narrow bar, an empty list and the sum of the widths. The meters of the rows did not change.
+2. Operator choice (orchestrator): the sheet target keeps the payload that it had when the sheet opened.
+   `AutoBoostModel.pinnedManualTarget` makes an on-demand target with the payload of the pairing cache at that
+   time. **Send** and the fee estimate use that target. The footer of **Payments** still uses the station target.
+
+   `openSheetKeepsItsPayloadWhenNinePayloadsArrive` sends nine payloads while the sheet is open, and checks that
+   **Send** pays one time. The orchestrator sends the same change to the iPhone code. The lib does not change.
+
+The share track color is the share color at an opacity of 20 %. Thus, a stripe of that color on the share color
+cannot be seen. For this reason, the first draw showed no stripes. A fee segment now fills with the share
+track color and draws share stripes on it. Each stripe is 2 dp wide at a right angle to the stripe. The stripes
+on musicindex.org have the same width.
+
+The iPhone `BoostShareFill` draws the share track stripes on top of the share color. Thus, the iPhone fee segment
+shows no stripes. This is an inference from the code, not from a shot.
+
+The shot `routes-bar.png` in the same shot folder shows two splits from a Robolectric render. The first split is
+Artist 80, Band 19 and Producer fee 1. The second split is Artist 60, Band 30 and Producer fee 10. The two panels
+at the bottom are enlarged. The small fee segment is 3 dp wide. The test that made the shot is not committed.
+
+The gate passed: 374 tests, with no failures, errors or skips.

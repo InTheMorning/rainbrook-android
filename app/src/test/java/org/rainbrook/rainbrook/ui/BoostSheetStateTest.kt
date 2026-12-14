@@ -52,7 +52,7 @@ class BoostSheetStateTest {
         var current = target()
         val opened = current
         val model = ManualBoostSheetModel()
-        model.open(current, "321", emptyList())
+        model.open(current, "321", emptyList(), current)
         current = target("Next")
         assertNotEquals(current, model.state!!.target)
         assertEquals(opened, model.state!!.target)

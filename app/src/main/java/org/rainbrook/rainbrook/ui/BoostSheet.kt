@@ -20,6 +20,8 @@ class BoostSheetState(
     val target: ManualBoostTarget,
     initialAmount: String,
     val overrideTargets: List<Pair<BoostOverrideTarget, String>> = emptyList(),
+    /** The target that preview and Send use. It keeps the payload of the moment that the sheet opened. */
+    val payTarget: ManualBoostTarget = target,
 ) {
     var amountText by mutableStateOf(initialAmount)
     var message by mutableStateOf("")
@@ -39,15 +41,15 @@ class BoostSheetState(
         if (!canSend) return
         val sats = amount ?: return
         sending = true
-        try { result = pay(target, sats, message) } finally { sending = false }
+        try { result = pay(payTarget, sats, message) } finally { sending = false }
     }
 }
 
 class ManualBoostSheetModel : ViewModel() {
     var state by mutableStateOf<BoostSheetState?>(null)
         private set
-    fun open(target: ManualBoostTarget, amount: String, overrides: List<Pair<BoostOverrideTarget, String>>) {
-        state = BoostSheetState(target, amount, overrides)
+    fun open(target: ManualBoostTarget, amount: String, overrides: List<Pair<BoostOverrideTarget, String>>, payTarget: ManualBoostTarget) {
+        state = BoostSheetState(target, amount, overrides, payTarget)
     }
     fun close() { state = null }
     fun send(model: AutoBoostModel) {
@@ -67,7 +69,7 @@ fun BoostSheet(
     onSend: () -> Unit,
 ) {
     val settingsState by settings.state.collectAsState()
-    val preview = model.manualPreview(state.target, state.amount ?: 0)
+    val preview = model.manualPreview(state.payTarget, state.amount ?: 0)
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
