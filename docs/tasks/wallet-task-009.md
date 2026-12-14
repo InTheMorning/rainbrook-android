@@ -231,3 +231,24 @@ and **Send** gives the skip text. The iPhone code has the same behavior (`BoostM
 not corrected here.
 
 The gate passed after the corrections: 370 tests, with no failures, errors or skips.
+
+## The emulator walk
+
+The walk used the APK of the reviewed tree, the test wallet text and HeyCitizen Test Radio. The main session saw
+these results on 2026-12-14. A person did not check them yet. The shots are in
+`~/build/musicindex-research/check-apks/rainbrook-android-wallet9-shots/`.
+
+1. Visual criterion 1 is shown. With the wallet connected and a relay song, the mini player shows an active **Boost**
+   button (`v3-playing.png`). The button and the player heart open the sheet (`v4-sheet.png`, `v8-heart-sheet.png`).
+   The sheet shows the song, **Amount**, **Message**, the routing fee estimate and **Send 100 sats**. It also shows
+   the Auto-boost section with two override rows, **Auto-boost settings** and **Payments** (`v4-sheet2.png`,
+   `v4-sheet3.png`).
+2. Visual criterion 2 is shown in part. A row expands to the full address, **Copy**, the type and the shares
+   (`v5-expanded.png`). This station has no fee row, so the walk did not show the fee stripes. The summary bar above
+   the names shows its three parts as one bar with no gap.
+3. Visual criterion 3 is shown. **Send** gives "The boost failed. No payment was sent." and **Close**
+   (`v6-sent.png`). Boosts then shows the same text under **Last boost** (`v8-boosts.png`). The test wallet has no
+   real relay, so no payment was possible.
+
+Open: the fee stripes need a station with a fee split. The gap between the parts of the summary bar is a question
+for the comparison with the iPhone sheet.
