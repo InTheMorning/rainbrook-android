@@ -1,0 +1,113 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.boost.AutoBoostModel
+import org.rainbrook.rainbrook.boost.BoostSettingsModel
+import uniffi.musicindex_ffi.*
+
+class BoostSheetState(
+    val target: ManualBoostTarget,
+    initialAmount: String,
+    val overrideTargets: List<Pair<BoostOverrideTarget, String>> = emptyList(),
+) {
+    var amountText by mutableStateOf(initialAmount)
+    var message by mutableStateOf("")
+        private set
+    var sending by mutableStateOf(false)
+        private set
+    var result by mutableStateOf<String?>(null)
+        private set
+    val amount: Long? get() = boostParseAmount(amountText)
+    val amountError: String? get() = if (amount == null) boostAmountRangeText() else null
+    val canSend: Boolean get() = amount != null && !sending && result == null
+    val closeLabel: Int get() = if (result == null) R.string.boost_override_cancel else R.string.close
+
+    fun editMessage(text: String) { message = boostCutMessage(text) }
+
+    suspend fun send(pay: suspend (ManualBoostTarget, Long, String) -> String) {
+        if (!canSend) return
+        val sats = amount ?: return
+        sending = true
+        try { result = pay(target, sats, message) } finally { sending = false }
+    }
+}
+
+class ManualBoostSheetModel : ViewModel() {
+    var state by mutableStateOf<BoostSheetState?>(null)
+        private set
+    fun open(target: ManualBoostTarget, amount: String, overrides: List<Pair<BoostOverrideTarget, String>>) {
+        state = BoostSheetState(target, amount, overrides)
+    }
+    fun close() { state = null }
+    fun send(model: AutoBoostModel) {
+        val sheet = state ?: return
+        model.launchManual { sheet.send(model::sendManualBoost) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BoostSheet(
+    state: BoostSheetState,
+    model: AutoBoostModel,
+    settings: BoostSettingsModel,
+    onClose: () -> Unit,
+    onSettings: () -> Unit,
+    onSend: () -> Unit,
+) {
+    val settingsState by settings.state.collectAsState()
+    val preview = model.manualPreview(state.target, state.amount ?: 0)
+    ModalBottomSheet(onDismissRequest = onClose) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(onClick = onClose) { Text(stringResource(state.closeLabel)) }
+            Text(stringResource(R.string.boost), style = MaterialTheme.typography.headlineSmall)
+            when (val target = state.target) {
+                is ManualBoostTarget.Station -> { Text(target.track.title.orEmpty()); Text(target.track.artist.orEmpty()) }
+                is ManualBoostTarget.OnDemand -> { Text(target.title); Text(target.artist) }
+            }
+            val result = state.result
+            if (result != null) Text(result) else {
+                OutlinedTextField(state.amountText, { state.amountText = it }, enabled = !state.sending,
+                    label = { Text(stringResource(R.string.amount)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = state.amountError != null)
+                state.amountError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                OutlinedTextField(state.message, state::editMessage, enabled = !state.sending,
+                    label = { Text(stringResource(R.string.message)) })
+                Text(boostRoutingFeeEstimate(preview))
+                Button(onClick = onSend, enabled = state.canSend) {
+                    if (state.sending) CircularProgressIndicator(Modifier.size(20.dp))
+                    Text(boostSendButton(state.amount ?: 0))
+                }
+            }
+            Text(stringResource(R.string.auto_boost), style = MaterialTheme.typography.titleMedium)
+            for ((target, name) in state.overrideTargets) {
+                val choice = settingsState.overrides.firstOrNull { it.target == target }
+                TextButton(onClick = { settings.openOverride(target, name) }) {
+                    Text(boostOverrideTitle(target))
+                    Spacer(Modifier.weight(1f))
+                    Text(boostOverrideValue(choice?.choice))
+                }
+            }
+            TextButton(onClick = onSettings) {
+                Column {
+                    Text(stringResource(R.string.auto_boost_settings))
+                    Text(boostAutoBoostSettingsValue(settingsState.isEnabled, settingsState.storedAmountSats))
+                }
+            }
+            Text(boostAutoBoostFooter())
+            BoostRoutes(preview, state.target, state.amount ?: 0)
+        }
+    }
+}

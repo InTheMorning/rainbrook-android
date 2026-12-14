@@ -1,0 +1,62 @@
+package org.rainbrook.rainbrook.ui
+
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Test
+import uniffi.musicindex_ffi.*
+
+class BoostSheetStateTest {
+    private fun target(title: String = "Song") = ManualBoostTarget.Station(RelayTrackDisplay("Artist", title,
+        null, null, null, null, null, emptyList(), null))
+
+    @Test fun amountMessageAndResultUseBinding() = runBlocking {
+        val state = BoostSheetState(target(), "250")
+        assertEquals(250L, state.amount)
+        for (text in listOf("0", "abc", "999999999999999999999")) {
+            state.amountText = text
+            assertNull(boostParseAmount(text))
+            assertEquals(boostAmountRangeText(), state.amountError)
+            state.send { _, _, _ -> fail("Invalid amount sent"); "" }
+            assertFalse(state.canSend)
+        }
+        val long = "message ".repeat(1000)
+        state.editMessage(long)
+        assertEquals(boostCutMessage(long), state.message)
+        state.amountText = "100"
+        assertNull(state.amountError)
+        val answer = CompletableDeferred<String>()
+        var sends = 0
+        val sending = launch(start = CoroutineStart.UNDISPATCHED) {
+            state.send { t, amount, message ->
+                assertEquals(state.target, t)
+                assertEquals(100L, amount)
+                assertEquals(boostCutMessage(long), message)
+                sends++
+                answer.await()
+            }
+        }
+        assertTrue(state.sending)
+        state.send { _, _, _ -> sends++; "second" }
+        assertEquals(1, sends)
+        assertEquals(org.rainbrook.rainbrook.R.string.boost_override_cancel, state.closeLabel)
+        answer.complete("Paid")
+        sending.join()
+        assertFalse(state.sending)
+        assertEquals("Paid", state.result)
+        assertEquals(org.rainbrook.rainbrook.R.string.close, state.closeLabel)
+        state.send { _, _, _ -> sends++; "third" }
+        assertEquals(1, sends)
+    }
+
+    @Test fun openedTargetStaysAfterCurrentTargetChanges() {
+        var current = target()
+        val opened = current
+        val model = ManualBoostSheetModel()
+        model.open(current, "321", emptyList())
+        current = target("Next")
+        assertNotEquals(current, model.state!!.target)
+        assertEquals(opened, model.state!!.target)
+        assertEquals("321", model.state!!.amountText)
+        assertEquals("", model.state!!.message)
+    }
+}

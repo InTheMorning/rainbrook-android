@@ -7,6 +7,8 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -23,6 +25,9 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -32,9 +37,10 @@ import org.rainbrook.rainbrook.wallet.WalletModel
 import java.text.NumberFormat
 
 @Composable
-fun AutoBoostHeart(stationSource: Boolean) {
+fun AutoBoostHeart(stationSource: Boolean, onBoost: () -> Unit = {}) {
     val context = LocalContext.current
     val model = PlaybackCenter.autoBoost
+    val manualTarget by model.manualTarget.collectAsState()
     val heart by model.heart.collectAsState()
     val pulseCount by model.pulseCount.collectAsState()
     val mark by model.mark.collectAsState()
@@ -55,13 +61,14 @@ fun AutoBoostHeart(stationSource: Boolean) {
         update()
         onDispose { resolver.unregisterContentObserver(observer) }
     }
-    AutoBoostHeartView(heart, walletState.summary != null, stationSource, pulseCount, mark, status, reduceMotion)
+    AutoBoostHeartView(heart, walletState.summary != null, stationSource, pulseCount, mark, status, reduceMotion, manualTarget != null, onBoost)
 }
 
 @Composable
 fun AutoBoostHeartView(
     heart: uniffi.musicindex_ffi.AutoBoostHeart, walletConnected: Boolean, stationSource: Boolean,
     pulseCount: Long = 0, marked: Boolean = false, status: String? = null, reduceMotion: Boolean = false,
+    hasManualTarget: Boolean = false, onBoost: () -> Unit = {},
 ) {
     val pulse = remember { Animatable(1f) }
     var previousPulse by remember { mutableLongStateOf(pulseCount) }
@@ -80,8 +87,10 @@ fun AutoBoostHeartView(
     val background = MaterialTheme.colorScheme.surface
     val fill = if (stationSource) heart.fill.toFloat() else 0f
     val amount = if (stationSource) heart.amount else null
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = walletConnected && hasManualTarget, role = Role.Button, onClick = onBoost).clearAndSetSemantics {
         contentDescription = label
+        role = Role.Button
+        if (walletConnected && hasManualTarget) onClick { onBoost(); true } else disabled()
         if (stationSource) listOfNotNull(heart.accessibilityValue, status).joinToString(" ")
             .takeIf { it.isNotEmpty() }?.let { stateDescription = it }
     }) {

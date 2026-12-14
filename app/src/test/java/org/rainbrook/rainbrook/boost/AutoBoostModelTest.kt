@@ -25,6 +25,102 @@ class AutoBoostModelTest {
     private fun start(model: AutoBoostModel) { model.icyText("first", null); model.icyText("second", track()) }
     private fun complete(model: AutoBoostModel) { model.icyText("third", track("next")) }
 
+    @Test fun manualOverrideRowsNameTheAlbumAndTheStation() {
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store,
+            { "station" }, {}, stationName = { "Test Radio" }, scope = CoroutineScope(Dispatchers.Unconfined))
+        model.selectedTrack(null, false)
+        model.payload(payload(), 20.0, 100.0)
+        model.hearPayloads(20.0)
+        val track = track().copy(album = "Album")
+        model.selectedTrack(track, false)
+        assertEquals(listOf(BoostOverrideTarget.Release("feed") to "Album", BoostOverrideTarget.Station("station") to "Test Radio"),
+            model.manualOverrideTargets(ManualBoostTarget.Station(track)))
+    }
+
+    @Test fun manualTargetFollowsHeardPayloadAndValueEnd() {
+        val model = model()
+        assertNull(model.manualTarget.value)
+        model.selectedTrack(track(), false)
+        assertNull(model.manualTarget.value)
+        model.selectedTrack(null, false)
+        model.payload(payload(), 20.0, 100.0)
+        assertNull(model.manualTarget.value)
+        model.hearPayloads(20.0)
+        model.selectedTrack(track(), false)
+        assertEquals(ManualBoostTarget.Station(track()), model.manualTarget.value)
+        val preview = model.manualPreview(model.manualTarget.value, 100)
+        assertEquals(boostManualPreview(100, payload().destinations), preview)
+        assertFalse(preview.shares.isEmpty())
+        assertEquals(listOf(BoostOverrideTarget.Release("feed"), BoostOverrideTarget.Station("station")),
+            model.manualOverrideTargets(requireNotNull(model.manualTarget.value)).map { it.first })
+        assertTrue(model.manualPreview(null, 100).shares.isEmpty())
+        val opened = org.rainbrook.rainbrook.ui.BoostSheetState(requireNotNull(model.manualTarget.value), "100")
+        model.selectedTrack(track(), true)
+        assertNull(model.manualTarget.value)
+        assertEquals(ManualBoostTarget.Station(track()), opened.target)
+    }
+
+    @Test fun manualSendReservesCountsOverLimitAndUsesBoostAction() = runBlocking {
+        settings.isEnabled = false
+        overrides.values = listOf(BoostOverride(BoostOverrideTarget.Station("station"), "Station", BoostOverrideChoice.Never))
+        limits.daily = DailyLimit.Sats(1)
+        val answer = CompletableDeferred<List<BoostPartResult>>()
+        val parts = listOf(BoostPartResult(null, BoostPartKind.KEYSEND, 100_000,
+            BoostPaymentResult.CONFIRMED, null, null, 1, BoostPaymentPath.KEYSEND))
+        var calls = 0
+        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "station" }, {},
+            scope = CoroutineScope(Dispatchers.Unconfined), walletText = { "wallet" }, pay = { payer, uri ->
+                calls++
+                assertEquals("wallet", uri)
+                val effect = payer.start() as BoostPayerEffect.Pay
+                val request = effect.payments.filterIsInstance<NwcRequest.PayKeysend>().first()
+                val record = request.tlvRecords.first { it.tlvType == 7629169UL }
+                val json = org.json.JSONObject(record.value.chunked(2).map { it.toInt(16).toByte() }.toByteArray().toString(Charsets.UTF_8))
+                assertEquals("boost", json.getString("action"))
+                assertEquals("sheet message", json.getString("message"))
+                answer.await()
+            })
+        model.payload(requireNotNull(decodeLiveValue(
+            """{"title":"Song","eventGuid":"event","blockGuid":"block","value":{"destinations":[{"type":"node","address":"${"02" + "11".repeat(32)}","split":100}]}}""".toByteArray())))
+        model.selectedTrack(track(), false)
+        val sent = async(start = CoroutineStart.UNDISPATCHED) { model.sendManualBoost(model.manualTarget.value, 100, "sheet message") }
+        assertEquals(100L, model.reservedSats)
+        assertEquals(1, calls)
+        answer.complete(parts)
+        assertEquals(boostStatusText(boostResultSummary(parts)), sent.await())
+        assertEquals(sent.await(), model.status.value)
+        assertEquals(boostSpentSats(boostResultSummary(parts)), limits.spent)
+        assertEquals(0L, model.reservedSats)
+    }
+
+    @Test fun manualSkipAndMissingWalletPayNothing() = runBlocking {
+        var calls = 0
+        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "station" }, {},
+            scope = CoroutineScope(Dispatchers.Unconfined), pay = { _, _ -> calls++; emptyList() })
+        val decision = boostDecideManual(100, null, BoostPairing()) as BoostDecision.Skip
+        assertEquals(boostSkipText(decision.reason) ?: "No boost. No V4V track plays.", model.sendManualBoost(null, 100, ""))
+        model.payload(payload())
+        model.selectedTrack(track(), false)
+        assertEquals(boostNoWalletText(), model.sendManualBoost(model.manualTarget.value, 100, ""))
+        assertEquals(boostNoWalletText(), model.status.value)
+        assertEquals(0, calls)
+        assertEquals(0L, limits.spent)
+        assertEquals(0L, model.reservedSats)
+    }
+
+    @Test fun manualReservationClearsAfterCancellation() = runBlocking {
+        val waiting = CompletableDeferred<List<BoostPartResult>>()
+        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "station" }, {},
+            scope = CoroutineScope(Dispatchers.Unconfined), walletText = { "wallet" }, pay = { _, _ -> waiting.await() })
+        model.payload(payload())
+        model.selectedTrack(track(), false)
+        val send = launch(start = CoroutineStart.UNDISPATCHED) { model.sendManualBoost(model.manualTarget.value, 100, "") }
+        assertEquals(100L, model.reservedSats)
+        send.cancelAndJoin()
+        assertEquals(0L, model.reservedSats)
+        assertEquals(0L, limits.spent)
+    }
+
     @Test fun firstTextIsEmptyThenThresholdFillsHeartAndBlockSelectsPayment() {
         val model = model()
         model.payload(payload())

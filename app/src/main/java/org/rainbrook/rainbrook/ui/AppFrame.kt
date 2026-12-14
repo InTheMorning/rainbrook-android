@@ -125,6 +125,14 @@ fun AppFrame(
         )
     }
     val boostState by boosts.state.collectAsState()
+    val manualTarget by PlaybackCenter.autoBoost.manualTarget.collectAsState()
+    val manualSheet: ManualBoostSheetModel = viewModel()
+    val openBoost: () -> Unit = {
+        manualTarget?.takeIf { walletState.summary != null }?.let {
+            boosts.openBoosts()
+            manualSheet.open(it, boosts.state.value.amountSats.text, PlaybackCenter.autoBoost.manualOverrideTargets(it))
+        }
+    }
     val savedFilter = remember(context) { SavedFilterStore.create(context) }
     val savedFilterText by savedFilter.text.collectAsState()
     lateinit var libraryContent: LibraryContent
@@ -290,11 +298,11 @@ fun AppFrame(
                                 NavDisplay(entries = entries, onBack = onBack, modifier = Modifier.fillMaxSize())
                                 undoPill(Modifier.align(Alignment.BottomCenter))
                             }
-                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, mainAction, stationSource)
+                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, mainAction, stationSource, walletState.summary != null && manualTarget != null, openBoost)
                         }
                     }
                     Layer.Player -> Box(Modifier.fillMaxSize()) {
-                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true })
+                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost)
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }
@@ -305,6 +313,13 @@ fun AppFrame(
     CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent,
         LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid }) {
         NavDisplay(entries = outerEntries, onBack = onBack)
+        manualSheet.state?.let { sheet ->
+            BoostSheet(sheet, PlaybackCenter.autoBoost, boosts, { manualSheet.close() }, {
+                manualSheet.close()
+                boosts.openAutoBoost()
+                nav = nav.closePlayer().copy(selected = Destination.Settings).push(Page.AutoBoost)
+            }, { manualSheet.send(PlaybackCenter.autoBoost) })
+        }
         BoostOverrideSheet(boosts)
         PlaylistPicker(libraryContent) { nav = nav.push(it) }
         if (nav.playerOpen && upNextOpen) UpNextSheet(queue, { upNextOpen = false }, { event ->

@@ -175,3 +175,59 @@ cd build/gate-tree && MUSICINDEX_LIB=$HOME/build/musicindex-lib MUSICINDEX_ASSET
    5 part 2. The iPhone retry sends the parts of one history entry again (`BoostModel.swift:640-715`), and the
    history is slice 6 (orchestrator choice of 2026-12-12 in the plan). `boostRetrySpentSats` goes to slice 6 with
    it.
+
+## Result
+
+Steps 1 to 7 are implemented. The binding uses musicindex-lib `91002a4fe49644d964c90310cbadbea2c626baaf`.
+The sheet keeps its target and field text through a configuration change.
+Manual payments use the payer runner with the action `boost`.
+The daily limit does not stop manual payments. The limit store records the spent sats from the binding.
+
+The new tests cover the manual target, preview, payment action, reservation, limit record, missing wallet and cancellation.
+They also cover amount checks, message length, duplicate sends, the fixed target, row sequence, row expansion and button states.
+A Robolectric test checks the text that **Copy** puts on the system clipboard.
+
+The gate passed in `build/gate-tree`: 370 tests, with 9 new tests and no failures, errors or skips.
+The main session then removed the test of the pin value, because each pin change breaks it. 369 tests remain.
+The build and Android lint passed. The gate log is `build/wallet-009-verified.log`.
+Gradle stopped after each build.
+
+The arithmetic inspection found only sats reservations and bar geometry in the new production code.
+The binding gives the payment amounts, fractions, percentages and number texts.
+The emulator checks remain open. No adb command ran. The emulator did not stop.
+
+No commit was made. The `.git` folder was not changed.
+
+Changed files:
+
+- `AGENTS.md`
+- `scripts/build-musicindex-ffi.sh`
+- `app/src/main/java/org/rainbrook/rainbrook/boost/AutoBoostModel.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/AppFrame.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/AutoBoostHeart.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/BoostRoutes.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/BoostSheet.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/MiniPlayer.kt`
+- `app/src/main/java/org/rainbrook/rainbrook/ui/PlayerScreen.kt`
+- `app/src/main/res/values/strings.xml`
+- `app/src/test/java/org/rainbrook/rainbrook/boost/AutoBoostModelTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/ui/BoostSheetStateTest.kt`
+- `app/src/test/java/org/rainbrook/rainbrook/ui/ManualBoostSemanticsTest.kt`
+- `docs/tasks/wallet-task-009.md`
+
+## Review
+
+An independent review (gpt-6-astra, high) gave four findings. The main session corrected three:
+
+1. The sheet sent the payment in `viewModelScope`. When the activity closed during a payment, the reservation went
+   away but no spent sats were recorded. The send now runs in the scope of `AutoBoostModel`.
+2. The override rows gave the song title as the name of each override. The release row now uses the album, and the
+   station row uses the station name. The test `manualOverrideRowsNameTheAlbumAndTheStation` checks the names.
+3. The heart merged the text of its amount with its state description. The heart again uses
+   `clearAndSetSemantics`, with the button role and the tap action in it.
+
+Open: a sheet can stay open while eight other payloads arrive. Its target then has no payload in the pairing cache,
+and **Send** gives the skip text. The iPhone code has the same behavior (`BoostModel.swift:505-555`). This is
+not corrected here.
+
+The gate passed after the corrections: 370 tests, with no failures, errors or skips.

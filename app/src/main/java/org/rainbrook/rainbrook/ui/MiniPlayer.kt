@@ -12,6 +12,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +38,7 @@ fun MainControl(state: PlayerScreenView, onMainAction: () -> Unit) {
 }
 
 @Composable
-fun MiniPlayer(station: String, state: PlayerScreenView, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true) {
+fun MiniPlayer(station: String, state: PlayerScreenView, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true, boostEnabled: Boolean = false, onBoost: () -> Unit = {}) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -49,6 +52,7 @@ fun MiniPlayer(station: String, state: PlayerScreenView, track: ShownTrack?, onO
                     track?.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
+            MiniBoostButton(boostEnabled, onBoost)
             MainControl(state, onMainAction)
         }
     }
@@ -65,4 +69,12 @@ fun controlIcon(control: MainControl): Int = when (control) {
     MainControl.PLAY -> R.drawable.play_arrow_fill1
     MainControl.PAUSE -> R.drawable.pause_fill1
     MainControl.STOP -> R.drawable.stop_fill1
+}
+
+@Composable
+fun MiniBoostButton(enabled: Boolean, onBoost: () -> Unit) {
+    val label = stringResource(R.string.boost)
+    TextButton(onClick = onBoost, enabled = enabled, modifier = Modifier.semantics { contentDescription = label }) {
+        Text(label)
+    }
 }

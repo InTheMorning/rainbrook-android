@@ -59,7 +59,7 @@ import org.rainbrook.rainbrook.relay.ShownTrack
 fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, onClose: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true,
     source: TransportSource, duration: Double?, mediaId: String?, onSeek: (Double) -> Unit,
     onPrevious: () -> Unit, onNext: () -> Unit,
-    hasCurrent: Boolean, onUpNext: () -> Unit,
+    hasCurrent: Boolean, onUpNext: () -> Unit, onBoost: () -> Unit = {},
 ) {
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
@@ -174,7 +174,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        AutoBoostHeart(stationSource)
+                        AutoBoostHeart(stationSource, onBoost)
                     }
                 }
                 if (compact) {

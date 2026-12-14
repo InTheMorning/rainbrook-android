@@ -212,4 +212,10 @@
     <string name="boost_override_menu">Auto-boost: %1$s</string>
     <string name="boost">Boost</string>
     <string name="last_boost">Last boost</string>
+    <string name="amount">Amount</string>
+    <string name="message">Message</string>
+    <string name="payments">Payments</string>
+    <string name="auto_boost_settings">Auto-boost settings</string>
+    <string name="fee">fee</string>
+    <string name="copy">Copy</string>
 </resources>

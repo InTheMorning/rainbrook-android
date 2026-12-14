@@ -41,6 +41,60 @@ class AutoBoostModel(
     private var reduceMotion = false
     var newestDecision: BoostDecision? = null
         private set
+    private val mutableManualTarget = MutableStateFlow<ManualBoostTarget?>(null)
+    val manualTarget = mutableManualTarget.asStateFlow()
+
+    fun manualPreview(target: ManualBoostTarget?, amountSats: Long): ManualBoostPreview =
+        when (val decision = boostDecideManual(amountSats, target, pairing)) {
+            is BoostDecision.Pay -> boostManualPreview(amountSats, decision.payload.destinations)
+            is BoostDecision.Skip -> boostManualPreview(0, emptyList())
+        }
+
+    /** The override rows of the boost sheet, each with the name that the override sheet shows. */
+    fun manualOverrideTargets(target: ManualBoostTarget): List<Pair<BoostOverrideTarget, String>> {
+        val decision = boostDecideManual(settings.amountSats, target, pairing)
+        val title = when (target) {
+            is ManualBoostTarget.Station -> target.track.title
+            is ManualBoostTarget.OnDemand -> target.title
+        }
+        val album = (target as? ManualBoostTarget.Station)?.track?.album
+        return listOfNotNull(
+            (decision as? BoostDecision.Pay)?.payload?.feedGuid?.let { BoostOverrideTarget.Release(it) to (album ?: title) },
+            stationId()?.let { BoostOverrideTarget.Station(it) to (stationName() ?: title) },
+        )
+    }
+
+    /** Runs a manual send in the scope of this model, so that a closed activity does not stop a payment. */
+    fun launchManual(block: suspend () -> Unit) {
+        scope.launch { block() }
+    }
+
+    suspend fun sendManualBoost(target: ManualBoostTarget?, amountSats: Long, message: String): String {
+        val decision = boostDecideManual(amountSats, target, pairing)
+        if (decision is BoostDecision.Skip) return boostSkipText(decision.reason) ?: "No boost. No V4V track plays."
+        decision as BoostDecision.Pay
+        reservedSats += amountSats
+        logger("Manual boost started: $amountSats sats, ${decision.parts.size} parts")
+        try {
+            val uri = walletText()
+            val text = if (uri == null) boostNoWalletText() else {
+                mutablePulseCount.value += 1
+                val sender = BoostSender(message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostAppName(settings.appName))
+                val context = BoostContext(BoostAction.BOOST, UUID.randomUUID().toString(), stationName())
+                val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amountSats, sender, context), uri)
+                val counts = boostResultSummary(parts)
+                boostSpentSats(counts).takeIf { it > 0 }?.let { limits.record(it) }
+                boostStatusText(counts)
+            }
+            mutableStatus.value = text
+            return text
+        } finally {
+            reservedSats -= amountSats
+            logger("Manual boost done")
+            refresh()
+        }
+    }
+
     private val mutableHeart = MutableStateFlow(stationHeart(false))
     val heart = mutableHeart.asStateFlow()
 
@@ -156,6 +210,8 @@ class AutoBoostModel(
     }
 
     fun refresh() {
+        mutableManualTarget.value = currentTrack?.takeIf { pairing.manualPayload(it, currentValueEnded) != null }
+            ?.let { ManualBoostTarget.Station(it) }
         val id = trigger.running()?.id
         if (id != null && id != shownPlayId) heartMark.playStarted(id)
         shownPlayId = id
