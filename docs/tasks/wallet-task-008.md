@@ -265,3 +265,35 @@ The main session wrote this change after lib `537e64b`. The pin moved from `e390
 - `BoostSettingsStoreTest.recordAddsSpentSatsAndANewDayStartsAgain` proves the store write. The test
   `AutoBoostModelTest.eachSendAddsOnePulseAndSuccessUsesLibStatus` proves the spent sats of two paid boosts.
   `paymentReservesBeforeAnswerAndReleasesAfterFailure` proves that failed parts record 0 sats.
+
+### The skip text
+
+Commit `d012fb1` sets the skip text for the amounts "never" and "not permitted" while auto-boost is on, as the iPhone
+code does (`BoostModel.swift:258-264`). The test `outOfScopeAmountSetsSkipTextOnlyWhenEnabled` proves it.
+
+Correction to the reason in that commit: walk 1 read only logcat. The boost model writes its log lines to the
+playback log of the app (`PlaybackCenter.log`), not to logcat. Thus walk 1 does not prove that the app made no
+decision. Walk 1 deleted its data disk, so its playback log is lost. The correction stays, because the iPhone code
+and the test give its reason.
+
+### The emulator walk
+
+The main session did walk 2 on 2026-12-13, from 21:46 to 22:10 EST. It used the APK of `d012fb1` at lib `537e64b`,
+the test wallet and **HeyCitizen Test Radio**. Auto-boost was on with 100 sats and a minimum play time of 60 s.
+
+- The playback log of the app has two auto-boosts. The first is at 03:02:18 UTC, with 100 sats and 5 parts, at the
+  change from "Hand In Box" to the next relay song. The second is at 03:05:52 UTC, with 100 sats and 4 parts. Each
+  one gives "0 paid, 0 unknown", because the test wallet has no real relay.
+- The ICY text stayed "Homegrown Hits - Episode 159" during the full walk. The relay track changes gave the boost
+  moments.
+
+The main session saw these results. A person did not check them yet.
+
+1. Visual criterion 1: the frames of the screen recording at the first boost show a full heart, then an empty heart,
+   then one larger frame. That frame is the pulse.
+2. Visual criterion 2: from the pulse frame, the heart shows the red mark. The mark stays while the next song fills
+   the heart.
+3. Visual criterion 3: the Boosts screen shows the group **Last boost** with "The boost failed. No payment was sent."
+
+The screenshots, the frame tile, the recording and the playback log are in
+`~/build/musicindex-research/check-apks/rainbrook-android-wallet8-shots/`.
