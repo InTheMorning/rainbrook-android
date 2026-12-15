@@ -217,3 +217,9 @@ The results of the acceptance criteria:
 
 The local build does not prove that the F-Droid server has AGP 9.5.3, Gradle 9.9.3, build-tools 37.0.0 and NDK 30.
 The server build after the merge request to fdroiddata gives that proof.
+
+The operator changed the application ID to `org.musicindex.rainbrook` on 2026-12-15 (ADR 0001 R-ANDROID-3). The
+recipe file is now `scripts/fdroid/org.musicindex.rainbrook.yml`. The test build ran again from commit `587eeab`:
+`fdroid lint`, the source scan, the build and the APK scan passed. `aapt2 dump badging` of
+`build/fdroid/data/unsigned/org.musicindex.rainbrook_1.apk` shows `package: name='org.musicindex.rainbrook'`,
+version code 1.
