@@ -34,7 +34,7 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxSize().keyboardPadding()) {
             TopAppBar(title = { Text(stringResource(if (id == null) R.string.add_station else R.string.edit_station)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
