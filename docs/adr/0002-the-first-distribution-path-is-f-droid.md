@@ -7,6 +7,7 @@
 - Bar: opposite choice by mistake. An agent can add one dependency on Google Play Services or Firebase
   and stop the inclusion of the app in F-Droid.
 - Revised: 2026-12-10. The list of dependencies in §Consequences names the libraries of the cover loader.
+- Revised: 2026-12-15. The operator selected the F-Droid key (R-FDROID-4). Task fdroid-001 closed open items 2 and 4.
 - Closes: ADR 0001 §What This Record Leaves Open, item 1.
 - Source: the F-Droid pages `https://f-droid.org/docs/Inclusion_Policy/`, `https://f-droid.org/docs/Anti-Features/`
   and `https://f-droid.org/docs/Reproducible_Builds/`, read on 2026-12-07.
@@ -55,6 +56,14 @@ repository, for example Maven Central or the Google Maven repository, or the bui
 A release APK builds from two published sources: this repository, and musicindex-lib at the revision in
 `scripts/build-musicindex-ffi.sh`. Git holds no built library (ADR 0001 R-ANDROID-8 item 3).
 
+### R-FDROID-4: F-Droid signs the release
+
+F-Droid signs the release APK with its own key. The project keeps no release key, and the release does not need a
+reproducible build. Operator choice of 2026-12-15.
+
+A change to a developer key after the first release makes each user remove the app and install it again. Thus a
+change of this rule needs a subsequent decision before the first release with the new key.
+
 ### Durable And Situational Rules
 
 Each rule of this record is situational. Each rule follows from the selection of F-Droid on 2026-12-07.
@@ -68,18 +77,15 @@ The F-Droid build server is the full check of R-FDROID-2 and R-FDROID-3. It runs
 
 ## What This Record Leaves Open
 
-1. The signing key of a release build. The operator selects it at a subsequent time, before the first release.
-   - The F-Droid pages do not name the default key. For an APK with the signature of the developer, the
-     Reproducible Builds page says "Publishing only takes place if there is a proper match".
-   - Inference: F-Droid signs the app with its own key, unless the build is reproducible.
-   - Android does not install an update with a different signature over the installed app. Thus a change from the
-     F-Droid key to the developer key after the first release makes each user remove the app and install it again.
-2. The build recipe in fdroiddata. A subsequent task writes it. Inference: the recipe gets musicindex-lib as a
-   srclib and installs the Rust toolchain and cargo-ndk before the build.
+1. Closed on 2026-12-15. R-FDROID-4 gives the signing key.
+2. Closed on 2026-12-15. Task fdroid-001 wrote the draft recipe in `scripts/fdroid/`. The recipe gets
+   musicindex-lib as a srclib, installs Rust 1.99.1 and cargo-ndk when they are missing, and builds the native
+   library in the `build` phase.
 3. The anti-feature `NonFreeNet`. F-Droid applies it to an app that "promotes or depends entirely on a non-free
    network service". The app depends on `api.musicindex.org`. The label depends on the license of that service. The
    fdroiddata review decides it.
-4. The file `gradle/wrapper/gradle-wrapper.jar`. The three F-Droid pages do not give a rule for it.
+4. Closed on 2026-12-15. The source scan of `fdroid build` removes `gradle/wrapper/gradle-wrapper.jar` from its
+   source copy and does not stop the build (task fdroid-001 §Result).
 
 ## Alternatives Considered
 

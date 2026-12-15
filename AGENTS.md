@@ -90,7 +90,7 @@ R-ANDROID-3).
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
   Firebase (ADR 0002 R-FDROID-2). The release APK has no dependency metadata block. The draft F-Droid recipe is in
   `scripts/fdroid/`, and `scripts/fdroid-test-build.sh` runs it on the host with fdroidserver (task fdroid-001).
-  The signing key is open.
+  F-Droid signs the release with its own key (ADR 0002 R-FDROID-4).
 - The package `cover` has the one cover loader, `CoverLoader`, made with Coil. Each screen and the system controls load
   covers through it. It has a memory cache and a disk cache in `cacheDir/covers`.
 - Each `Cover` has its source: index, private feed or relay. An unknown source is a private feed.
