@@ -1,0 +1,10 @@
+Rainbrook plays music from open music feeds and live radio stations.
+
+* Search the musicindex.org catalog of independent music.
+* Keep releases, artists and playlists in your library.
+* Listen to live stations and live shows.
+* Connect a Lightning wallet with Nostr Wallet Connect.
+* Send a boost to the artists of a song. Each recipient gets the share that the feed gives.
+* Turn on auto-boost to pay a small amount for each song that you hear, with a daily limit.
+
+Rainbrook reads its catalog from api.musicindex.org.

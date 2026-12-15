@@ -28,6 +28,12 @@ val writeReleaseDependencies = tasks.register("writeReleaseDependencies") {
 }
 
 android {
+    // ADR 0002 R-FDROID-2: omit the dependency metadata block.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     namespace = "org.rainbrook.rainbrook"
     // ADR 0001 R-ANDROID-4.
     buildToolsVersion = "37.0.0"
