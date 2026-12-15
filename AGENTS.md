@@ -88,7 +88,9 @@ R-ANDROID-3).
   waits for the first read of the Live tab, the queue item shows. The orchestrator selected the result for a deleted
   station and for a live item that is not live now on 2026-12-12. That selection is open for the operator.
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
-  Firebase (ADR 0002 R-FDROID-2). The signing key and the F-Droid build recipe are open.
+  Firebase (ADR 0002 R-FDROID-2). The release APK has no dependency metadata block. The draft F-Droid recipe is in
+  `scripts/fdroid/`, and `scripts/fdroid-test-build.sh` runs it on the host with fdroidserver (task fdroid-001).
+  The signing key is open.
 - The package `cover` has the one cover loader, `CoverLoader`, made with Coil. Each screen and the system controls load
   covers through it. It has a memory cache and a disk cache in `cacheDir/covers`.
 - Each `Cover` has its source: index, private feed or relay. An unknown source is a private feed.

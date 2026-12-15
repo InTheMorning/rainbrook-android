@@ -181,3 +181,39 @@ scripts/fdroid-test-build.sh
 
 1. Task writer choice: the recipe is in `scripts/fdroid/`, because the test script reads it and it is not a document.
 2. Task writer choice: the test build runs on the host, because this machine has no Docker daemon.
+
+## Result
+
+Status: steps 1 to 4 are done. The operator check of the store text and the icon is open.
+
+ChatGPT (`gpt-6.1-sol`, effort `medium`) wrote the files of steps 1 to 4. The main session made these corrections:
+
+1. `IssueTracker` ends in `/issues`, because `fdroid lint` requires it.
+2. The recipe builds the native library in `build` and not in `prebuild`. The F-Droid source scan runs after
+   `prebuild`, and the built libraries would stop it.
+3. The recipe installs rustup, Rust 1.99.1 and cargo-ndk only when they are not installed. Thus the same recipe
+   operates on the F-Droid server and on a host with these tools.
+4. The test script clones the source into `build/org.rainbrook.rainbrook` before `fdroid build`. fdroidserver 2.4.6
+   reads the commit date of that folder before it clones the source, and stops with a `TypeError` without it.
+5. The test script sets `gradle` to the wrapper of this checkout. The PyPI package of fdroidserver has no
+   `gradlew-fdroid`, and `fdroid build` removes the wrapper of the source copy.
+6. The test script sets `cachedir` to `build/fdroid/cache`, and runs Gradle with the in-process Kotlin compiler.
+   The sandbox of this machine makes the home cache folder read-only and stops the Kotlin daemon.
+
+The results of the acceptance criteria:
+
+1. Mechanical 1: `scripts/check.sh` passed with the change of step 1.
+2. Mechanical 2: `fdroid lint org.rainbrook.rainbrook` gave no error.
+3. Mechanical 3: `scripts/fdroid-test-build.sh` ended with exit code 0. It built
+   `build/fdroid/data/unsigned/org.rainbrook.rainbrook_1.apk` from commit `e67ce0a`, with version code 1, version
+   name 0.1.0 and minimum SDK 26. The APK has the ABIs `arm64-v8a` and `x86_64` only.
+4. Mechanical 4: the source scan of `fdroid build` gave no problem. It removed `gradle/wrapper/gradle-wrapper.jar`
+   from its source copy with the message "Removing gradle-wrapper.jar at gradle/wrapper/gradle-wrapper.jar". Thus
+   the file does not stop the build.
+5. Mechanical 5: `fdroid scanner --exit-code` on the APK ran the check "Scanning APK for extra signing blocks" and
+   the check for known non-free classes. Both gave no problem.
+6. Mechanical 6: step 1 changes no dependency. The release dependency report has the same libraries.
+7. Visual 1: open. The operator reads the store text and the icon.
+
+The local build does not prove that the F-Droid server has AGP 9.5.3, Gradle 9.9.3, build-tools 37.0.0 and NDK 30.
+The server build after the merge request to fdroiddata gives that proof.

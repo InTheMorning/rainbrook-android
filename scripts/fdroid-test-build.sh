@@ -48,6 +48,11 @@ srclib["Repo"] = lib
 config = {
     "sdk_path": str(Path(sdk).resolve()),
     "build_server_always": False,
+    # The scanner keeps its signature files here, in build/, and not in the cache folder of the home folder.
+    "cachedir": str(data.parent / "cache"),
+    # The PyPI package of fdroidserver has no gradlew-fdroid, and fdroid build removes the wrapper of the source copy.
+    # The wrapper of this checkout starts the same Gradle version as gradlew-fdroid on the F-Droid server.
+    "gradle": str(root / "gradlew"),
     "categories": ["Multimedia"],
 }
 for path, content in (
@@ -70,8 +75,12 @@ stop_gradle() {
 
 phase="Correct the build error with the F-Droid log, then run this script again."
 trap stop_gradle EXIT
+# fdroidserver 2.4.6 reads the commit date of build/<appid> before it clones the source. Thus a first run without the
+# folder stops with a TypeError. Clone the source before the build.
+[ -d "build/$appid" ] || git clone -q "$root" "build/$appid"
 # The host build is the default. The -l flag selects the latest version. fdroid build scans the source before it builds.
-fdroid build -v -l "$appid:1"
+# The sandbox of this machine stops the Kotlin daemon. The in-process compiler gives the same result.
+env 'ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process' fdroid build -v -l "$appid:1"
 stop_gradle
 trap - EXIT
 

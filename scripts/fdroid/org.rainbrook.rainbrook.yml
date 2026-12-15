@@ -21,7 +21,7 @@ Builds:
     prebuild:
       - command -v rustup >/dev/null || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
       - export PATH="$HOME/.cargo/bin:$PATH"
-      - rustup toolchain install 1.99.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+      - test "$(rustup +1.99.1 target list --installed 2>/dev/null | grep -c -- -linux-android)" = 2 || rustup toolchain install 1.99.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
       - cargo ndk --version >/dev/null 2>&1 || cargo +1.99.1 install cargo-ndk --version 4.1.2 --locked
     build:
       - export PATH="$HOME/.cargo/bin:$PATH"
