@@ -3,7 +3,7 @@
 Date: 2026-12-15. The owner is ADR 0002 (the first distribution path is F-Droid), with R-FDROID-2 and R-FDROID-3.
 ADR 0001 R-ANDROID-3 gives the application ID, and R-ANDROID-5 gives the ABIs.
 
-Status: open.
+Status: done on 2026-12-15.
 
 Terms:
 
@@ -184,7 +184,7 @@ scripts/fdroid-test-build.sh
 
 ## Result
 
-Status: steps 1 to 4 are done. The operator check of the store text and the icon is open.
+Status: done.
 
 ChatGPT (`gpt-6.1-sol`, effort `medium`) wrote the files of steps 1 to 4. The main session made these corrections:
 
@@ -213,7 +213,7 @@ The results of the acceptance criteria:
 5. Mechanical 5: `fdroid scanner --exit-code` on the APK ran the check "Scanning APK for extra signing blocks" and
    the check for known non-free classes. Both gave no problem.
 6. Mechanical 6: step 1 changes no dependency. The release dependency report has the same libraries.
-7. Visual 1: open. The operator reads the store text and the icon.
+7. Visual 1: met. The operator accepted the store text and the icon on 2026-12-15.
 
 The local build does not prove that the F-Droid server has AGP 9.5.3, Gradle 9.9.3, build-tools 37.0.0 and NDK 30.
 The server build after the merge request to fdroiddata gives that proof.
