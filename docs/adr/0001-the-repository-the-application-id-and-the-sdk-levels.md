@@ -6,6 +6,8 @@
 - Date: 2026-12-06
 - Revised: 2026-12-06. R-ANDROID-8 and the binding step of R-ANDROID-7 came with the Kotlin binding.
 - Revised: 2026-12-07. The operator closed open item 2, the app icon. ADR 0002 closed open item 1.
+- Revised: 2026-12-15. Operator choice: the application ID is `org.musicindex.rainbrook` (R-ANDROID-3). The Kotlin
+  package stays `org.rainbrook.rainbrook`.
 - Changed by: [ADR 0003](archive/0003-the-navigation-the-player-and-the-back-behavior.md)
 - Changed by: [ADR 0004](0004-design-b-the-tabs-the-library-and-the-back-behavior.md)
 - Owner: operator
@@ -42,10 +44,14 @@ The display name of the app is Rainbrook, the same as the iPhone app (Rainbrook 
 
 ### R-ANDROID-3: The application ID
 
-1. The application ID and the Kotlin package are `org.rainbrook.rainbrook`.
-2. The operator owns the domain `rainbrook.org`.
-3. The ID uses only lower case. The iPhone bundle ID `org.rainbrook.Rainbrook` has an upper case letter, and the
+1. The application ID is `org.musicindex.rainbrook`. Operator choice of 2026-12-15, before the first release.
+2. The Kotlin package and the Gradle `namespace` are `org.rainbrook.rainbrook`. Android lets them differ from the
+   application ID, and a package rename changes each source file for no result that a user sees.
+3. The operator owns the domains `musicindex.org` and `rainbrook.org`.
+4. The ID uses only lower case. The iPhone bundle ID `org.rainbrook.Rainbrook` has an upper case letter, and the
    Android convention for a package name is lower case.
+5. Android treats a different application ID as a different app. Thus a change of the ID after the first release
+   makes each user install the app again, and needs a subsequent decision.
 
 ### R-ANDROID-4: The SDK levels
 
@@ -95,8 +101,8 @@ Each rule of this record is situational. Each rule gives one choice of 2026-12-0
 
 Mechanical:
 
-- R-ANDROID-3: `aapt2 dump badging` of the debug APK shows `package: name='org.rainbrook.rainbrook'`. The report
-  of the first commits gives the result. No gate step checks it, because no incident broke it.
+- R-ANDROID-3: `aapt2 dump badging` of the APK shows `package: name='org.musicindex.rainbrook'`. Task fdroid-001
+  §Result records the check. No gate step checks it, because no incident broke it.
 - R-ANDROID-4 and R-ANDROID-6: `scripts/check.sh` builds the app with these values.
 - R-ANDROID-5: `unzip -l` of the debug APK shows `lib/arm64-v8a/` and `lib/x86_64/`. The report of the binding
   commit gives the result.

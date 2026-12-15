@@ -45,7 +45,7 @@ android {
 
     defaultConfig {
         // ADR 0001 R-ANDROID-3.
-        applicationId = "org.rainbrook.rainbrook"
+        applicationId = "org.musicindex.rainbrook"
         minSdk = 26
         targetSdk = 37
         versionCode = 1

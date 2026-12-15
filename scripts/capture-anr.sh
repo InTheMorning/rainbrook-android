@@ -10,7 +10,7 @@ set -euo pipefail
 
 [ $# -eq 1 ] || { echo "usage: scripts/capture-anr.sh OUTPUT-FOLDER" >&2; exit 2; }
 out="$1"
-app="org.rainbrook.rainbrook"
+app="org.musicindex.rainbrook"
 mkdir -p "$out"
 [ -z "$(ls -A "$out")" ] || { echo "error: $out is not empty. Give a new folder, so that no evidence is lost." >&2; exit 1; }
 [ "$(adb get-state 2>/dev/null)" = device ] || { echo "error: adb finds no device, or more than one. Set ANDROID_SERIAL." >&2; exit 1; }

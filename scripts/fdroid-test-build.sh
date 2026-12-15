@@ -7,7 +7,7 @@ work="$root/build/fdroid"
 venv="$work/venv"
 data="$work/data"
 lib="${MUSICINDEX_LIB:-$root/../musicindex-lib}"
-appid=org.rainbrook.rainbrook
+appid=org.musicindex.rainbrook
 phase="Read the error output. Correct the paths and install the required tools."
 
 fail() {
@@ -40,7 +40,7 @@ import yaml
 
 root, lib, data, sdk, commit = sys.argv[1:]
 root, data = Path(root), Path(data)
-recipe = yaml.safe_load((root / "scripts/fdroid/org.rainbrook.rainbrook.yml").read_text())
+recipe = yaml.safe_load((root / "scripts/fdroid/org.musicindex.rainbrook.yml").read_text())
 recipe["Repo"] = str(root)
 recipe["Builds"][0]["commit"] = commit
 srclib = yaml.safe_load((root / "scripts/fdroid/srclibs/musicindex-lib.yml").read_text())
@@ -57,7 +57,7 @@ config = {
 }
 for path, content in (
     (data / "config.yml", config),
-    (data / "metadata/org.rainbrook.rainbrook.yml", recipe),
+    (data / "metadata/org.musicindex.rainbrook.yml", recipe),
     (data / "srclibs/musicindex-lib.yml", srclib),
 ):
     path.write_text(yaml.safe_dump(content, sort_keys=False))

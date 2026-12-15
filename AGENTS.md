@@ -6,8 +6,8 @@ Rainbrook for Android is the Android app of Rainbrook, a streaming and music cli
 Jetpack Compose and Media3. The iPhone app at `~/build/xcode/rainbrook` is its example. The `project-baseline`
 skill, section "Rainbrook Is The Example Client App", owns this rule.
 
-The app name is Rainbrook, with the application ID `org.rainbrook.rainbrook` (ADR 0001 R-ANDROID-2 and
-R-ANDROID-3).
+The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` and the Kotlin package
+`org.rainbrook.rainbrook` (ADR 0001 R-ANDROID-2 and R-ANDROID-3).
 
 ## The Present Work
 
