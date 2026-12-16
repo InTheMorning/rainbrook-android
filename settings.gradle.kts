@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "rainbrook-android"
 include(":app")
+include(":baselineprofile")
