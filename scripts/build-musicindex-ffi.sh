@@ -44,13 +44,18 @@ the Rust toolchain $toolchain has no $target. Run 'rustup target add --toolchain
 script again."
 done
 
+# F-Droid reproducible builds: the library must not contain the CARGO_HOME path. The registry sources are under
+# that path, and the path is different on each build machine.
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$cargo_home=/cargo"
+
 stamp="$out/revision"
 # The UniFFI options of the binding. A change of the file builds the binding again.
 config="$(cd "$(dirname "$0")" && pwd)/uniffi-android.toml"
 config_hash="$(sha256sum "$config" | cut -d' ' -f1)"
 # The case files that the unit tests read. A change of the list copies the files again.
 case_files="api/cases/boost/song-record-cases.json relay-client/cases/live-value-cases.json api/cases/boost/override-cases.json api/cases/boost/settings-cases.json api/cases/boost/limit-cases.json api/cases/pill-cases.json api/cases/letter-rail-cases.json api/cases/recent-tracks-cases.json api/cases/artist-browse-cases.json api/cases/feed-page-cases.json value/cases/amounts.json stream/cases/hls-cases.json nwc/cases/nwc-cases.json api/cases/search-list-cases.json api/cases/recent-feeds-cases.json api/cases/artist-names-cases.json api/cases/node-options-cases.json api/cases/library-cases.json api/cases/library-list-cases.json api/cases/library-public-cases.json api/cases/library-read-add-cases.json api/cases/library-track-cases.json api/cases/library/iphone-library-current.json api/cases/library/iphone-library-before-2026-12-07.json api/cases/library/iphone-follows.json api/cases/player/queue/iphone-queue.json api/cases/player/queue/iphone-queue-no-context-title.json api/cases/library/iphone-playlists-current.json api/cases/library/iphone-library-private.json"
-if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$commit $config_hash $case_files" ]; then
+if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$commit $config_hash $RUSTFLAGS $case_files" ]; then
     echo "musicindex-ffi at $commit is already built."
     exit 0
 fi
@@ -91,5 +96,5 @@ cp -R "$gen" "$out/kotlin"
 for case_file in $case_files; do
     cp "$src/$case_file" "$out/cases/"
 done
-echo "$commit $config_hash $case_files" > "$stamp"
+echo "$commit $config_hash $RUSTFLAGS $case_files" > "$stamp"
 echo "==> $out (musicindex-lib $commit)"
