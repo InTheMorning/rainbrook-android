@@ -89,7 +89,7 @@ class AutoBoostModel(
             val uri = walletText()
             val text = if (uri == null) boostNoWalletText() else {
                 mutablePulseCount.value += 1
-                val sender = BoostSender(message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostAppName(settings.appName))
+                val sender = BoostSender(message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
                 val context = BoostContext(BoostAction.BOOST, UUID.randomUUID().toString(), stationName())
                 val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amountSats, sender, context), uri)
                 val counts = boostResultSummary(parts)
@@ -177,7 +177,7 @@ class AutoBoostModel(
                 reservedSats += amount.sats
                 logger("Boost started: ${amount.sats} sats, ${decision.parts.size} parts")
                 val playId = candidateId
-                val sender = BoostSender(settings.message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostAppName(settings.appName))
+                val sender = BoostSender(settings.message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
                 val context = BoostContext(BoostAction.AUTO, UUID.randomUUID().toString(), stationName())
                 scope.launch {
                     try {

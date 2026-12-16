@@ -11,7 +11,6 @@ internal class FakeSettings : BoostSettingsStorage {
     override var amountSats = boostStoredAmountSats(null)
     override var message = ""
     override var senderName = ""
-    override var appName = boostStoredAppName(null)
     override var minimumPlaySeconds = boostStoredMinimumPlaySeconds(null)
     override var stationsAndLiveItems = boostSettingsConstants().defaultStationsAndLiveItems
     override var oncePerSongEachDay = boostSettingsConstants().defaultOncePerSongEachDay
@@ -49,12 +48,17 @@ internal fun caseSteps(subject: String): List<JSONObject> {
 }
 
 class BoostSettingsModelTest {
+    @Test fun modelAndStateHaveNoAppNameMember() {
+        assertFalse(BoostSettingsModel::class.members.any { it.name == "appName" })
+        assertFalse(BoostSettingsState::class.members.any { it.name == "appName" })
+    }
+
     @Test fun modelReplaysEveryFieldEditOfTheSettingsCases() {
         var count = 0
         caseSteps("settings").forEach { step ->
             val e = step.getJSONObject("event")
             val op = e.getString("op")
-            if (op !in listOf("edit_amount", "edit_minimum_play_seconds", "edit_message", "edit_sender_name", "edit_app_name", "edit_daily_limit")) return@forEach
+            if (op !in listOf("edit_amount", "edit_minimum_play_seconds", "edit_message", "edit_sender_name", "edit_daily_limit")) return@forEach
             val settings = FakeSettings()
             val limits = FakeLimit()
             if (op == "edit_amount") settings.amountSats = e.getLong("stored")
@@ -66,7 +70,6 @@ class BoostSettingsModelTest {
                 "edit_minimum_play_seconds" -> settings.minimumPlaySeconds
                 "edit_message" -> settings.message
                 "edit_sender_name" -> settings.senderName
-                "edit_app_name" -> settings.appName
                 else -> limits.daily
             }
             val text = e.getString("text")
@@ -75,7 +78,6 @@ class BoostSettingsModelTest {
                 "edit_minimum_play_seconds" -> { model.editMinimumPlaySeconds(text); model.commitMinimumPlaySeconds(); model.state.value.minimumPlaySeconds }
                 "edit_message" -> { model.editMessage(text); model.state.value.message }
                 "edit_sender_name" -> { model.editSenderName(text); model.state.value.senderName }
-                "edit_app_name" -> { model.editAppName(text); model.state.value.appName }
                 else -> { model.selectLimit(LimitChoice.Custom); model.editCustomLimit(text); model.commitCustomLimit(); model.state.value.customLimit }
             }
             val actual: Any = when (op) {
@@ -83,7 +85,6 @@ class BoostSettingsModelTest {
                 "edit_minimum_play_seconds" -> settings.minimumPlaySeconds
                 "edit_message" -> settings.message
                 "edit_sender_name" -> settings.senderName
-                "edit_app_name" -> settings.appName
                 else -> limits.daily
             }
             val expected = step.getJSONObject("expected")

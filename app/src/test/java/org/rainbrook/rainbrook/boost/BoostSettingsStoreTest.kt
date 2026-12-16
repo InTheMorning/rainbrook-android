@@ -16,6 +16,13 @@ import uniffi.musicindex_ffi.*
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class BoostSettingsStoreTest {
+    @Test fun constructionRemovesTheStoredAppName() {
+        val prefs = preferences()
+        prefs.edit { putString("rainbrook.autoBoost.appName", "Old client") }
+        BoostSettingsStore(prefs)
+        assertFalse(prefs.contains("rainbrook.autoBoost.appName"))
+    }
+
     private fun preferences() = RuntimeEnvironment.getApplication().getSharedPreferences("boost-test", Context.MODE_PRIVATE)
         .also { it.edit().clear().commit() }
 
@@ -26,7 +33,6 @@ class BoostSettingsStoreTest {
         assertEquals(constants.defaultEnabled, settings.isEnabled)
         assertEquals(boostStoredAmountSats(null), settings.amountSats)
         assertEquals(boostStoredMinimumPlaySeconds(null), settings.minimumPlaySeconds)
-        assertEquals(boostStoredAppName(null), settings.appName)
         assertEquals("", settings.message)
         assertEquals("", settings.senderName)
         assertEquals(constants.defaultStationsAndLiveItems, settings.stationsAndLiveItems)
@@ -46,19 +52,15 @@ class BoostSettingsStoreTest {
         val text = "👩🏽‍🚀".repeat(205)
         settings.message = text
         settings.senderName = text
-        settings.appName = text
         assertEquals(boostCutMessage(text), settings.message)
         assertEquals(boostCutName(text), settings.senderName)
-        assertEquals(boostCutName(text), settings.appName)
-        settings.appName = ""
-        assertEquals(boostStoredAppName(""), BoostSettingsStore(prefs).appName)
     }
 
     @Test fun switchAndFieldWritesSurviveANewStore() {
         val prefs = preferences()
         BoostSettingsStore(prefs).apply {
             isEnabled = true; amountSats = 250; minimumPlaySeconds = 42
-            message = "Hello"; senderName = "Listener"; appName = "Client"
+            message = "Hello"; senderName = "Listener"
             stationsAndLiveItems = false; oncePerSongEachDay = false
             music = false; chapter = true; podcast = true; other = true
         }
@@ -68,7 +70,6 @@ class BoostSettingsStoreTest {
         assertEquals(42L, stored.minimumPlaySeconds)
         assertEquals("Hello", stored.message)
         assertEquals("Listener", stored.senderName)
-        assertEquals("Client", stored.appName)
         assertFalse(stored.stationsAndLiveItems)
         assertFalse(stored.oncePerSongEachDay)
         assertFalse(stored.music)

@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NavStateTest {
+    @Test fun aboutLicenseAndDetailRoutesRestoreAndBackReturnsToEachPage() {
+        val root = NavState().select(Destination.Settings).state
+        val about = root.push(Page.About)
+        val licenses = about.push(Page.Licenses)
+        val detail = licenses.push(Page.LicenseDetail(3))
+        assertEquals(detail, NavState.decode(detail.encode()))
+        assertEquals(licenses, detail.back().state)
+        assertEquals(about, licenses.back().state)
+        assertEquals(root, about.back().state)
+    }
+
     @Test fun privateReleaseRestoresWithoutAnIndexRoute() {
         val state = NavState().select(Destination.Library).state.push(Page.PrivateRelease("stored-feed", "Example show"))
         assertEquals(state, NavState.decode(state.encode()))
@@ -144,8 +155,8 @@ class NavStateTest {
         assertEquals(root, NavState.decode(state.encode()).back().state)
     }
 
-    @Test fun settingsRootHasPlaybackWalletSavedFilterThenDiagnostics() {
-        assertEquals(listOf(Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics), SettingsRows.rows)
+    @Test fun settingsRootEndsWithAboutAfterDiagnostics() {
+        assertEquals(listOf(Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics, Page.About), SettingsRows.rows)
     }
     @Test fun playbackPagesRestoreAndBackReturnsThroughDiagnostics() {
         val root = NavState().select(Destination.Settings).state

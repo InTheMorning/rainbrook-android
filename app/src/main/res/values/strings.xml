@@ -182,7 +182,6 @@
     <string name="boost_message">Boost message</string>
     <string name="boost_from">From</string>
     <string name="boost_your_name">Your name</string>
-    <string name="boost_app_name">App name</string>
     <string name="boost_minimum_play">Minimum play time</string>
     <string name="boost_seconds">seconds</string>
     <string name="boost_once_each_day">Once per song each day</string>
@@ -220,4 +219,13 @@
     <string name="copy">Copy</string>
     <string name="chime_while_connecting">Chime while connecting</string>
     <string name="chime_while_connecting_help">Plays a sound until the stream starts.</string>
+    <string name="about">About</string>
+    <string name="privacy_policy">Privacy Policy</string>
+    <string name="source_code">Source Code</string>
+    <string name="licenses">Licenses</string>
+    <string name="about_footer">Rainbrook is free software under the GNU AGPL 3.0.</string>
+    <string name="boost_text_notice">The artists and podcasters that receive a boost also receive the boost message and your name.</string>
+    <string name="boost_sheet_message_notice">The artists and podcasters that receive this boost also receive the message.</string>
+    <string name="support">Support</string>
+    <string name="licenses_load_error">The licenses could not load. Return to About.</string>
 </resources>

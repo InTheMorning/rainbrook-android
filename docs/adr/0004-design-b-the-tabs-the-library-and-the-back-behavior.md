@@ -10,6 +10,9 @@
 - Owner: operator
 - Changed by: [ADR 0005](0005-the-saved-filter-setting.md)
 - Changed by: [ADR 0008](0008-the-live-tab-has-three-segments-and-stations-from-a-feed.md)
+- Changed by: musicindex ADR 0145 R-ABOUT-1, at
+  `~/build/musicindex/docs/adr/0145-the-about-screen-and-the-boost-text-notice-of-the-phone-apps.md`. R-NAV-7 item 3
+  adds the row **About** after **Diagnostics**.
 - Supersedes: [ADR 0003](archive/0003-the-navigation-the-player-and-the-back-behavior.md). This record restates each
   live rule of ADR 0003 with the destinations of design B. The class line of ADR 0003 tells to supersede it when the
   app gets a different set of top-level destinations.
@@ -141,6 +144,8 @@ form of each item. On Android, the text "on this iPhone" is "on this phone".
    stack (Rainbrook ADR 0040 item 30). That page shows the debug line of `ValueProbe`. The other rows of Rainbrook
    ADR 0040 item 12 come with their screens. The row **Playback** opens the page with **At end of queue**. The
    **Diagnostics** page also has the row **Playback log**, which opens the log of Rainbrook ADR 0022.
+   The last row of the root is **About**, after **Diagnostics**. It opens the **About** page in the **Settings**
+   back stack, and that page opens the **Licenses** page (musicindex ADR 0145 R-ABOUT-1 and R-ABOUT-3).
 4. Light and dark is only a setting (design B item P-10). No screen outside **Settings** has a control for light and
    dark. On 2026-12-09 the app follows the system setting and has no control for it.
 

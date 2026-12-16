@@ -22,7 +22,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `7e6e94352e2046a6781e73ee175757ad249d3f24`.
+  The binding is at musicindex-lib `a992bb304a3a094ba1a85e2be75ee94a56d087f2`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -31,6 +31,16 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0048 items 16 to 18 and 26 to 29, ADR 0039).
   The unit tests read `settings-cases.json`, `limit-cases.json` and `override-cases.json` from the same binding revision.
   The shown value words follow `~/build/musicindex/docs/glossary.md` (musicindex ADR 0087 R-WORD-12).
+
+  **Each boost** has no **App name** field. Each boost sends the fixed name of `boostDefaultAppName`, and the footer
+  tells that the receivers get the message and the name. The boost sheet has a footer below **Message**
+  (musicindex ADR 0145 R-ABOUT-5 and R-ABOUT-6).
+- Settings has **About** after **Diagnostics** (musicindex ADR 0145). `AboutLinks` holds the three addresses.
+  **Licenses** lists the app, musicindex-lib, then each Rust crate, the Rust standard library and each release Gradle
+  library by name. `scripts/build-musicindex-ffi.sh` copies the Rust notices file of the pin. The Gradle task
+  `writeLicenseNotices` writes `gradle-notices.json` from the resolved release libraries and the texts in
+  `app/licenses/`. A license name with no SPDX identifier in the build file stops the build, and an identifier with
+  no text in `app/licenses/` stops `LicenseListTest`.
 - `PlaybackCenter` holds `AutoBoostModel` for stations and live items (Rainbrook ADR 0047).
   `PlaybackService` gives the ICY texts, selected tracks, Socket.IO keys and value payloads to the binding.
   `AudioClock` counts only playing time. `DailySongRecordStore` keeps `auto-boost-songs.json` through `AtomicFiles`.

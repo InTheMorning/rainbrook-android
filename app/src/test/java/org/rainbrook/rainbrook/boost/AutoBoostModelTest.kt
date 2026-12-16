@@ -60,7 +60,7 @@ class AutoBoostModelTest {
         assertEquals(ManualBoostTarget.Station(track()), opened.target)
     }
 
-    @Test fun manualSendReservesCountsOverLimitAndUsesBoostAction() = runBlocking {
+    @Test fun manualSendReservesCountsOverLimitAndUsesBoostActionAndDefaultAppName() = runBlocking {
         settings.isEnabled = false
         overrides.values = listOf(BoostOverride(BoostOverrideTarget.Station("station"), "Station", BoostOverrideChoice.Never))
         limits.daily = DailyLimit.Sats(1)
@@ -77,6 +77,7 @@ class AutoBoostModelTest {
                 val record = request.tlvRecords.first { it.tlvType == 7629169UL }
                 val json = org.json.JSONObject(record.value.chunked(2).map { it.toInt(16).toByte() }.toByteArray().toString(Charsets.UTF_8))
                 assertEquals("boost", json.getString("action"))
+                assertEquals(boostDefaultAppName(), json.getString("app_name"))
                 assertEquals("sheet message", json.getString("message"))
                 answer.await()
             })

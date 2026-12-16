@@ -17,6 +17,9 @@ sealed interface Page {
     data object Playback : Page
     data object PlaybackLog : Page
     data object SavedFilter : Page
+    data object About : Page
+    data object Licenses : Page
+    data class LicenseDetail(val index: Int) : Page
     data object Diagnostics : Page
     data class Root(val destination: Destination) : Page
     data class PrivateRelease(val feedGuid: String, val title: String) : Page
@@ -28,7 +31,7 @@ sealed interface Page {
 }
 
 object SettingsRows {
-    val rows: List<Page> = listOf(Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics)
+    val rows: List<Page> = listOf(Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics, Page.About)
 }
 
 sealed interface NavEffect {
@@ -89,6 +92,9 @@ data class NavState(
                     Page.NewPlaylist -> add("newPlaylist")
                     is Page.PersonalPlaylist -> { add("personalPlaylist"); add(page.id); add(page.name) }
                     Page.SavedFilter -> add("savedFilter")
+                    Page.About -> add("about")
+                    Page.Licenses -> add("licenses")
+                    is Page.LicenseDetail -> { add("licenseDetail"); add(page.index.toString()) }
                     Page.Diagnostics -> add("diagnostics")
                     Page.Boosts -> add("boosts")
                     Page.AutoBoost -> add("autoBoost")
@@ -123,6 +129,9 @@ data class NavState(
                         "newPlaylist" -> Page.NewPlaylist
                         "personalPlaylist" -> Page.PersonalPlaylist(iterator.next(), iterator.next())
                         "savedFilter" -> Page.SavedFilter
+                        "about" -> Page.About
+                        "licenses" -> Page.Licenses
+                        "licenseDetail" -> Page.LicenseDetail(iterator.next().toInt())
                         "diagnostics" -> Page.Diagnostics
                         "boosts" -> Page.Boosts
                         "autoBoost" -> Page.AutoBoost

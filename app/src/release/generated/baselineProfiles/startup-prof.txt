@@ -23947,7 +23947,6 @@ SPLuniffi/musicindex_ffi/Musicindex_ffiKt;->autoBoostHeart(ZLuniffi/musicindex_f
 SPLuniffi/musicindex_ffi/Musicindex_ffiKt;->boostReadOverrides([B)Luniffi/musicindex_ffi/BoostStoredOverrides;
 SPLuniffi/musicindex_ffi/Musicindex_ffiKt;->boostSettingsConstants()Luniffi/musicindex_ffi/BoostSettingsConstants;
 SPLuniffi/musicindex_ffi/Musicindex_ffiKt;->boostStoredAmountSats(Ljava/lang/Long;)J
-SPLuniffi/musicindex_ffi/Musicindex_ffiKt;->boostStoredAppName(Ljava/lang/String;)Ljava/lang/String;
 SPLuniffi/musicindex_ffi/Musicindex_ffiKt;->boostStoredMinimumPlaySeconds(Ljava/lang/Long;)J
 SPLuniffi/musicindex_ffi/Musicindex_ffiKt;->create(Luniffi/musicindex_ffi/UniffiCleaner$Companion;)Luniffi/musicindex_ffi/UniffiCleaner;
 SPLuniffi/musicindex_ffi/Musicindex_ffiKt;->dailyLimitConstants()Luniffi/musicindex_ffi/DailyLimitConstants;

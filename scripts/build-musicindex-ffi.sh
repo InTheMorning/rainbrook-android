@@ -6,6 +6,7 @@
 # does not change the build. The script writes vendor/musicindex-ffi/, which .gitignore excludes:
 # - jniLibs/arm64-v8a and jniLibs/x86_64: the shared library for the APK (ADR 0001 R-ANDROID-5).
 # - host/libmusicindex_ffi.so: the shared library for the JVM unit tests on Linux.
+# - notices/: the Rust notices and the two license files.
 # - kotlin/: the Kotlin file that UniFFI generates.
 # - cases/: the case files of the same revision: boost settings-cases.json, limit-cases.json, override-cases.json,
 #   song-record-cases.json and relay live-value-cases.json.
@@ -15,7 +16,7 @@
 set -euo pipefail
 
 # The musicindex-lib revision of the binding. Change it only in this line.
-lib_revision=7e6e94352e2046a6781e73ee175757ad249d3f24
+lib_revision=a992bb304a3a094ba1a85e2be75ee94a56d087f2
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 lib="${MUSICINDEX_LIB:-$root/../musicindex-lib}"
@@ -44,6 +45,17 @@ the Rust toolchain $toolchain has no $target. Run 'rustup target add --toolchain
 script again."
 done
 
+# musicindex ADR 0145 R-ABOUT-4: the Rust notices file names the rustc of the Rust standard library in the binary.
+# That rustc must be the toolchain of this script.
+notices_rustc="$(git -C "$lib" show "$commit:ffi/notices/THIRD-PARTY-NOTICES.txt" 2>/dev/null \
+    | sed -n 's/^The binary contains the Rust standard library of rustc \([^ ]*\) .*/\1/p' | head -n 1)"
+[ -n "$notices_rustc" ] || fail "musicindex ADR 0145 R-ABOUT-4: the Rust notices file of musicindex-lib \
+$lib_revision has no rustc version line. Pin a musicindex-lib revision with that line, then run this script again."
+[ "$notices_rustc" = "$toolchain" ] || fail "musicindex ADR 0145 R-ABOUT-4: the Rust notices file of musicindex-lib \
+$lib_revision names rustc $notices_rustc, but this script builds with $toolchain. Pin a musicindex-lib revision whose \
+notices file names rustc $toolchain. Do not change the toolchain of this script for the notices file. Then run this \
+script again."
+
 # F-Droid reproducible builds: the library must not contain the CARGO_HOME path. The registry sources are under
 # that path, and the path is different on each build machine.
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
@@ -55,7 +67,8 @@ config="$(cd "$(dirname "$0")" && pwd)/uniffi-android.toml"
 config_hash="$(sha256sum "$config" | cut -d' ' -f1)"
 # The case files that the unit tests read. A change of the list copies the files again.
 case_files="api/cases/boost/song-record-cases.json relay-client/cases/live-value-cases.json api/cases/boost/override-cases.json api/cases/boost/settings-cases.json api/cases/boost/limit-cases.json api/cases/pill-cases.json api/cases/letter-rail-cases.json api/cases/recent-tracks-cases.json api/cases/artist-browse-cases.json api/cases/feed-page-cases.json value/cases/amounts.json stream/cases/hls-cases.json nwc/cases/nwc-cases.json api/cases/search-list-cases.json api/cases/recent-feeds-cases.json api/cases/artist-names-cases.json api/cases/node-options-cases.json api/cases/library-cases.json api/cases/library-list-cases.json api/cases/library-public-cases.json api/cases/library-read-add-cases.json api/cases/library-track-cases.json api/cases/library/iphone-library-current.json api/cases/library/iphone-library-before-2026-12-07.json api/cases/library/iphone-follows.json api/cases/player/queue/iphone-queue.json api/cases/player/queue/iphone-queue-no-context-title.json api/cases/library/iphone-playlists-current.json api/cases/library/iphone-library-private.json"
-if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$commit $config_hash $RUSTFLAGS $case_files" ]; then
+notice_files="ffi/notices/THIRD-PARTY-NOTICES.txt LICENSE LICENSE-EXCEPTION"
+if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$commit $config_hash $RUSTFLAGS $case_files $notice_files" ]; then
     echo "musicindex-ffi at $commit is already built."
     exit 0
 fi
@@ -96,5 +109,9 @@ cp -R "$gen" "$out/kotlin"
 for case_file in $case_files; do
     cp "$src/$case_file" "$out/cases/"
 done
-echo "$commit $config_hash $RUSTFLAGS $case_files" > "$stamp"
+mkdir -p "$out/notices"
+cp "$src/ffi/notices/THIRD-PARTY-NOTICES.txt" "$out/notices/"
+cp "$src/LICENSE" "$out/notices/musicindex-lib-LICENSE"
+cp "$src/LICENSE-EXCEPTION" "$out/notices/musicindex-lib-LICENSE-EXCEPTION"
+echo "$commit $config_hash $RUSTFLAGS $case_files $notice_files" > "$stamp"
 echo "==> $out (musicindex-lib $commit)"

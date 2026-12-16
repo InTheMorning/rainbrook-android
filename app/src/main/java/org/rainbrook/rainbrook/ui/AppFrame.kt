@@ -210,6 +210,7 @@ fun AppFrame(
                                 onPlayback = { nav = nav.push(Page.Playback) },
                                 onWallet = { nav = nav.push(Page.Wallet) },
                                 onSavedFilter = { nav = nav.push(Page.SavedFilter) },
+                                onAbout = { nav = nav.push(Page.About) },
                                 onDiagnostics = { nav = nav.push(Page.Diagnostics) },
                             )
                             Destination.Library -> LibraryRoot(library, libraryContent, lists.getValue(Destination.Library), { library = it }, { nav = nav.push(it) })
@@ -230,6 +231,9 @@ fun AppFrame(
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent, playQueue, upNext, pageModels::artistPlayItems)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
+                        Page.About -> AboutScreen(onBack) { nav = nav.push(Page.Licenses) }
+                        Page.Licenses -> LicensesScreen(onBack) { nav = nav.push(Page.LicenseDetail(it)) }
+                        is Page.LicenseDetail -> LicenseDetailScreen(page.index, onBack)
                         Page.Diagnostics -> DiagnosticsScreen(onBack) { nav = nav.push(Page.PlaybackLog) }
                         Page.Boosts -> BoostsScreen(boosts, walletState.summary != null, onBack,
                             { nav = nav.push(Page.Wallet) }, { boosts.openAutoBoost(); nav = nav.push(Page.AutoBoost) }, PlaybackCenter.autoBoost.status.collectAsState().value)

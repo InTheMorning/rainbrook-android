@@ -87,6 +87,8 @@ fun BoostSheet(
                 state.amountError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(state.message, state::editMessage, enabled = !state.sending,
                     label = { Text(stringResource(R.string.message)) })
+                Text(stringResource(R.string.boost_sheet_message_notice), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(boostRoutingFeeEstimate(preview))
                 Button(onClick = onSend, enabled = state.canSend) {
                     if (state.sending) CircularProgressIndicator(Modifier.size(20.dp))

@@ -108,7 +108,8 @@ fun BoostsScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Un
         BoostFieldRow(R.string.boost_amount, state.amountSats, connected, model::editAmountSats, R.string.boost_sats, onCommit = model::commitAmountSats)
         BoostFieldRow(R.string.boost_message, state.message, connected, model::editMessage)
         BoostFieldRow(R.string.boost_from, state.senderName, connected, model::editSenderName, hint = stringResource(R.string.boost_your_name))
-        BoostFieldRow(R.string.boost_app_name, state.appName, connected, model::editAppName, hint = remember { boostSettingsConstants().defaultAppName })
+        Text(stringResource(R.string.boost_text_notice), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (lastBoost != null) {
             BoostHeading(R.string.last_boost)
             Text(lastBoost)

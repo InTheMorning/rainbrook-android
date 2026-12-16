@@ -78,6 +78,7 @@ fun SettingsRoot(
     onWallet: () -> Unit,
     onSavedFilter: () -> Unit,
     onDiagnostics: () -> Unit,
+    onAbout: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.settings)
@@ -123,6 +124,10 @@ fun SettingsRoot(
                     },
                     modifier = Modifier.clickable(onClick = onSavedFilter),
                 ) { Text(stringResource(R.string.saved_filter)) }
+                if (row == Page.About) ListItem(
+                    trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
+                    modifier = Modifier.clickable(onClick = onAbout),
+                ) { Text(stringResource(R.string.about)) }
                 if (row == Page.Diagnostics) ListItem(
                     trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
                     modifier = Modifier.clickable(onClick = onDiagnostics),

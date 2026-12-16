@@ -10,7 +10,6 @@ interface BoostSettingsStorage {
     var amountSats: Long
     var message: String
     var senderName: String
-    var appName: String
     var minimumPlaySeconds: Long
     var stationsAndLiveItems: Boolean
     var oncePerSongEachDay: Boolean
@@ -22,6 +21,7 @@ interface BoostSettingsStorage {
 
 class BoostSettingsStore(private val preferences: SharedPreferences) : BoostSettingsStorage {
     constructor(context: Context) : this(context.getSharedPreferences("rainbrook", Context.MODE_PRIVATE))
+    init { preferences.edit { remove("rainbrook.autoBoost.appName") } }
     private val constants = boostSettingsConstants()
     private val blocks = RelayBlockSelection()
     private fun key(name: String) = "rainbrook.autoBoost.$name"
@@ -38,9 +38,6 @@ class BoostSettingsStore(private val preferences: SharedPreferences) : BoostSett
     override var senderName: String
         get() = preferences.getString(key("senderName"), "") ?: ""
         set(value) { preferences.edit { putString(key("senderName"), boostCutName(value)) } }
-    override var appName: String
-        get() = boostStoredAppName(preferences.getString(key("appName"), null))
-        set(value) { preferences.edit { putString(key("appName"), boostCutName(value)) } }
     override var minimumPlaySeconds: Long
         get() = boostStoredMinimumPlaySeconds(number("minimumPlaySeconds"))
         set(value) { preferences.edit { putLong(key("minimumPlaySeconds"), value) } }

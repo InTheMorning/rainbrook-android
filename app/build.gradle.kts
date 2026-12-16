@@ -1,3 +1,9 @@
+import groovy.json.JsonOutput
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -27,6 +33,9 @@ val writeReleaseDependencies = tasks.register("writeReleaseDependencies") {
         report.writeText(components.get())
     }
 }
+
+val noticesDirectory = layout.buildDirectory.dir("generated/notices/notices")
+val writeLicenseNotices = tasks.register("writeLicenseNotices")
 
 android {
     // ADR 0002 R-FDROID-2: omit the dependency metadata block.
@@ -60,6 +69,8 @@ android {
 
     sourceSets {
         getByName("main") {
+            assets.directories.add(layout.buildDirectory.dir("generated/notices").get().asFile.path)
+            assets.directories.add(ffi.dir("notices").asFile.path)
             kotlin.directories.add(ffi.dir("kotlin").asFile.path)
             jniLibs.directories.add(ffi.dir("jniLibs").asFile.path)
         }
@@ -68,7 +79,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            it.dependsOn(copyRobolectricSdk, writeReleaseDependencies)
+            it.dependsOn(copyRobolectricSdk, writeReleaseDependencies, writeLicenseNotices)
+            it.systemProperty("rainbrook.gradleNotices", noticesDirectory.get().file("gradle-notices.json").asFile.path)
+            it.systemProperty("rainbrook.rustNotices", ffi.file("notices/THIRD-PARTY-NOTICES.txt").asFile.path)
+            it.inputs.dir(noticesDirectory).withPathSensitivity(PathSensitivity.RELATIVE)
+            it.inputs.dir(ffi.dir("notices")).withPathSensitivity(PathSensitivity.RELATIVE)
             it.systemProperty("rainbrook.releaseDependencies", releaseDependencyReport.get().asFile.path)
             it.inputs.file(releaseDependencyReport).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("robolectric.offline", "true")
@@ -193,6 +208,97 @@ dependencies {
     testImplementation(libs.jna)
     testImplementation(libs.org.json)
 
+    testImplementation(kotlin("reflect"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// musicindex ADR 0145 R-ABOUT-4: resolve POM licenses with the release libraries.
+val licenseTable = mapOf(
+    "Apache License, Version 2.0" to "Apache-2.0",
+    "The Apache Software License, Version 2.0" to "Apache-2.0",
+    "Apache-2.0" to "Apache-2.0",
+    "http://www.apache.org/licenses/LICENSE-2.0.txt" to "Apache-2.0",
+    "https://www.apache.org/licenses/LICENSE-2.0.txt" to "Apache-2.0",
+    "http://www.apache.org/licenses/LICENSE-2.0" to "Apache-2.0",
+    "https://www.apache.org/licenses/LICENSE-2.0" to "Apache-2.0",
+    "MIT" to "MIT",
+    "The MIT License" to "MIT",
+    "https://opensource.org/licenses/MIT" to "MIT",
+    "http://opensource.org/licenses/MIT" to "MIT",
+    "BSD-3-Clause" to "BSD-3-Clause",
+    "The BSD License" to "BSD-3-Clause",
+    "https://opensource.org/licenses/BSD-3-Clause" to "BSD-3-Clause",
+    "LGPL-2.1-or-later" to "LGPL-2.1-or-later",
+    "GNU Lesser General Public License" to "LGPL-2.1-or-later",
+    "http://www.gnu.org/licenses/lgpl-2.1.html" to "LGPL-2.1-or-later",
+)
+fun Element.childElements(name: String): List<Element> = (0 until childNodes.length)
+    .map { childNodes.item(it) }.filterIsInstance<Element>().filter { it.tagName == name }
+fun Element.childText(name: String) = childElements(name).firstOrNull()?.textContent?.trim().orEmpty()
+fun pomLicenses(coordinate: String, seen: Set<String> = emptySet()): List<Pair<String, String>> {
+    check(coordinate !in seen) { "The parent POM chain contains a cycle: $coordinate" }
+    val pom = configurations.detachedConfiguration(dependencies.create("$coordinate@pom")).apply {
+        isTransitive = false
+    }.singleFile
+    val factory = DocumentBuilderFactory.newInstance().apply {
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature("http://xml.org/sax/features/external-general-entities", false)
+        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+    }
+    val root = factory.newDocumentBuilder().parse(pom).documentElement
+    val licenses = root.childElements("licenses").flatMap { it.childElements("license") }
+    if (licenses.isNotEmpty()) return licenses.map { it.childText("name") to it.childText("url") }
+    val parent = root.childElements("parent").firstOrNull()
+        ?: error("musicindex ADR 0145 R-ABOUT-4: $coordinate has no POM licenses.")
+    return pomLicenses(listOf("groupId", "artifactId", "version").joinToString(":") { parent.childText(it) }, seen + coordinate)
+}
+fun jarNotices(bytes: ByteArray): List<String> = ZipInputStream(bytes.inputStream()).use { zip ->
+    buildList {
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            if (entry.name in listOf("META-INF/NOTICE", "META-INF/NOTICE.txt", "META-INF/NOTICE.md")) {
+                add(zip.readBytes().toString(Charsets.UTF_8))
+            }
+        }
+    }
+}
+afterEvaluate {
+    val releaseArtifacts = configurations.getByName("releaseRuntimeClasspath").resolvedConfiguration.resolvedArtifacts
+    val noticeComponents = releaseArtifacts.groupBy { it.moduleVersion.id }.entries
+        .sortedWith(compareBy({ it.key.group }, { it.key.name }, { it.key.version })).map { (id, artifacts) ->
+            val licenses = pomLicenses("${id.group}:${id.name}:${id.version}").map { (name, url) ->
+                licenseTable[name] ?: licenseTable[url] ?: error(
+                    "musicindex ADR 0145 R-ABOUT-4: $id has the license \"$name\" with no SPDX identifier. " +
+                        "Add the name to the license table in app/build.gradle.kts, and add its text to app/licenses/ if it is new.")
+            }
+            val notices = artifacts.sortedBy { it.file.name }.flatMap { artifact ->
+                if (artifact.file.extension == "aar") ZipFile(artifact.file).use { zip ->
+                    zip.getEntry("classes.jar")?.let { entry -> zip.getInputStream(entry).use { jarNotices(it.readBytes()) } }.orEmpty()
+                } else if (artifact.file.extension == "jar") jarNotices(artifact.file.readBytes()) else emptyList()
+            }
+            mapOf("group" to id.group, "name" to id.name, "version" to id.version,
+                "licenses" to licenses, "notice" to notices.takeIf { it.isNotEmpty() }?.joinToString("\n\n"))
+        }
+    val noticesJson = JsonOutput.toJson(noticeComponents) + "\n"
+    writeLicenseNotices.configure {
+        val json = noticesJson
+        val destination = noticesDirectory
+        val licenseFiles = fileTree("licenses")
+        val appLicense = rootProject.file("LICENSE")
+        val appException = rootProject.file("LICENSE-EXCEPTION")
+        inputs.property("notices", noticesJson)
+        inputs.files(licenseFiles, appLicense, appException).withPathSensitivity(PathSensitivity.NAME_ONLY)
+        outputs.dir(destination)
+        doLast {
+            val folder = destination.get().asFile.apply { mkdirs() }
+            folder.resolve("gradle-notices.json").writeText(json)
+            (licenseFiles.files + appLicense + appException).forEach { it.copyTo(folder.resolve(it.name), overwrite = true) }
+        }
+    }
+}
+tasks.matching {
+    (it.name.startsWith("merge") && it.name.endsWith("Assets")) || it.name.contains("lint", ignoreCase = true)
+}.configureEach {
+    dependsOn(writeLicenseNotices)
 }

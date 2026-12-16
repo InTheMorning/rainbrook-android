@@ -32,7 +32,6 @@ data class BoostSettingsState(
     val amountSats: BoostField,
     val message: BoostField,
     val senderName: BoostField,
-    val appName: BoostField,
     val minimumPlaySeconds: BoostField,
     val stationsAndLiveItems: Boolean,
     val oncePerSongEachDay: Boolean,
@@ -66,7 +65,6 @@ class BoostSettingsModel(
             amountSats = BoostField(settings.amountSats.toString()),
             message = BoostField(settings.message),
             senderName = BoostField(settings.senderName),
-            appName = BoostField(settings.appName),
             minimumPlaySeconds = BoostField(settings.minimumPlaySeconds.toString()),
             stationsAndLiveItems = settings.stationsAndLiveItems,
             oncePerSongEachDay = settings.oncePerSongEachDay,
@@ -135,7 +133,7 @@ class BoostSettingsModel(
     fun openBoosts() {
         val stored = read()
         mutable.update { it.copy(amountSats = stored.amountSats, message = stored.message,
-            senderName = stored.senderName, appName = stored.appName) }
+            senderName = stored.senderName) }
     }
     fun openAutoBoost() {
         val stored = read()
@@ -188,14 +186,6 @@ class BoostSettingsModel(
             is BoostTextEdit.Invalid -> edit.text
         }
         mutable.update { it.copy(senderName = BoostField(text, error)) }
-    }
-
-    fun editAppName(text: String) {
-        val error = when (val edit = boostEditAppName(text)) {
-            is BoostTextEdit.Valid -> { settings.appName = edit.value; null }
-            is BoostTextEdit.Invalid -> edit.text
-        }
-        mutable.update { it.copy(appName = BoostField(text, error)) }
     }
 
     fun editMinimumPlaySeconds(text: String) {
