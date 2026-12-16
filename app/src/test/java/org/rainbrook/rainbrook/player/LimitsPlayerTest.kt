@@ -2,6 +2,8 @@
 
 package org.rainbrook.rainbrook.player
 
+import androidx.media3.common.MediaItem
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.SilenceMediaSource
@@ -9,6 +11,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.relayActive
+import org.rainbrook.rainbrook.seekAfterLimitRelease
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -16,6 +19,48 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class LimitsPlayerTest {
+    @Test fun releasedLivePlaySeeksBeforePrepareAndTrackPlayKeepsItsPosition() {
+        val engine = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        val calls = mutableListOf<String>()
+        var mediaId = ""
+        val observed = object : ForwardingPlayer(engine) {
+            override fun getCurrentMediaItem(): MediaItem? = engine.currentMediaItem?.buildUpon()?.setMediaId(mediaId)?.build()
+            override fun seekToDefaultPosition() { calls.add("default"); super.seekToDefaultPosition() }
+            override fun prepare() { calls.add("prepare"); super.prepare() }
+        }
+        try {
+            listOf("live:item", "queue:track").forEach { id ->
+                mediaId = id
+                engine.setMediaSource(SilenceMediaSource.Factory().setDurationUs(120_000_000).createMediaSource())
+                engine.seekTo(42_000)
+                engine.pause()
+                var now = 0.0
+                var released = false
+                val driver = LimitsDriver(
+                    now = { now }, post = { _, _ -> }, remove = {},
+                    release = { engine.stop(); released = true }, fail = { fail(it) }, pathSatisfied = { false },
+                )
+                driver.use {
+                    driver.pause()
+                    now = 300.0
+                    calls.clear()
+                    QueuePlayer(observed, {}, {}, {
+                        driver.time()
+                        seekAfterLimitRelease(observed, released)
+                    }).play()
+                }
+                assertTrue(released)
+                if (id.startsWith("live:")) {
+                    assertEquals(listOf("default", "prepare"), calls)
+                    assertEquals(0L, engine.currentPosition)
+                } else {
+                    assertEquals(listOf("prepare"), calls)
+                    assertEquals(42_000L, engine.currentPosition)
+                }
+            }
+        } finally { engine.release() }
+    }
+
     @Test fun pauseLimitStopsTheRealPlayerAndPlayKeepsTheTrackPosition() {
         val engine = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
         var now = 0.0

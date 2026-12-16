@@ -14,6 +14,7 @@ class LimitsDriver(
     private val release: () -> Unit,
     private val fail: (String) -> Unit,
     private val pathSatisfied: () -> Boolean,
+    private val onChimeAllowed: (Boolean) -> Unit = {},
 ) : AutoCloseable {
     private val model = PlaybackLimits()
     private val deadline = Runnable { time() }
@@ -36,16 +37,19 @@ class LimitsDriver(
 
     private fun send(event: LimitsEvent) {
         remove(deadline)
-        model.update(event).forEach { action ->
+        val chimeBefore = model.view().chimeAllowed
+        val actions = model.update(event)
+        val view = model.view()
+        if (view.chimeAllowed != chimeBefore) onChimeAllowed(view.chimeAllowed)
+        actions.forEach { action ->
             when (action) {
                 LimitsAction.ReleaseAtPauseLimit -> release()
                 is LimitsAction.StopAtDropLimit -> fail(action.message)
                 is LimitsAction.FailAtStallBudget -> fail(action.message)
-                // The app has no chime (Rainbrook ADR 0053).
+                // The view after the update controls the chime. A drop end can also give StartChime (brief part C item 7).
                 LimitsAction.StartChime, LimitsAction.StopChime -> Unit
             }
         }
-        val view = model.view()
         view.nextDeadline?.let { post(deadline, ceil((it - now()).coerceAtLeast(0.0) * 1000).toLong()) }
         if (view.phase == LimitsPhase.DROP) {
             if (!secondArmed) {

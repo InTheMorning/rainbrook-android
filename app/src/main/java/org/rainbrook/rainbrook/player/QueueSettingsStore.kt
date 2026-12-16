@@ -19,5 +19,10 @@ class QueueSettingsStore(context: Context) {
     }
     fun downloadWhatYouAdd(): Boolean = preferences.getBoolean(downloadWhatYouAddKey(), downloadWhatYouAddDefault())
     fun setDownloadWhatYouAdd(value: Boolean) { preferences.edit { putBoolean(downloadWhatYouAddKey(), value) } }
-    companion object { const val END_ACTION_KEY = "rainbrook.queue.endAction" }
+    fun chimeWhileConnecting(): Boolean = preferences.getBoolean(CHIME_KEY, true)
+    fun setChimeWhileConnecting(value: Boolean) { preferences.edit { putBoolean(CHIME_KEY, value) } }
+    companion object {
+        const val CHIME_KEY = "rainbrook.chimeWhileConnecting"
+        const val END_ACTION_KEY = "rainbrook.queue.endAction"
+    }
 }

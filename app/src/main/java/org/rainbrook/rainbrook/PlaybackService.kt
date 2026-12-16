@@ -5,6 +5,9 @@ package org.rainbrook.rainbrook
 import org.rainbrook.rainbrook.cover.*
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.SharedPreferences
+import android.media.MediaPlayer
+import android.net.Network
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -69,6 +72,20 @@ class PlaybackService : MediaSessionService() {
 
     private lateinit var engine: ExoPlayer
     private lateinit var driver: LimitsDriver
+    private lateinit var queueSettings: QueueSettingsStore
+    private lateinit var preferences: SharedPreferences
+    private var chime: MediaPlayer? = null
+    private var chimeAllowed = false
+    @Volatile private var networkPathSatisfied = false
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            networkPathSatisfied = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+        override fun onLost(network: Network) { networkPathSatisfied = false }
+    }
+    private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == QueueSettingsStore.CHIME_KEY) handler.post { updateChime() }
+    }
     @Volatile private var playedPhase = false
     private var driverAction = false
     private var limitStopPending = false
@@ -244,6 +261,7 @@ class PlaybackService : MediaSessionService() {
         override fun onEvents(player: Player, events: Player.Events) {
             // Player.stop() keeps the play request and the media item, and sets STATE_IDLE.
             // Rainbrook ADR 0011 and ADR 0035: a pause keeps the player state, so it also keeps the ICY session.
+            updateChime()
             val active = relayActive(player)
             val station = player.currentMediaItem?.takeIf(::isStationItem)
             // A new station starts a new relay and a new ICY session (Rainbrook ADR 0017 and ADR 0011).
@@ -274,17 +292,18 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         PlaybackCenter.initialize(this)
         StationsModel.initialize(this)
+        queueSettings = QueueSettingsStore(this)
+        preferences = getSharedPreferences("rainbrook", MODE_PRIVATE)
+        preferences.registerOnSharedPreferenceChangeListener(settingsListener)
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
         driver = LimitsDriver(
             now = { SystemClock.elapsedRealtime() / 1000.0 },
             post = { task, delay -> handler.postDelayed(task, delay) },
             remove = { handler.removeCallbacks(it) },
             release = { stopAtLimit(true, null) },
             fail = { stopAtLimit(false, it) },
-            pathSatisfied = {
-                val connectivity = getSystemService(ConnectivityManager::class.java)
-                connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-            },
+            pathSatisfied = { networkPathSatisfied },
+            onChimeAllowed = { chimeAllowed = it; updateChime() },
         )
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this)
@@ -304,7 +323,7 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_PLAYER, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, QueuePlayer(player, ::nextQueue, ::previousQueue, driver::time))
+        session = MediaSession.Builder(this, QueuePlayer(player, ::nextQueue, ::previousQueue, ::beforePlay))
             .setBitmapLoader(CoverBitmapLoader(this))
             .setCallback(callback).setSessionActivity(activity).build()
         player.addListener(listener)
@@ -319,6 +338,30 @@ class PlaybackService : MediaSessionService() {
             LaunchShown.WaitForLive -> { showQueueItem(); PlaybackCenter.waitsForLive = true }
             is LaunchShown.LiveItem, LaunchShown.Nothing -> Unit
         }
+    }
+
+    private fun beforePlay() {
+        driver.time()
+        seekAfterLimitRelease(engine, released)
+    }
+
+    private fun updateChime() {
+        val shouldPlay = chimeShouldPlay(playbackState(engine), queueSettings.chimeWhileConnecting(),
+            if (playedPhase) chimeAllowed else null)
+        if (shouldPlay && chime == null) {
+            chime = MediaPlayer.create(this, R.raw.chime,
+                android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build(), 0)?.apply {
+                isLooping = true
+                start()
+            }
+        } else if (!shouldPlay) stopChime()
+    }
+
+    private fun stopChime() {
+        chime?.stop()
+        chime?.release()
+        chime = null
     }
 
     private fun playingChanged(isPlaying: Boolean) {
@@ -778,6 +821,9 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
+        preferences.unregisterOnSharedPreferenceChangeListener(settingsListener)
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
+        stopChime()
         driver.close()
         playTick.playingChanged(false)
         playTick.stop()
@@ -795,5 +841,14 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+}
+
+internal fun seekAfterLimitRelease(player: Player, released: Boolean) {
+    if (!released) return
+    val item = player.currentMediaItem ?: return
+    if (item.mediaId.startsWith("live:") || transportSource(player) == TransportSource.HLS_STATION ||
+        (isStationItem(item) && item.localConfiguration?.mimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8)) {
+        player.seekToDefaultPosition()
     }
 }

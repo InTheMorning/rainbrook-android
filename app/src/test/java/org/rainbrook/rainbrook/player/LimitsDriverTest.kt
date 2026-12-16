@@ -11,6 +11,7 @@ class LimitsDriverTest {
         var now = 0.0
         val tasks = mutableMapOf<Runnable, Double>()
         val calls = mutableListOf<String>()
+        val chimeCalls = mutableListOf<Pair<Double, Boolean>>()
         var path = false
         val driver = LimitsDriver(
             now = { now },
@@ -19,6 +20,7 @@ class LimitsDriverTest {
             release = { calls.add("release") },
             fail = { calls.add(it) },
             pathSatisfied = { path },
+            onChimeAllowed = { chimeCalls.add(now to it) },
         )
         fun advance(to: Double) {
             while (true) {
@@ -29,6 +31,37 @@ class LimitsDriverTest {
                 next.key.run()
             }
             now = to
+        }
+    }
+
+    @Test fun aShortDropLeavesNoChime() {
+        val clock = Clock()
+        clock.driver.use { driver ->
+            driver.dropStart()
+            clock.advance(10.0)
+            driver.dropEnd()
+            clock.advance(60.0)
+            assertEquals(false, clock.chimeCalls.lastOrNull()?.second ?: false)
+        }
+    }
+
+    @Test fun aLateDropEndDoesNotStartTheChimeFromAnAction() {
+        val clock = Clock()
+        clock.driver.use { driver ->
+            driver.dropStart()
+            clock.now = 10.0
+            driver.dropEnd()
+            assertTrue(clock.chimeCalls.isEmpty())
+            assertTrue(clock.tasks.isEmpty())
+        }
+    }
+
+    @Test fun aLongDropStopsTheChimeThirtySecondsAfterItStarts() {
+        val clock = Clock()
+        clock.driver.use { driver ->
+            driver.dropStart()
+            clock.advance(60.0)
+            assertEquals(listOf(3.0 to true, 33.0 to false), clock.chimeCalls)
         }
     }
 

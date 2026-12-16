@@ -220,6 +220,8 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val settings = remember(context) { org.rainbrook.rainbrook.player.QueueSettingsStore(context) }
     var automatic by remember { mutableStateOf(settings.downloadWhatYouAdd()) }
+    var chime by remember { mutableStateOf(settings.chimeWhileConnecting()) }
+    val chimeLabel = stringResource(R.string.chime_while_connecting)
     val downloadLabel = stringResource(R.string.download_what_you_add)
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -229,6 +231,14 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
                 }
             })
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(chimeLabel)
+                        Text(stringResource(R.string.chime_while_connecting_help), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(modifier = Modifier.semantics { contentDescription = chimeLabel }, checked = chime,
+                        onCheckedChange = { chime = it; settings.setChimeWhileConnecting(it) })
+                }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(downloadLabel, Modifier.weight(1f))
                     Switch(modifier = Modifier.semantics { contentDescription = downloadLabel }, checked = automatic, onCheckedChange = { automatic = it; settings.setDownloadWhatYouAdd(it) })

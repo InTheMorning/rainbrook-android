@@ -24,6 +24,18 @@ class QueueSettingsStoreTest {
         assertEquals(QueueEndAction.STOP, QueueSettingsStore(context).read())
     }
 
+    @Test fun chimeDefaultsToOnAndKeepsEachWrittenValue() {
+        val context = RuntimeEnvironment.getApplication()
+        val preferences = context.getSharedPreferences("rainbrook", Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
+        assertTrue(QueueSettingsStore(context).chimeWhileConnecting())
+        listOf(false, true).forEach { enabled ->
+            QueueSettingsStore(context).setChimeWhileConnecting(enabled)
+            assertEquals(enabled, QueueSettingsStore(context).chimeWhileConnecting())
+            assertEquals(enabled, preferences.getBoolean("rainbrook.chimeWhileConnecting", !enabled))
+        }
+    }
+
     @Test fun eachActionStaysAfterTheStoreRestarts() {
         val context = RuntimeEnvironment.getApplication()
         QueueEndAction.entries.forEach { action ->
