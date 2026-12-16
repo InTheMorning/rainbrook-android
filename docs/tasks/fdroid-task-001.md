@@ -241,3 +241,9 @@ main session made these corrections in the fork and in `scripts/fdroid/`:
    `scripts/build-musicindex-ffi.sh` ran `cargo ndk --version` with no toolchain. The script stopped with "cargo-ndk
    is not installed". The script now runs `cargo "+$toolchain" ndk --version`. The tag `v0.1.0` does not have that
    change, so the recipe sets the toolchain.
+6. The recipe installs rustup from the Debian package in the `sudo` block, and not with `curl` and `sh`. Accepted
+   Rust recipes in fdroiddata, for example `com.b44t.messenger`, do the same.
+7. The recipe names the full commit `22043b9f73085115bf5d8ad40a9d812267a1a129` and not the tag `v0.1.0`, because
+   a tag can move.
+
+Pipeline 3207084411 of the fork branch passed all nine jobs with these corrections, on 2026-12-16.
