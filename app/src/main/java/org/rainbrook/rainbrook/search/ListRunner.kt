@@ -323,7 +323,7 @@ class StationListBinding(
         StationEvent.Response(request, status, retryAfter, body, nowMs)
     override fun networkFailed(request: ULong) = StationEvent.NetworkFailed(request)
     override fun clock(nowMs: ULong) = StationEvent.Clock(nowMs)
-    override fun paused() = StationEvent.Clock(now().toULong())
+    override fun paused() = StationEvent.Close
     override fun resumed(nowMs: ULong) = StationEvent.Open(nowMs)
     override fun isClosed(event: StationEvent) = false
 }

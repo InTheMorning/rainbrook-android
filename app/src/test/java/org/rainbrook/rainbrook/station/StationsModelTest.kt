@@ -96,6 +96,53 @@ class StationsModelTest {
         runCurrent()
     }
 
+    @Test fun leaveClosesTheFeedRetryAndOpenReadsAgain() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = StationStore(MemoryStationValues())
+        var requests = 0
+        val model = StationsModel(store.load("https://node.example"), store, { _, _, _ ->
+            requests++
+            HttpResult(429, byteArrayOf(), "1")
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
+        model.open()
+        runCurrent()
+        val opened = requests
+        assertTrue(opened > 0)
+        model.leave()
+        runCurrent()
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(opened, requests)
+        model.open()
+        runCurrent()
+        assertTrue(requests > opened)
+        model.close()
+        runCurrent()
+    }
+
+    @Test fun leaveKeepsTheReadOfAWaitingPlay() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = StationStore(MemoryStationValues())
+        var requests = 0
+        val model = StationsModel(store.load("https://node.example"), store, { _, _, _ ->
+            requests++
+            if (requests == 1) HttpResult(429, byteArrayOf(), "1") else HttpResult(200, feed)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
+        var played: StationPlay? = null
+        model.play("feed", { played = it })
+        runCurrent()
+        model.leave()
+        runCurrent()
+        assertNull(played)
+        advanceTimeBy(1100)
+        runCurrent()
+        assertEquals("feed", played?.id)
+        model.close()
+        runCurrent()
+    }
+
     @Test fun rejectedEditorEventKeepsStoredTextAndReportsCrateError() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val values = MemoryStationValues()

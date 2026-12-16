@@ -23,7 +23,7 @@ Builds:
     gradle:
       - yes
     srclibs:
-      - musicindex-lib@1e812976969221f1b798ad4e7c58f2c6f0f2e2af
+      - musicindex-lib@7e6e94352e2046a6781e73ee175757ad249d3f24
     prebuild:
       - rustup toolchain install 1.99.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
       - cargo +1.99.1 install cargo-ndk --version 4.1.2 --locked

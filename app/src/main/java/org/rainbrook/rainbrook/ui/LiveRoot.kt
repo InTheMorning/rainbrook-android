@@ -46,8 +46,8 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
         val content = library.views.value
         live.open(content.followedFeeds, content.follows)
     }
-    DisposableEffect(live) {
-        onDispose { live.hide() }
+    DisposableEffect(model, live) {
+        onDispose { live.hide(); model.leave() }
     }
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.destination_live)

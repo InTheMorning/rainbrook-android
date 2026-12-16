@@ -22,18 +22,23 @@ class StationsModel(
 ) {
     private var completion: ((StationResult) -> Unit)? = null
     private var pendingPlay: Pair<String, (StationPlay) -> Unit>? = null
+    private var shown = false
     private val runner = ListRunner(StationListBinding(list, store, clock) { event, result ->
         result.play?.let { play ->
             pendingPlay?.takeIf { it.first == play.id }?.let { pending ->
                 pendingPlay = null
                 pending.second(play)
+                closeWhenHidden()
             }
         }
         val pending = pendingPlay
         if (pending != null && (event is StationEvent.Response || event is StationEvent.NetworkFailed ||
                 event is StationEvent.Delete)) {
             val row = list.view().rows.find { it.id == pending.first }
-            if (row == null || row.state == StationState.OffAir || row.state is StationState.Failed) pendingPlay = null
+            if (row == null || row.state == StationState.OffAir || row.state is StationState.Failed) {
+                pendingPlay = null
+                closeWhenHidden()
+            }
         }
         completion?.invoke(result)
     }, http, clock, scope, events, io)
@@ -50,7 +55,17 @@ class StationsModel(
         }) { _, _ -> completion = null }
     }
 
-    fun open() = send(StationEvent.Open(clock().toULong()))
+    /** The station list shows. Open starts the feed reads again after a Close. */
+    fun open(): Unit = runner.send({ shown = true; listOf(StationEvent.Open(clock().toULong())) })
+
+    /** The station list leaves the screen. A play that waits keeps its read until it ends. */
+    fun leave(): Unit = runner.send({ shown = false; closeEvents() })
+
+    // Close ends each pending read and retry wait of the list (musicindex-lib api task 042).
+    private fun closeEvents(): List<StationEvent> =
+        if (!shown && pendingPlay == null) listOf(StationEvent.Close) else emptyList()
+
+    private fun closeWhenHidden(): Unit = runner.send({ closeEvents() })
 
     fun play(id: String, onPlay: (StationPlay) -> Unit, select: Boolean = false) {
         runner.send({
