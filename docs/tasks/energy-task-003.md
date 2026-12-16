@@ -82,3 +82,8 @@ Code done on 2026-12-16 by gpt-6.1-sol (medium). The main session read the diff 
   The emulator uses a software GPU and shares the host. These values show no clear change. V1 on a real phone stays open.
 - The signed release APK is 37,559,592 bytes before and 24,701,438 bytes after.
 - M4: the release build with the profile starts and plays HeyCitizen Test Radio. The log has no crash, JNA or R8 error.
+- M5 is open. In the agent sandbox, `~/.rustup` is read-only, so the recipe step `rustup toolchain install` stops.
+  The operator runs `scripts/fdroid-test-build.sh` on the host.
+- The main session corrected two defects of `scripts/fdroid-test-build.sh`. The local lint takes the categories from
+  the recipe. The script removes the APK of an earlier run. Before, `fdroid build` skipped a version with an APK, and
+  the script reported a pass for the old APK.

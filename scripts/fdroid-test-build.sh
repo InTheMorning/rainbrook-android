@@ -53,7 +53,8 @@ config = {
     # The PyPI package of fdroidserver has no gradlew-fdroid, and fdroid build removes the wrapper of the source copy.
     # The wrapper of this checkout starts the same Gradle version as gradlew-fdroid on the F-Droid server.
     "gradle": str(root / "gradlew"),
-    "categories": ["Multimedia"],
+    # fdroiddata has the full category list. The local lint accepts only the categories of this config.
+    "categories": recipe["Categories"],
 }
 for path, content in (
     (data / "config.yml", config),
@@ -78,6 +79,8 @@ trap stop_gradle EXIT
 # fdroidserver 2.4.6 reads the commit date of build/<appid> before it clones the source. Thus a first run without the
 # folder stops with a TypeError. Clone the source before the build.
 [ -d "build/$appid" ] || git clone -q "$root" "build/$appid"
+# fdroid build skips a version that has an APK in unsigned/. Remove the APK of an earlier run, so that HEAD builds.
+rm -f "unsigned/${appid}_1.apk" "unsigned/${appid}_1_src.tar.gz"
 # The host build is the default. The -l flag selects the latest version. fdroid build scans the source before it builds.
 # The sandbox of this machine stops the Kotlin daemon. The in-process compiler gives the same result.
 env 'ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process' fdroid build -v -l "$appid:1"
