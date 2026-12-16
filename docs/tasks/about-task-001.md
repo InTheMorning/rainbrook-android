@@ -136,7 +136,7 @@ Add the package `org.rainbrook.rainbrook.about`.
 
 ### Step 5: The boost text notice and the removal of App name
 
-1. `BoostsScreen`: remove the **App name** field. Show `boost_text_notice` below **From**, in the style of a
+1. `BoostsScreen`: remove the **App name** field. Show `boost_text_notice` below the name field, in the style of a
    footer (`bodySmall`, the color `onSurfaceVariant`).
 2. `BoostSheet.kt`: show `boost_sheet_message_notice` below the **Message** field, in the same style.
 3. Remove `appName` from `BoostSettingsStorage`, `BoostSettingsStore`, `BoostSettingsModel` and its state, and
@@ -190,7 +190,7 @@ The main session and then a person check these items:
 1. Settings shows **About** as the last row.
 2. The About screen shows the four rows and the footer.
 3. The Licenses screen shows Rainbrook and musicindex-lib first. A tap shows a license text.
-4. The Boosts screen shows the footer below **From**, and no **App name** field.
+4. The Boosts screen shows the footer below the name field **Your name**, and no **App name** field.
 5. The boost sheet shows the footer below **Message**.
 
 ## Checks
@@ -228,6 +228,9 @@ MUSICINDEX_LIB=$HOME/build/musicindex-lib MUSICINDEX_ASSETS=$HOME/build/musicind
    boost also receive the boost message and your name."
 6. Orchestrator choice, 2026-12-16: `scripts/build-musicindex-ffi.sh` stops when the rustc version line of the Rust
    notices file differs from its toolchain. The failure message names musicindex ADR 0145 R-ABOUT-4 and the fix.
+7. Orchestrator choice, 2026-12-16 (parity with Rainbrook): the name field of **Each boost** has the label
+   **Your name**, with no placeholder text. TalkBack also reads "Your name". The footer P4 says "your name", and the
+   field must show the same words. The string `boost_from` ("From") is removed.
 
 ## Result
 
@@ -237,7 +240,7 @@ The delegate (ChatGPT) made steps 1 to 5. The main session reviewed the diff and
 
 - The pin moved to musicindex-lib `a992bb304a3a094ba1a85e2be75ee94a56d087f2` (choices 3 and 6).
 - `LicenseList` shows the Rust standard library as one row (choice 4).
-- The P4 footer has the words of choice 5.
+- The P4 footer has the words of choice 5, and the name field has the label of choice 7.
 - `AGENTS.md` has the About bullet and the boost name lines.
 - ADR 0004 R-NAV-7 item 3 has the row **About**, and ADR 0004 has the "Changed by" line of musicindex ADR 0145.
 

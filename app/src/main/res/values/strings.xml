@@ -180,7 +180,6 @@
     <string name="boost_sat">sat</string>
     <string name="boost_sats">sats</string>
     <string name="boost_message">Boost message</string>
-    <string name="boost_from">From</string>
     <string name="boost_your_name">Your name</string>
     <string name="boost_minimum_play">Minimum play time</string>
     <string name="boost_seconds">seconds</string>
