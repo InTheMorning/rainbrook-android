@@ -251,3 +251,7 @@ Pipeline 3207084411 of the fork branch passed all nine jobs with these correctio
 Operator choice of 2026-12-16: the recipe has `AuthorName: HeyCitizen` and the categories `Online Media Player`,
 `Podcast` and `Radio`. The fdroiddata template asks to avoid the wide category `Multimedia`. The issue
 tracker is the only contact. Pipeline 3207192137 of the fork branch passed with this change.
+
+The operator opened the merge request `https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62632` on 2026-12-16.
+The F-Droid reviewers decide the open points: the exception to the 6 months rule, `NonFreeNet`, the srclib, and the
+ABI split.
