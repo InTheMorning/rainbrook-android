@@ -90,3 +90,17 @@ Measured by the main session: a drop walk on the emulator.
 
 Visual (a person on a real phone): the chime in the start phase, the chime stop 30 s into a drop (VC2), and the toggle
 in Settings, Playback.
+
+## Results
+
+Commit 5dda779. The main session read the diff and ran the gate: 398 tests, 0 failures, and lint passed.
+`res/raw/chime.wav` is the same file as the iPhone `chime.wav` (cmp).
+
+Mechanical criteria 1 to 6 are met. The tests are in `ChimeTest.kt`, `LimitsDriverTest.kt`, `LimitsPlayerTest.kt`
+and `QueueSettingsStoreTest.kt`.
+
+The drop walk on the emulator (`build/emulator/limits-walk.sh`) took a sample each 5 s of the active MediaPlayer
+count in `dumpsys audio`. The chime started in the first sample after the stall (5 s or less) and stopped between
+25 s and 30 s after that sample. No chime played after the drop limit.
+
+Open: the visual criteria (the chime in the start phase, VC2 and the toggle in Settings, Playback) need a person.

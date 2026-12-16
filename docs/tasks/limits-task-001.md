@@ -145,3 +145,27 @@ MC4 (a drop that ends 10 s after its start leaves no chime that plays) has no te
 Measured by the main session: NC1 (requests to the relay host in 10 min of pause) and a drop walk on the emulator.
 
 Visual (a person on a real phone): VC1 and VC2 of the brief.
+
+## Results
+
+Commit 7bdc710. The main session read the diff and ran the gate: 392 tests, 0 failures, and lint passed.
+
+Mechanical criteria 1 to 7 are met. The tests are in `LimitsDriverTest.kt`, `LimitsPlayerTest.kt`,
+`QueuePlayerTest.kt`, `PlaybackStateTest.kt` and `DropRetryPolicyTest.kt`.
+
+The main session measured on the emulator with `build/emulator/limits-walk.sh`, on the HeyCitizen Test Radio station:
+
+- NC1. Before: about 154 requests in 10 min of pause. After: 83 client chunks on 1 tunnel to `radio.heycitizen.xyz`
+  in minutes 0 to 5, and 0 chunks on 0 tunnels in minutes 5 to 10.
+- The pause limit released the item 300.0 s after the pause (the app log). The media session went from PAUSED to
+  NONE.
+- Play after the release played again in 5 s, 32 s behind live (the ADR 0020 offset).
+- The drop: the station played from the buffer for about 30 s, then went to BUFFERING. It stayed in BUFFERING, and
+  the drop limit stopped it 300.0 s after the start of the stall (the app log). When the network came back, the
+  state stayed stopped. Play then played again in 15 s.
+
+Open:
+
+- The UI dump showed the mini player only. The walk did not open the full player, so the drop message on the screen
+  is not seen. `PlaybackStateTest` shows that the state carries the message.
+- VC1 and VC2 need a person on a real phone.
