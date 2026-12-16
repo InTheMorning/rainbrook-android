@@ -111,7 +111,7 @@ Write `scripts/fdroid/org.rainbrook.rainbrook.yml` in the fdroiddata format. It 
 - `AutoUpdateMode: Version`, `UpdateCheckMode: Tags`, `CurrentVersion: 0.1.0`, `CurrentVersionCode: 1`.
 
 Write `scripts/fdroid/srclibs/musicindex-lib.yml` with `RepoType: git` and
-`Repo: https://github.com/InTheMorning/musicindex-lib.git`.
+`Repo: https://github.com/InTheMorning/musicindex-lib`.
 
 Read the format in the fdroidserver package (`fdroidserver/metadata.py` and the `fdroid lint` rules) before you
 write the files. Do not use a field that `fdroid lint` does not know.
@@ -223,3 +223,21 @@ recipe file is now `scripts/fdroid/org.musicindex.rainbrook.yml`. The test build
 `fdroid lint`, the source scan, the build and the APK scan passed. `aapt2 dump badging` of
 `build/fdroid/data/unsigned/org.musicindex.rainbrook_1.apk` shows `package: name='org.musicindex.rainbrook'`,
 version code 1.
+
+The operator put the recipe and the srclib file on the branch `rainbrook` of the fork
+`https://gitlab.com/InTheMorning/fdroiddata` on 2026-12-16. The first fdroiddata pipeline (3206770794) failed. The
+main session made these corrections in the fork and in `scripts/fdroid/`:
+
+1. The srclib file is at `srclibs/musicindex-lib.yml`. The first commit put it in the top folder, and
+   `fdroid build` stopped with "srclib musicindex-lib not found".
+2. The srclib `Repo` has no `.git` suffix. GitHub redirected the `.git` URL with HTTP 301, and the job
+   `git redirect` failed. That job passed after the correction.
+3. The recipe has the layout that `fdroid rewritemeta` writes, with a line break at the end of the file. The job
+   `fdroid rewritemeta` failed on the earlier layout.
+4. The recipe installs `build-essential` in a `sudo` block. The build server has no C compiler, and the build of
+   cargo-ndk stopped with "linker `cc` not found". The local build did not find this, because the host has a C
+   compiler.
+5. The build command sets `RUSTUP_TOOLCHAIN=1.99.1`. The server has no default Rust toolchain, and
+   `scripts/build-musicindex-ffi.sh` ran `cargo ndk --version` with no toolchain. The script stopped with "cargo-ndk
+   is not installed". The script now runs `cargo "+$toolchain" ndk --version`. The tag `v0.1.0` does not have that
+   change, so the recipe sets the toolchain.

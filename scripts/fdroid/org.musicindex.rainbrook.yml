@@ -14,18 +14,25 @@ Builds:
     versionCode: 1
     commit: v0.1.0
     subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential
     gradle:
-      - 'yes'
+      - yes
     srclibs:
       - musicindex-lib@91002a4fe49644d964c90310cbadbea2c626baaf
     prebuild:
-      - command -v rustup >/dev/null || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+      - command -v rustup >/dev/null || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs
+        | sh -s -- -y --profile minimal --default-toolchain none
       - export PATH="$HOME/.cargo/bin:$PATH"
-      - test "$(rustup +1.99.1 target list --installed 2>/dev/null | grep -c -- -linux-android)" = 2 || rustup toolchain install 1.99.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
-      - cargo ndk --version >/dev/null 2>&1 || cargo +1.99.1 install cargo-ndk --version 4.1.2 --locked
+      - test "$(rustup +1.99.1 target list --installed 2>/dev/null | grep -c -- -linux-android)"
+        = 2 || rustup toolchain install 1.99.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+      - cargo ndk --version >/dev/null 2>&1 || cargo +1.99.1 install cargo-ndk --version
+        4.1.2 --locked
     build:
       - export PATH="$HOME/.cargo/bin:$PATH"
-      - MUSICINDEX_LIB="$$musicindex-lib$$" ANDROID_NDK_HOME="$$NDK$$" ../scripts/build-musicindex-ffi.sh
+      - RUSTUP_TOOLCHAIN=1.99.1 MUSICINDEX_LIB="$$musicindex-lib$$" ANDROID_NDK_HOME="$$NDK$$"
+        ../scripts/build-musicindex-ffi.sh
     ndk: 30.0.16248370
 
 AutoUpdateMode: Version

@@ -36,7 +36,7 @@ commit="$(git -C "$lib" rev-parse --verify "$lib_revision^{commit}" 2>/dev/null)
 R-CORE-3: musicindex-lib has no commit $lib_revision. Run git fetch in $lib, then run this script again."
 [ -n "${ANDROID_NDK_HOME:-}" ] && [ -d "$ANDROID_NDK_HOME" ] || fail "ADR 0001 R-ANDROID-4: ANDROID_NDK_HOME does \
 not name the NDK folder. Set it, then run this script again."
-cargo ndk --version >/dev/null 2>&1 || fail "ADR 0001 R-ANDROID-5: cargo-ndk is not installed. Run 'cargo install \
+cargo "+$toolchain" ndk --version >/dev/null 2>&1 || fail "ADR 0001 R-ANDROID-5: cargo-ndk is not installed. Run 'cargo install \
 cargo-ndk', then run this script again."
 for target in aarch64-linux-android x86_64-linux-android; do
     rustup +"$toolchain" target list --installed 2>/dev/null | grep -qx "$target" || fail "ADR 0001 R-ANDROID-5: \
