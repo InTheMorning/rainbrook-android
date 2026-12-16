@@ -10,7 +10,6 @@ ADR has a `- Bar:` line or a `- Supersedes:` line.
 | --- | --- | --- |
 | [ADR 0001](adr/0001-the-repository-the-application-id-and-the-sdk-levels.md) | The repository, the application ID and the SDK levels | accepted |
 | [ADR 0002](adr/0002-the-first-distribution-path-is-f-droid.md) | The first distribution path is F-Droid | accepted |
-| [ADR 0004](adr/0004-design-b-the-tabs-the-library-and-the-back-behavior.md) | Design B: the tabs, the Library and the back behavior | accepted |
 | [ADR 0005](adr/0005-the-saved-filter-setting.md) | The saved filter setting | accepted |
 | [ADR 0006](adr/0006-the-state-icons-come-from-material-symbols.md) | The state icons come from Material Symbols | accepted |
 | [ADR 0007](adr/0007-a-removal-shows-the-undo-pill.md) | A removal from the Library shows the undo pill | accepted |
@@ -18,5 +17,7 @@ ADR has a `- Bar:` line or a `- Supersedes:` line.
 | [ADR 0009](adr/0009-personal-playlists-and-private-feeds-come-from-the-crate.md) | Personal playlists and private feeds come from the crate | accepted |
 | [ADR 0010](adr/0010-downloads-run-in-workmanager-and-the-rules-come-from-the-crate.md) | Downloads run in WorkManager and the rules come from the crate | accepted |
 | [ADR 0011](adr/0011-the-wallet-connection-is-encrypted-with-a-keystore-key.md) | The wallet connection is encrypted with a Keystore key | accepted |
+| [ADR 0012](adr/0012-the-pages-the-tray-and-the-player-have-the-iphone-look.md) | The pages, the tray and the player have the iPhone look | accepted |
+| [ADR 0013](adr/0013-the-tabs-the-library-the-player-and-the-back-behavior.md) | The tabs, the Library, the player and the back behavior | accepted |
 
 The archive `adr/archive/` holds the superseded decisions. Read them for research only.

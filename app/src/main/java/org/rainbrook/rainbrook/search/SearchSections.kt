@@ -6,7 +6,7 @@ import uniffi.musicindex_ffi.LibrarySearchRow
 import uniffi.musicindex_ffi.SearchListAllView
 import uniffi.musicindex_ffi.SearchListRow
 
-/** One section of the scope All, in screen sequence (ADR 0004 R-NAV-14 item 2). */
+/** One section of the scope All, in screen sequence (ADR 0013 R-NAV-14 item 2). */
 sealed interface AllSection {
     /** The matching Library rows, in the sequence of the Library source. */
     data class Library(val rows: List<LibrarySearchRow>) : AllSection

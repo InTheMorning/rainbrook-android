@@ -15,7 +15,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The app plays the selected station through a Media3 session service (ADR 0001 R-ANDROID-6).
 - `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
   (ADR 0001 R-ANDROID-8). The Diagnostics screen of Settings shows the result of one call in a debug line
-  (`ValueProbe`, ADR 0004 R-NAV-7 item 3).
+  (`ValueProbe`, ADR 0013 R-NAV-7 item 3).
   `AmountCasesTest` runs the amount case file through the binding. `NwcUriCaseTest` calls `parseNwcUri` with two
   URI cases, so the gate proves that the NWC functions load.
 - Settings has the Wallet screen with Paste, Scan QR Code, the binding summary and Disconnect
@@ -106,15 +106,18 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - Each `Cover` has its source: index, private feed or relay. An unknown source is a private feed.
   `coverAddress` is the one function that selects the address of a cover.
 - The app icon is the iPhone icon, concept A, "Rainfall", as an adaptive icon (ADR 0001 §What This Record Leaves Open).
-- ADR 0004 gives the navigation of design B: the destinations **Live**, **Library**, **Settings** and **Search**,
+- ADR 0013 gives the navigation of design B: the destinations **Live**, **Library**, **Settings** and **Search**,
   the mini player, the player screen and the back behavior. Each destination has its own saved stack. Diagnostics
   shows the binding probe.
+- ADR 0012 gives the iPhone look to the pages, the tray, the search field, the player and the mini player. The
+  tasks `look-task-001` and subsequent tasks change the screens from the Material 3 look. A new screen uses the look
+  of ADR 0012.
 - `LibraryContent` owns one `LibraryModel` of the binding for the app (musicindex ADR 0117 and ADR 0125).
   `LibraryBinding` uses `ListRunner` for requests and timers. `LibraryFiles` writes `library.json` and `follows.json`
   atomically in `filesDir` (musicindex ADR 0121 R-IO-1).
 - The Library root shows the release, artist, track and public follow lists of `LibraryView` in model sequence.
   The model owns sorting and the saved filter (musicindex ADR 0128 R-QUERY-27). The Show and View selections stay
-  in `LibraryState` (ADR 0004 R-NAV-13).
+  in `LibraryState` (ADR 0013 R-NAV-13).
 - The download center holds one binding `DownloadModel` and runs its effects through WorkManager (ADR 0010).
   `DownloadFiles` keeps the files in `noBackupFilesDir/downloads`. The player uses the binding source to select a file or a stream.
   Library removals keep the files until the undo ends. Settings has **Download what you add**.
@@ -146,7 +149,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the timer and the view before the removal, and `restoreEvents` gives the events that put it back. A removal from
   **Up Next** also shows the undo pill, and `RestoreUpNext` of the queue puts the items back. **Play Next** and **Add
   to Queue** show the short pill (musicindex ADR 0139 R-NOTICE-4).
-- The player screen opens the **Up Next** sheet (ADR 0004 R-NAV-6 item 6). Page rows, page headers and Library rows
+- The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.
 - A tap on an artist name with no feed in the Library opens the page of that name (Rainbrook ADR 0050 item 19). The page
@@ -157,13 +160,13 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - `PageModels` gives the node options of `SearchModel` to each release and public playlist page. With the
   `track_batch` capability, the page model reads the tracks in groups through a POST request of `ListRunner`
   (musicindex ADR 0125 R-API-1). Without it, the page model sends one GET request for each track.
-- In **All**, Search shows `LibraryView.lists.search` first when it has rows (ADR 0004 R-NAV-14 item 2).
+- In **All**, Search shows `LibraryView.lists.search` first when it has rows (ADR 0013 R-NAV-14 item 2).
   `SearchModel` sends the text to `LibraryContent`. The binding selects the Library rows.
 - Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).
   `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list, artist browse list, recent
   tracks list and artist names list.
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.
-  The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0004 R-NAV-4).
+  The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0013 R-NAV-4).
   `ListRunner` keeps the row at the visible edge of a list. After each event it asks the crate if the list needs a page
   (`needsMore`, `needsEarlier`, Rainbrook ADR 0050 items 18 and 24).
 - The model reads the node options before it opens the search list. The empty search shows the browse tabs

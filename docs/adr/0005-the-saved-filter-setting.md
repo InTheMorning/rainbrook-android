@@ -9,7 +9,7 @@
 - Bar: crosses repositories. musicindex ADR 0128 "What This Record Leaves Open" item 2 gives the place, the label and
   the help text of the field to an app ADR.
 - Closes: musicindex ADR 0128 "What This Record Leaves Open" item 2, for this app.
-- Changes: [ADR 0004](0004-design-b-the-tabs-the-library-and-the-back-behavior.md) R-NAV-7 item 3. The root of
+- Changes: [ADR 0004](archive/0004-design-b-the-tabs-the-library-and-the-back-behavior.md) R-NAV-7 item 3. The root of
   **Settings** has the row **Saved filter** before **Diagnostics**.
 - Uses: musicindex ADR 0128 R-QUERY-24 items 3 to 5, Rainbrook ADR 0040 items 12, 13 and 15, and musicindex ADR 0087
   R-WORD-13.
@@ -25,7 +25,7 @@
 musicindex ADR 0128 gives the saved filter text, its errors and its warning. The crate makes the check, and the app
 stores the text. Before this record, the app read the text from SharedPreferences and had no field to change it.
 
-Rainbrook ADR 0040 item 13 and ADR 0004 R-NAV-7 item 1 of this app give a Settings screen with no **Save** and no **Done**. Each change applies immediately.
+Rainbrook ADR 0040 item 13 and ADR 0013 R-NAV-7 item 1 of this app give a Settings screen with no **Save** and no **Done**. Each change applies immediately.
 
 The operator selected option A of three layouts. In option A, a row in the root of **Settings** shows the current
 text. The row opens a page with the field and its help text.

@@ -1,0 +1,204 @@
+# ADR 0012: The Pages, The Tray And The Player Have The iPhone Look
+
+- Status: Accepted on 2026-12-16. The operator approved the record with "start it". No test enforces each rule, so
+  this record stays current.
+- Date: 2026-12-16
+- Owner: operator
+- Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
+  screen. An agent can keep a Material default where the iPhone has a different look.
+- Restated in: [ADR 0013](0013-the-tabs-the-library-the-player-and-the-back-behavior.md). This record changed ADR 0004
+  in four places: R-NAV-4 item 1, R-NAV-5 item 2, R-NAV-13 item 1 and §Where Android Differs From The iPhone.
+  ADR 0013 consolidates ADR 0004 and restates these changes.
+- Uses: Rainbrook ADR 0041 items 6 to 9. Rainbrook ADR 0048 §The player screen items 39 and 40.
+- Uses: musicindex ADR 0051 R-SEG-1 and R-SELECT-1, ADR 0032 R-DOT-2, ADR 0068 R-TARGET-1 and ADR 0117 R-CORE-4.
+- Uses: ADR 0006 of this app.
+- Source: the side-by-side shots of 2026-12-16 in `build/look/shots/` (not in Git), and the inventory
+  `build/look/inventory.txt`. The iPhone build is `operator-b1dd9ea`.
+- Operator choice, 2026-12-16: "Same look, Android behavior". The app copies the look of the iPhone app. It keeps the
+  system back action, predictive back, the media notification and TalkBack.
+- Operator choice, 2026-12-16: the scope is the pages and lists, the tray and the search field, and the player and the
+  mini player. The navigation bar and its icons (ADR 0006 and ADR 0013 R-NAV-2) do not change.
+- Class: situational. Supersede this record when the iPhone app changes the look of one of these items.
+
+## Terms
+
+- **Tray**: the segmented control of musicindex ADR 0051 R-SEG-1. A tray holds the segments, and the selected segment
+  has the look of R-SELECT-1. This is a project term.
+- **Grouped colors**: the page, card and label colors of the iOS grouped list style. Rainbrook ADR 0041 item 6 keeps
+  these colors on the iPhone in place of the token colors. This is a project term.
+- **Card**: a group of rows with a rounded fill on the page color, with a space at each side. iOS calls this style
+  "inset grouped".
+
+## Context
+
+On 2026-12-16 the operator compared the two apps and found the Android look "very different". The shots show these
+causes:
+
+1. The iPhone page is black (`#000000`) and its cards are `#1C1C1E` (Rainbrook ADR 0041 item 6). The Android page and
+   rows are `#0B0B0D` and `#1C1C1F` from `tokens.json`, with no card shape. The Android pages look gray and flat.
+2. The iPhone has the tray of Rainbrook ADR 0041 items 7 to 9. Android has the Material 3 segmented button row on
+   **Live** and **Library**, and Material tab rows with an underline on **Search**.
+3. The iPhone player is a sheet: rounded top corners, a centered small title, a wide artwork with rounded corners and
+   a bold centered track title. The Android player is a Material screen with a title at the start and a small artwork.
+4. The iPhone mini player shows the boost heart. The Android mini player shows the word **Boost**.
+
+ADR 0004 §Where Android Differs From The iPhone chose the Material 3 components. The operator now wants the iPhone
+look, with the Android behavior.
+
+## Decision
+
+### R-LOOK-1: The grouped colors
+
+1. The app uses the grouped colors of Rainbrook ADR 0041 item 6 for the page, the card and the text:
+
+   | Role | Dark | Light |
+   | --- | --- | --- |
+   | Page | `#000000` | `#F2F2F7` |
+   | Card | `#1C1C1E` | `#FFFFFF` |
+   | Raised fill in a card | `#2C2C2E` | `#F2F2F7` |
+   | Text | `#FFFFFF` | `#000000` |
+   | Secondary text | `#EBEBF5` at 60 % | `#3C3C43` at 60 % |
+   | Separator | `#545458` at 65 % | `#3C3C43` at 29 % |
+
+   The page and the card values come from the iPhone shots. The text and separator values are the documented iOS
+   label and separator colors. That is an inference from the iOS documentation, and the shots do not prove it.
+2. Each page draws the page color. The root composable of the theme does not draw the card color under a page.
+3. The app keeps the accent, the danger, the tint, the selected and the fill colors of `tokens.json`. Rainbrook ADR
+   0041 items 1 to 5 also keep them on the iPhone.
+4. The app does not change `tokens.json` (musicindex ADR 0032 R-DOT-2). The grouped colors are platform values of this
+   app, in the same way as on the iPhone.
+
+### R-LOOK-2: The pages and the lists
+
+1. A list of rows, for example on **Settings** and its pages, is in cards. A card has 16 dp at each side, the card
+   color and the radius `radius.row` of `tokens.json`. A row in a card has a separator at its start inset, and the
+   last row has no separator.
+2. A section header is above its card, in the secondary text color, at the footnote size (13 sp). A section footer is
+   below its card, in the same style.
+3. A row that does an action and opens no page, for example **Add Station**, has the accent color.
+4. The root of **Live** and the root of **Search** show a large bold title at the start (34 sp). The root of
+   **Library** and the root of **Settings** show a small centered title (17 sp, semibold). ADR 0013 R-NAV-4 item
+   1 restates this title style.
+5. A page that the listener opened from a destination shows a small centered title, with the Up button of ADR 0013
+   R-NAV-4 item 3.
+6. The rows of a list that is not a group of settings, for example the tracks of a release page, keep their current
+   layout. They get the colors of R-LOOK-1.
+
+### R-LOOK-3: The tray
+
+1. Each segmented control of **Live**, **Library** and **Search** is a tray of musicindex ADR 0051 R-SEG-1 and
+   R-SELECT-1. Rainbrook ADR 0041 items 7 to 9 give the same rule. This includes the scopes and the browse tabs of **Search**.
+2. The app has one tray composable. Each screen uses it. The app does not use `SegmentedButton`, `TabRow` or
+   `ScrollableTabRow` for a segmented control.
+3. The tray uses the values of `shape.segmented` and the colors `fill-soft`, `selected-top`, `selected-bottom`,
+   `selected-edge` and `selected-highlight`. `SuiteColors` and a new shape object hold these values. A test
+   compares each value with the copy of `tokens.json`.
+4. A segment is 48 dp high (musicindex ADR 0068 R-TARGET-1 on Android).
+5. The tray is one TalkBack group. Each segment states its label, its position and its selected state.
+
+### R-LOOK-4: The search field
+
+1. The search field on **Search** is a rounded field with the radius `radius.field` and the fill `button-fill` of
+   `tokens.json`. It has a search icon at the start and a clear button at the end while it has text.
+2. The field has no underline and no outline.
+
+### R-LOOK-5: The player screen
+
+1. The player screen stays a full-screen layer with the behavior of ADR 0013 R-NAV-6. Only its look changes.
+2. The layer has the card color, and its top corners are rounded. A small space above the layer shows the page color.
+3. The top bar has the close button at the start, in the accent color. The source name of Rainbrook ADR 0048 item
+   40 is in the center (17 sp, semibold). A second line shows the episode name when there is one.
+4. The artwork fills the width less 24 dp at each side. It is square, and its corners have a radius of 16 dp, as on
+   the iPhone.
+5. The track title is bold and in the center. The artist and the status line are below it, in the center.
+6. In a landscape window, the artwork is at the start and the controls are at the end, as on the iPhone.
+
+### R-LOOK-6: The mini player
+
+1. The mini player shows the artwork at 52 dp with the radius `radius.chip`, the title, the artist, the boost button
+   and the main control.
+2. The boost button shows the boost heart that `AutoBoostHeart.kt` draws for the player. It has no word. TalkBack
+   reads **Boost**. ADR 0013 R-NAV-5 item 2 restates this rule.
+3. The main control is a filled circle symbol of 36 dp in a target of 52 dp.
+4. The mini player has the fill of the navigation bar and a separator line at its top.
+
+### R-LOOK-7: Where The Look Lives
+
+1. The Compose code holds the look. No view model holds a color or a dimension, except the values that a test compares
+   with `tokens.json`.
+2. This record adds no rule to a crate (musicindex ADR 0117 R-CORE-4).
+
+### Durable And Situational Rules
+
+Each rule of this record is situational. Each rule copies one look of the iPhone app.
+
+## Where Android Still Differs From The iPhone
+
+ADR 0013 §Where Android Differs From The iPhone restates these rows.
+
+| Item | iPhone | Android (this record) | Cause |
+| --- | --- | --- | --- |
+| Player screen | A sheet with a close button and a swipe down | A full-screen layer with the look of a sheet. It closes with the close button, back and a drag down | Compose has no sheet that covers the full screen with a stack |
+| Segmented control | The tray of Rainbrook ADR 0041 | The same tray | None |
+
+## Alternatives Considered
+
+### Keep Material 3 and change only the colors
+
+The colors alone do not remove the segmented button row, the underlined tabs and the player layout. The operator
+asked for the same look.
+
+### Copy the iPhone navigation too
+
+The operator did not select the navigation bar and its icons. ADR 0006 and ADR 0013 R-NAV-2 stay.
+
+### Use the token colors for the page and the card
+
+The token colors are the colors of musicindex.org. The iPhone does not use them for the base surfaces (Rainbrook ADR
+0041 item 6). The token colors give the gray look that the operator found.
+
+## Consequences
+
+1. The new look comes in a version after 0.1.0. The F-Droid merge request for 0.1.0 does not change.
+2. The light theme also changes, because the grouped colors have light values.
+3. Each screen that has a segmented control or a list of settings changes. The task packets name the files.
+
+## Open Points
+
+1. The large text scale. R-SEG-1 item 5 does not tell what the tray does when its labels do not fit at the minimum
+   space. The recommended option: the tray scrolls to the side, and each segment keeps the same width. The
+   implementer uses this option until the operator decides.
+2. The player artwork radius (16 dp) and the sheet corners have no token. Before the code, the task finds out if
+   Studio or HitIt has a player with the same element. If one has, the main session proposes a shared record first.
+
+## Acceptance Criteria
+
+### Mechanical
+
+Each criterion is a JVM unit test of the class that it names, unless it names a different check.
+
+1. A test compares each value of `shape.segmented`, `radius.row`, `radius.field` and `radius.chip` in the shape object
+   with the copy of `tokens.json` (R-LOOK-3 item 3).
+2. The grouped color values give the table of R-LOOK-1 item 1, in dark and in light.
+3. The color scheme of the theme gives the page color for `background` and the card color for `surface` and
+   `surfaceContainer`.
+4. The tray model gives the segments of each control in the sequence of its screen model, with one selected segment.
+5. The title style of each destination root is large for **Live** and **Search**, and small for **Library** and
+   **Settings** (R-LOOK-2 item 4).
+6. The last review of the diff finds no `SegmentedButton`, `TabRow` or `ScrollableTabRow` in `app/src/main`
+   (R-LOOK-3 item 2).
+7. `scripts/check.sh` passes.
+
+### Visual
+
+A person must examine these items on a device or on an emulator, with the iPhone app at its side, in dark and in light. Report
+each item as open until a person does that check.
+
+1. **Settings**: a black page, the rows in a rounded card, and a small centered title.
+2. **Live**, **Library** and **Search**: the tray with the lit selected segment, and no underline.
+3. **Live** and **Search** show a large title. **Search** shows the rounded search field.
+4. The player screen: rounded top corners, a centered title, the wide artwork with rounded corners and the bold
+   centered track title.
+5. The mini player shows the boost heart and no word **Boost**.
+6. The close button, back, predictive back and a drag down still close the player screen.
+7. TalkBack reads each segment with its position and its selected state, and **Boost** on the heart.

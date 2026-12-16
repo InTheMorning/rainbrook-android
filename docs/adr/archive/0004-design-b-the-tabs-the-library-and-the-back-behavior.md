@@ -1,6 +1,6 @@
 # ADR 0004: Design B: The Tabs, The Library And The Back Behavior
 
-- Status: Accepted on 2026-12-09. The operator selected design B on 2026-12-09. The orchestrator session relayed the
+- Status: Superseded by ADR 0013 on 2026-12-16. ADR 0013 restates each live rule. Accepted on 2026-12-09. The operator selected design B on 2026-12-09. The orchestrator session relayed the
   selection and the brief. No test enforces each rule, so this record stays current.
 - Date: 2026-12-09
 - Revised: 2026-12-09. R-NAV-14 item 2 puts the Library section of Search in the search view model now, and
@@ -8,15 +8,16 @@
 - Revised: 2026-12-11. R-NAV-6 item 6 names the sections of the **Up Next** sheet, and R-NAV-7 item 3 adds the row
   **Playback** and the page **Playback log**. The orchestrator brief of the queue and player screens asked for them.
 - Owner: operator
-- Changed by: [ADR 0005](0005-the-saved-filter-setting.md)
-- Changed by: [ADR 0008](0008-the-live-tab-has-three-segments-and-stations-from-a-feed.md)
+- Changed by: [ADR 0005](../0005-the-saved-filter-setting.md)
+- Changed by: [ADR 0008](../0008-the-live-tab-has-three-segments-and-stations-from-a-feed.md)
 - Changed by: musicindex ADR 0145 R-ABOUT-1, at
   `~/build/musicindex/docs/adr/0145-the-about-screen-and-the-boost-text-notice-of-the-phone-apps.md`. R-NAV-7 item 3
   adds the row **About** after **Diagnostics**.
-- Supersedes: [ADR 0003](archive/0003-the-navigation-the-player-and-the-back-behavior.md). This record restates each
+- Changed by: [ADR 0012](../0012-the-pages-the-tray-and-the-player-have-the-iphone-look.md)
+- Supersedes: [ADR 0003](0003-the-navigation-the-player-and-the-back-behavior.md). This record restates each
   live rule of ADR 0003 with the destinations of design B. The class line of ADR 0003 tells to supersede it when the
   app gets a different set of top-level destinations.
-- Changes: [ADR 0001](0001-the-repository-the-application-id-and-the-sdk-levels.md) §How This Decision Is Checked,
+- Changes: [ADR 0001](../0001-the-repository-the-application-id-and-the-sdk-levels.md) §How This Decision Is Checked,
   visual item 3. The debug line of `ValueProbe` is on the **Diagnostics** page of the **Settings** destination
   (R-NAV-7 item 3).
 - Uses: Rainbrook ADR 0040 §The player screen and §The message of an action, Rainbrook ADR 0037 §The tabs item 4,

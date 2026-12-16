@@ -5,7 +5,7 @@ Date: 2026-12-11. Source: the orchestrator session, brief
 work items 4 and 5. Do this task after [queue-player-002](queue-player-task-002.md).
 
 Owners: Rainbrook ADR 0034 (the queue), ADR 0022 (the playback log) and ADR 0048 items 39 to 48 and 59. musicindex
-ADR 0139 R-NOTICE-2 and R-NOTICE-4 (the undo pill and the short pill). [ADR 0004](../adr/0004-design-b-the-tabs-the-library-and-the-back-behavior.md)
+ADR 0139 R-NOTICE-2 and R-NOTICE-4 (the undo pill and the short pill). [ADR 0004](../adr/archive/0004-design-b-the-tabs-the-library-and-the-back-behavior.md)
 R-NAV-6 item 6: the queue is only the **Up Next** sheet of the player. [ADR 0007](../adr/0007-a-removal-shows-the-undo-pill.md)
 gives the undo pill of the app.
 

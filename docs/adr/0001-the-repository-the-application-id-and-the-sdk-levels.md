@@ -9,7 +9,8 @@
 - Revised: 2026-12-15. Operator choice: the application ID is `org.musicindex.rainbrook` (R-ANDROID-3). The Kotlin
   package stays `org.rainbrook.rainbrook`.
 - Changed by: [ADR 0003](archive/0003-the-navigation-the-player-and-the-back-behavior.md)
-- Changed by: [ADR 0004](0004-design-b-the-tabs-the-library-and-the-back-behavior.md)
+- Changed by: [ADR 0013](0013-the-tabs-the-library-the-player-and-the-back-behavior.md), [ADR 0004](archive/0004-design-b-the-tabs-the-library-and-the-back-behavior.md)
+  made the change first, and ADR 0013 restates it.
 - Owner: operator
 - Bar: difficult to change. Google Play does not let a developer change the application ID after the first release.
   A higher minimum Android version removes the app from the devices of existing users.
@@ -113,7 +114,7 @@ Visual. A person must examine these items. Each item stays open until a person c
 1. In the emulator, the app plays the stream, also when the screen is locked.
 2. The lock screen shows the play and stop controls.
 3. The debug line on the **Diagnostics** screen of Settings shows the same numbers as the Rainbrook probe:
-   `95000 50000 | 812250 42750` (ADR 0004 R-NAV-7 item 3).
+   `95000 50000 | 812250 42750` (ADR 0013 R-NAV-7 item 3).
 
 Result: the operator completed the three checks on the host emulator on 2026-12-07, with the debug APK of commit
 98123bd. Each check passed.

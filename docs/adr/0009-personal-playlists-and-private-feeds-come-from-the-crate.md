@@ -11,7 +11,7 @@
   by mistake.
   Without this record, an agent can write a Kotlin copy of the playlist sections or of the fetch decision.
 - Uses: musicindex ADR 0117 R-CORE-1 and R-CORE-4, musicindex ADR 0121 R-IO-1 and R-IO-2, musicindex ADR 0125
-  R-VIEW-1, musicindex ADR 0139 R-NOTICE-2, [ADR 0004](0004-design-b-the-tabs-the-library-and-the-back-behavior.md)
+  R-VIEW-1, musicindex ADR 0139 R-NOTICE-2, [ADR 0013](0013-the-tabs-the-library-the-player-and-the-back-behavior.md)
   R-NAV-13 items 6 and 7, and [ADR 0007](0007-a-removal-shows-the-undo-pill.md) of this app. The Rainbrook iPhone
   screens `PlaylistsView.swift`, `PersonalPlaylistPage.swift`, `PlaylistSheets.swift` and `PrivateFeedSheet.swift`
   are the example.
@@ -27,7 +27,7 @@
 ## Context
 
 Before this record, **Your playlists** had no rows, and the **New Playlist** and **Add Private Feed** pages had only
-their titles (ADR 0004 R-NAV-13 items 6 and 7). `LibraryRoot.kt` divided the public rows into the sections with a
+their titles (ADR 0013 R-NAV-13 items 6 and 7). `LibraryRoot.kt` divided the public rows into the sections with a
 Kotlin filter. musicindex-lib `bd7c753` gives `PlaylistsModel`, `playlistsSections`, the fetch step, the Library
 events `AddPrivateFeed` and `ApplyPrivateFeed`, and the private row texts.
 
@@ -46,7 +46,7 @@ events `AddPrivateFeed` and `ApplyPrivateFeed`, and the private row texts.
 
 1. **Playlists** of the Library shows the sections of `playlistsSections` in the sequence that the crate gives. The
    section titles come from `playlistsSectionTitle`. The app has no Kotlin filter that selects the rows of a section.
-2. A personal playlist row shows the lock icon and "Your playlist · on this phone" (ADR 0004 R-NAV-13 item 7).
+2. A personal playlist row shows the lock icon and "Your playlist · on this phone" (ADR 0013 R-NAV-13 item 7).
 
 ### R-PLAYLIST-3: The actions
 
@@ -74,7 +74,7 @@ events `AddPrivateFeed` and `ApplyPrivateFeed`, and the private row texts.
 
 ### R-PRIVATE-2: The Library
 
-1. **Add Private Feed…** opens the **Add Private Feed** page (ADR 0004 R-NAV-13 item 6). The page has the field
+1. **Add Private Feed…** opens the **Add Private Feed** page (ADR 0013 R-NAV-13 item 6). The page has the field
    **Feed URL** and **Add**. During the fetch, **Add** shows a progress indicator. A failure keeps the URL in the
    field and shows `privateFeedAlertTitle` with `privateFeedErrorText`.
 2. A private release row and a private track row show the texts of `privateReleaseRow` and `privateTrackRow`, with

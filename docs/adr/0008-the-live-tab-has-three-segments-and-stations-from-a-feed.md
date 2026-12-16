@@ -10,7 +10,7 @@
 - Bar: crosses repositories. The rules come from musicindex ADR 0140, and the crate `musicindex-api` of musicindex-lib
   holds the logic. An agent can also make the opposite choice by mistake. Without this record, an agent can write a
   Kotlin copy of the station rules. An agent can also keep the fixed station list in the code.
-- Changes: [ADR 0004](0004-design-b-the-tabs-the-library-and-the-back-behavior.md) R-NAV-10. The Live root has three
+- Changes: [ADR 0004](archive/0004-design-b-the-tabs-the-library-and-the-back-behavior.md) R-NAV-10. The Live root has three
   segments, and the station list is in **My Stations**.
 - Uses: musicindex ADR 0117 R-CORE-1 and R-CORE-4, musicindex ADR 0121 R-IO-1 and R-IO-2, musicindex ADR 0125 R-VIEW-1,
   musicindex ADR 0139 R-NOTICE-2, and [ADR 0007](0007-a-removal-shows-the-undo-pill.md) of this app. Rainbrook ADR
