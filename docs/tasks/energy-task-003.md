@@ -75,5 +75,10 @@ Code done on 2026-12-16 by gpt-6.1-sol (medium). The main session read the diff 
 - The module `:baselineprofile` has the generator and a start benchmark. `automaticGenerationDuringBuild = false`, so
   `:app:assembleRelease` needs no device.
 - Criteria 1 and 2: met. The gate passed.
-- The steps of the main session are open in this commit: the generated profile, the release start on the emulator,
-  `scripts/fdroid-test-build.sh` and N3.
+- The main session generated the profile on the emulator (API 37, x86_64) with
+  `:app:generateReleaseBaselineProfile`. The files are in `app/src/release/generated/baselineProfiles/`.
+- N3, cold start of the signed release build after `cmd package compile -m speed-profile`, `am start -W -S`, 5 runs:
+  before 1057, 977, 968, 983 and 960 ms (median 977). After 871, 844, 1130, 1340 and 1048 ms (median 1048).
+  The emulator uses a software GPU and shares the host. These values show no clear change. V1 on a real phone stays open.
+- The signed release APK is 37,559,592 bytes before and 24,701,438 bytes after.
+- M4: the release build with the profile starts and plays HeyCitizen Test Radio. The log has no crash, JNA or R8 error.

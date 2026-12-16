@@ -68,3 +68,8 @@ Done on 2026-12-16 by gpt-6.1-terra (medium). The main session read the diff and
 - The crate does not start a refresh on a closed tab after `AppResumed`. This is from the report of the delegate.
 - `StationEvent` has no closed event. A pending station read can retry while Live is hidden. This stays open.
 - Criteria 1 to 3: met. The gate passed.
+- N1, measured by the main session on the emulator on 2026-12-16: 0 requests to `api.musicindex.org` in 10 min on
+  Library after Live was open, before and after the change. Live showed nothing live, so the tab had nothing to
+  refresh. This walk does not show the effect of the change. The unit test is the proof.
+- The same walk shows one connection to `radio.heycitizen.xyz` with about 154 requests in each 10 min of pause, before
+  and after the change. Inference: the player reads the live playlist again while it is paused. This stays open.

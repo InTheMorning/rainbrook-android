@@ -66,3 +66,6 @@ Done on 2026-12-16 by gpt-6.1-sol (medium). The main session read the diff and r
 - While paused, the audio clock stops, so the boost heart and the boost deadline need no tick.
   `PlayTickGateTest` shows this with the real `AutoBoostModel` and `OnDemandPlays`.
 - Criteria 1 to 3: met. The gate passed.
+- N2, measured by the main session on the emulator on 2026-12-16: 599 tick callbacks in 10 min of pause before the
+  change, and 0 after. Each commit had a debug build with a temporary `Log.i("EnergyTick")` in the tick. The station
+  HeyCitizen Test Radio played. Then Library opened and the playback paused. The count is the log lines in the window.
