@@ -22,7 +22,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `91002a4fe49644d964c90310cbadbea2c626baaf`.
+  The binding is at musicindex-lib `1e812976969221f1b798ad4e7c58f2c6f0f2e2af`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.

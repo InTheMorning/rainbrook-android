@@ -18,11 +18,17 @@ import org.robolectric.annotation.Config
 class QueuePlayerTest {
     private class Source {
         var item: MediaItem = MediaItem.Builder().setMediaId("queue:one").build()
+        var state = Player.STATE_READY
+        val calls = mutableListOf<String>()
         val listeners = mutableListOf<Player.Listener>()
         val commands: Player.Commands = Player.Commands.Builder().add(Player.COMMAND_PLAY_PAUSE).build()
         val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
             when (method.name) {
                 "getCurrentMediaItem" -> item
+                "getPlaybackState" -> state
+                "stop" -> { calls.add("release"); state = Player.STATE_IDLE; Unit }
+                "prepare" -> { calls.add("prepare"); state = Player.STATE_BUFFERING; Unit }
+                "play" -> { calls.add("play"); Unit }
                 "isCurrentMediaItemLive", "isCurrentMediaItemSeekable" -> false
                 "getAvailableCommands" -> commands
                 "addListener" -> { listeners.add(args!![0] as Player.Listener); Unit }
@@ -30,6 +36,17 @@ class QueuePlayerTest {
                 else -> error(method.name)
             }
         } as Player
+    }
+
+    @Test fun beforePlayReleasesAnExpiredPauseBeforePrepareAndPlay() {
+        val source = Source()
+        var now = 0.0
+        LimitsDriver({ now }, { _, _ -> }, {}, { source.player.stop() }, { fail(it) }, { false }).use { driver ->
+            driver.pause()
+            now = 400.0
+            QueuePlayer(source.player, {}, {}, driver::time).play()
+            assertEquals(listOf("release", "prepare", "play"), source.calls)
+        }
     }
 
     @Test fun bothNextAndPreviousCommandsReachTheQueue() {

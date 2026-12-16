@@ -158,7 +158,7 @@ class MainActivity : ComponentActivity() {
         sourceLoaded = player.currentMediaItem != null
         stationSource = !sourceLoaded || isStationItem(player.currentMediaItem)
         player.currentMediaItem?.mediaMetadata?.extras?.getString(STATION_NAME)?.let { station = it }
-        state = playbackState(player)
+        state = playbackState(player, controller?.sessionExtras)
         source = transportSource(player)
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
             ?: PlaybackCenter.queue.value.current?.takeIf { source == TransportSource.TRACK }?.durationSeconds

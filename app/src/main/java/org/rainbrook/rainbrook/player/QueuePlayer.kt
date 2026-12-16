@@ -14,6 +14,7 @@ class QueuePlayer(
     private val sourcePlayer: Player,
     private val next: () -> Unit,
     private val previous: () -> Unit,
+    private val beforePlay: () -> Unit = {},
 ) : ForwardingPlayer(sourcePlayer) {
     private val listeners = mutableMapOf<Player.Listener, Player.Listener>()
 
@@ -54,6 +55,12 @@ class QueuePlayer(
 
     override fun removeListener(listener: Player.Listener) {
         listeners.remove(listener)?.let { super.removeListener(it) }
+    }
+
+    override fun play() {
+        beforePlay()
+        if (playbackState == Player.STATE_IDLE && currentMediaItem != null) prepare()
+        super.play()
     }
 
     override fun getAvailableCommands(): Player.Commands {

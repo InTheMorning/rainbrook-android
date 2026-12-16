@@ -5,6 +5,9 @@ package org.rainbrook.rainbrook
 import org.rainbrook.rainbrook.cover.*
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import org.rainbrook.rainbrook.boost.*
 import android.os.SystemClock
 import android.os.Bundle
@@ -57,12 +60,23 @@ class PlaybackService : MediaSessionService() {
         /** The extras key that tells the screen that the metadata holds the lines of a track. */
         const val EXTRA_SHOWN_TRACK = "org.rainbrook.rainbrook.SHOWN_TRACK"
         const val TARGET_DURATION = "org.rainbrook.rainbrook.TARGET_DURATION"
+        const val LIMIT_RELEASED = "org.rainbrook.rainbrook.LIMIT_RELEASED"
+        const val LIMIT_MESSAGE = "org.rainbrook.rainbrook.LIMIT_MESSAGE"
         private const val TAG = "Rainbrook"
         /** The HLS buffer of ADR 0020, the default of 30 seconds. The app has no HLS buffer setting. */
         private const val HLS_LIVE_OFFSET_MILLISECONDS = 30_000L
     }
 
     private lateinit var engine: ExoPlayer
+    private lateinit var driver: LimitsDriver
+    @Volatile private var playedPhase = false
+    private var driverAction = false
+    private var limitStopPending = false
+    private var limitPausePending = false
+    private var limitsMediaId: String? = null
+    private var released = false
+    private var limitMessage: String? = null
+    private var dropping = false
     private var loadedQueueId: String? = null
     private var changingItem = false
     private val playTick = PlayTickGate(
@@ -108,16 +122,51 @@ class PlaybackService : MediaSessionService() {
     private val liveValues = LiveValueSource(liveValueExecutor)
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            val fromLimit = driverAction || (!playWhenReady && limitPausePending)
+            if (!playWhenReady) limitPausePending = false
+            if (!fromLimit) {
+                if (playWhenReady) {
+                    clearLimitsExtras()
+                    dropping = false
+                    driver.play()
+                } else if (engine.currentMediaItem != null) {
+                    dropping = false
+                    driver.pause()
+                }
+            }
             if (engine.currentMediaItem != null) PlaybackCenter.log(if (playWhenReady) "Resume" else "Pause")
             if (playWhenReady) saveLastSource(engine.currentMediaItem)
             if (!playWhenReady) saveResume()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) {
+                playedPhase = true
+                if (dropping) {
+                    dropping = false
+                    driver.dropEnd()
+                }
+            }
             playTick.playingChanged(isPlaying)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_BUFFERING && engine.playWhenReady && playedPhase) {
+                dropping = true
+                driver.dropStart()
+            }
+            if (playbackState == Player.STATE_IDLE) {
+                val fromLimit = driverAction || limitStopPending
+                limitStopPending = false
+                if (engine.playbackState == Player.STATE_IDLE) {
+                    playedPhase = false
+                    dropping = false
+                    if (!fromLimit && engine.playerError == null) {
+                        driver.stop()
+                        clearLimitsExtras()
+                    }
+                }
+            }
             val text = when (playbackState) {
                 Player.STATE_BUFFERING -> "buffering"
                 Player.STATE_READY -> "ready"
@@ -136,6 +185,14 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (playedPhase && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                engine.seekToDefaultPosition()
+                engine.prepare()
+                return
+            }
+            playedPhase = false
+            dropping = false
+            driver.stop()
             boost.sessionEnded()
             PlaybackCenter.log("Item failed: ${error.errorCodeName}")
         }
@@ -147,6 +204,7 @@ class PlaybackService : MediaSessionService() {
                 }
             }
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                driver.seek()
                 val seconds = newPosition.positionMs / 1000.0
                 demand(OnDemandEvent.Seek(seconds))
                 if (transportSource(engine) == TransportSource.HLS_STATION) {
@@ -161,6 +219,13 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (mediaItem?.mediaId != limitsMediaId) {
+                limitsMediaId = mediaItem?.mediaId
+                playedPhase = engine.isPlaying
+                dropping = false
+                driver.sourceChange()
+                clearLimitsExtras()
+            }
             val nextId = mediaItem?.mediaId?.takeIf { it.startsWith("queue:") }
             if (nextId != null) boost.selectedTrack(null, false)
             if (nextId != loadedQueueId) {
@@ -179,7 +244,7 @@ class PlaybackService : MediaSessionService() {
         override fun onEvents(player: Player, events: Player.Events) {
             // Player.stop() keeps the play request and the media item, and sets STATE_IDLE.
             // Rainbrook ADR 0011 and ADR 0035: a pause keeps the player state, so it also keeps the ICY session.
-            val active = player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY
+            val active = relayActive(player)
             val station = player.currentMediaItem?.takeIf(::isStationItem)
             // A new station starts a new relay and a new ICY session (Rainbrook ADR 0017 and ADR 0011).
             if (station?.let(::stationKey) != relayStation) stopRelay()
@@ -209,7 +274,21 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         PlaybackCenter.initialize(this)
         StationsModel.initialize(this)
+        driver = LimitsDriver(
+            now = { SystemClock.elapsedRealtime() / 1000.0 },
+            post = { task, delay -> handler.postDelayed(task, delay) },
+            remove = { handler.removeCallbacks(it) },
+            release = { stopAtLimit(true, null) },
+            fail = { stopAtLimit(false, it) },
+            pathSatisfied = {
+                val connectivity = getSystemService(ConnectivityManager::class.java)
+                connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            },
+        )
         val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this)
+                .setLoadErrorHandlingPolicy(DropRetryPolicy { playedPhase }))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -225,7 +304,7 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_PLAYER, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, QueuePlayer(player, ::nextQueue, ::previousQueue))
+        session = MediaSession.Builder(this, QueuePlayer(player, ::nextQueue, ::previousQueue, driver::time))
             .setBitmapLoader(CoverBitmapLoader(this))
             .setCallback(callback).setSessionActivity(activity).build()
         player.addListener(listener)
@@ -256,8 +335,43 @@ class PlaybackService : MediaSessionService() {
     private fun targetDuration(): Double =
         (engine.currentManifest as? HlsManifest)?.mediaPlaylist?.targetDurationUs?.div(1_000_000.0) ?: 0.0
 
-    private fun publishTargetDuration() {
-        session?.setSessionExtras(Bundle().apply { putDouble(TARGET_DURATION, targetDuration()) })
+    private fun publishTargetDuration() = publishSessionExtras()
+
+    private fun publishSessionExtras() {
+        session?.setSessionExtras(Bundle().apply {
+            putDouble(TARGET_DURATION, targetDuration())
+            putBoolean(LIMIT_RELEASED, released)
+            limitMessage?.let { putString(LIMIT_MESSAGE, it) }
+        })
+    }
+
+    private fun clearLimitsExtras() {
+        released = false
+        limitMessage = null
+        publishSessionExtras()
+    }
+
+    private fun stopAtLimit(release: Boolean, message: String?) {
+        playedPhase = false
+        dropping = false
+        driverAction = true
+        limitStopPending = engine.playbackState != Player.STATE_IDLE
+        limitPausePending = engine.playWhenReady
+        try {
+            engine.stop()
+            // Play then sends onPlayWhenReadyChanged.
+            engine.pause()
+        } finally {
+            driverAction = false
+        }
+        released = release
+        limitMessage = message
+        publishSessionExtras()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        driver.time()
+        return super.onStartCommand(intent, flags, startId)
     }
 
     /** The last source is the source that the listener started, so an item that shows at the start does not change it. */
@@ -344,6 +458,14 @@ class PlaybackService : MediaSessionService() {
     }
 
     private val callback = object : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            driver.time()
+            return super.onConnect(session, controller)
+        }
+
         // The controller sends the station ID as the media ID. The service resolves the stream of the station.
         override fun onAddMediaItems(
             mediaSession: MediaSession,
@@ -656,6 +778,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
+        driver.close()
         playTick.playingChanged(false)
         playTick.stop()
         saveResume()
