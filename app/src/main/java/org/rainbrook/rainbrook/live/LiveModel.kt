@@ -57,6 +57,12 @@ class LiveModel(
         })
     }
 
+    fun hide() {
+        if (!opened) return
+        opened = false
+        runner.send(LiveTabEvent.Closed)
+    }
+
     fun select(segment: LiveSegment) {
         runner.send({
             store.set(segment)

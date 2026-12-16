@@ -46,6 +46,9 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
         val content = library.views.value
         live.open(content.followedFeeds, content.follows)
     }
+    DisposableEffect(live) {
+        onDispose { live.hide() }
+    }
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.destination_live)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {

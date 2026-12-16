@@ -70,6 +70,24 @@ class LiveModelTest {
         }
     }
 
+    @Test fun hideClosesTabAndNextOpenOpensItAgain() = runTest {
+        withModel(null) { model, _, binding, _ ->
+            model.open(emptyList(), emptyList())
+            runCurrent()
+            model.hide()
+            runCurrent()
+            assertTrue(binding.events.last() is LiveTabEvent.Closed)
+            assertFalse(binding.closed)
+            model.open(listOf("new-feed"), emptyList())
+            runCurrent()
+            val events = binding.events.filter { it is LiveTabEvent.Open || it is LiveTabEvent.Closed }
+            assertEquals(3, events.size)
+            assertTrue(events[0] is LiveTabEvent.Open)
+            assertTrue(events[1] is LiveTabEvent.Closed)
+            assertEquals(listOf("new-feed"), (events[2] as LiveTabEvent.Open).feeds)
+        }
+    }
+
     @Test fun noStoredSegmentLeavesSelectionToCrateAndSelectionIsSaved() = runTest {
         withModel(null) { model, store, binding, _ ->
             model.open(listOf("f"), emptyList())
