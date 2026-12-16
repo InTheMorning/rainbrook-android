@@ -231,6 +231,8 @@ MUSICINDEX_LIB=$HOME/build/musicindex-lib MUSICINDEX_ASSETS=$HOME/build/musicind
 7. Orchestrator choice, 2026-12-16 (parity with Rainbrook): the name field of **Each boost** has the label
    **Your name**, with no placeholder text. TalkBack also reads "Your name". The footer P4 says "your name", and the
    field must show the same words. The string `boost_from` ("From") is removed.
+8. Orchestrator choice, 2026-12-16: the pin moves to musicindex-lib `6db96ba`. That commit removes the App name
+   functions of the binding (R-ABOUT-6, last step), so the binding of the app has no dead function.
 
 ## Result
 
@@ -238,7 +240,8 @@ Status: done on 2026-12-16. The visual checks stay open for a person.
 
 The delegate (ChatGPT) made steps 1 to 5. The main session reviewed the diff and made these changes:
 
-- The pin moved to musicindex-lib `a992bb304a3a094ba1a85e2be75ee94a56d087f2` (choices 3 and 6).
+- The pin moved to musicindex-lib `a992bb304a3a094ba1a85e2be75ee94a56d087f2` (choices 3 and 6), then to
+  `6db96ba4f6cfd5b7cdf8c4b18bfcb51e50e3ec98` (choice 8).
 - `LicenseList` shows the Rust standard library as one row (choice 4).
 - The P4 footer has the words of choice 5, and the name field has the label of choice 7.
 - `AGENTS.md` has the About bullet and the boost name lines.
@@ -253,7 +256,7 @@ The main session verified these results:
   `da0d37d8ff961f54a15ca4d00d185414d4333474a3d18deddeff46deaed55bf5`.
 - Criterion 8: the change adds no `implementation` dependency. It adds only `testImplementation(kotlin("reflect"))`.
   The report and `gradle-notices.json` each have 152 libraries.
-- The binding script stops at a pin whose notices file names rustc 1.93.1. It passes at `a992bb3`.
+- The binding script stops at a pin whose notices file names rustc 1.93.1. It passes at `a992bb3` and at `6db96ba`.
 - The emulator shots show Settings, About, Licenses, a license text, the Boosts footer and the boost sheet footer.
 
 These items stay open:
