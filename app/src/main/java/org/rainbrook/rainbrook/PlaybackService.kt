@@ -65,16 +65,19 @@ class PlaybackService : MediaSessionService() {
     private lateinit var engine: ExoPlayer
     private var loadedQueueId: String? = null
     private var changingItem = false
-    private val playTick = object : Runnable {
-        override fun run() {
+    private val playTick = PlayTickGate(
+        isPlaying = { engine.isPlaying },
+        post = { handler.postDelayed(it, 1000) },
+        remove = { handler.removeCallbacks(it) },
+        changed = ::playingChanged,
+        tick = {
             if (engine.currentMediaItem?.mediaId?.startsWith("queue:") == true) {
-                if (engine.isPlaying) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
+                demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
             }
             boost.refresh()
             armBoostWait()
-            handler.postDelayed(this, 1000)
-        }
-    }
+        },
+    )
 
     private val boost get() = PlaybackCenter.autoBoost
     private var valueAdapter: EventStreamAdapter? = null
@@ -111,14 +114,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            boost.clock.playing(isPlaying)
-            boost.refresh()
-            armBoostWait()
-            if (isPlaying) startDemand() else {
-                if (loadedQueueId != null) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
-                demand(OnDemandEvent.Pause)
-                saveResume()
-            }
+            playTick.playingChanged(isPlaying)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -244,7 +240,17 @@ class PlaybackService : MediaSessionService() {
             LaunchShown.WaitForLive -> { showQueueItem(); PlaybackCenter.waitsForLive = true }
             is LaunchShown.LiveItem, LaunchShown.Nothing -> Unit
         }
-        handler.post(playTick)
+    }
+
+    private fun playingChanged(isPlaying: Boolean) {
+        boost.clock.playing(isPlaying)
+        boost.refresh()
+        armBoostWait()
+        if (isPlaying) startDemand() else {
+            if (loadedQueueId != null) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
+            demand(OnDemandEvent.Pause)
+            saveResume()
+        }
     }
 
     private fun targetDuration(): Double =
@@ -650,6 +656,8 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
+        playTick.playingChanged(false)
+        playTick.stop()
         saveResume()
         demand(OnDemandEvent.Leave(false))
         boost.clock.playing(false)
