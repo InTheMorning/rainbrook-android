@@ -23,11 +23,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -180,10 +182,18 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                 }
             }
         })
+        val fieldFill = SuiteColors.value("button-fill", isSystemInDarkTheme())
         TextField(value = field, onValueChange = {
             field = it
             model.onText(it.text, it.selection.end)
         }, singleLine = true,
+            shape = RoundedCornerShape(SuiteShapes.fieldRadius),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = fieldFill, unfocusedContainerColor = fieldFill,
+                disabledContainerColor = fieldFill, errorContainerColor = fieldFill,
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent, errorIndicatorColor = Color.Transparent,
+            ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).onFocusChanged { focused = it.isFocused },
             placeholder = { Text(stringResource(R.string.search_field)) },
             leadingIcon = { Icon(painterResource(R.drawable.search_default), null) },
@@ -233,23 +243,24 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             }
         }
         if (query.isNotEmpty()) {
-            val index = if (selected == null) 0 else view.scopes.indexOfFirst { it.scope == selected } + 1
-            PrimaryScrollableTabRow(selectedTabIndex = index, edgePadding = 0.dp, minTabWidth = 0.dp) {
-                Tab(selected = selected == null, onClick = { scopeChanged = true; selected = null },
-                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    text = { Text(stringResource(R.string.scope_all)) })
-                view.scopes.forEach { part ->
-                    val title = stringResource(part.scope.title)
+            val scopes = listOf<SearchListScope?>(null) + view.scopes.map { it.scope }
+            Tray(scopes, selected, label = { scope ->
+                if (scope == null) stringResource(R.string.scope_all) else {
+                    val part = view.scopes.first { it.scope == scope }
+                    val title = stringResource(scope.title)
                     val count = part.rows.size
-                    val noCount = count == 0 && part.hasMore
-                    val label = if (noCount) title else if (part.hasMore) stringResource(R.string.scope_count_more, title, count)
-                        else pluralStringResource(R.plurals.scope_count, count, title, count)
-                    Tab(selected = selected == part.scope, onClick = { scopeChanged = true; selected = part.scope },
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.semantics { contentDescription = label },
-                        text = { Text(if (noCount) title else "$title $count${if (part.hasMore) "+" else ""}") })
+                    if (count == 0 && part.hasMore) title else "$title $count${if (part.hasMore) "+" else ""}"
                 }
-            }
+            }, accessibilityLabel = { scope ->
+                if (scope == null) stringResource(R.string.scope_all) else {
+                    val part = view.scopes.first { it.scope == scope }
+                    val title = stringResource(scope.title)
+                    val count = part.rows.size
+                    if (count == 0 && part.hasMore) title
+                    else if (part.hasMore) stringResource(R.string.scope_count_more, title, count)
+                    else pluralStringResource(R.plurals.scope_count, count, title, count)
+                }
+            }, onSelect = { scopeChanged = true; selected = it }, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
             Box(Modifier.fillMaxWidth().height(4.dp)) {
                 if (typingDelay || shown.any { it.state == ListState.Loading }) {
                     val searchLabel = stringResource(R.string.search_field)

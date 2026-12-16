@@ -10,6 +10,6 @@ import androidx.compose.ui.Modifier
 @Composable
 fun RainbrookTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = SuiteColors.scheme(isSystemInDarkTheme())) {
-        Surface(modifier = Modifier.fillMaxSize(), content = content)
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
     }
 }

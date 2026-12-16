@@ -18,9 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -113,16 +110,8 @@ fun LibraryRoot(
                 }
             }
         })
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            LibrarySegment.entries.forEachIndexed { index, segment ->
-                SegmentedButton(
-                    selected = state.segment == segment,
-                    onClick = { onState(state.select(segment)) },
-                    shape = SegmentedButtonDefaults.itemShape(index, LibrarySegment.entries.size),
-                    icon = {},
-                ) { Text(stringResource(segment.title), maxLines = 1) }
-            }
-        }
+        Tray(LibrarySegment.entries, state.segment, label = { stringResource(it.title) },
+            onSelect = { onState(state.select(it)) }, modifier = Modifier.padding(horizontal = 16.dp))
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             fun letter(id: String): String = rows.sections.getOrNull(state.segment.listIndex)
                 ?.firstOrNull { it.ids.firstOrNull() == id }?.letter.orEmpty()

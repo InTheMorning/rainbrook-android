@@ -51,18 +51,13 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
     }
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.destination_live)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            view.segments.forEachIndexed { index, segment ->
-                SegmentedButton(selected = view.segment == segment, onClick = { live.select(segment) },
-                    shape = SegmentedButtonDefaults.itemShape(index, view.segments.size), icon = {}) {
-                    Text(stringResource(when (segment) {
-                        LiveSegment.MY_STATIONS -> R.string.live_my_stations
-                        LiveSegment.MUSIC -> R.string.live_music
-                        LiveSegment.PODCASTS -> R.string.live_podcasts
-                    }))
-                }
-            }
-        }
+        Tray(view.segments, view.segment, label = { segment ->
+            stringResource(when (segment) {
+                LiveSegment.MY_STATIONS -> R.string.live_my_stations
+                LiveSegment.MUSIC -> R.string.live_music
+                LiveSegment.PODCASTS -> R.string.live_podcasts
+            })
+        }, onSelect = live::select, modifier = Modifier.padding(horizontal = 16.dp))
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             if (view.segment == LiveSegment.MY_STATIONS) {
                 item { Text(stringResource(R.string.stations), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium) }

@@ -18,6 +18,24 @@ object SuiteColors {
      */
     fun warning(dark: Boolean): Color = Color(if (dark) WARNING_DARK else WARNING_LIGHT_TEXT)
 
+    /** The grouped colors of ADR 0012 R-LOOK-1 item 1, with alpha rounded to the nearest step of 255. */
+    data class GroupedColors(
+        val page: Color,
+        val card: Color,
+        val raisedFill: Color,
+        val text: Color,
+        val secondaryText: Color,
+        val separator: Color,
+    )
+
+    fun grouped(dark: Boolean): GroupedColors = if (dark) GroupedColors(
+        Color(0xFF000000), Color(0xFF1C1C1E), Color(0xFF2C2C2E),
+        Color(0xFFFFFFFF), Color(0x99EBEBF5), Color(0xA6545458),
+    ) else GroupedColors(
+        Color(0xFFF2F2F7), Color(0xFFFFFFFF), Color(0xFFF2F2F7),
+        Color(0xFF000000), Color(0x993C3C43), Color(0x4A3C3C43),
+    )
+
     const val WARNING_DARK = 0xFFFF9F0AL
     const val WARNING_LIGHT_TEXT = 0xFFA05A00L
 
@@ -28,6 +46,7 @@ object SuiteColors {
     /** The Material color scheme of the suite. The app does not use dynamic color, so each device has these colors. */
     fun scheme(dark: Boolean): ColorScheme {
         val token = { name: String -> value(name, dark) }
+        val grouped = grouped(dark)
         val base = if (dark) darkColorScheme() else lightColorScheme()
         return base.copy(
             primary = token("accent"),
@@ -43,28 +62,29 @@ object SuiteColors {
             onTertiary = token("on-accent"),
             tertiaryContainer = token("accent-tint"),
             onTertiaryContainer = token("accent-on-tint"),
-            background = token("background"),
-            onBackground = token("text"),
-            surface = token("surface"),
-            onSurface = token("text"),
-            surfaceVariant = token("surface-raised"),
-            onSurfaceVariant = token("text-muted"),
+            background = grouped.page,
+            onBackground = grouped.text,
+            // ADR 0012 R-LOOK-1 item 2: a top bar and a plain row are on the page. A card draws the card color itself.
+            surface = grouped.page,
+            onSurface = grouped.text,
+            surfaceVariant = grouped.raisedFill,
+            onSurfaceVariant = grouped.secondaryText,
             surfaceTint = Color.Transparent,
-            inverseSurface = token("text"),
+            inverseSurface = grouped.text,
             inverseOnSurface = token("background"),
             error = token("danger"),
             onError = token("on-accent"),
             errorContainer = token("danger-tint"),
             onErrorContainer = token("danger"),
             outline = Color(if (dark) OUTLINE_DARK else OUTLINE_LIGHT),
-            outlineVariant = token("separator"),
+            outlineVariant = grouped.separator,
             surfaceBright = token("surface-raised"),
             surfaceDim = token("background"),
-            surfaceContainerLowest = token("background"),
-            surfaceContainerLow = token("sidebar"),
-            surfaceContainer = token("surface"),
-            surfaceContainerHigh = token("surface-raised"),
-            surfaceContainerHighest = token("surface-raised"),
+            surfaceContainerLowest = grouped.page,
+            surfaceContainerLow = grouped.card,
+            surfaceContainer = grouped.card,
+            surfaceContainerHigh = grouped.raisedFill,
+            surfaceContainerHighest = grouped.raisedFill,
         )
     }
 

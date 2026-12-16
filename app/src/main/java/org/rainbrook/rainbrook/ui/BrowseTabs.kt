@@ -8,7 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -18,8 +17,6 @@ import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.*
 import uniffi.musicindex_ffi.*
-
-private const val LARGE_TEXT_SCALE = 1.5f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,21 +30,13 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
     val recent by model.recent.collectAsState()
     val artists by model.artists.views.collectAsState()
     val filter by model.browseFilter.collectAsState()
-    val labels: @Composable () -> Unit = {
-        tabs.forEach { value ->
-            Tab(selected = tab == value, onClick = { model.selectBrowse(value) },
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant, text = {
-                Text(stringResource(when (value) {
-                    BrowseTab.Releases -> R.string.scope_releases
-                    BrowseTab.Artists -> R.string.scope_artists
-                    BrowseTab.Tracks -> R.string.scope_tracks
-                }))
-            })
-        }
-    }
-    // Equal widths break a label into two lines at a large text size.
-    if (LocalDensity.current.fontScale >= LARGE_TEXT_SCALE) PrimaryScrollableTabRow(tabs.indexOf(tab), edgePadding = 0.dp, minTabWidth = 0.dp, tabs = labels)
-    else PrimaryTabRow(tabs.indexOf(tab), tabs = labels)
+    Tray(tabs, tab, label = { value ->
+        stringResource(when (value) {
+            BrowseTab.Releases -> R.string.scope_releases
+            BrowseTab.Artists -> R.string.scope_artists
+            BrowseTab.Tracks -> R.string.scope_tracks
+        })
+    }, onSelect = model::selectBrowse, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
     when (tab) {
         BrowseTab.Releases -> {
             NeedAtEnd(releasesState, recent.rows.lastOrNull()?.id, model::needRecentRows, model::releaseRecentRows)

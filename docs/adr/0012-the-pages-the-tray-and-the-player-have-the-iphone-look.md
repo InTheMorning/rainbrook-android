@@ -3,6 +3,10 @@
 - Status: Accepted on 2026-12-16. The operator approved the record with "start it". No test enforces each rule, so
   this record stays current.
 - Date: 2026-12-16
+- Revised: 2026-12-16. R-LOOK-1 item 2 and mechanical criterion 3 give the page color to `surface`. Thus the top
+  bars and the rows of a plain list are on the page. The first shots showed card-colored bars on the page color.
+  R-LOOK-5 item 4 and R-LOOK-6 item 1 use the art radius of musicindex ADR 0021 R-ART-4 item 5 (operator selection
+  of 2026-12-16, musicindex `451db6f`). That closes the artwork half of open point 2.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -62,7 +66,9 @@ look, with the Android behavior.
 
    The page and the card values come from the iPhone shots. The text and separator values are the documented iOS
    label and separator colors. That is an inference from the iOS documentation, and the shots do not prove it.
-2. Each page draws the page color. The root composable of the theme does not draw the card color under a page.
+2. Each page draws the page color. The color scheme gives the page color to `background` and `surface`. Thus
+   a top bar and the rows of a plain list are on the page. The scheme gives the card color to `surfaceContainer`, so
+   the navigation bar, a menu and a sheet have the card color. A card draws the card color itself (R-LOOK-2 item 1).
 3. The app keeps the accent, the danger, the tint, the selected and the fill colors of `tokens.json`. Rainbrook ADR
    0041 items 1 to 5 also keep them on the iPhone.
 4. The app does not change `tokens.json` (musicindex ADR 0032 R-DOT-2). The grouped colors are platform values of this
@@ -108,15 +114,16 @@ look, with the Android behavior.
 2. The layer has the card color, and its top corners are rounded. A small space above the layer shows the page color.
 3. The top bar has the close button at the start, in the accent color. The source name of Rainbrook ADR 0048 item
    40 is in the center (17 sp, semibold). A second line shows the episode name when there is one.
-4. The artwork fills the width less 24 dp at each side. It is square, and its corners have a radius of 16 dp, as on
-   the iPhone.
+4. The artwork fills the width less 24 dp at each side. It is square. Its corner radius is the art radius of
+   musicindex ADR 0021 R-ART-4 item 5: 6 % of the edge, rounded to a full dp, with a minimum of 4 dp. The iPhone uses
+   the same rule.
 5. The track title is bold and in the center. The artist and the status line are below it, in the center.
 6. In a landscape window, the artwork is at the start and the controls are at the end, as on the iPhone.
 
 ### R-LOOK-6: The mini player
 
-1. The mini player shows the artwork at 52 dp with the radius `radius.chip`, the title, the artist, the boost button
-   and the main control.
+1. The mini player shows the artwork at 52 dp, the title, the artist, the boost button and the main control. The
+   artwork corners have the art radius of musicindex ADR 0021 R-ART-4 item 5.
 2. The boost button shows the boost heart that `AutoBoostHeart.kt` draws for the player. It has no word. TalkBack
    reads **Boost**. ADR 0013 R-NAV-5 item 2 restates this rule.
 3. The main control is a filled circle symbol of 36 dp in a target of 52 dp.
@@ -168,8 +175,10 @@ The token colors are the colors of musicindex.org. The iPhone does not use them 
 1. The large text scale. R-SEG-1 item 5 does not tell what the tray does when its labels do not fit at the minimum
    space. The recommended option: the tray scrolls to the side, and each segment keeps the same width. The
    implementer uses this option until the operator decides.
-2. The player artwork radius (16 dp) and the sheet corners have no token. Before the code, the task finds out if
-   Studio or HitIt has a player with the same element. If one has, the main session proposes a shared record first.
+2. The top corners of the player layer have no token. Before the code, task look-003 finds out the radius of the
+   iPhone sheet and if Studio or HitIt has a sheet with the same element. If one has, the main session proposes a
+   shared record first. Musicindex ADR 0021 R-ART-4 item 5 (musicindex `451db6f`) closes the artwork half of
+   this point.
 
 ## Acceptance Criteria
 
@@ -180,7 +189,7 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
 1. A test compares each value of `shape.segmented`, `radius.row`, `radius.field` and `radius.chip` in the shape object
    with the copy of `tokens.json` (R-LOOK-3 item 3).
 2. The grouped color values give the table of R-LOOK-1 item 1, in dark and in light.
-3. The color scheme of the theme gives the page color for `background` and the card color for `surface` and
+3. The color scheme of the theme gives the page color for `background` and `surface`, and the card color for
    `surfaceContainer`.
 4. The tray model gives the segments of each control in the sequence of its screen model, with one selected segment.
 5. The title style of each destination root is large for **Live** and **Search**, and small for **Library** and

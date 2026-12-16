@@ -46,14 +46,36 @@ class SuiteColorsTest {
             fun token(name: String) = Color(argb(colors.getString(name)))
             assertEquals("$theme primary is accent", token("accent"), scheme.primary)
             assertEquals("$theme onPrimary is on-accent", token("on-accent"), scheme.onPrimary)
-            assertEquals("$theme background is background", token("background"), scheme.background)
-            assertEquals("$theme surface is surface", token("surface"), scheme.surface)
-            assertEquals("$theme onSurface is text", token("text"), scheme.onSurface)
-            assertEquals("$theme onSurfaceVariant is text-muted", token("text-muted"), scheme.onSurfaceVariant)
-            assertEquals("$theme outlineVariant is separator", token("separator"), scheme.outlineVariant)
             assertEquals("$theme error is danger", token("danger"), scheme.error)
-            assertEquals("$theme surfaceContainerLow is sidebar", token("sidebar"), scheme.surfaceContainerLow)
-            assertEquals("$theme surfaceContainerHigh is surface-raised", token("surface-raised"), scheme.surfaceContainerHigh)
         }
     }
+    @Test fun groupedColorsHaveTheValuesOfAdr0012() {
+        val expected = listOf(
+            true to listOf(0xFF000000, 0xFF1C1C1E, 0xFF2C2C2E, 0xFFFFFFFF, 0x99EBEBF5, 0xA6545458),
+            false to listOf(0xFFF2F2F7, 0xFFFFFFFF, 0xFFF2F2F7, 0xFF000000, 0x993C3C43, 0x4A3C3C43),
+        )
+        expected.forEach { (dark, values) ->
+            val colors = SuiteColors.grouped(dark)
+            assertEquals("ADR 0012 R-LOOK-1 grouped colors, dark=$dark", values.map { Color(it) },
+                listOf(colors.page, colors.card, colors.raisedFill, colors.text, colors.secondaryText, colors.separator))
+        }
+    }
+
+    @Test fun schemeUsesTheGroupedRoles() {
+        listOf(true, false).forEach { dark ->
+            val scheme = SuiteColors.scheme(dark)
+            val colors = SuiteColors.grouped(dark)
+            listOf(scheme.background, scheme.surface, scheme.surfaceContainerLowest)
+                .forEach { assertEquals("ADR 0012 R-LOOK-1 item 2: the page color", colors.page, it) }
+            listOf(scheme.surfaceContainer, scheme.surfaceContainerLow)
+                .forEach { assertEquals("ADR 0012 R-LOOK-1 item 2: the card color", colors.card, it) }
+            listOf(scheme.surfaceVariant, scheme.surfaceContainerHigh, scheme.surfaceContainerHighest)
+                .forEach { assertEquals(colors.raisedFill, it) }
+            listOf(scheme.onBackground, scheme.onSurface, scheme.inverseSurface)
+                .forEach { assertEquals(colors.text, it) }
+            assertEquals(colors.secondaryText, scheme.onSurfaceVariant)
+            assertEquals(colors.separator, scheme.outlineVariant)
+        }
+    }
+
 }

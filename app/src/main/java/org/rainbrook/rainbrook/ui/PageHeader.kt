@@ -67,7 +67,7 @@ internal fun PageScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     val dark = isSystemInDarkTheme()
-    val background = SuiteColors.value("background", dark)
+    val background = MaterialTheme.colorScheme.background
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var titleBottom by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var barHeight by remember { mutableIntStateOf(0) }
@@ -332,7 +332,7 @@ internal fun PageHeaderArtwork(cover: Cover?, placeholder: Color, circle: Boolea
 
 @Composable
 private fun HeaderGlow(cover: Cover?, dark: Boolean, modifier: Modifier) {
-    val background = SuiteColors.value("background", dark)
+    val background = MaterialTheme.colorScheme.background
     // The glow has the height of the header and stays in it. The veil ends at the page background.
     BoxWithConstraints(modifier.clipToBounds()) {
         if (cover != null && Build.VERSION.SDK_INT >= 31) {
