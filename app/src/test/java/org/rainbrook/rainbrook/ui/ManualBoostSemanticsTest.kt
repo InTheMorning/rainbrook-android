@@ -62,11 +62,30 @@ class ManualBoostSemanticsTest {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(64))
             assertTrue(texts().toString(), texts().contains(row.fullAddress))
             val copy = requireNotNull(nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Copy" } }) { texts().toString() }
+            // Rainbrook audit A5 of d268159: the Android minimum touch target is 48 dp.
+            val density = org.robolectric.RuntimeEnvironment.getApplication().resources.displayMetrics.density
+            assertTrue(copy.touchBoundsInRoot.toString(), copy.touchBoundsInRoot.height >= 48 * density - 0.5f)
+            assertTrue(copy.touchBoundsInRoot.toString(), copy.touchBoundsInRoot.width >= 48 * density - 0.5f)
             assertTrue(copy.config[SemanticsActions.OnClick].action!!.invoke())
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(64))
             val clipboard = org.robolectric.RuntimeEnvironment.getApplication()
                 .getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             assertEquals(row.fullAddress, clipboard.primaryClip!!.getItemAt(0).text.toString())
+        }
+    }
+
+    // Rainbrook audit A1 and A2 of d268159, Rainbrook ADR 0048 item 26: the Boost message field has its label as
+    // the accessibility name, and it takes no input with no wallet. TalkBack reads the Disabled property.
+    @Test fun boostMessageFieldHasLabelAndNeedsWallet() {
+        for (wallet in listOf(false, true)) {
+            val model = org.rainbrook.rainbrook.boost.BoostSettingsModel(org.rainbrook.rainbrook.boost.FakeSettings(),
+                org.rainbrook.rainbrook.boost.FakeLimit(), org.rainbrook.rainbrook.boost.FakeOverrides())
+            withContent({ BoostsScreen(model, wallet, {}, {}, {}) }) { nodes ->
+                val field = nodes().single { node -> node.config.contains(SemanticsProperties.EditableText) &&
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Boost message" } }
+                assertEquals(!wallet, field.config.contains(SemanticsProperties.Disabled))
+                assertEquals(wallet, field.config.contains(SemanticsActions.SetText))
+            }
         }
     }
 
