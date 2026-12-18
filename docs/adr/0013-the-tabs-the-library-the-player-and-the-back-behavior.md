@@ -16,8 +16,7 @@
     boost heart of R-NAV-5 item 2, the tray of R-NAV-13 item 1, and the rows **Player screen** and **Segmented
     control** of §Where Android Differs From The iPhone.
 - Changes: [ADR 0001](0001-the-repository-the-application-id-and-the-sdk-levels.md) §How This Decision Is Checked,
-  visual item 3. The debug line of `ValueProbe` is on the **Diagnostics** page of the **Settings** destination
-  (R-NAV-7 item 3).
+  visual item 3. The **Diagnostics** page has no debug line of `ValueProbe` (R-NAV-7 item 3).
 - Uses: Rainbrook ADR 0040 §The player screen and §The message of an action, Rainbrook ADR 0037 §The tabs item 4,
   Rainbrook ADR 0044 and Rainbrook ADR 0045. musicindex ADR 0117 R-CORE-4, musicindex ADR 0125 R-VIEW-2 and R-API-2
   item 3, and musicindex ADR 0087 R-WORD-13. ADR 0002 R-FDROID-2 of this app.
@@ -29,6 +28,11 @@
 - Operator choice, 2026-12-08, carried from ADR 0003: Navigation 3 (R-NAV-11 item 6).
 - Operator choice, 2026-12-09, carried from ADR 0004: design B. The Playlists tab becomes the fourth segment of the
   Library. Settings becomes a tab.
+- Revised: 2026-12-18. R-NAV-7 item 3 removes the debug line of `ValueProbe` and adds the footer and the version line
+  of musicindex ADR 0083 R-VERSION-4 to the root of **Settings**. Open point 7 is closed. Task
+  `docs/tasks/version-line-task-001.md` gives the change.
+- Operator choice, 2026-12-18, relayed by the orchestrator session: the **Diagnostics** page has the same content as
+  the iPhone page, only the row **Playback log**. `AmountCasesTest` keeps the check of the binding.
 - Class: situational. Supersede this record when the app gets a different set of top-level destinations, a different
   primary screen or a different player form.
 
@@ -137,12 +141,14 @@ This record puts the rules and the changes in one text. It adds no new rule.
    change applies at once (Rainbrook ADR 0040 items 13 and 16).
 2. Back on the root of **Settings** selects **Live** (R-NAV-8 step 6).
 3. The root of **Settings** has the row **Diagnostics**. It opens the **Diagnostics** page in the **Settings** back
-   stack (Rainbrook ADR 0040 item 30). That page shows the debug line of `ValueProbe`. The other rows of Rainbrook
+   stack (Rainbrook ADR 0040 item 30). The other rows of Rainbrook
    ADR 0040 item 12 come with their screens. The row **Playback** opens the page with **At end of queue**. The rows
    **Playback** and **Saved filter** come before **Diagnostics**, in that sequence (ADR 0005). The
    **Diagnostics** page also has the row **Playback log**, which opens the log of Rainbrook ADR 0022.
    The last row of the root is **About**, after **Diagnostics**. It opens the **About** page in the **Settings**
    back stack, and that page opens the **Licenses** page (musicindex ADR 0145 R-ABOUT-1 and R-ABOUT-3).
+   Below the rows, the root shows the footer "Each change applies at once." and then the version line of musicindex
+   ADR 0083 R-VERSION-4 (musicindex ADR 0145 R-ABOUT-1 item 2).
 4. Light and dark is only a setting (design B item P-10). No screen outside **Settings** has a control for light and
    dark. The app follows the system setting and has no control for it.
 
@@ -287,9 +293,8 @@ different lifetime, so they stay in their own record.
    shows the menu only on **Releases** and gives no groups for the other segments. This session used that option. A
    subsequent revision of Rainbrook ADR 0044 can give a menu for each segment.
 6. The dismiss of the mini player waits for the iPhone decision of operator finding 11 (R-NAV-5 item 6).
-7. The version line of musicindex ADR 0083 R-VERSION-4 at the end of the Settings root is not in this record. A
-   build time in the APK can stop a reproducible F-Droid build (ADR 0002 R-FDROID-3). A subsequent task examines
-   that before it adds the line.
+7. Closed on 2026-12-18. R-NAV-7 item 3 adds the version line. The release does not need a reproducible build
+   (ADR 0002 R-FDROID-4). The input values of the F-Droid recipe are open in `docs/tasks/version-line-task-001.md`.
 
 ## Acceptance Criteria
 
@@ -321,7 +326,9 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
 13. Under the scope **All**, the sections of the search model start with the Library section, then the releases,
     the tracks and the publishers. A section with no rows is not in the list. The search model gives only the Library
     rows that `libraryMatch` gives, in the sequence of the Library source (R-NAV-14 item 2, design B check 5).
-14. `scripts/check.sh` passes.
+14. `BuildValuesTest` shows the line form of musicindex ADR 0083 R-VERSION-2 and R-VERSION-8 item 3 with all values,
+    with one value and with no value. It also shows that the build gives the three values (R-VERSION-9 item 1).
+15. `scripts/check.sh` passes.
 
 Design B check 4 (auto-boost) waits for R-NAV-14 item 3.
 
@@ -349,3 +356,7 @@ until a person does that check.
 11. The Sort and View menu shows the three groups with their headings and check marks, and opens fully on the
     smallest supported phone (board B3, design B visual check 3).
 12. **Playlists** shows the three sections and **New** (board P1).
+13. The root of **Settings** ends with the footer and the version line, in the form
+    `Rainbrook 0.1.0 (a1b2c3d, 2026-12-18)`. A long press selects the text, and **Copy** puts the line on the
+    clipboard (musicindex ADR 0083 R-VERSION-4 and R-VERSION-9 item 2). The **Diagnostics** page shows only
+    **Playback log**.

@@ -11,6 +11,12 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.rememberCoroutineScope
+import android.content.ClipData
+import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -61,7 +67,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
-import org.rainbrook.rainbrook.ValueProbe
+import org.rainbrook.rainbrook.BuildValues
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.navigation.SettingsRows
 import org.rainbrook.rainbrook.search.SavedFilterEditor
@@ -133,7 +139,32 @@ fun SettingsRoot(
                     modifier = Modifier.clickable(onClick = onDiagnostics),
                 ) { Text(stringResource(R.string.diagnostics)) }
             }
+            item {
+                Text(stringResource(R.string.settings_footer), Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            item { VersionLine() }
         }
+    }
+}
+
+/**
+ * musicindex ADR 0083 R-VERSION-4: one line with the build values at the end of the Settings root, below the footer
+ * (musicindex ADR 0145 R-ABOUT-1 item 2). The text can be selected, and Copy copies the line for a bug report.
+ */
+@Composable
+private fun VersionLine() {
+    val line = BuildValues.current.versionLine
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SelectionContainer(Modifier.weight(1f).testTag("versionLine")) {
+            Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        }
+        TextButton(
+            onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(line, line))) } },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("copyVersionLine"),
+        ) { Text(stringResource(R.string.copy)) }
     }
 }
 
@@ -148,7 +179,6 @@ fun DiagnosticsScreen(onBack: () -> Unit, onPlaybackLog: () -> Unit) {
                     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back)) }
                 },
             )
-            Text(remember { ValueProbe.line() }, Modifier.padding(24.dp), style = MaterialTheme.typography.bodySmall)
             ListItem(trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
                 modifier = Modifier.clickable(onClick = onPlaybackLog)) { Text(stringResource(R.string.playback_log)) }
         }

@@ -43,11 +43,6 @@ class AmountCasesTest {
         assertEquals("The binding differs from the case file:\n${differences.joinToString("\n")}", 0, differences.size)
     }
 
-    @Test
-    fun theDebugLineHasTheProbeNumbers() {
-        assertEquals("95000 50000 | 812250 42750", ValueProbe.line())
-    }
-
     private fun payment(case: JSONObject) = ValuePayment(
         amountMsat = case.getLong("amount_msat").toULong(),
         appPercents = doubles(case.getJSONArray("app_percents")),

@@ -119,6 +119,9 @@ Visual. A person must examine these items. Each item stays open until a person c
 Result: the operator completed the three checks on the host emulator on 2026-12-07, with the debug APK of commit
 98123bd. Each check passed.
 
+ADR 0013 R-NAV-7 item 3 removed the debug line on 2026-12-18, so visual item 3 has no subject now.
+`AmountCasesTest` keeps the check of the same case.
+
 ## What This Record Leaves Open
 
 1. Closed on 2026-12-07. The first distribution path is F-Droid (ADR 0002).

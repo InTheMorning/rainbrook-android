@@ -216,6 +216,8 @@
     <string name="auto_boost_settings">Auto-boost settings</string>
     <string name="fee">fee</string>
     <string name="copy">Copy</string>
+    <!-- The footer of the Settings root, as on the iPhone app. -->
+    <string name="settings_footer">Each change applies at once.</string>
     <string name="chime_while_connecting">Chime while connecting</string>
     <string name="chime_while_connecting_help">Plays a sound until the stream starts.</string>
     <string name="about">About</string>

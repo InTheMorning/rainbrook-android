@@ -14,8 +14,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - `docs/README.md` is the index of the current decisions of this app.
 - The app plays the selected station through a Media3 session service (ADR 0001 R-ANDROID-6).
 - `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
-  (ADR 0001 R-ANDROID-8). The Diagnostics screen of Settings shows the result of one call in a debug line
-  (`ValueProbe`, ADR 0013 R-NAV-7 item 3).
+  (ADR 0001 R-ANDROID-8).
   `AmountCasesTest` runs the amount case file through the binding. `NwcUriCaseTest` calls `parseNwcUri` with two
   URI cases, so the gate proves that the NWC functions load.
 - Settings has the Wallet screen with Paste, Scan QR Code, the binding summary and Disconnect
@@ -35,6 +34,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   **Each boost** has no **App name** field. Each boost sends the fixed name of `boostDefaultAppName`, and the footer
   tells that the receivers get the message and the name. The boost sheet has a footer below **Message**
   (musicindex ADR 0145 R-ABOUT-5 and R-ABOUT-6).
+- The Settings root ends with the footer and the version line of musicindex ADR 0083 R-VERSION-4, with **Copy**
+  (ADR 0013 R-NAV-7 item 3). The Gradle task `writeBuildValues` writes the version, the git revision and the build
+  time at each build. It reads `RAINBROOK_GIT_REVISION` and `RAINBROOK_BUILT_AT` first, then Git and the clock
+  (R-VERSION-8 item 1). `BuildValues` gives the line.
 - Settings has **About** after **Diagnostics** (musicindex ADR 0145). `AboutLinks` holds the three addresses.
   **Licenses** lists the app, musicindex-lib, then each Rust crate, the Rust standard library and each release Gradle
   library by name. `scripts/build-musicindex-ffi.sh` copies the Rust notices file of the pin. The Gradle task
