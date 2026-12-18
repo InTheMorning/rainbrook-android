@@ -131,6 +131,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The Library root shows the release, artist, track and public follow lists of `LibraryView` in model sequence.
   The model owns sorting and the saved filter (musicindex ADR 0128 R-QUERY-27). The Show and View selections stay
   in `LibraryState` (ADR 0013 R-NAV-13).
+  **Select** starts the selection of **Releases**, **Artists** or **Tracks** in **Rows** and in **Tiles** (Rainbrook
+  ADR 0044 items 17 to 24). `LibrarySelection` keeps the selected ids, and the selection bar has **Download**,
+  **Remove Download** and **Remove from Library**. A selection removal gives one undo pill with the count.
 - The download center holds one binding `DownloadModel` and runs its effects through WorkManager (ADR 0010).
   `DownloadFiles` keeps the files in `noBackupFilesDir/downloads`. The player uses the binding source to select a file or a stream.
   Library removals keep the files until the undo ends. Settings has **Download what you add**.

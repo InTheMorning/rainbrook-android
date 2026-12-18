@@ -176,9 +176,11 @@ internal fun PlaylistTrackRow(
 ) {
     val wraps = wrapsRowText()
     val resources = LocalResources.current
+    val selecting = LocalSelecting.current
     Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(enabled = enabled, onClick = onClick)
-            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick))
+            .padding(start = 16.dp, end = if (selecting) 16.dp else 0.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center) {
                 TrackArtwork(imageUrl?.let { Cover(it, coverSource) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
@@ -203,7 +205,8 @@ internal fun PlaylistTrackRow(
                         style = MaterialTheme.typography.bodyMedium, color = secondaryColor)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // In the selection, the circle replaces the controls (Rainbrook ADR 0044 item 17).
+            if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
                 TrackStateIcon(item)
                 trailing()
                 more()

@@ -53,6 +53,13 @@
     <string name="examples">Examples</string>
     <string name="library_playlists">Playlists</string>
     <string name="select">Select</string>
+    <string name="select_all">Select all</string>
+    <string name="unit_release">release</string>
+    <string name="unit_releases">releases</string>
+    <string name="unit_artist">artist</string>
+    <string name="unit_artists">artists</string>
+    <string name="unit_track">track</string>
+    <string name="unit_tracks">tracks</string>
     <string name="sort_and_view">Sort and View</string>
     <string name="menu_show">Show</string>
     <string name="menu_view">View</string>

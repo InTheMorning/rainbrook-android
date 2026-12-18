@@ -263,16 +263,29 @@ class LibraryContent(
 
     fun search(text: String) = send(LibraryEvent.Search(text))
     fun sort(list: LibraryList, sort: ListSort) = send(LibraryEvent.Sort(list, sort))
-    fun removeRelease(feedGuid: String) = remove(LibraryEvent.RemoveRelease(feedGuid)) { view ->
+    fun removeRelease(feedGuid: String) = remove({ listOf(LibraryEvent.RemoveRelease(feedGuid)) }) { view ->
         view.releases.find { it.feedGuid == feedGuid }?.let { Removal(RemovedItem.RELEASE, it.title, 1u) }
     }
-    fun removeTrack(trackGuid: String) = remove(LibraryEvent.RemoveTrack(trackGuid)) { view ->
+    fun removeTrack(trackGuid: String) = remove({ listOf(LibraryEvent.RemoveTrack(trackGuid)) }) { view ->
         view.allTracks.find { it.trackGuid == trackGuid }?.let { Removal(RemovedItem.TRACK, it.title, 1u) }
     }
-    private fun remove(event: LibraryEvent, removal: (LibraryView) -> Removal?) {
+    /**
+     * Rainbrook ADR 0044 items 23 and 24: removes the selected items with one undo pill. A selected artist stands for
+     * each release and each single track of its feeds.
+     */
+    fun removeSelection(selection: LibrarySelectionItems) = remove({ view ->
+        when (selection) {
+            is LibrarySelectionItems.Artists -> view.releases.filter { it.feedGuid in selection.feedGuids }
+                .map { LibraryEvent.RemoveRelease(it.feedGuid) } +
+                view.singleTracks.filter { it.feedGuid in selection.feedGuids }.map { LibraryEvent.RemoveTrack(it.trackGuid) }
+            is LibrarySelectionItems.Releases -> selection.feedGuids.map { LibraryEvent.RemoveRelease(it) }
+            is LibrarySelectionItems.Tracks -> selection.trackGuids.map { LibraryEvent.RemoveTrack(it) }
+        }
+    }) { Removal(selection.item, selection.titles.firstOrNull().orEmpty(), selection.titles.size.toUInt()) }
+    private fun remove(events: (LibraryView) -> List<LibraryEvent>, removal: (LibraryView) -> Removal?) {
         viewModelScope.launch {
             loaded.await()
-            runner.send({ listOf(event) }) { before, after ->
+            runner.send(events) { before, after ->
                 if (before.releases != after.releases || before.singleTracks != after.singleTracks) {
                     removal(before)?.let {
                         updatePill(PillEvent.Removed(++removalNumber, it, undoTime(), clock().toULong()), after)
@@ -390,15 +403,28 @@ class LibraryContent(
         viewModelScope.launch {
             loaded.await()
             downloads?.ready?.await()
-            runner.send({ emptyList() }) { _, after ->
-                val tracks = tracks(item)
-                updatePill(PillEvent.Removed(++removalNumber, Removal(RemovedItem.DOWNLOAD,
-                    tracks.firstOrNull()?.title.orEmpty(), tracks.size.toUInt()), undoTime(), clock().toULong()), after)
-                pendingDownloads = tracks.map { it.trackGuid }
-                downloads?.send(DownloadEvent.MarkForDeletion(pendingDownloads))
-            }
+            val tracks = tracks(item)
+            removeDownloads(tracks.map { it.trackGuid }, tracks.firstOrNull()?.title.orEmpty(), tracks.size)
         }
     }
+    /** Rainbrook ADR 0044 item 24: removes the downloads of the selected items with one undo pill. */
+    fun removeSelectedDownloads(tracks: List<LibraryTrack>, titles: List<String>) {
+        viewModelScope.launch {
+            loaded.await()
+            downloads?.ready?.await()
+            val guids = tracks.map { it.trackGuid }.filter { downloads?.hasDownload(it) == true }
+            if (guids.isNotEmpty()) removeDownloads(guids, titles.firstOrNull().orEmpty(), titles.size)
+        }
+    }
+    private fun removeDownloads(guids: List<String>, title: String, count: Int) {
+        runner.send({ emptyList() }) { _, after ->
+            updatePill(PillEvent.Removed(++removalNumber, Removal(RemovedItem.DOWNLOAD, title, count.toUInt()),
+                undoTime(), clock().toULong()), after)
+            pendingDownloads = guids
+            downloads?.send(DownloadEvent.MarkForDeletion(pendingDownloads))
+        }
+    }
+    fun downloadTracks(tracks: List<LibraryTrack>) { downloads?.enqueue(tracks) }
     fun add(target: LibraryAddTarget, page: FeedPageView, download: Boolean = false): Boolean {
         return try {
             val items = libraryAddItems(target, page)

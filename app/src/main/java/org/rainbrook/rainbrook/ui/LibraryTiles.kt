@@ -73,7 +73,8 @@ internal fun LibraryTile(
     val lines = if (wrapsRowText()) Int.MAX_VALUE else 2
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
-    Column(Modifier.fillMaxWidth().testTag("library-tile").clickable(onClick = onClick),
+    val selecting = LocalSelecting.current
+    Column(Modifier.fillMaxWidth().testTag("library-tile").then(if (selecting) Modifier else Modifier.clickable(onClick = onClick)),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             TrackArtwork(cover, CoverUse.Page, Modifier.testTag("library-tile-cover"), size = maxWidth,
@@ -96,7 +97,7 @@ internal fun LibraryTile(
                     Text(it, Modifier.weight(1f, fill = false), style = small, maxLines = lines, overflow = TextOverflow.Ellipsis,
                         color = if (typeWord == null) secondary else Color.Unspecified)
                 }
-                stateIcon()
+                if (!selecting) stateIcon()
             }
         }
         releaseDate?.let { Text(PageDates.date(it), style = small, color = secondary) }

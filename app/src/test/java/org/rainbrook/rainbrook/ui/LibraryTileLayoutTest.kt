@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.unit.Density
 import com.sun.net.httpserver.HttpServer
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
 import org.junit.After
@@ -28,6 +30,7 @@ import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -47,6 +50,10 @@ class LibraryTileLayoutTest {
     @Before fun setup() {
         val wide = png(1600, 400)
         val tall = png(300, 1500)
+        // The native runtime of Robolectric initializes its JNI class table without a lock. When two threads decode
+        // the first images at the same time, the JVM can abort with "JniConstants: Class not found". Decode one image
+        // on this thread before the loader decodes the two covers in parallel.
+        decodeOnThisThread(tall)
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.executor = workers
         server.createContext("/") { exchange ->
@@ -104,6 +111,10 @@ class LibraryTileLayoutTest {
             }
         } finally {
             controller.pause().stop().destroy()
+            // The destroy posts Compose work to the static `AndroidUiDispatcher.Main`. After the test, Robolectric
+            // deletes the posted messages, but the dispatcher keeps its flags. Then no Compose coroutine runs in a
+            // subsequent test of this sandbox. Do the work before the test ends.
+            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -128,6 +139,16 @@ class LibraryTileLayoutTest {
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
         bitmap.recycle()
         output.toByteArray()
+    }
+
+    private fun decodeOnThisThread(bytes: ByteArray) {
+        val file = File.createTempFile("cover", ".png", RuntimeEnvironment.getApplication().cacheDir)
+        try {
+            file.writeBytes(bytes)
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)).recycle()
+        } finally {
+            file.delete()
+        }
     }
 
     private fun descendants(view: View): Sequence<View> = sequence {

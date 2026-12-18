@@ -89,6 +89,36 @@ class LibraryUndoTest {
         }
     }
 
+    // Rainbrook ADR 0044 items 23 and 24: a selection removal gives one pill with the count, and one undo puts each item back.
+    @Test fun selectionRemovalShowsOnePillWithTheCountAndUndoRestoresEachItem() = runTest {
+        withLibrary { library, files, _ ->
+            val original = files.readLibrary()
+            val tracks = library.views.value.allTracks.take(2)
+            assertEquals(2, tracks.size)
+            library.removeSelection(LibrarySelectionItems.Tracks(tracks.map { it.trackGuid }, tracks.map { it.title }))
+            runCurrent()
+            val pill = requireNotNull(library.pill.value)
+            assertEquals("Removed 2 tracks", pill.text)
+            assertTrue(library.views.value.allTracks.none { track -> tracks.any { it.trackGuid == track.trackGuid } })
+            library.undo(requireNotNull(pill.undo))
+            runCurrent()
+            assertArrayEquals(original, files.readLibrary())
+        }
+    }
+
+    @Test fun artistSelectionRemovesTheReleasesAndSingleTracksOfItsFeeds() = runTest {
+        withLibrary { library, _, _ ->
+            val view = library.views.value
+            val artist = view.lists.artists.first { it.singleTrackIds.isNotEmpty() || it.releaseIds.size > 1 }
+            library.removeSelection(LibrarySelectionItems.Artists(artist.feedGuids.toSet(), listOf(artist.title)))
+            runCurrent()
+            val after = library.views.value
+            assertTrue(after.releases.none { it.feedGuid in artist.feedGuids })
+            assertTrue(after.singleTracks.none { it.feedGuid in artist.feedGuids })
+            assertEquals("Removed \"${artist.title}\"", library.pill.value?.text)
+        }
+    }
+
     @Test fun timerUsesRecommendedTimeAndReplacementCancelsEarlierTimer() = runTest {
         for (duration in listOf(10000L, 25000L)) {
             withLibrary(UndoPillTime.AtLeast(duration.toULong())) { library, _, _ ->

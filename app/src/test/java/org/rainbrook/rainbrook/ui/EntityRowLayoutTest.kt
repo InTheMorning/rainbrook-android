@@ -75,6 +75,10 @@ class EntityRowLayoutTest {
             }
         } finally {
             controller.pause().stop().destroy()
+            // The destroy posts Compose work to the static `AndroidUiDispatcher.Main`. After the test, Robolectric
+            // deletes the posted messages, but the dispatcher keeps its flags. Then no Compose coroutine runs in a
+            // subsequent test of this sandbox. Do the work before the test ends.
+            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 

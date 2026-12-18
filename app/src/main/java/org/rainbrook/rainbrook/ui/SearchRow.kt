@@ -172,6 +172,8 @@ internal fun EntityRowContent(
     hasStateWord: Boolean = typeWord != null,
     onClick: () -> Unit,
 ) {
+    val selecting = LocalSelecting.current
+    val state = state.takeUnless { selecting }
     val shownTypeWord = typeWord ?: linkMarkerPresentation(linkState, dot?.second, hasStateWord).word
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
     val wraps = wrapsRowText()
@@ -183,7 +185,7 @@ internal fun EntityRowContent(
     val measurer = rememberTextMeasurer()
     val columnWidth = columnText?.let { with(LocalDensity.current) { measurer.measure(it, style).size.width.toDp() } }
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = if (selecting) Modifier else Modifier.clickable(onClick = onClick),
         leadingContent = {
             TrackArtwork(imageUrl?.let { Cover(it, coverSource) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
                 if (color != null) MarkPlaceholder(color)
@@ -282,6 +284,18 @@ fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit
 internal fun segmentArtist(row: uniffi.musicindex_ffi.LibraryTrack, text: uniffi.musicindex_ffi.PrivateFeedRow?): String? =
     if (text?.isPrivate == true) uniffi.musicindex_ffi.trackCreditLine(row.medium, row.artist.ifEmpty { null })?.text
     else row.artist
+
+/** The TalkBack label of a release in a selection: the title and the second line of its row. */
+internal fun releaseLabel(row: uniffi.musicindex_ffi.LibraryRelease): String {
+    val text = privateReleaseText(row)
+    return listOf(text?.title ?: row.title, text?.secondLine ?: row.artist).filter { it.isNotEmpty() }.joinToString(", ")
+}
+
+/** The TalkBack label of a track in a selection: the title and the artist of its row. */
+internal fun trackLabel(row: uniffi.musicindex_ffi.LibraryTrack): String {
+    val text = privateTrackText(row)
+    return listOfNotNull(text?.title ?: row.title, segmentArtist(row, text)).filter { it.isNotEmpty() }.joinToString(", ")
+}
 
 /**
  * A row of the Library Tracks segment. The segment shows tracks from many releases (musicindex ADR 0141

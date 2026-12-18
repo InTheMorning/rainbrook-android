@@ -288,6 +288,9 @@ dependencies {
     testImplementation(kotlin("reflect"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // The Compose test rule runs a screen in Robolectric with its own frame clock (LibrarySelectionUiTest).
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
     // musicindex ADR 0148 R-UICHECK-5 item 2: the accessibility checks of the instrumented UI tests. The test
     // manifest adds the test activity to the debug APK only.
     androidTestImplementation(platform(libs.compose.bom))
