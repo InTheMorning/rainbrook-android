@@ -215,6 +215,11 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   - A musicindex-lib checkout at `../musicindex-lib`, or in `MUSICINDEX_LIB`.
 - When the "Rainbrook isn't responding" dialog shows, run `scripts/capture-anr.sh` before the emulator stops. This line
   is advice, not a rule. `docs/tasks/not-responding-task-001.md` gives the steps.
+- The gate runs `scripts/check.py compare` of musicindex-assets on `app/src/test/resources/musicindex-assets`
+  (musicindex ADR 0147 R-ASSETS-4 item 3). The adaptive icon is vector XML, so compare cannot examine it. After a
+  change of the mark, a person compares its path data with `brand/rainbrook-mark.svg` (ADR 0147 manual criterion 6).
+  When the app gets a new icon meaning, send the meaning and its Material Symbol name to the orchestrator in the same
+  change (R-ASSETS-3 item 6).
 - The gate runs `check_adr_links.py` of the `project-baseline` skill with `--bar-from 0001`. Each new ADR has a
   `- Bar:` line and a row in `docs/README.md`.
 - The app uses AGPL-3.0-only with the app store permission in `LICENSE-EXCEPTION` (musicindex ADR 0116
