@@ -71,12 +71,15 @@ internal fun SelectableRow(select: ItemSelect, row: @Composable () -> Unit) {
     }
 }
 
-/** A tile in the selection: the circle on the top start corner of the square cover, so the cover keeps its size. */
+/**
+ * A tile in the selection: the circle on the top start corner of the square cover, so the cover keeps its size. The
+ * circle has a disc of the card color behind it, so it looks the same on a cover and on a tile with no cover.
+ */
 @Composable
 internal fun SelectableTile(select: ItemSelect, tile: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().selectItem(select)) {
         Box(selectionContent) { CompositionLocalProvider(LocalSelecting provides true) { tile() } }
-        Box(Modifier.padding(6.dp).size(28.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), CircleShape),
+        Box(Modifier.padding(6.dp).size(28.dp).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f), CircleShape),
             contentAlignment = Alignment.Center) {
             SelectionCircle(select.selected, select.enabled, Modifier.size(24.dp))
         }

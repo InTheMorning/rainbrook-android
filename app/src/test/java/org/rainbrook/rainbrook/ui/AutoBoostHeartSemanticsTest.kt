@@ -68,7 +68,7 @@ class AutoBoostHeartSemanticsTest {
                 assertEquals(expectedValue, config[SemanticsProperties.StateDescription])
             }
         } finally {
-            controller.pause().stop().destroy()
+            controller.closeComposeActivity()
         }
     }
 

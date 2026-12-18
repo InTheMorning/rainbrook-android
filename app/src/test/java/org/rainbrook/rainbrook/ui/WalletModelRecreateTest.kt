@@ -90,5 +90,6 @@ class WalletModelRecreateTest {
         assertEquals(nwcKeysendWarning(driver.result.methods), first.state.value.keysendWarning)
         assertEquals(1, created)
         assertEquals(1, driver.calls)
+        controller.closeComposeActivity()
     }
 }

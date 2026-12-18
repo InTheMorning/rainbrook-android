@@ -43,8 +43,11 @@ Defect correction, found in this task: `LibraryTileLayoutTest` failed in about h
 - The native runtime of Robolectric initializes its JNI class table without a lock. Two decodes at the same time can
   stop the JVM. The tile test now decodes one image on the test thread before the covers load.
 
-The same destroy without the looper run is in `AutoBoostHeartSemanticsTest`, `LastBoostSettingsTest` and
-`ManualBoostSemanticsTest`. They use a different sandbox. A shared teardown for them is open.
+Follow-up, asked by the orchestrator on 2026-12-18: the test helper `closeComposeActivity` in
+`app/src/test/java/org/rainbrook/rainbrook/ui/ActivityTeardown.kt` does the destroy and the looper run. Each
+Robolectric test that makes a Compose activity ends with it: `AutoBoostHeartSemanticsTest`, `EntityRowLayoutTest`,
+`LastBoostSettingsTest`, `LibraryTileLayoutTest`, `ManualBoostSemanticsTest` and `WalletModelRecreateTest`. The gate
+passed three times in a row with the helper.
 
 ## Design
 
@@ -58,7 +61,8 @@ The same destroy without the looper run is in `AutoBoostHeartSemanticsTest`, `La
    - The item has one TalkBack stop. Its label is the title and the second line of the row. The row text inside the
      item has no TalkBack text of its own.
 3. In **Rows**, the circle is at the start of the row. In **Tiles**, the circle is on the top start corner of the
-   cover, so that the cover stays a square of the column width.
+   cover, so that the cover stays a square of the column width. The circle has a disc of the card color behind it. The
+   disc shows on each tile, also on a tile with no cover (follow-up of the orchestrator on 2026-12-18).
 4. **Add Private Feed…** does not show in the selection.
 5. The selection bar is at the bottom of the Library root, above the mini player. It shows **Done** and the count
    text, for example "2 releases". Then it shows the icons **Download**, **Remove Download** and **Remove from

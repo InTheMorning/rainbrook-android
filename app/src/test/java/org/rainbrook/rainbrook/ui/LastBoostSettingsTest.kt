@@ -53,7 +53,7 @@ class LastBoostSettingsTest {
             assertEquals(status != null, texts.contains("Last boost"))
             if (status != null) assertEquals(true, texts.contains(status))
         } finally {
-            controller.pause().stop().destroy()
+            controller.closeComposeActivity()
         }
     }
 

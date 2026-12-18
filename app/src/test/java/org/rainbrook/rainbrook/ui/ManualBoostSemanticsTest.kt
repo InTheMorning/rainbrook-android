@@ -116,7 +116,7 @@ class ManualBoostSemanticsTest {
                 shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(64))
                 owner.getAllSemanticsNodes(mergingEnabled = true).sortedBy { it.boundsInRoot.top }
             }
-        } finally { controller.pause().stop().destroy(); recomposer.close(); scope.cancel() }
+        } finally { controller.closeComposeActivity(); recomposer.close(); scope.cancel() }
     }
 
     private fun descendants(view: View): Sequence<View> = sequence {
