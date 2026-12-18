@@ -22,7 +22,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `6db96ba4f6cfd5b7cdf8c4b18bfcb51e50e3ec98`.
+  The binding is at musicindex-lib `bb6d4e6dc2fd5fddc4ca5439698bc47325fe7aab`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -57,6 +57,13 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The sheet keeps its target and shows the payment result (Rainbrook ADR 0048 items 2 and 52 to 56).
   A manual boost counts against the daily limit, but the limit does not stop it (Rainbrook ADR 0047 §The limits).
   The unit tests read `song-record-cases.json` and `live-value-cases.json` from the same binding revision.
+
+  The show of each boost comes from the source that plays, through `boostShow` of the binding (musicindex ADR 0146
+  R-BOOSTSONG-2). The sequence is the feed title of the live item, the kept show payload title, then the name of the
+  station. The service gives `PlayingShowSource` at each media item change. A station that is only selected is not
+  the source. A different source or a session end removes the kept show title. `SongFeedTitles` reads the index feed
+  title of a song payload with no `podcastName` when the payload arrives, one time for each feed GUID
+  (R-BOOSTSONG-3 item 2). `BoostRecordCasesTest` runs `record-cases.json` of the binding revision (R-BOOSTSONG-5).
 - The Auto-boost screen lists release and station overrides after **Where it applies**.
   A public release page opens the override sheet from **Auto-boost** in ⋯ (Rainbrook ADR 0047 §Overrides).
   `BoostOverrideStore` stores the lib form in `rainbrook.autoBoost.overrides` (Rainbrook ADR 0047 §Overrides item 10).

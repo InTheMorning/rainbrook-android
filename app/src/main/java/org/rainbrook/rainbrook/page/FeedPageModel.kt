@@ -4,10 +4,12 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.rainbrook.rainbrook.search.FeedPageBinding
 import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.ListRunner
@@ -48,5 +50,28 @@ class FeedPageModel(
         runner.send(FeedPageEvent.Closed)
         // The serial dispatcher processes Closed before it closes the binding.
         scope.launch(events + NonCancellable) { runner.close() }
+    }
+}
+
+/**
+ * Reads the feed title of a release from the first feed answer of its page, then closes the page. Gives null when the
+ * read fails or takes more than [timeoutMs] (musicindex ADR 0146 R-BOOSTSONG-3 item 2).
+ */
+suspend fun readFeedTitle(
+    feedGuid: String,
+    http: ListHttp,
+    clock: () -> Long,
+    scope: CoroutineScope,
+    events: CoroutineDispatcher,
+    io: CoroutineDispatcher,
+    timeoutMs: Long = 30_000,
+): String? {
+    val model = FeedPageModel(FeedPageKind.RELEASE, feedGuid, http, MutableStateFlow(null), clock, scope, events, io)
+    return try {
+        withTimeoutOrNull(timeoutMs) {
+            model.views.first { it.state is ListState.Failed || it.header != null }.header?.title
+        }
+    } finally {
+        model.close()
     }
 }

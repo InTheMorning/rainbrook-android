@@ -19,9 +19,14 @@ class AutoBoostModel(
     private val logger: (String) -> Unit = { Log.i("Rainbrook", it); Unit },
     private val walletText: suspend () -> String? = { null },
     private val pay: suspend (BoostPayer, String) -> List<BoostPartResult> = { _, _ -> emptyList() },
+    /** The name of the selected station, for the override rows. A boost record never uses it (musicindex ADR 0146). */
     private val stationName: () -> String? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    readFeedTitle: suspend (String) -> String? = { null },
 ) {
+    private var playing = PlayingShowSource()
+    private var keptShowTitle: String? = null
+    private val songFeedTitles = SongFeedTitles(readFeedTitle, scope)
     private val heartMark = AutoBoostHeartMark()
     private var shownPlayId: String? = null
     var reservedSats = 0L
@@ -90,7 +95,7 @@ class AutoBoostModel(
             val text = if (uri == null) boostNoWalletText() else {
                 mutablePulseCount.value += 1
                 val sender = BoostSender(message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
-                val context = BoostContext(BoostAction.BOOST, UUID.randomUUID().toString(), stationName())
+                val context = context(BoostAction.BOOST, decision.payload)
                 val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amountSats, sender, context), uri)
                 val counts = boostResultSummary(parts)
                 boostSpentSats(counts).takeIf { it > 0 }?.let { limits.record(it) }
@@ -133,6 +138,8 @@ class AutoBoostModel(
     }
 
     fun payload(payload: RelayValuePayload, audioAt: Double? = null, liveAt: Double? = null) {
+        keptShowTitle = boostKeptShowTitle(keptShowTitle, payload)
+        songFeedTitles.payload(payload)
         pairing.receive(payload, audioAt, liveAt)
         refresh()
     }
@@ -142,7 +149,22 @@ class AutoBoostModel(
     fun positionJumped() { trigger.endSession(); pairing.positionJumped(); refresh() }
     fun positionLost() { trigger.endSession(); pairing.positionLost(); refresh() }
     fun streamChanged() { trigger.endSession(); refresh() }
+    /**
+     * The service gives the source of each new media item. A different source is a new stream, so the model removes
+     * the kept show payload title (musicindex ADR 0146 R-BOOSTSONG-2 item 4).
+     */
+    fun playingSource(source: PlayingShowSource) {
+        if (source != playing) keptShowTitle = null
+        playing = source
+    }
+
+    /** The show comes from the source that plays, never from the selected station (musicindex ADR 0146 R-BOOSTSONG-2). */
+    private fun context(action: BoostAction, payload: RelayValuePayload) = BoostContext(action,
+        UUID.randomUUID().toString(), boostShow(playing.liveItemTitle, keptShowTitle, playing.stationName),
+        songFeedTitles.title(payload.feedGuid))
+
     fun sessionEnded() {
+        keptShowTitle = null
         trigger.endSession()
         pairing.clear()
         paidBlocks.clear()
@@ -178,7 +200,7 @@ class AutoBoostModel(
                 logger("Boost started: ${amount.sats} sats, ${decision.parts.size} parts")
                 val playId = candidateId
                 val sender = BoostSender(settings.message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
-                val context = BoostContext(BoostAction.AUTO, UUID.randomUUID().toString(), stationName())
+                val context = context(BoostAction.AUTO, decision.payload)
                 scope.launch {
                     try {
                         val uri = walletText()

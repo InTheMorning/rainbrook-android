@@ -250,6 +250,7 @@ class PlaybackService : MediaSessionService() {
                 loadedQueueId = nextId
                 if (engine.isPlaying) startDemand()
             }
+            boost.playingSource(playingShowSource(mediaItem))
             PlaybackCenter.log("New item: ${mediaItem?.mediaId.orEmpty()}")
             if (engine.playWhenReady) saveLastSource(mediaItem)
         }

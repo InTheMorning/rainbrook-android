@@ -4,12 +4,19 @@ import org.rainbrook.rainbrook.boost.*
 import org.rainbrook.rainbrook.station.StationsModel
 import android.content.Context
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import java.util.UUID
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.rainbrook.rainbrook.library.AtomicFiles
+import org.rainbrook.rainbrook.page.readFeedTitle
+import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
+import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.*
 
 /** The activity and the service use this object on the main thread. */
@@ -49,7 +56,8 @@ object PlaybackCenter {
             SpendingLimitStore(context), DailySongRecordStore(context.applicationContext.filesDir),
             { StationsModel.shared.selected?.id }, logger = ::log,
             walletText = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallet.read().uri } },
-            pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name })
+            pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name },
+            readFeedTitle = feedTitleReader())
         settings = QueueSettingsStore(context.applicationContext)
         lastSource = lastSourceRead(read("last-source.json"))
         queueState.value = model.view()
@@ -100,6 +108,14 @@ object PlaybackCenter {
     fun newItems(items: List<FeedPageItem>): List<QueueItem> {
         checkMainThread()
         return items.map { queueItem(it, UUID.randomUUID().toString()) }
+    }
+
+    /** Reads the index feed title of a song feed through the release page model (musicindex ADR 0146). */
+    private fun feedTitleReader(): suspend (String) -> String? {
+        val http = listHttp(HttpUrlConnectionTransport())
+        val scope = CoroutineScope(SupervisorJob())
+        val events = Dispatchers.Default.limitedParallelism(1)
+        return { guid -> readFeedTitle(guid, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO) }
     }
 
     private fun read(name: String): ByteArray? = runCatching { files.read(name) }.getOrNull()

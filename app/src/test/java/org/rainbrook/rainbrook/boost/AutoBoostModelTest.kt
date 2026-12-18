@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.boost
 import java.io.File
 import kotlinx.coroutines.*
 import java.util.concurrent.Executor
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +36,75 @@ class AutoBoostModelTest {
         model.selectedTrack(track, false)
         assertEquals(listOf(BoostOverrideTarget.Release("feed") to "Album", BoostOverrideTarget.Station("station") to "Test Radio"),
             model.manualOverrideTargets(ManualBoostTarget.Station(track)))
+    }
+
+    private val node = """{"type":"node","address":"${"02" + "11".repeat(32)}","split":100}"""
+    private fun valuePayload(fields: String) = requireNotNull(decodeLiveValue(
+        """{"eventGuid":"event",$fields,"value":{"destinations":[$node]}}""".toByteArray()))
+    private val showPayload = valuePayload(""""title":"Homegrown Hits","blockGuid":"show","type":"podcast","feedGuid":"show-feed","itemGuid":"show-item"""")
+    private fun songPayload(block: String = "song") = valuePayload(
+        """"title":"Jeff Across The Street","blockGuid":"$block","feedGuid":"song-feed","itemGuid":"song-item"""")
+
+    /** A model that records the boost record of each payment, with "home HLS" as the selected station of the list. */
+    private fun recordingModel(records: MutableList<JSONObject>, readFeedTitle: suspend (String) -> String? = { null }) =
+        AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "home-hls" }, {},
+            walletText = { "wallet" }, stationName = { "home HLS" }, scope = CoroutineScope(Dispatchers.Unconfined),
+            readFeedTitle = readFeedTitle, pay = { payer, _ ->
+                val effect = payer.start() as BoostPayerEffect.Pay
+                val request = effect.payments.filterIsInstance<NwcRequest.PayKeysend>().first()
+                val record = request.tlvRecords.first { it.tlvType == 7629169UL }
+                records += JSONObject(record.value.chunked(2).map { it.toInt(16).toByte() }.toByteArray().toString(Charsets.UTF_8))
+                emptyList()
+            })
+
+    private suspend fun boost(model: AutoBoostModel, payload: RelayValuePayload) {
+        model.sendManualBoost(ManualBoostTarget.OnDemand(payload.title, "Kurtisdrums", payload), 100, "")
+    }
+
+    // ADR 0146 §Acceptance Criteria, app item 3.
+    @Test fun liveItemNamesItsShowAndNotTheSelectedStation() = runBlocking {
+        val records = mutableListOf<JSONObject>()
+        val model = recordingModel(records)
+        model.playingSource(PlayingShowSource(liveItemTitle = "Homegrown Hits"))
+        boost(model, songPayload())
+        assertEquals("Jeff Across The Street LIVE on Homegrown Hits", records.single().getString("episode"))
+        assertFalse(records.single().toString().contains("home HLS"))
+        model.playingSource(PlayingShowSource(stationName = "Test Radio"))
+        boost(model, songPayload("second"))
+        assertEquals("Jeff Across The Street on Test Radio", records.last().getString("episode"))
+    }
+
+    // ADR 0146 §Acceptance Criteria, app item 2.
+    @Test fun newStreamRemovesTheKeptShowPayload() = runBlocking {
+        val records = mutableListOf<JSONObject>()
+        val model = recordingModel(records)
+        model.playingSource(PlayingShowSource())
+        model.payload(showPayload)
+        boost(model, songPayload())
+        assertEquals("Jeff Across The Street LIVE on Homegrown Hits", records.last().getString("episode"))
+        model.sessionEnded()
+        boost(model, songPayload("second"))
+        assertEquals("Jeff Across The Street", records.last().getString("episode"))
+        model.payload(showPayload)
+        model.playingSource(PlayingShowSource(stationName = "Test Radio"))
+        boost(model, songPayload("third"))
+        assertEquals("Jeff Across The Street on Test Radio", records.last().getString("episode"))
+    }
+
+    // ADR 0146 §Acceptance Criteria, app item 4.
+    @Test fun songFeedTitleIsReadOnceAndBoostSendsNoRequest() = runBlocking {
+        val records = mutableListOf<JSONObject>()
+        val reads = mutableListOf<String>()
+        val model = recordingModel(records) { guid -> reads += guid; "Kurtisdrums" }
+        model.payload(songPayload())
+        model.payload(songPayload("second"))
+        assertEquals(listOf("song-feed"), reads)
+        boost(model, songPayload())
+        assertEquals("Kurtisdrums", records.single().getString("podcast"))
+        assertEquals(listOf("song-feed"), reads)
+        model.payload(showPayload)
+        model.payload(valuePayload(""""title":"Named","blockGuid":"named","feedGuid":"named-feed","itemGuid":"i","podcastName":"Feed""""))
+        assertEquals(listOf("song-feed"), reads)
     }
 
     @Test fun manualTargetFollowsHeardPayloadAndValueEnd() {
@@ -294,7 +364,7 @@ class AutoBoostModelTest {
         assertEquals(0L, limits.spent)
         assertTrue(model.mark.value)
         val failedPayer = BoostPayer.pay(decision.parts, decision.payload, settings.amountSats,
-            BoostSender(null, null, "Rainbrook"), BoostContext(BoostAction.AUTO, "id", "Station"))
+            BoostSender(null, null, "Rainbrook"), BoostContext(BoostAction.AUTO, "id", BoostShow("Station", BoostShowSource.STATION), null))
         var effect = failedPayer.start()
         while (effect !is BoostPayerEffect.Finished) effect = failedPayer.step(when (effect) {
             is BoostPayerEffect.Fetch -> BoostPayerInput.FetchFailed

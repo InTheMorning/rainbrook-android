@@ -9,14 +9,14 @@
 # - notices/: the Rust notices and the two license files.
 # - kotlin/: the Kotlin file that UniFFI generates.
 # - cases/: the case files of the same revision: boost settings-cases.json, limit-cases.json, override-cases.json,
-#   song-record-cases.json and relay live-value-cases.json.
+#   song-record-cases.json, record-cases.json and relay live-value-cases.json.
 #
 # It needs a musicindex-lib checkout at ../musicindex-lib (or in MUSICINDEX_LIB), the Rust toolchain 1.99.1 with
 # the targets aarch64-linux-android and x86_64-linux-android, cargo-ndk, and the NDK in ANDROID_NDK_HOME.
 set -euo pipefail
 
 # The musicindex-lib revision of the binding. Change it only in this line.
-lib_revision=6db96ba4f6cfd5b7cdf8c4b18bfcb51e50e3ec98
+lib_revision=bb6d4e6dc2fd5fddc4ca5439698bc47325fe7aab
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 lib="${MUSICINDEX_LIB:-$root/../musicindex-lib}"
@@ -66,7 +66,7 @@ stamp="$out/revision"
 config="$(cd "$(dirname "$0")" && pwd)/uniffi-android.toml"
 config_hash="$(sha256sum "$config" | cut -d' ' -f1)"
 # The case files that the unit tests read. A change of the list copies the files again.
-case_files="api/cases/boost/song-record-cases.json relay-client/cases/live-value-cases.json api/cases/boost/override-cases.json api/cases/boost/settings-cases.json api/cases/boost/limit-cases.json api/cases/pill-cases.json api/cases/letter-rail-cases.json api/cases/recent-tracks-cases.json api/cases/artist-browse-cases.json api/cases/feed-page-cases.json value/cases/amounts.json stream/cases/hls-cases.json nwc/cases/nwc-cases.json api/cases/search-list-cases.json api/cases/recent-feeds-cases.json api/cases/artist-names-cases.json api/cases/node-options-cases.json api/cases/library-cases.json api/cases/library-list-cases.json api/cases/library-public-cases.json api/cases/library-read-add-cases.json api/cases/library-track-cases.json api/cases/library/iphone-library-current.json api/cases/library/iphone-library-before-2026-12-07.json api/cases/library/iphone-follows.json api/cases/player/queue/iphone-queue.json api/cases/player/queue/iphone-queue-no-context-title.json api/cases/library/iphone-playlists-current.json api/cases/library/iphone-library-private.json"
+case_files="api/cases/boost/song-record-cases.json api/cases/boost/record-cases.json relay-client/cases/live-value-cases.json api/cases/boost/override-cases.json api/cases/boost/settings-cases.json api/cases/boost/limit-cases.json api/cases/pill-cases.json api/cases/letter-rail-cases.json api/cases/recent-tracks-cases.json api/cases/artist-browse-cases.json api/cases/feed-page-cases.json value/cases/amounts.json stream/cases/hls-cases.json nwc/cases/nwc-cases.json api/cases/search-list-cases.json api/cases/recent-feeds-cases.json api/cases/artist-names-cases.json api/cases/node-options-cases.json api/cases/library-cases.json api/cases/library-list-cases.json api/cases/library-public-cases.json api/cases/library-read-add-cases.json api/cases/library-track-cases.json api/cases/library/iphone-library-current.json api/cases/library/iphone-library-before-2026-12-07.json api/cases/library/iphone-follows.json api/cases/player/queue/iphone-queue.json api/cases/player/queue/iphone-queue-no-context-title.json api/cases/library/iphone-playlists-current.json api/cases/library/iphone-library-private.json"
 notice_files="ffi/notices/THIRD-PARTY-NOTICES.txt LICENSE LICENSE-EXCEPTION"
 if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$commit $config_hash $RUSTFLAGS $case_files $notice_files" ]; then
     echo "musicindex-ffi at $commit is already built."

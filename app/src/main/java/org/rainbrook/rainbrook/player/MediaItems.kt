@@ -11,6 +11,7 @@ import uniffi.musicindex_ffi.StationPlay
 import uniffi.musicindex_ffi.RelayEvent
 import uniffi.musicindex_ffi.RelayParseException
 import uniffi.musicindex_ffi.parseRelayEvent
+import org.rainbrook.rainbrook.boost.PlayingShowSource
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverExtras
 import uniffi.musicindex_ffi.QueueItem
@@ -26,6 +27,7 @@ fun queueMediaItem(item: QueueItem, source: String = item.audioUrl): MediaItem =
 const val STATION_ITEM = "org.rainbrook.rainbrook.STATION_ITEM"
 const val STATION_NAME = "org.rainbrook.rainbrook.STATION_NAME"
 const val TRACK_INFO = "org.rainbrook.rainbrook.TRACK_INFO"
+const val LIVE_FEED_TITLE = "org.rainbrook.rainbrook.LIVE_FEED_TITLE"
 
 const val LIVE_VALUE_URIS = "org.rainbrook.rainbrook.LIVE_VALUE_URIS"
 const val LIVE_VALUE_PROTOCOLS = "org.rainbrook.rainbrook.LIVE_VALUE_PROTOCOLS"
@@ -58,6 +60,20 @@ fun stationMediaItem(play: StationPlay, name: String): MediaItem = MediaItem.Bui
 
 fun isStationItem(item: MediaItem?): Boolean = item?.mediaMetadata?.extras?.getBoolean(STATION_ITEM) == true
 
+/**
+ * The show source of the media item that plays (musicindex ADR 0146 R-BOOSTSONG-2 item 1): the feed title of a live
+ * item, or the name of a station. A queue item has neither.
+ */
+fun playingShowSource(item: MediaItem?): PlayingShowSource {
+    val extras = item?.takeIf(::isStationItem)?.mediaMetadata?.extras
+        ?: return PlayingShowSource()
+    return if (item.mediaId.startsWith("live:")) {
+        PlayingShowSource(liveItemTitle = extras.getString(LIVE_FEED_TITLE))
+    } else {
+        PlayingShowSource(stationName = extras.getString(STATION_NAME))
+    }
+}
+
 /** An empty address or an address that the crate refuses gives no relay event, so the lines come from the ICY text. */
 fun stationRelayEvent(item: MediaItem): RelayEvent? = item.mediaMetadata.extras?.getString(TRACK_INFO)
     ?.takeIf { it.isNotBlank() }
@@ -71,6 +87,7 @@ fun liveRowMediaItem(row: uniffi.musicindex_ffi.LiveTabRow): MediaItem = MediaIt
         .setArtworkUri(row.imageUrl?.toUri()).setExtras(coverExtras(CoverSource.Index).apply {
             putBoolean(STATION_ITEM, true)
             putString(STATION_NAME, row.title)
+            putString(LIVE_FEED_TITLE, row.feedTitle)
             putLiveValues(row.liveValues)
         }).build())
     .build()
