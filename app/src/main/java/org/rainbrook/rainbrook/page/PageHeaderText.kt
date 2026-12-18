@@ -49,7 +49,7 @@ fun pageBarTitle(title: String?, firstItem: Int, firstItemOffset: Int, titleBott
 /** The items of ⋯ that this app has (musicindex ADR 0142 R-PAGEHEADER-1 item 3). The app has no other item now. */
 object PageMenu {
     val supported = setOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.ADD_TO_PLAYLIST,
-        PageMenuItem.SUPPORT_LINKS, PageMenuItem.DOWNLOAD, PageMenuItem.AUTO_BOOST)
+        PageMenuItem.SUPPORT_LINKS, PageMenuItem.DOWNLOAD, PageMenuItem.AUTO_BOOST, PageMenuItem.SELECT)
     fun shown(menu: List<PageMenuItem>): List<PageMenuItem> = menu.filter { it in supported }
 }
 

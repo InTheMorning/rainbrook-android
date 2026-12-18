@@ -54,8 +54,6 @@ import uniffi.musicindex_ffi.playlistsSections
 import uniffi.musicindex_ffi.playlistsSectionTitle
 import org.rainbrook.rainbrook.navigation.Page
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
 import org.rainbrook.rainbrook.library.LibrarySelection
 import org.rainbrook.rainbrook.library.LibrarySelectionItems
 import uniffi.musicindex_ffi.LibraryTrack
@@ -79,7 +77,7 @@ fun LibraryRoot(
     LaunchedEffect(state.segment) { content.shown(state.segment) }
     var menuOpen by remember { mutableStateOf(false) }
     // Rainbrook ADR 0044 items 17 to 24. A change of the segment or of Show ends the selection.
-    var selection by rememberSaveable(state.segment, state.show, stateSaver = selectionSaver) { mutableStateOf(LibrarySelection()) }
+    var selection by rememberPageSelection(state.segment, state.show)
     BackHandler(enabled = selection.isActive) { selection = selection.end() }
     val selectable: Set<String> = when (state.segment) {
         LibrarySegment.Releases -> rows.releases.filter { it.tracks.isNotEmpty() }.map { it.feedGuid }.toSet()
@@ -239,11 +237,6 @@ fun LibraryRoot(
         if (selection.isActive) LibrarySelectionFooter(state.segment, rows, selection, content) { selection = selection.end() }
     }
 }
-
-private val selectionSaver = listSaver<LibrarySelection, String>(
-    save = { listOf(it.isActive.toString()) + it.selected },
-    restore = { LibrarySelection(it.first().toBoolean(), it.drop(1).toSet()) },
-)
 
 /** The selection bar with the actions of the iPhone Library (Rainbrook ADR 0044 items 19 to 24). */
 @Composable

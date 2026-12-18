@@ -132,8 +132,10 @@ internal fun ReleaseTrackRow(
     onClick: () -> Unit,
 ) {
     val wraps = wrapsRowText()
+    val selecting = LocalSelecting.current
     Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(enabled = enabled, onClick = onClick)
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick))
             .padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             NumberColumn(text.number, columnText, playing, secondaryColor)
@@ -145,7 +147,7 @@ internal fun ReleaseTrackRow(
                 if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 else text.durationSeconds?.let { RowDuration(it, MaterialTheme.typography.bodySmall, secondaryColor) }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
                 TrackStateIcon(item)
                 more()
             }

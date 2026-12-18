@@ -171,4 +171,45 @@ class LibraryContentTest {
         }
     }
 
+    @Test fun batchTrackAddsAndPlaylistRemovalUseOneUndo() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val files = LibraryFiles(temporary.root)
+        val tracks = LibraryModel().use { seed ->
+            seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
+            seed.view().releases.first().tracks.take(2)
+        }
+        assertEquals(2, tracks.size)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val store = ViewModelStore()
+        val model = LibraryContent(files, { _, _, _ -> error("No request was expected") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
+            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null))
+        store.put("library", model)
+        try {
+            runCurrent()
+            assertTrue(model.add(tracks.map { LibraryAddTarget.Tracks(listOf(it)) }))
+            runCurrent()
+            assertEquals(tracks.map { it.trackGuid }.toSet(), model.views.value.allTracks.map { it.trackGuid }.toSet())
+            model.playlistDraft = tracks
+            assertTrue(model.createPlaylist("Two tracks"))
+            runCurrent()
+            val playlist = model.playlists.value.playlists.single()
+            model.removePlaylistEntry(playlist.id, playlist.entries)
+            runCurrent()
+            assertEquals(emptyList<PersonalPlaylistEntry>(), model.playlists.value.playlists.single().entries)
+            val pill = model.pill.value!!
+            assertEquals("Removed 2 tracks", pill.text)
+            model.undo(pill.number)
+            runCurrent()
+            assertEquals(playlist.entries, model.playlists.value.playlists.single().entries)
+            assertNull(model.pill.value)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
 }

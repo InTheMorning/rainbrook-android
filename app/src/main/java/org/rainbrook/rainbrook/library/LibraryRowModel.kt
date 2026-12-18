@@ -16,6 +16,7 @@ import uniffi.musicindex_ffi.LibraryAddTarget
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.LibraryAddException
 import uniffi.musicindex_ffi.libraryAddTracks
+import uniffi.musicindex_ffi.libraryAddItems
 
 data class RowFailure(val item: LibraryItem, val text: String?)
 
@@ -59,6 +60,34 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
             } finally {
                 playlistLoading.value = false
             }
+        }
+    }
+
+    /** Gets page tracks before one Library update, also for a public playlist. */
+    fun addTracks(targets: List<LibraryAddTarget>, source: FeedPageView?, download: Boolean) {
+        viewModelScope.launch {
+            playlistFailure.value = false
+            playlistLoading.value = true
+            try {
+                val releases = mutableMapOf<String, FeedPageView>()
+                val resolved = targets.map { target ->
+                    if (target is LibraryAddTarget.Track) {
+                        val stored = library.views.value.allTracks.find { it.trackGuid == target.trackGuid }
+                        if (stored != null) return@map uniffi.musicindex_ffi.LibraryAddItems.Tracks(listOf(stored))
+                        val page = releases[target.feedGuid] ?: source?.takeIf { it.release?.feedGuid == target.feedGuid }
+                            ?: pages.readRelease(target.feedGuid) {
+                                it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
+                            }
+                        releases[target.feedGuid] = page
+                        libraryAddItems(target, page)
+                    } else libraryAddItems(target, null)
+                }
+                library.add(resolved.map { item -> when (item) {
+                    is uniffi.musicindex_ffi.LibraryAddItems.Tracks -> LibraryAddTarget.Tracks(item.tracks)
+                    is uniffi.musicindex_ffi.LibraryAddItems.Release -> LibraryAddTarget.Release(item.release)
+                } }, download = download)
+            } catch (_: LibraryAddException) { playlistFailure.value = true }
+            finally { playlistLoading.value = false }
         }
     }
 

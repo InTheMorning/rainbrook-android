@@ -87,9 +87,8 @@ internal fun SelectableTile(select: ItemSelect, tile: @Composable () -> Unit) {
 }
 
 /**
- * The selection bar of the Library (Rainbrook ADR 0044 items 19 to 21): Done, the count, then Download, Remove Download
- * and Remove from Library. Each icon always shows, and is not available when it does not apply. The Library bar has
- * no Add icon.
+ * The selection bar has Done, the count and the icons (Rainbrook ADR 0044 items 19 to 22).
+ * Pages can add the Library icon or use the playlist removal icon. Each icon shows when its button is unavailable.
  */
 @Composable
 internal fun LibrarySelectionBar(
@@ -101,6 +100,9 @@ internal fun LibrarySelectionBar(
     onDownload: () -> Unit,
     onRemoveDownload: () -> Unit,
     onRemove: () -> Unit,
+    canAdd: Boolean? = null,
+    onAdd: () -> Unit = {},
+    removesFromPlaylist: Boolean = false,
 ) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).testTag("library-selection-bar")) {
         HorizontalDivider()
@@ -108,10 +110,12 @@ internal fun LibrarySelectionBar(
             TextButton(onClick = onDone) { Text(stringResource(R.string.done)) }
             Text(count, Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+            canAdd?.let { SelectionAction(R.drawable.add_circle_default, R.string.library_add, it, onAdd) }
             SelectionAction(R.drawable.download_default, R.string.download, canDownload, onDownload)
             SelectionAction(R.drawable.file_download_off_default, R.string.remove_download, canRemoveDownload, onRemoveDownload)
             Spacer(Modifier.width(4.dp))
-            SelectionAction(R.drawable.delete_default, R.string.library_remove, canRemove, onRemove, danger = true)
+            SelectionAction(if (removesFromPlaylist) R.drawable.do_not_disturb_on_default else R.drawable.delete_default,
+                if (removesFromPlaylist) R.string.remove_from_playlist else R.string.library_remove, canRemove, onRemove, danger = true)
         }
     }
 }

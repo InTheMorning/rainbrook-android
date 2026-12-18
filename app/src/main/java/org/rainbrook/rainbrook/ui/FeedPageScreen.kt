@@ -46,7 +46,13 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     val target = feedGuid?.let { BoostOverrideTarget.Release(it) }
     val choice = boostState.overrides.firstOrNull { it.target == target }?.choice
     val menu = state.menu
-    PageScaffold(header?.title, cover, onBack,
+    val selection = rememberPageSelection(feedGuid ?: header?.title.orEmpty())
+    val selectable = state.rows.filter { it.item != null }.map { it.id.toString() }.toSet()
+    val selected = state.rows.filter { it.id.toString() in selection.value.selected }.mapNotNull { it.item }
+    PageScaffold(header?.title, cover, pageSelectionBack(selection, onBack),
+        selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
+        bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
+            selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid) }, state.canAddTrack, state.source) } } else null,
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(state.queue(), place) },
                 { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),
@@ -56,7 +62,8 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 onAutoBoost = if (target != null && header?.kind == PageKind.RELEASE) {
                     { boosts.openOverride(target, header.title) }
                 } else null,
-                autoBoostLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice))
+                autoBoostLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice),
+                onSelect = { selection.value = selection.value.start() })
         },
         header = { titlePlaced ->
             if (header != null) PageHeaderContent(titlePlaced,
@@ -116,13 +123,16 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 }
             }
             val play = { state.queueFrom(row)?.let(onPlay); Unit }
-            if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs),
-                row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
-                enabled = track != null, more = more, onClick = play)
-            else ReleaseTrackRow(TrackRowText.release(index + 1, row.title, row.durationSecs), columnText, playing,
-                { edge -> PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, edge.value.toInt(), entity) },
-                item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, more = more,
-                onClick = play)
+            PageSelectionRow(selection, selectable, row.id.toString(),
+                if (manyReleases) listOfNotNull(row.title, row.artist).joinToString(", ") else row.title) {
+                if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs),
+                    row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
+                    enabled = track != null, more = more, onClick = play)
+                else ReleaseTrackRow(TrackRowText.release(index + 1, row.title, row.durationSecs), columnText, playing,
+                    { edge -> PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, edge.value.toInt(), entity) },
+                    item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, more = more,
+                    onClick = play)
+            }
         }
         // musicindex ADR 0142 R-PAGEHEADER-4: the date and the total time under the last row.
         pageFooter(state.footer?.date?.let { PageDates.date(it) }, state.footer?.total)

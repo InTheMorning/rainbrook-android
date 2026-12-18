@@ -159,7 +159,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the words of the metadata line, the total time and the plain description. `PageDates` formats each date in the
   language and the time zone of the reader (R-PAGEHEADER-5 item 4). ⋯ shows only the items that the app has: Play
   Next, Add to Queue, Add to Playlist, Download, Auto-boost and Support links.
-  The app has no Select, Reverse order or Share. Play on the artist page reads each release that the page has loaded.
+  The app has no Reverse order or Share.
+  Select in ⋯ starts the track selection of a page (Rainbrook ADR 0044 items 17 to 24, musicindex ADR 0142).
+  Play on the artist page reads each release that the page has loaded.
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
   musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps
   the timer and the view before the removal, and `restoreEvents` gives the events that put it back. A removal from

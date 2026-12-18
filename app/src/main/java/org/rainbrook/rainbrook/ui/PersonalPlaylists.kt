@@ -138,10 +138,18 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     val first = entries.firstOrNull()?.track
     val cover = first?.artworkUrl?.let { Cover(it, keyCoverSource(first.feedGuid)) }
-    PageScaffold(title, cover, onBack,
+    val selection = rememberPageSelection(page.id)
+    val selectable = entries.map { it.id }.toSet()
+    val selected = entries.filter { it.id in selection.value.selected }
+    PageScaffold(title, cover, pageSelectionBack(selection, onBack),
+        selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
+        bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
+            listOf(LibraryAddTarget.Tracks(selected.map { it.track })), true,
+            playlistEntries = selected, playlistId = page.id) } } else null,
         menu = if (playlist == null) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(items, place) },
-                { library.playlistSelection.value = entries.map { it.track } })
+                { library.playlistSelection.value = entries.map { it.track } },
+                onSelect = { selection.value = selection.value.start() })
             DropdownMenuItem(text = { Text(stringResource(R.string.delete_playlist)) }, onClick = {
                 close(); library.deletePlaylist(playlist)
             })
@@ -162,48 +170,50 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 var menuOpen by remember { mutableStateOf(false) }
                 val track = entry.track
                 // musicindex ADR 0141 R-TRACKROW-4: a personal playlist shows tracks from many releases.
-                PlaylistTrackRow(TrackRowText.playlist(track.title, track.artist, track.durationSeconds), track.artworkUrl,
-                    keyCoverSource(track.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
-                    playsNow(track.feedGuid, track.trackGuid), LibraryItem.Track(track.feedGuid, track.trackGuid),
-                    trailing = {
-                        val dragLabel = stringResource(R.string.reorder)
-                        Box(Modifier.size(48.dp).semantics { contentDescription = dragLabel }
-                            .pointerInput(entry.id, playlist.entries) {
-                                detectDragGesturesAfterLongPress(onDragStart = {
-                                    dragging = entry.id; target = index
-                                    dragY = list.layoutInfo.visibleItemsInfo.find { it.key == entry.id }?.let { it.offset + it.size / 2f } ?: 0f
-                                }, onDragCancel = { dragging = null }, onDragEnd = {
-                                    if (dragging == entry.id && target != index) library.movePlaylist(page.id, index,
-                                        if (target > index) target + 1 else target)
-                                    dragging = null
-                                }) { change, amount ->
-                                    change.consume()
-                                    dragY += amount.y
-                                    // The header and the notes are list items too. The key gives the entry.
-                                    list.layoutInfo.visibleItemsInfo.find { dragY >= it.offset && dragY < it.offset + it.size }
-                                        ?.let { item -> playlist.entries.indexOfFirst { it.id == item.key } }
-                                        ?.takeIf { it >= 0 }?.let { target = it }
-                                }
-                            }, contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.drag_handle_default), null,
-                                tint = if (dragging == entry.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                PageSelectionRow(selection, selectable, entry.id, listOf(track.title, track.artist).joinToString(", ")) {
+                    PlaylistTrackRow(TrackRowText.playlist(track.title, track.artist, track.durationSeconds), track.artworkUrl,
+                        keyCoverSource(track.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
+                        playsNow(track.feedGuid, track.trackGuid), LibraryItem.Track(track.feedGuid, track.trackGuid),
+                        trailing = {
+                            val dragLabel = stringResource(R.string.reorder)
+                            Box(Modifier.size(48.dp).semantics { contentDescription = dragLabel }
+                                .pointerInput(entry.id, playlist.entries) {
+                                    detectDragGesturesAfterLongPress(onDragStart = {
+                                        dragging = entry.id; target = index
+                                        dragY = list.layoutInfo.visibleItemsInfo.find { it.key == entry.id }?.let { it.offset + it.size / 2f } ?: 0f
+                                    }, onDragCancel = { dragging = null }, onDragEnd = {
+                                        if (dragging == entry.id && target != index) library.movePlaylist(page.id, index,
+                                            if (target > index) target + 1 else target)
+                                        dragging = null
+                                    }) { change, amount ->
+                                        change.consume()
+                                        dragY += amount.y
+                                        // The header and the notes are list items too. The key gives the entry.
+                                        list.layoutInfo.visibleItemsInfo.find { dragY >= it.offset && dragY < it.offset + it.size }
+                                            ?.let { item -> playlist.entries.indexOfFirst { it.id == item.key } }
+                                            ?.takeIf { it >= 0 }?.let { target = it }
+                                    }
+                                }, contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.drag_handle_default), null,
+                                    tint = if (dragging == entry.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }, more = {
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) { Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more)) }
+                            DropdownMenu(menuOpen, { menuOpen = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) }, onClick = { menuOpen = false; play(index) })
+                                UpNextMenuItems(true) { menuOpen = false; onUpNext(listOf(entry.track.playItem()), it) }
+                                DropdownMenuItem(text = { Text(stringResource(R.string.move_up)) }, enabled = index > 0,
+                                    onClick = { menuOpen = false; library.movePlaylist(page.id, index, index - 1) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.move_down)) }, enabled = index + 1 < playlist.entries.size,
+                                    onClick = { menuOpen = false; library.movePlaylist(page.id, index, index + 2) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.remove_from_playlist)) }, onClick = {
+                                    menuOpen = false; library.removePlaylistEntry(page.id, entry)
+                                })
+                            }
                         }
-                    }, more = {
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) { Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more)) }
-                        DropdownMenu(menuOpen, { menuOpen = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) }, onClick = { menuOpen = false; play(index) })
-                            UpNextMenuItems(true) { menuOpen = false; onUpNext(listOf(entry.track.playItem()), it) }
-                            DropdownMenuItem(text = { Text(stringResource(R.string.move_up)) }, enabled = index > 0,
-                                onClick = { menuOpen = false; library.movePlaylist(page.id, index, index - 1) })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.move_down)) }, enabled = index + 1 < playlist.entries.size,
-                                onClick = { menuOpen = false; library.movePlaylist(page.id, index, index + 2) })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.remove_from_playlist)) }, onClick = {
-                                menuOpen = false; library.removePlaylistEntry(page.id, entry)
-                            })
-                        }
-                    }
-                }) { play(index) }
+                    }) { play(index) }
+                }
             }
             // musicindex ADR 0142 R-PAGEHEADER-4: the count and the total time under the last row.
             pageFooter(null, pageTotalText(entries.map { it.track.durationSeconds }))

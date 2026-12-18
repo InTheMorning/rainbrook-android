@@ -195,8 +195,11 @@ class LibraryContent(
     fun movePlaylist(id: String, from: Int, to: Int) {
         viewModelScope.launch { changePlaylist(PlaylistsEvent.Move(id, listOf(from.toUInt()), to.toUInt())) }
     }
-    fun removePlaylistEntry(id: String, entry: PersonalPlaylistEntry) {
-        viewModelScope.launch { changePlaylist(PlaylistsEvent.Remove(id, listOf(entry.id)), Removal(RemovedItem.TRACK, entry.track.title, 1u)) }
+    fun removePlaylistEntry(id: String, entry: PersonalPlaylistEntry) = removePlaylistEntry(id, listOf(entry))
+    fun removePlaylistEntry(id: String, entries: List<PersonalPlaylistEntry>) {
+        if (entries.isEmpty()) return
+        viewModelScope.launch { changePlaylist(PlaylistsEvent.Remove(id, entries.map { it.id }),
+            Removal(RemovedItem.TRACK, entries.first().track.title, entries.size.toUInt())) }
     }
     fun deletePlaylist(playlist: PersonalPlaylist) {
         viewModelScope.launch { changePlaylist(PlaylistsEvent.Delete(playlist.id), Removal(RemovedItem.PLAYLIST, playlist.name, 1u)) }
@@ -425,17 +428,19 @@ class LibraryContent(
         }
     }
     fun downloadTracks(tracks: List<LibraryTrack>) { downloads?.enqueue(tracks) }
-    fun add(target: LibraryAddTarget, page: FeedPageView, download: Boolean = false): Boolean {
+    fun add(target: LibraryAddTarget, page: FeedPageView? = null, download: Boolean = false): Boolean =
+        add(listOf(target), page, download)
+    fun add(targets: List<LibraryAddTarget>, page: FeedPageView? = null, download: Boolean = false): Boolean {
         return try {
-            val items = libraryAddItems(target, page)
+            val items = targets.map { libraryAddItems(it, page) }
             viewModelScope.launch {
                 loaded.await()
                 downloads?.ready?.await()
-                runner.send({ updatePill(PillEvent.Action, it) + LibraryEvent.Add(items) }) { _, _ ->
-                    if (download || automaticDownload()) downloads?.enqueue(when (items) {
-                        is LibraryAddItems.Release -> items.release.tracks
-                        is LibraryAddItems.Tracks -> items.tracks
-                    })
+                runner.send({ updatePill(PillEvent.Action, it) + items.map { item -> LibraryEvent.Add(item) } }) { _, _ ->
+                    if (download || automaticDownload()) downloads?.enqueue(items.flatMap { item -> when (item) {
+                        is LibraryAddItems.Release -> item.release.tracks
+                        is LibraryAddItems.Tracks -> item.tracks
+                    } })
                 }
             }
             true

@@ -100,10 +100,17 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = release?.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) }
-    PageScaffold(title, cover, onBack,
+    val selection = rememberPageSelection(page.feedGuid)
+    val selectable = tracks.map { it.trackGuid }.toSet()
+    val selected = tracks.filter { it.trackGuid in selection.value.selected }
+    PageScaffold(title, cover, pageSelectionBack(selection, onBack),
+        selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
+        bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
+            listOf(LibraryAddTarget.Tracks(selected)), false, showsAdd = false) } } else null,
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
-                onDownload = rowModel?.let { { it.download(org.rainbrook.rainbrook.library.LibraryItem.Release(page.feedGuid)) } })
+                onDownload = rowModel?.let { { it.download(org.rainbrook.rainbrook.library.LibraryItem.Release(page.feedGuid)) } },
+                onSelect = { selection.value = selection.value.start() })
         },
         header = { titlePlaced ->
             PageHeaderContent(titlePlaced,
@@ -124,12 +131,14 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         val columnText = numberColumnText(1..tracks.size) ?: "00"
         itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
             val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid)
-            ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
-                playsNow(track.feedGuid, track.trackGuid),
-                { edge -> TrackArtwork(track.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) },
-                    org.rainbrook.rainbrook.cover.CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
-                item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
-                more = { LibraryItemMore(item) { play(index) } }) { play(index) }
+            PageSelectionRow(selection, selectable, track.trackGuid, track.title) {
+                ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
+                    playsNow(track.feedGuid, track.trackGuid),
+                    { edge -> TrackArtwork(track.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) },
+                        org.rainbrook.rainbrook.cover.CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
+                    item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
+                    more = { LibraryItemMore(item) { play(index) } }) { play(index) }
+            }
         }
         // musicindex ADR 0142 R-PAGEHEADER-4: the date, the count and the total time under the last row.
         if (tracks.isNotEmpty()) pageFooter(release?.releaseDate?.let { PageDates.date(it) },

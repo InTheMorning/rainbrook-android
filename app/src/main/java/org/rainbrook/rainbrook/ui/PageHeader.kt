@@ -64,8 +64,12 @@ internal fun PageScaffold(
     menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)?,
     header: @Composable (titlePlaced: (LayoutCoordinates) -> Unit) -> Unit,
     list: LazyListState = rememberLazyListState(),
+    selectionAction: (@Composable () -> Unit)? = null,
+    bottomBar: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
+    var bottomHeight by remember { mutableIntStateOf(0) }
+    val bottomPadding = with(androidx.compose.ui.platform.LocalDensity.current) { bottomHeight.toDp() }
     val dark = isSystemInDarkTheme()
     val background = MaterialTheme.colorScheme.background
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -79,7 +83,7 @@ internal fun PageScaffold(
         root?.takeIf { it.isAttached }?.let { titleBottom = (it.localPositionOf(placed, Offset.Zero).y + placed.size.height).toInt() }
     }
     Box(Modifier.fillMaxSize().background(background)) {
-        LazyColumn(Modifier.fillMaxSize(), state = list) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = bottomPadding)) {
             item(key = "page-header") {
                 Box(Modifier.onGloballyPositioned { root = it }) {
                     HeaderGlow(cover, dark, Modifier.matchParentSize())
@@ -98,8 +102,9 @@ internal fun PageScaffold(
                 IconButton(onClick = onBack) {
                     Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
                 }
-            }, actions = { menu?.let { PageMoreButton(it) } },
+            }, actions = { if (selectionAction != null) selectionAction() else menu?.let { PageMoreButton(it) } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = if (scrolled) background else Color.Transparent))
+        Box(Modifier.align(Alignment.BottomCenter).onGloballyPositioned { bottomHeight = it.size.height }) { bottomBar?.invoke() }
     }
 }
 
@@ -122,7 +127,7 @@ private fun PageMoreButton(items: @Composable ColumnScope.(close: () -> Unit) ->
 @Composable
 internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> Unit, onUpNext: (UpNextPlace) -> Unit,
     onPlaylist: () -> Unit, links: List<RelaySupportLink> = emptyList(), onDownload: (() -> Unit)? = null,
-    onAutoBoost: (() -> Unit)? = null, autoBoostLabel: String = stringResource(R.string.auto_boost)) {
+    onAutoBoost: (() -> Unit)? = null, autoBoostLabel: String = stringResource(R.string.auto_boost), onSelect: (() -> Unit)? = null) {
     var showLinks by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     if (showLinks) {
@@ -133,6 +138,8 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
     }
     items.forEach { item ->
         when (item) {
+            PageMenuItem.SELECT -> if (onSelect != null) DropdownMenuItem(text = { Text(stringResource(R.string.select)) },
+                onClick = { close(); onSelect() })
             PageMenuItem.PLAY_NEXT -> DropdownMenuItem(text = { Text(stringResource(R.string.play_next)) },
                 onClick = { close(); onUpNext(UpNextPlace.NEXT) })
             PageMenuItem.ADD_TO_QUEUE -> DropdownMenuItem(text = { Text(stringResource(R.string.add_to_queue)) },

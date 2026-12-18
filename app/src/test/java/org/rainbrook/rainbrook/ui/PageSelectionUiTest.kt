@@ -1,0 +1,185 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryFiles
+import org.rainbrook.rainbrook.library.LibraryLayout
+import org.rainbrook.rainbrook.library.LibraryState
+import org.rainbrook.rainbrook.search.LibraryBinding
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import uniffi.musicindex_ffi.LibraryEvent
+import uniffi.musicindex_ffi.LibraryModel
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.page.*
+import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.boost.*
+import uniffi.musicindex_ffi.*
+
+/** Page selection controls and one undo pill (Rainbrook ADR 0044 items 17 to 24). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w480dp-h1000dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PageSelectionUiTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val temporary = TemporaryFolder()
+    private val store = ViewModelStore()
+    private class Owner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this)
+    }
+    @After fun cleanup() = store.clear()
+
+    private fun await(condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + 15_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < end) { "The library did not reach the state in 15 s" }
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    private fun item(title: String) = hasTestTag("library-select-item") and hasContentDescription(title, substring = true)
+    private fun toggle(state: ToggleableState) = SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, state)
+
+
+    @Test fun personalPlaylistSelectionRemovesEntriesWithOnePill() {
+        val library = library()
+        await { library.views.value.releases.size == 3 }
+        val tracks = library.views.value.releases.first { it.title == "Example Album" }.tracks.take(2)
+        library.playlistDraft = tracks
+        CoroutineScope(Dispatchers.Main).launch { library.createPlaylist("Selected playlist") }
+        await { library.playlists.value.playlists.isNotEmpty() }
+        val playlist = library.playlists.value.playlists.single()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            controller.get().setContent { MaterialTheme {
+                PersonalPlaylistScreen(Page.PersonalPlaylist(playlist.id, playlist.name), library, {}, {}, { _, _ -> })
+            } }
+            compose.onAllNodesWithContentDescription("More").onLast().performClick()
+            compose.onNodeWithText("Select").performClick()
+            compose.onNodeWithText("Select all").assertExists()
+            compose.onAllNodesWithTag("library-select-item").assertCountEquals(2)
+            val label = "${tracks.first().title}, ${tracks.first().artist}"
+            compose.onNode(item(label)).assert(toggle(ToggleableState.Off)).performClick().assert(toggle(ToggleableState.On))
+            compose.onNodeWithText("1 track").assertExists()
+            compose.onNodeWithContentDescription("Add to Library").assertIsNotEnabled()
+            compose.onNodeWithContentDescription("Download").assertIsNotEnabled()
+            compose.onNodeWithContentDescription("Remove Download").assertIsNotEnabled()
+            compose.onNodeWithContentDescription("Remove from Playlist").assertIsEnabled().performClick()
+            await { library.pill.value != null }
+            assertEquals(1, library.playlists.value.playlists.single().entries.size)
+            assertEquals("Removed \"${tracks.first().title}\"", library.pill.value?.text)
+            compose.onNodeWithTag("library-selection-bar").assertDoesNotExist()
+            compose.onAllNodesWithTag("library-select-item").assertCountEquals(0)
+        } finally { controller.closeComposeActivity() }
+    }
+
+    @Test fun releaseSelectionDisablesAnUnplayableRow() {
+        val library = library()
+        val context = RuntimeEnvironment.getApplication()
+        val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
+        val track = FeedPageItem("feed", "one", "Playable", "Artist", null, "https://audio.example/one", 30)
+        val header = FeedPageHeader(PageKind.RELEASE, "Release", null, null, null, null, null, emptyList(),
+            pageActions(PageKind.RELEASE, true, false))
+        val state = PageScreenState(CoverSource.Index, header, listOf(
+            FeedPageRow(0u, "Playable", false, "Artist", false, 30, null, false, track, 0u),
+            FeedPageRow(1u, "Unavailable", false, null, false, null, null, false, null, null)), ListState.Idle, true, false)
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            controller.get().setContent { MaterialTheme {
+                FeedPageScreen(state, {}, {}, {}, {}, library, "feed", { _, _ -> }, { _, _ -> }, onSearch = {}, boosts = boosts)
+            } }
+            compose.onAllNodesWithContentDescription("More").onLast().performClick()
+            compose.onNodeWithText("Select").performClick()
+            compose.onNode(item("Unavailable")).assertIsNotEnabled().assert(toggle(ToggleableState.Off))
+            compose.onNode(item("Playable")).assertIsEnabled()
+            compose.onNodeWithText("Select all").performClick()
+            compose.onNode(item("Unavailable")).assert(toggle(ToggleableState.Off))
+            compose.onNodeWithText("1 track").assertExists()
+            compose.onNodeWithText("Clear").assertExists()
+        } finally { controller.closeComposeActivity() }
+    }
+
+    @Test fun privateReleaseSelectionHasNoAddIcon() {
+        val library = library(privateRelease = true)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.feedGuid != "second-release" && it.feedGuid != "empty-release" }
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            controller.get().setContent { MaterialTheme {
+                PrivateReleaseScreen(Page.PrivateRelease(release.feedGuid, release.title), library, {}, {}, { _, _ -> })
+            } }
+            compose.onAllNodesWithContentDescription("More").onLast().performClick()
+            compose.onNodeWithText("Select").performClick()
+            compose.onNodeWithTag("library-selection-bar").assertExists()
+            compose.onNodeWithContentDescription("Add to Library").assertDoesNotExist()
+            compose.onAllNodesWithTag("library-select-item").assertCountEquals(release.tracks.size)
+        } finally { controller.closeComposeActivity() }
+    }
+
+    /** Three releases: the fixture release, a copy with other keys, and a release with no tracks. */
+    private fun library(privateRelease: Boolean = false): LibraryContent {
+        val files = LibraryFiles(temporary.newFolder())
+        LibraryModel().use { seed ->
+            seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty(if (privateRelease) "musicindex.iphonePrivateLibrary" else "musicindex.iphoneLibrary"))).readBytes(), null))
+            // No cover address, so the test sends no cover request.
+            val release = seed.view().releases.first().let { release ->
+                release.copy(artworkUrl = null, tracks = release.tracks.map { it.copy(artworkUrl = null) })
+            }
+            LibraryModel().use { model ->
+                LibraryBinding(model, files).update(listOf(
+                    LibraryEvent.AddRelease(release),
+                    LibraryEvent.AddRelease(release.copy(feedGuid = "second-release", title = "Second Album",
+                        tracks = release.tracks.map { it.copy(feedGuid = "second-release", trackGuid = "second-" + it.trackGuid) })),
+                    LibraryEvent.AddRelease(release.copy(feedGuid = "empty-release", title = "Empty Album", tracks = emptyList())),
+                ))
+            }
+        }
+        val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        return LibraryContent(files, { _, _, _ -> throw IOException("No network in the test") },
+            { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
+            MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") },
+        ).also { store.put("library", it) }
+    }
+}
