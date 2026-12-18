@@ -119,6 +119,26 @@ fun LibraryRoot(
                 if (text.isNotEmpty()) item { Text(text, Modifier.padding(16.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium) }
             }
+            // ADR 0013 R-NAV-13 item 4: the View menu selects rows or a grid of two tiles on each line.
+            fun <T> androidx.compose.foundation.lazy.LazyListScope.entries(list: List<T>, id: (T) -> String,
+                row: @Composable (T) -> Unit, tile: @Composable (T) -> Unit) {
+                if (state.view == LibraryLayout.Rows) list.forEach { entry ->
+                    heading(letter(id(entry)))
+                    item(key = id(entry)) { row(entry) }
+                } else {
+                    val sections = mutableListOf<MutableList<T>>()
+                    list.forEach { entry ->
+                        if (sections.isEmpty() || letter(id(entry)).isNotEmpty()) sections += mutableListOf(entry)
+                        else sections.last() += entry
+                    }
+                    sections.forEach { section ->
+                        heading(letter(id(section.first())))
+                        section.chunked(2).forEach { line ->
+                            item(key = "tiles:" + id(line.first())) { LibraryTileRow(line.map { { tile(it) } }) }
+                        }
+                    }
+                }
+            }
             fun androidx.compose.foundation.lazy.LazyListScope.note(empty: Boolean) {
                 if (empty && state.segment != LibrarySegment.Playlists) item {
                     Text(stringResource(when (state.segment) {
@@ -131,33 +151,31 @@ fun LibraryRoot(
             }
             when (state.segment) {
                 LibrarySegment.Releases -> {
+                    entries(rows.releases, { it.feedGuid },
+                        { row -> LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title)) } },
+                        { row -> LibraryReleaseTile(row) { onPage(libraryReleasePage(row.feedGuid, row.title)) } })
+                    // R-NAV-13 item 6: Add Private Feed… is the last row of Releases.
                     item { ListItem(modifier = Modifier.clickable(role = Role.Button) { onPage(Page.AddPrivateFeed) }) {
                         Text(stringResource(R.string.add_private_feed_row), color = MaterialTheme.colorScheme.primary)
                     } }
-                    rows.releases.forEach { row ->
-                        heading(letter(row.feedGuid))
-                        item(key = row.feedGuid) { LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title)) } }
-                    }
                     note(rows.releases.isEmpty())
                 }
                 LibrarySegment.Tracks -> {
-                    rows.tracks.forEach { row ->
-                        heading(letter(row.trackGuid))
-                        item(key = row.trackGuid) { LibraryTracksSegmentRow(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle)) } }
-                    }
+                    entries(rows.tracks, { it.trackGuid },
+                        { row -> LibraryTracksSegmentRow(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle)) } },
+                        { row -> LibraryTrackTile(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle)) } })
                     note(rows.tracks.isEmpty())
                 }
                 LibrarySegment.Artists -> {
-                    rows.artists.forEach { row ->
-                        heading(letter(row.id))
-                        item(key = row.id) { EntityRow(row.title, null, false, row.artworkUrl, row.linkState?.let { uniffi.musicindex_ffi.RowDotColor.ARTIST to row.hollow }, row.typeWord, null, linkState = row.linkState) {
-                            when (val route = row.route) {
-                                is LibraryArtistRoute.Publisher -> onPage(Page.ArtistPublisher(route.feedGuid, route.name))
-                                is LibraryArtistRoute.Name -> onPage(Page.ArtistName(route.key, route.name))
-                                null -> Unit
-                            }
-                        } }
-                    }
+                    entries(rows.artists, { it.id }, { row ->
+                        EntityRow(row.title, null, false, row.artworkUrl, row.linkState?.let { uniffi.musicindex_ffi.RowDotColor.ARTIST to row.hollow }, row.typeWord, null, linkState = row.linkState) {
+                            openArtist(row.route, onPage)
+                        }
+                    }, { row ->
+                        LibraryTile(row.title, null, row.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, org.rainbrook.rainbrook.cover.CoverSource.Index) },
+                            row.linkState?.let { uniffi.musicindex_ffi.RowDotColor.ARTIST }, row.hollow, row.typeWord,
+                            { openArtist(row.route, onPage) }, linkState = row.linkState)
+                    })
                     note(rows.artists.isEmpty())
                 }
                 LibrarySegment.Playlists -> {
@@ -194,6 +212,12 @@ fun LibraryRoot(
             }
         }
     }
+}
+
+private fun openArtist(route: LibraryArtistRoute?, onPage: (Page) -> Unit) = when (route) {
+    is LibraryArtistRoute.Publisher -> onPage(Page.ArtistPublisher(route.feedGuid, route.name))
+    is LibraryArtistRoute.Name -> onPage(Page.ArtistName(route.key, route.name))
+    null -> Unit
 }
 
 private val LibrarySegment.title: Int get() = when (this) {

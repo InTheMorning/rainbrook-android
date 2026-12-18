@@ -78,16 +78,20 @@ fun EntityRow(
     Column {
         EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs, entity, control.state,
             stateClick = control.click,
-            stateMenu = {
-                DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
-                    if (item != null) LibraryItemActions(item, null) { control.menu = false }
-                    DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) }, onClick = {
-                        control.menu = false
-                        if (item != null) control.model?.remove(item)
-                    })
-                }
-            }, coverSource = coverSource, privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord, onClick = onClick)
+            stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource, privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord, onClick = onClick)
         RowFailureText(item, 80.dp)
+    }
+}
+
+/** The menu of the library icon of a release or an artist: the item actions and Remove from Library. */
+@Composable
+internal fun EntityStateMenu(control: RowStateControl, item: LibraryItem?) {
+    DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
+        if (item != null) LibraryItemActions(item, null) { control.menu = false }
+        DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) }, onClick = {
+            control.menu = false
+            if (item != null) control.model?.remove(item)
+        })
     }
 }
 
@@ -236,11 +240,30 @@ internal fun libraryReleasePage(feedGuid: String, title: String): org.rainbrook.
     if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) org.rainbrook.rainbrook.navigation.Page.PrivateRelease(feedGuid, title)
     else org.rainbrook.rainbrook.navigation.Page.Release(feedGuid, title)
 
+/** The crate texts of a private release row, or null for a public release. */
+internal fun privateReleaseText(row: uniffi.musicindex_ffi.LibraryRelease) = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
+    try { uniffi.musicindex_ffi.privateReleaseRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
+} else null
+
+/** The crate texts of a private track row, or null for a public track. */
+internal fun privateTrackText(row: uniffi.musicindex_ffi.LibraryTrack) = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
+    try { uniffi.musicindex_ffi.privateTrackRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
+} else null
+
+/** The library state icon of a release, with the item actions and Remove from Library in its menu. */
+@Composable
+internal fun EntityStateIcon(item: LibraryItem) {
+    val control = rememberRowState(item)
+    val state = control.state ?: return
+    Box {
+        LibraryStateIcon(state, control.click)
+        EntityStateMenu(control, item)
+    }
+}
+
 @Composable
 fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> Unit) {
-    val text = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
-        try { uniffi.musicindex_ffi.privateReleaseRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
-    } else null
+    val text = privateReleaseText(row)
     EntityRow(text?.title ?: row.title, text?.secondLine ?: row.artist, false, row.artworkUrl, RowDotColor.FEED to false,
         // The crate second line of a private row holds the type word.
         if (text == null) row.typeWord else null, null, item = LibraryItem.Release(row.feedGuid), coverSource = keyCoverSource(row.feedGuid),
@@ -249,13 +272,16 @@ fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> 
 
 @Composable
 fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
-    val text = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
-        try { uniffi.musicindex_ffi.privateTrackRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
-    } else null
+    val text = privateTrackText(row)
     EntityRow(text?.title ?: row.title, text?.secondLine ?: listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
         RowDotColor.TRACK to false, if (text == null) row.typeWord else null, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid),
         coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark, onClick = onClick)
 }
+
+/** The artist of a track in the Tracks segment. The crate gives the credit of a private track. */
+internal fun segmentArtist(row: uniffi.musicindex_ffi.LibraryTrack, text: uniffi.musicindex_ffi.PrivateFeedRow?): String? =
+    if (text?.isPrivate == true) uniffi.musicindex_ffi.trackCreditLine(row.medium, row.artist.ifEmpty { null })?.text
+    else row.artist
 
 /**
  * A row of the Library Tracks segment. The segment shows tracks from many releases (musicindex ADR 0141
@@ -263,11 +289,8 @@ fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit
  */
 @Composable
 fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
-    val text = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
-        try { uniffi.musicindex_ffi.privateTrackRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
-    } else null
-    val artist = if (text?.isPrivate == true) uniffi.musicindex_ffi.trackCreditLine(row.medium, row.artist.ifEmpty { null })?.text
-        else row.artist
+    val text = privateTrackText(row)
+    val artist = segmentArtist(row, text)
     val item = LibraryItem.Track(row.feedGuid, row.trackGuid)
     PlaylistTrackRow(TrackRowText.playlist(text?.title ?: row.title, artist, row.durationSeconds), row.artworkUrl,
         keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
