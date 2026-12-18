@@ -217,6 +217,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   - The NDK in `ANDROID_NDK_HOME`, and `cargo-ndk`.
   - The Rust toolchain 1.99.1 with the targets `aarch64-linux-android` and `x86_64-linux-android`.
   - A musicindex-lib checkout at `../musicindex-lib`, or in `MUSICINDEX_LIB`.
+- `scripts/a11y-audit.sh` runs `AccessibilityAuditTest` with ATF on an emulator at API 34 or higher (musicindex
+  ADR 0148 R-UICHECK-5 item 2). ATF does not read Compose content in Robolectric. During R-UICHECK-4 item 2 the script
+  reports and does not fail, and the gate does not run it (`docs/tasks/a11y-audit-task-001.md`).
 - When the "Rainbrook isn't responding" dialog shows, run `scripts/capture-anr.sh` before the emulator stops. This line
   is advice, not a rule. `docs/tasks/not-responding-task-001.md` gives the steps.
 - The gate runs `scripts/check.py compare` of musicindex-assets on `app/src/test/resources/musicindex-assets`

@@ -135,6 +135,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        // musicindex ADR 0148 R-UICHECK-5 item 2: the instrumented UI tests of scripts/a11y-audit.sh.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // ADR 0001 R-ANDROID-5. The JNA library has more ABIs, and this filter removes them from the APK.
         ndk {
@@ -286,6 +288,14 @@ dependencies {
     testImplementation(kotlin("reflect"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // musicindex ADR 0148 R-UICHECK-5 item 2: the accessibility checks of the instrumented UI tests. The test
+    // manifest adds the test activity to the debug APK only.
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.compose.ui.test.junit4.accessibility)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
 // musicindex ADR 0145 R-ABOUT-4: resolve POM licenses with the release libraries.
