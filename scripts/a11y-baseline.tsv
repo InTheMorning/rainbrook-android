@@ -1,0 +1,9 @@
+# The baseline of scripts/a11y-audit.sh (musicindex ADR 0148 R-UICHECK-4, the ratchet of the operator choice of
+# 2026-12-18). Each line is one known result: screen, result type, check class and element, with tabs.
+# The audit fails on a result that is not in this list, and on a line that no result matches.
+# A fix removes its line in the same commit. A new line needs a comment with the cause.
+
+# The enabled Boost amount field (OutlinedTextField) has a text contrast of 4.33, below 4.5. ATF estimates the
+# foreground #79747E, the outline color of Material 3, on #FEF7FF. The result of 2026-12-18.
+Boosts wallet=true lastBoost=null	WARNING	TextContrastCheck	android.widget.EditText "100"
+Boosts wallet=true lastBoost=Payment failed	WARNING	TextContrastCheck	android.widget.EditText "100"

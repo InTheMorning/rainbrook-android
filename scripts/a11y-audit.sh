@@ -4,8 +4,9 @@
 # The script runs AccessibilityAuditTest on an emulator or a device at API 34 or higher. ATF reads Compose content
 # only there, so the Robolectric tests of scripts/check.sh cannot run the audit.
 #
-# R-UICHECK-4 item 2: the first runs report and do not fail. This script is not a part of scripts/check.sh. A finding
-# does not change the exit code. The exit code is not zero only when the script cannot run the tests.
+# The gate is a ratchet (R-UICHECK-4, operator choice of 2026-12-18). scripts/a11y-baseline.tsv lists the known
+# results. The exit code is 1 when a result is not in the list, or when a line of the list has no result. The exit
+# code is 3 when the script cannot run the tests. This script is not a part of scripts/check.sh.
 #
 # Use:
 #   scripts/a11y-audit.sh            Uses the device that adb shows. With no device, it starts the AVD
@@ -13,10 +14,12 @@
 #   RAINBROOK_A11Y_NO_BUILD=1 ...    Uses the APKs of an earlier build.
 #
 # Output in build/reports/a11y/:
-#   findings.tsv   One line for each result: screen, result type, check class, element, message.
+#   findings.tsv   One line for each result: screen, result type, check class, element, bounds, message.
 #   counts.txt     The count of results for each result type and check class.
 #   instrument.txt The output of the test runner.
 set -u
+# sort and comm must use the same byte order.
+export LC_ALL=C
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$ROOT/build/reports/a11y
 PKG=org.musicindex.rainbrook
@@ -79,3 +82,26 @@ rm -f "$OUT/findings.all"
 grep -qE '^OK \(' "$OUT/instrument.txt" || { cat "$OUT/instrument.txt"; fail "a test of AccessibilityAuditTest failed."; }
 echo "a11y-audit: $screens screen states, $(wc -l < "$OUT/findings.tsv") results. Counts by result type and check class:"
 cat "$OUT/counts.txt"
+
+# The ratchet: compare the results with the baseline list.
+BASE=$ROOT/scripts/a11y-baseline.tsv
+grep -v -e '^#' -e '^$' "$BASE" | sort -u > "$OUT/baseline.keys"
+cut -f1-4 "$OUT/findings.tsv" | sort -u > "$OUT/result.keys"
+comm -23 "$OUT/result.keys" "$OUT/baseline.keys" > "$OUT/new.tsv"
+comm -13 "$OUT/result.keys" "$OUT/baseline.keys" > "$OUT/fixed.tsv"
+rm -f "$OUT/baseline.keys" "$OUT/result.keys"
+status=0
+if [ -s "$OUT/new.tsv" ]; then
+  echo "musicindex ADR 0148 R-UICHECK-4: these results are not in scripts/a11y-baseline.tsv. Correct the screen. If" \
+    "the result must stay, add its line to the list with a comment that gives the cause." >&2
+  cat "$OUT/new.tsv" >&2
+  status=1
+fi
+if [ -s "$OUT/fixed.tsv" ]; then
+  echo "musicindex ADR 0148 R-UICHECK-4: these lines of scripts/a11y-baseline.tsv have no result. Remove each line" \
+    "and its comment in the commit of the fix." >&2
+  cat "$OUT/fixed.tsv" >&2
+  status=1
+fi
+[ "$status" = 0 ] && echo "a11y-audit: each result is in the baseline list."
+exit "$status"

@@ -4,7 +4,7 @@ Owner: musicindex ADR 0148 R-UICHECK-4 items 2 and 3, and R-UICHECK-5 items 2 to
 
 Source: messages from the orchestrator session on 2026-12-18.
 
-Status: done on 2026-12-18. The gate decision of R-UICHECK-4 item 3 is open for the operator.
+Status: done on 2026-12-18. `a11y-audit-task-002.md` adds the ratchet.
 
 Operator choice, 2026-12-18, made by the orchestrator session: the audit runs in instrumented tests on an emulator
 at API 34 or higher. A script that is not the gate runs them. The operator can change this selection. R-UICHECK-5
@@ -71,4 +71,4 @@ None. The operator decides from the counts which check stops a commit (R-UICHECK
 
 ## Open Points
 
-1. The gate decision of R-UICHECK-4 item 3. Until then, the script reports and does not fail.
+1. Closed on 2026-12-18: the gate decision of R-UICHECK-4 item 3 is the ratchet of `a11y-audit-task-002.md`.

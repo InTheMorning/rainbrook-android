@@ -23,6 +23,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityViewCheckException
+import com.google.android.apps.common.testing.accessibility.framework.uielement.ViewHierarchyElement
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -45,10 +46,10 @@ import uniffi.musicindex_ffi.decodeLiveValue
  * ATF reads Compose content only on a device at API 34 or higher. Under Robolectric it gives NOT_RUN for each
  * Compose view. For this reason these tests are instrumented tests. `scripts/a11y-audit.sh` runs them.
  *
- * R-UICHECK-4 item 2: in the first runs the audit reports and does not fail. Each finding goes to logcat with the tag
- * [TAG], as one line with tabs: screen, result type, check class, element and message. The operator then decides
- * which check stops a commit (R-UICHECK-4 item 3). A suppressed result needs a comment with the reason and
- * ADR 0148 (R-UICHECK-5 item 3). This file suppresses no result.
+ * Each result goes to logcat with the tag [TAG], as one line with tabs: screen, result type, check class, element,
+ * bounds and message. A test does not fail on a result. `scripts/a11y-audit.sh` compares the results with its
+ * baseline list (R-UICHECK-4, the ratchet of the operator choice of 2026-12-18). A suppressed result needs a comment
+ * with the reason and ADR 0148 (R-UICHECK-5 item 3).
  */
 @RunWith(AndroidJUnit4::class)
 class AccessibilityAuditTest {
@@ -61,13 +62,21 @@ class AccessibilityAuditTest {
         validator.addCheckListener { _, results ->
             for (result in results) {
                 if (result.type == AccessibilityCheckResultType.NOT_RUN || result.type == AccessibilityCheckResultType.RESOLVED) continue
-                val element = result.element?.let { "${it.className} \"${it.text ?: it.contentDescription ?: ""}\" ${it.boundsInScreen}" }
+                val check = result.sourceCheckClass.simpleName
+                // Suppression, musicindex ADR 0148 R-UICHECK-5 item 3: a disabled control is not a contrast finding.
+                // WCAG 1.4.3 does not apply to an inactive control (operator choice of 2026-12-18, R-UICHECK-4).
+                if (check in CONTRAST_CHECKS && disabled(result.element)) continue
+                val element = result.element?.let { "${it.className} \"${it.text ?: it.contentDescription ?: ""}\"" }
                 val message = result.message.toString().replace('\n', ' ').replace('\t', ' ')
-                Log.i(TAG, "$screen\t${result.type}\t${result.sourceCheckClass.simpleName}\t$element\t$message")
+                Log.i(TAG, "$screen\t${result.type}\t$check\t$element\t${result.element?.boundsInScreen}\t$message")
             }
         }
         compose.enableAccessibilityChecks(validator)
     }
+
+    /** True when [element] or a parent of it is disabled. A Compose text in a disabled button is not disabled itself. */
+    private fun disabled(element: ViewHierarchyElement?): Boolean =
+        generateSequence(element) { it.parentView }.any { !it.isEnabled }
 
     /** Runs the checks on the current content. The listener reports each result before the validator throws. */
     private fun audit(name: String) {
@@ -76,7 +85,7 @@ class AccessibilityAuditTest {
         try {
             compose.onRoot().tryPerformAccessibilityChecks()
         } catch (_: AccessibilityViewCheckException) {
-            // R-UICHECK-4 item 2: the first runs report and do not fail.
+            // The test does not fail on a result. scripts/a11y-audit.sh compares the results with its baseline list.
         }
         Log.i(TAG, "$name\tDONE")
     }
@@ -162,5 +171,6 @@ class AccessibilityAuditTest {
 
     private companion object {
         const val TAG = "RainbrookA11y"
+        val CONTRAST_CHECKS = setOf("TextContrastCheck", "ImageContrastCheck")
     }
 }
