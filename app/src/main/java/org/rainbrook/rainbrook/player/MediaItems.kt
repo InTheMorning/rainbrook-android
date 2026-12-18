@@ -62,7 +62,7 @@ fun isStationItem(item: MediaItem?): Boolean = item?.mediaMetadata?.extras?.getB
 
 /**
  * The show source of the media item that plays (musicindex ADR 0146 R-BOOSTSONG-2 item 1): the feed title of a live
- * item, or the name of a station. A queue item has neither.
+ * item, or the ID and the name of a station. A queue item has neither.
  */
 fun playingShowSource(item: MediaItem?): PlayingShowSource {
     val extras = item?.takeIf(::isStationItem)?.mediaMetadata?.extras
@@ -70,7 +70,7 @@ fun playingShowSource(item: MediaItem?): PlayingShowSource {
     return if (item.mediaId.startsWith("live:")) {
         PlayingShowSource(liveItemTitle = extras.getString(LIVE_FEED_TITLE))
     } else {
-        PlayingShowSource(stationName = extras.getString(STATION_NAME))
+        PlayingShowSource(stationId = item.mediaId, stationName = extras.getString(STATION_NAME))
     }
 }
 

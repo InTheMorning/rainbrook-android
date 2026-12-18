@@ -70,7 +70,7 @@ class PlayTickGateTest {
         val clock = AudioClock { now }
         val settings = FakeSettings().apply { isEnabled = true; minimumPlaySeconds = 10 }
         val boost = AutoBoostModel(clock, settings, FakeOverrides(), FakeLimit(),
-            DailySongRecordStore(folder.root, Executor { it.run() }), { "station" }, {},
+            DailySongRecordStore(folder.root, Executor { it.run() }), {},
             scope = CoroutineScope(Dispatchers.Unconfined))
         val track = RelayTrackDisplay("Artist", "Song", null, RelayValueIdentity("event", "block"),
             null, null, null, emptyList(), null)

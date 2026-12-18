@@ -8,10 +8,15 @@ import uniffi.musicindex_ffi.relayPayloadKind
 
 /**
  * The source that plays now (musicindex ADR 0146 R-BOOSTSONG-2 item 1). [liveItemTitle] is the `feed_title` of the
- * live item that plays. [stationName] is the name of the station that plays. A station that is only selected in the
- * station list does not play, so it is never here.
+ * live item that plays. [stationId] and [stationName] are the ID and the name of the station that plays. The station
+ * override target also comes from [stationId] (operator choice of 2026-12-18, `docs/tasks/boost-task-001.md`). A
+ * station that is only selected in the station list does not play, so it is never here.
  */
-data class PlayingShowSource(val liveItemTitle: String? = null, val stationName: String? = null)
+data class PlayingShowSource(
+    val liveItemTitle: String? = null,
+    val stationId: String? = null,
+    val stationName: String? = null,
+)
 
 /**
  * Keeps the index feed title of each song feed GUID (musicindex ADR 0146 R-BOOSTSONG-3 item 2). The model reads the

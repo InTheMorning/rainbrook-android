@@ -15,7 +15,6 @@ class AutoBoostModel(
     private val overrides: BoostOverrideStorage,
     private val limits: SpendingLimitStorage,
     private val recordStore: DailySongRecordStore,
-    private val stationId: () -> String?,
     private val logger: (String) -> Unit = { Log.i("Rainbrook", it); Unit },
     private val walletText: suspend () -> String? = { null },
     private val pay: suspend (BoostPayer, String) -> List<BoostPartResult> = { _, _ -> emptyList() },
@@ -65,7 +64,7 @@ class AutoBoostModel(
         val album = (target as? ManualBoostTarget.Station)?.track?.album
         return listOfNotNull(
             (decision as? BoostDecision.Pay)?.payload?.feedGuid?.let { BoostOverrideTarget.Release(it) to (album ?: title) },
-            stationId()?.let { BoostOverrideTarget.Station(it) to (stationName() ?: title) },
+            playing.stationId?.let { BoostOverrideTarget.Station(it) to (stationName() ?: title) },
         )
     }
 
@@ -176,7 +175,8 @@ class AutoBoostModel(
     private fun amount(track: RelayTrackDisplay?, inScope: Boolean): AutoBoostAmount = boostOverrideAmount(
         overrides.read(), inScope,
         track?.let { pairing.payload(it)?.feedGuid }?.let { BoostOverrideTarget.Release(it) },
-        stationId()?.let { BoostOverrideTarget.Station(it) }, settings.amountSats,
+        // Operator choice of 2026-12-18: the station target is the station that plays, never the selected station.
+        playing.stationId?.let { BoostOverrideTarget.Station(it) }, settings.amountSats,
     )
 
     private fun decide(completed: BoostCompleted, candidateId: String?) {

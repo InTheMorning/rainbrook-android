@@ -54,7 +54,7 @@ object PlaybackCenter {
         val wallet = org.rainbrook.rainbrook.wallet.WalletSecretStore(context.applicationContext)
         autoBoost = AutoBoostModel(AudioClock(), BoostSettingsStore(context), BoostOverrideStore(context),
             SpendingLimitStore(context), DailySongRecordStore(context.applicationContext.filesDir),
-            { StationsModel.shared.selected?.id }, logger = ::log,
+            logger = ::log,
             walletText = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallet.read().uri } },
             pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name },
             readFeedTitle = feedTitleReader())

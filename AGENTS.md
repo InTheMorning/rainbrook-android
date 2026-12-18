@@ -68,6 +68,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   A public release page opens the override sheet from **Auto-boost** in ⋯ (Rainbrook ADR 0047 §Overrides).
   `BoostOverrideStore` stores the lib form in `rainbrook.autoBoost.overrides` (Rainbrook ADR 0047 §Overrides item 10).
   The model keeps the sheet state through a configuration change.
+  The station override target is the station that plays, not the selected station (operator choice in
+  `docs/tasks/boost-task-001.md`).
 - Scan QR Code shows only with a camera and requests access after a tap (Rainbrook ADR 0007 §QR code scanning).
   CameraX and ZXing read QR text. `WalletModel` uses the same connect step for Paste and scans.
   A refused URI shows the binding text in the scanner. An accepted URI closes the scanner before storage.

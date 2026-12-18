@@ -18,7 +18,10 @@ class AutoBoostModelTest {
     private val overrides = FakeOverrides()
     private val limits = FakeLimit()
     private val store by lazy { DailySongRecordStore(folder.root, Executor { it.run() }) }
-    private fun model() = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store, { "station" }, {}, scope = CoroutineScope(Dispatchers.Unconfined))
+    private fun model() = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store, {}, scope = CoroutineScope(Dispatchers.Unconfined))
+        .also(::playStation)
+    /** The station "station" plays, so its override target applies. */
+    private fun playStation(model: AutoBoostModel) = model.playingSource(PlayingShowSource(stationId = "station", stationName = "Station"))
     private fun track(block: String = "block") = RelayTrackDisplay("Artist", "Song", null,
         RelayValueIdentity("event", block), null, null, null, emptyList(), null)
     private fun payload(block: String = "block") = requireNotNull(decodeLiveValue(
@@ -28,7 +31,8 @@ class AutoBoostModelTest {
 
     @Test fun manualOverrideRowsNameTheAlbumAndTheStation() {
         val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store,
-            { "station" }, {}, stationName = { "Test Radio" }, scope = CoroutineScope(Dispatchers.Unconfined))
+            {}, stationName = { "Test Radio" }, scope = CoroutineScope(Dispatchers.Unconfined))
+        playStation(model)
         model.selectedTrack(null, false)
         model.payload(payload(), 20.0, 100.0)
         model.hearPayloads(20.0)
@@ -47,7 +51,7 @@ class AutoBoostModelTest {
 
     /** A model that records the boost record of each payment, with "home HLS" as the selected station of the list. */
     private fun recordingModel(records: MutableList<JSONObject>, readFeedTitle: suspend (String) -> String? = { null }) =
-        AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "home-hls" }, {},
+        AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
             walletText = { "wallet" }, stationName = { "home HLS" }, scope = CoroutineScope(Dispatchers.Unconfined),
             readFeedTitle = readFeedTitle, pay = { payer, _ ->
                 val effect = payer.start() as BoostPayerEffect.Pay
@@ -138,7 +142,7 @@ class AutoBoostModelTest {
         val parts = listOf(BoostPartResult(null, BoostPartKind.KEYSEND, 100_000,
             BoostPaymentResult.CONFIRMED, null, null, 1, BoostPaymentPath.KEYSEND))
         var calls = 0
-        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "station" }, {},
+        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
             scope = CoroutineScope(Dispatchers.Unconfined), walletText = { "wallet" }, pay = { payer, uri ->
                 calls++
                 assertEquals("wallet", uri)
@@ -151,6 +155,7 @@ class AutoBoostModelTest {
                 assertEquals("sheet message", json.getString("message"))
                 answer.await()
             })
+        playStation(model)
         model.payload(requireNotNull(decodeLiveValue(
             """{"title":"Song","eventGuid":"event","blockGuid":"block","value":{"destinations":[{"type":"node","address":"${"02" + "11".repeat(32)}","split":100}]}}""".toByteArray())))
         model.selectedTrack(track(), false)
@@ -166,7 +171,7 @@ class AutoBoostModelTest {
 
     @Test fun openSheetKeepsItsPayloadWhenNinePayloadsArrive() = runBlocking {
         var calls = 0
-        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "station" }, {},
+        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
             scope = CoroutineScope(Dispatchers.Unconfined), walletText = { "wallet" }, pay = { _, _ -> calls++; emptyList() })
         model.payload(payload())
         model.selectedTrack(track(), false)
@@ -184,7 +189,7 @@ class AutoBoostModelTest {
 
     @Test fun manualSkipAndMissingWalletPayNothing() = runBlocking {
         var calls = 0
-        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "station" }, {},
+        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
             scope = CoroutineScope(Dispatchers.Unconfined), pay = { _, _ -> calls++; emptyList() })
         val decision = boostDecideManual(100, null, BoostPairing()) as BoostDecision.Skip
         assertEquals(boostSkipText(decision.reason) ?: "No boost. No V4V track plays.", model.sendManualBoost(null, 100, ""))
@@ -199,7 +204,7 @@ class AutoBoostModelTest {
 
     @Test fun manualReservationClearsAfterCancellation() = runBlocking {
         val waiting = CompletableDeferred<List<BoostPartResult>>()
-        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, { "station" }, {},
+        val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
             scope = CoroutineScope(Dispatchers.Unconfined), walletText = { "wallet" }, pay = { _, _ -> waiting.await() })
         model.payload(payload())
         model.selectedTrack(track(), false)
@@ -295,6 +300,34 @@ class AutoBoostModelTest {
         assertEquals(321L, model.heart.value.amount)
     }
 
+    // Operator choice of 2026-12-18 (docs/tasks/boost-task-001.md): the station override target is the station that plays.
+    @Test fun selectedStationOverrideDoesNotApplyToALiveItem() {
+        overrides.values = listOf(BoostOverride(BoostOverrideTarget.Station("home-hls"), "home HLS", BoostOverrideChoice.Never))
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store, {},
+            stationName = { "home HLS" }, scope = CoroutineScope(Dispatchers.Unconfined))
+        model.playingSource(PlayingShowSource(liveItemTitle = "Homegrown Hits"))
+        model.payload(payload())
+        start(model)
+        model.refresh()
+        assertEquals(settings.amountSats, model.heart.value.amount)
+        now += 10_000
+        complete(model)
+        assertTrue(model.newestDecision is BoostDecision.Pay)
+        val track = track().copy(album = "Album")
+        assertEquals(listOf(BoostOverrideTarget.Release("feed")),
+            model.manualOverrideTargets(ManualBoostTarget.Station(track)).map { it.first })
+        overrides.values += BoostOverride(BoostOverrideTarget.Release("feed"), "Release", BoostOverrideChoice.Amount(321))
+        model.sessionEnded()
+        model.payload(payload())
+        start(model)
+        model.refresh()
+        assertEquals(321L, model.heart.value.amount)
+        model.playingSource(PlayingShowSource(stationId = "home-hls", stationName = "home HLS"))
+        overrides.values = overrides.values.filter { it.target is BoostOverrideTarget.Station }
+        model.refresh()
+        assertNull(model.heart.value.amount)
+    }
+
     @Test fun oncePerSongUsesStoredRecordOnlyWhenEnabled() {
         val record = DailySongRecord()
         record.insert("feed item", limits.today())
@@ -333,7 +366,7 @@ class AutoBoostModelTest {
     @Test fun paymentReservesBeforeAnswerAndReleasesAfterFailure() = runBlocking {
         val answer = CompletableDeferred<List<BoostPartResult>>()
         val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits,
-            store, { "station" }, {}, walletText = { "wallet" }, pay = { payer, _ ->
+            store, {}, walletText = { "wallet" }, pay = { payer, _ ->
                 var effect = payer.start()
                 while (effect !is BoostPayerEffect.Finished) effect = payer.step(when (effect) {
                     is BoostPayerEffect.Fetch -> BoostPayerInput.FetchFailed
@@ -381,7 +414,7 @@ class AutoBoostModelTest {
         settings.oncePerSongEachDay = false
         val job = SupervisorJob()
         val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits,
-            store, { "station" }, {}, walletText = { "wallet" }, pay = { _, _ -> answer.await() },
+            store, {}, walletText = { "wallet" }, pay = { _, _ -> answer.await() },
             scope = CoroutineScope(job + Dispatchers.Unconfined))
         try {
             model.payload(payload())
@@ -403,7 +436,7 @@ class AutoBoostModelTest {
         val parts = listOf(BoostPartResult(null, BoostPartKind.KEYSEND, 100_000,
             BoostPaymentResult.CONFIRMED, null, null, 1, BoostPaymentPath.KEYSEND))
         val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits,
-            store, { "station" }, {}, walletText = { "wallet" }, pay = { _, _ -> parts },
+            store, {}, walletText = { "wallet" }, pay = { _, _ -> parts },
             scope = CoroutineScope(Dispatchers.Unconfined))
         model.payload(payload())
         model.payload(payload("next"))
