@@ -39,11 +39,14 @@ val writeReleaseDependencies = tasks.register("writeReleaseDependencies") {
 
 /**
  * Writes the build values of musicindex ADR 0083 R-VERSION-1 as Kotlin source at each build. The task reads
- * RAINBROOK_GIT_REVISION and RAINBROOK_BUILT_AT first, then Git and the clock (R-VERSION-8 item 1). The names agree
- * with scripts/write-build-values.sh of the iPhone app.
+ * RAINBROOK_GIT_REVISION and RAINBROOK_BUILT_AT from the environment first, then as Gradle properties, then Git and
+ * the clock (R-VERSION-8 item 1). The F-Droid recipe gives the Gradle properties. The names agree with
+ * scripts/write-build-values.sh of the iPhone app.
  */
 abstract class WriteBuildValues : DefaultTask() {
     @get:Input abstract val versionName: Property<String>
+    @get:Input @get:Optional abstract val revisionProperty: Property<String>
+    @get:Input @get:Optional abstract val builtAtProperty: Property<String>
     @get:Internal abstract val repository: DirectoryProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
@@ -64,11 +67,13 @@ abstract class WriteBuildValues : DefaultTask() {
             null
         }
         val revision = System.getenv("RAINBROOK_GIT_REVISION")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: revisionProperty.orNull?.trim()?.takeIf { it.isNotEmpty() }
             ?: git("rev-parse", "--short", "HEAD")?.takeIf { it.isNotEmpty() }?.let { hash ->
                 val changes = git("status", "--porcelain", "--untracked-files=no")
                 if (changes.isNullOrEmpty()) hash else "$hash-dirty"
             }
         val builtAt = System.getenv("RAINBROOK_BUILT_AT")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: builtAtProperty.orNull?.trim()?.takeIf { it.isNotEmpty() }
             ?: Instant.now().truncatedTo(ChronoUnit.SECONDS).toString()
         fun literal(value: String?) = value?.let {
             "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + "\""
@@ -92,6 +97,8 @@ abstract class WriteBuildValues : DefaultTask() {
 
 val writeBuildValues = tasks.register<WriteBuildValues>("writeBuildValues") {
     versionName = provider { android.defaultConfig.versionName.orEmpty() }
+    revisionProperty = providers.gradleProperty("RAINBROOK_GIT_REVISION")
+    builtAtProperty = providers.gradleProperty("RAINBROOK_BUILT_AT")
     repository = rootProject.layout.projectDirectory
     outputDir = layout.buildDirectory.dir("generated/buildValues/kotlin")
 }

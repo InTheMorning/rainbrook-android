@@ -43,6 +43,15 @@ root, data = Path(root), Path(data)
 recipe = yaml.safe_load((root / "scripts/fdroid/org.musicindex.rainbrook.yml").read_text())
 recipe["Repo"] = str(root)
 recipe["Builds"][0]["commit"] = commit
+# musicindex ADR 0083 R-VERSION-8 item 1: the recipe gives the build values of its commit as Gradle properties.
+import subprocess
+def git(*arguments):
+    return subprocess.run(["git", "-C", str(root), *arguments], check=True, capture_output=True, text=True,
+                          env={"TZ": "UTC", "PATH": "/usr/bin:/bin"}).stdout.strip()
+recipe["Builds"][0]["gradleprops"] = [
+    "RAINBROOK_GIT_REVISION=" + git("rev-parse", "--short", commit),
+    "RAINBROOK_BUILT_AT=" + git("log", "-1", "--date=format-local:%Y-%m-%dT%H:%M:%SZ", "--format=%cd", commit),
+]
 srclib = yaml.safe_load((root / "scripts/fdroid/srclibs/musicindex-lib.yml").read_text())
 srclib["Repo"] = lib
 config = {

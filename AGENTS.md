@@ -36,8 +36,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (musicindex ADR 0145 R-ABOUT-5 and R-ABOUT-6).
 - The Settings root ends with the footer and the version line of musicindex ADR 0083 R-VERSION-4, with **Copy**
   (ADR 0013 R-NAV-7 item 3). The Gradle task `writeBuildValues` writes the version, the git revision and the build
-  time at each build. It reads `RAINBROOK_GIT_REVISION` and `RAINBROOK_BUILT_AT` first, then Git and the clock
-  (R-VERSION-8 item 1). `BuildValues` gives the line.
+  time at each build. It reads `RAINBROOK_GIT_REVISION` and `RAINBROOK_BUILT_AT` from the environment, then as
+  Gradle properties, then Git and the clock (R-VERSION-8 item 1). The F-Droid recipe gives the Gradle properties of
+  its commit. `BuildValues` gives the line.
 - Settings has **About** after **Diagnostics** (musicindex ADR 0145). `AboutLinks` holds the three addresses.
   **Licenses** lists the app, musicindex-lib, then each Rust crate, the Rust standard library and each release Gradle
   library by name. `scripts/build-musicindex-ffi.sh` copies the Rust notices file of the pin. The Gradle task

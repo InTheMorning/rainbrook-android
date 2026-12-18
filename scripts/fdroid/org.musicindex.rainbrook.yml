@@ -17,6 +17,11 @@ Builds:
     versionCode: 1
     commit: 22043b9f73085115bf5d8ad40a9d812267a1a129
     subdir: app
+    # musicindex ADR 0083 R-VERSION-8 item 1: the short hash of the commit above and its commit time in UTC. The
+    # source scan changes a tracked file, so Git would give "-dirty" and the server clock would give the time.
+    gradleprops:
+      - RAINBROOK_GIT_REVISION=22043b9
+      - RAINBROOK_BUILT_AT=2026-12-15T23:13:54Z
     sudo:
       - apt-get update
       - apt-get install -y build-essential rustup

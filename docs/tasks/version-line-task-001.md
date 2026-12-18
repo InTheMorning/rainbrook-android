@@ -41,6 +41,8 @@ Operator choice, 2026-12-18, relayed by the orchestrator session: remove the deb
    follows it in a `SelectionContainer`, with **Copy**. The test tags are `versionLine` and `copyVersionLine`, the
    same as the accessibility IDs of the iPhone app.
 4. The **Diagnostics** page shows only **Playback log**.
+5. Between the environment variables and Git, the task reads the two names as Gradle properties. A release of the
+   F-Droid recipe changes `commit` and the two `gradleprops` values together.
 
 ## Acceptance Criteria
 
@@ -59,16 +61,12 @@ Operator choice, 2026-12-18, relayed by the orchestrator session: remove the deb
 
 ## Open Points
 
-1. The input values of the F-Droid build. ADR 0002 R-FDROID-4 says that the release does not need a reproducible
-   build, so a clock value does not change ADR 0002. But the source scan of `fdroid build` removes the tracked file
-   `gradle/wrapper/gradle-wrapper.jar` (ADR 0002 open item 4). Thus Git shows a change, and each F-Droid build gets
-   the revision `-dirty` and the time of the F-Droid server. The options:
-   1. Recommended: `writeBuildValues` also reads two Gradle properties, and the recipe gives them with `gradleprops`:
-      the short hash of its `commit` and the commit time. The F-Droid line then names the clean commit, and two
-      builds of one commit give the same values. This adds an input form to musicindex ADR 0083 R-VERSION-8 item 1,
-      so the owner of that record decides it.
-   2. The recipe writes the two values into a file in `prebuild`, and the task reads that file. This also adds an
-      input form.
-   3. No change. The F-Droid line shows the commit with `-dirty` and the build date of the F-Droid server.
+1. Closed on 2026-12-18. The F-Droid source scan removes the tracked file `gradle/wrapper/gradle-wrapper.jar`
+   (ADR 0002 open item 4), so Git gave "-dirty" and the server clock gave the time. musicindex commit `e0a90e1`
+   revises ADR 0083 R-VERSION-8 item 1: `writeBuildValues` also reads `RAINBROOK_GIT_REVISION` and
+   `RAINBROOK_BUILT_AT` as Gradle properties, after the environment variables and before Git and the clock. The
+   recipe in `scripts/fdroid/` gives the short hash of its commit and the commit time in UTC with `gradleprops`, and
+   `scripts/fdroid-test-build.sh` sets them for the commit that it builds. Orchestrator choice, 2026-12-18, which
+   the operator can change.
 2. A clock value changes `GeneratedBuildValues` at each build, so Gradle compiles that file again at each build. The
    iPhone app has the same cost.
