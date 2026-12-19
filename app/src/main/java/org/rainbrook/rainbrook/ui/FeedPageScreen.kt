@@ -3,7 +3,8 @@ package org.rainbrook.rainbrook.ui
 import org.rainbrook.rainbrook.cover.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +24,7 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageScreenState
+import org.rainbrook.rainbrook.page.TrackOrder
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
 
@@ -47,6 +49,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     val choice = boostState.overrides.firstOrNull { it.target == target }?.choice
     val menu = state.menu
     val selection = rememberPageSelection(feedGuid ?: header?.title.orEmpty())
+    var reversed by rememberSaveable(feedGuid ?: header?.title.orEmpty()) { mutableStateOf(false) }
     val selectable = state.rows.filter { it.item != null }.map { it.id.toString() }.toSet()
     val selected = state.rows.filter { it.id.toString() in selection.value.selected }.mapNotNull { it.item }
     PageScaffold(header?.title, cover, pageSelectionBack(selection, onBack),
@@ -63,7 +66,9 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                     { boosts.openOverride(target, header.title) }
                 } else null,
                 autoBoostLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice),
-                onSelect = { selection.value = selection.value.start() })
+                onSelect = { selection.value = selection.value.start() },
+                reversed = reversed, playlistOrder = header?.kind == PageKind.PUBLIC_PLAYLIST,
+                onReverse = { reversed = !reversed })
         },
         header = { titlePlaced ->
             if (header != null) PageHeaderContent(titlePlaced,
@@ -104,7 +109,9 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         // shows tracks from many releases.
         val manyReleases = header?.kind == PageKind.PUBLIC_PLAYLIST
         val columnText = numberColumnText(1..state.rows.size) ?: "00"
-        itemsIndexed(state.rows, key = { _, row -> row.id.toString() }) { index, row ->
+        // musicindex ADR 0054 R-LIST-14: a row keeps its number and its place in the play sequence in each order.
+        items(TrackOrder.indexes(state.rows.size, reversed), key = { state.rows[it].id.toString() }) { index ->
+            val row = state.rows[index]
             val unavailable = row.item == null && !row.pending
             val secondary = if (unavailable) muted.copy(alpha = .6f) else muted
             val titleColor = if (unavailable || row.titleIsFallback) secondary else SuiteColors.value("text", dark)

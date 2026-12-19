@@ -29,6 +29,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -138,6 +142,37 @@ class PageSelectionUiTest {
             compose.onNode(item("Unavailable")).assert(toggle(ToggleableState.Off))
             compose.onNodeWithText("1 track").assertExists()
             compose.onNodeWithText("Clear").assertExists()
+        } finally { controller.closeComposeActivity() }
+    }
+
+    /** musicindex ADR 0054 R-LIST-14 and Rainbrook ADR 0048 item 35: Reverse order in ⋯ from 8 tracks. */
+    @Test fun reverseOrderReversesTheRowsAndShowsItsState() {
+        val library = library()
+        val context = RuntimeEnvironment.getApplication()
+        val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
+        val header = FeedPageHeader(PageKind.PUBLIC_PLAYLIST, "Mix", null, null, null, null, null, emptyList(),
+            pageActions(PageKind.PUBLIC_PLAYLIST, true, false))
+        fun state(count: Int) = PageScreenState(CoverSource.Index, header, (1..count).map { number ->
+            val track = FeedPageItem("feed", "t$number", "Song $number", "Artist", null, "https://audio.example/$number", 30)
+            FeedPageRow(number.toULong(), "Song $number", false, "Artist", false, 30, null, false, track, number.toULong())
+        }, ListState.Idle, true, false)
+        var count by mutableStateOf(7)
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        fun top(title: String) = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.top
+        try {
+            controller.get().setContent { MaterialTheme {
+                FeedPageScreen(state(count), {}, {}, {}, {}, library, "feed", { _, _ -> }, { _, _ -> }, onSearch = {}, boosts = boosts)
+            } }
+            compose.onAllNodesWithContentDescription("More").onLast().performClick()
+            compose.onNodeWithText("Select").assertExists()
+            compose.onNodeWithContentDescription("Reverse, now Playlist Order").assertDoesNotExist()
+            count = 8
+            compose.waitForIdle()
+            assertTrue(top("Song 1") < top("Song 2"))
+            compose.onNodeWithContentDescription("Reverse, now Playlist Order").assert(toggle(ToggleableState.Off)).performClick()
+            assertTrue(top("Song 2") < top("Song 1"))
+            compose.onAllNodesWithContentDescription("More").onLast().performClick()
+            compose.onNodeWithContentDescription("Reverse, now Playlist Order, Reversed").assert(toggle(ToggleableState.On))
         } finally { controller.closeComposeActivity() }
     }
 

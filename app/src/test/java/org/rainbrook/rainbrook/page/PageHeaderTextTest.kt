@@ -46,6 +46,28 @@ class PageHeaderTextTest {
     @Test fun theMenuHasOnlyTheItemsOfTheApp() {
         assertEquals(listOf(PageMenuItem.SELECT), PageMenu.shown(listOf(PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.SHARE)))
         assertEquals(listOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.DOWNLOAD, PageMenuItem.ADD_TO_PLAYLIST,
-            PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS, PageMenuItem.SELECT), PageMenu.shown(pageActions(PageKind.RELEASE, true, true).menu))
+            PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS, PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER),
+            PageMenu.shown(pageActions(PageKind.RELEASE, true, true).menu, 8))
+    }
+
+    /** Rainbrook ADR 0048 item 35: Reverse order from 8 tracks. The crate gives the item for each track list. */
+    @Test fun reverseOrderShowsFromEightTracks() {
+        listOf(PageKind.RELEASE, PageKind.PUBLIC_PLAYLIST, PageKind.PERSONAL_PLAYLIST).forEach { kind ->
+            val menu = pageActions(kind, true, true).menu
+            assertTrue(kind.toString(), PageMenuItem.REVERSE_ORDER in menu)
+            assertTrue(kind.toString(), PageMenuItem.REVERSE_ORDER !in PageMenu.shown(menu, 7))
+            assertTrue(kind.toString(), PageMenuItem.REVERSE_ORDER in PageMenu.shown(menu, 8))
+        }
+        // musicindex ADR 0054 R-LIST-14: a personal playlist gives no reversible count, because the listener edits it.
+        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(PageKind.PERSONAL_PLAYLIST, true, true).menu))
+        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(PageKind.ARTIST, true, true).menu, 30))
+    }
+
+    /** musicindex ADR 0054 R-LIST-13 item 7: a reverse gives all rows in the opposite order. */
+    @Test fun aReverseGivesAllRowsInTheOppositeOrder() {
+        assertEquals(listOf(0, 1, 2), TrackOrder.indexes(3, false))
+        assertEquals(listOf(2, 1, 0), TrackOrder.indexes(3, true))
+        assertEquals((29 downTo 0).toList(), TrackOrder.indexes(30, true))
+        assertEquals(emptyList<Int>(), TrackOrder.indexes(0, true))
     }
 }

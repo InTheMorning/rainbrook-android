@@ -35,6 +35,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -123,11 +127,13 @@ private fun PageMoreButton(items: @Composable ColumnScope.(close: () -> Unit) ->
 /**
  * The items of ⋯ that the crate gives for a page (R-PAGEHEADER-1 item 3). [onUpNext] and [onPlaylist] act on all
  * tracks of the page. Support links opens a second menu with the links. Download shows only with [onDownload].
+ * Reverse order shows only with [onReverse]. [reversed] gives its state, and [playlistOrder] gives its name.
  */
 @Composable
 internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> Unit, onUpNext: (UpNextPlace) -> Unit,
     onPlaylist: () -> Unit, links: List<RelaySupportLink> = emptyList(), onDownload: (() -> Unit)? = null,
-    onAutoBoost: (() -> Unit)? = null, autoBoostLabel: String = stringResource(R.string.auto_boost), onSelect: (() -> Unit)? = null) {
+    onAutoBoost: (() -> Unit)? = null, autoBoostLabel: String = stringResource(R.string.auto_boost), onSelect: (() -> Unit)? = null,
+    reversed: Boolean = false, playlistOrder: Boolean = false, onReverse: (() -> Unit)? = null) {
     var showLinks by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     if (showLinks) {
@@ -140,6 +146,19 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
         when (item) {
             PageMenuItem.SELECT -> if (onSelect != null) DropdownMenuItem(text = { Text(stringResource(R.string.select)) },
                 onClick = { close(); onSelect() })
+            // musicindex ADR 0054 R-LIST-14: the text "Reverse", a check in the reversed order, the pressed state and
+            // the accessible name.
+            PageMenuItem.REVERSE_ORDER -> if (onReverse != null) {
+                val name = stringResource(reverseName(playlistOrder, reversed))
+                DropdownMenuItem(text = { Text(stringResource(R.string.reverse), Modifier.clearAndSetSemantics {}) },
+                    trailingIcon = if (reversed) { { Icon(painterResource(R.drawable.check_default), null) } } else null,
+                    modifier = Modifier.semantics {
+                        contentDescription = name
+                        role = Role.Checkbox
+                        toggleableState = ToggleableState(reversed)
+                    },
+                    onClick = { close(); onReverse() })
+            }
             PageMenuItem.PLAY_NEXT -> DropdownMenuItem(text = { Text(stringResource(R.string.play_next)) },
                 onClick = { close(); onUpNext(UpNextPlace.NEXT) })
             PageMenuItem.ADD_TO_QUEUE -> DropdownMenuItem(text = { Text(stringResource(R.string.add_to_queue)) },
@@ -157,6 +176,14 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
             else -> Unit
         }
     }
+}
+
+/** The accessible name of the reverse toggle (musicindex ADR 0054 R-LIST-14 item 3). */
+internal fun reverseName(playlistOrder: Boolean, reversed: Boolean): Int = when {
+    playlistOrder && reversed -> R.string.reverse_playlist_order_reversed
+    playlistOrder -> R.string.reverse_playlist_order
+    reversed -> R.string.reverse_track_order_reversed
+    else -> R.string.reverse_track_order
 }
 
 /**

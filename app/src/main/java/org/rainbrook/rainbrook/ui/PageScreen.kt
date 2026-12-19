@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,6 +31,7 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
+import org.rainbrook.rainbrook.page.TrackOrder
 import org.rainbrook.rainbrook.page.inShuffleOrder
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
@@ -97,10 +99,11 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val title = release?.title ?: page.title
     fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title))
     val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false)
-    val menu = PageMenu.shown(actions.menu)
+    val menu = PageMenu.shown(actions.menu, tracks.size)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = release?.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) }
     val selection = rememberPageSelection(page.feedGuid)
+    var reversed by rememberSaveable(page.feedGuid) { mutableStateOf(false) }
     val selectable = tracks.map { it.trackGuid }.toSet()
     val selected = tracks.filter { it.trackGuid in selection.value.selected }
     PageScaffold(title, cover, pageSelectionBack(selection, onBack),
@@ -110,7 +113,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
                 onDownload = rowModel?.let { { it.download(org.rainbrook.rainbrook.library.LibraryItem.Release(page.feedGuid)) } },
-                onSelect = { selection.value = selection.value.start() })
+                onSelect = { selection.value = selection.value.start() },
+                reversed = reversed, onReverse = { reversed = !reversed })
         },
         header = { titlePlaced ->
             PageHeaderContent(titlePlaced,
@@ -129,7 +133,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         }) {
         // musicindex ADR 0141 R-TRACKROW-4: this page shows the tracks of one release.
         val columnText = numberColumnText(1..tracks.size) ?: "00"
-        itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
+        items(TrackOrder.indexes(tracks.size, reversed), key = { tracks[it].trackGuid }) { index ->
+            val track = tracks[index]
             val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid)
             PageSelectionRow(selection, selectable, track.trackGuid, track.title) {
                 ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,

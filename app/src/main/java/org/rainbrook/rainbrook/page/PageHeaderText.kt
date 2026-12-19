@@ -46,11 +46,31 @@ object PageDates {
 fun pageBarTitle(title: String?, firstItem: Int, firstItemOffset: Int, titleBottom: Int): String? =
     title.takeIf { firstItem > 0 || firstItemOffset >= titleBottom }
 
-/** The items of ⋯ that this app has (musicindex ADR 0142 R-PAGEHEADER-1 item 3). The app has no other item now. */
+/** The items of ⋯ that this app has (musicindex ADR 0142 R-PAGEHEADER-1 item 3). The app has no Share. */
 object PageMenu {
     val supported = setOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.ADD_TO_PLAYLIST,
-        PageMenuItem.SUPPORT_LINKS, PageMenuItem.DOWNLOAD, PageMenuItem.AUTO_BOOST, PageMenuItem.SELECT)
-    fun shown(menu: List<PageMenuItem>): List<PageMenuItem> = menu.filter { it in supported }
+        PageMenuItem.SUPPORT_LINKS, PageMenuItem.DOWNLOAD, PageMenuItem.AUTO_BOOST, PageMenuItem.SELECT,
+        PageMenuItem.REVERSE_ORDER)
+
+    /**
+     * [reversibleTracks] is the count of tracks in one fixed order. Reverse order shows from
+     * [TrackOrder.REVERSE_FROM] tracks. A personal playlist gives 0, because the listener edits its order
+     * (musicindex ADR 0054 R-LIST-14 applies only to a list that the user does not edit).
+     */
+    fun shown(menu: List<PageMenuItem>, reversibleTracks: Int = 0): List<PageMenuItem> = menu.filter {
+        it in supported && (it != PageMenuItem.REVERSE_ORDER || TrackOrder.hasReverse(reversibleTracks))
+    }
+}
+
+/** The reverse toggle of the tracks of a page (musicindex ADR 0054 R-LIST-14, Rainbrook ADR 0048 item 35). */
+object TrackOrder {
+    const val REVERSE_FROM = 8
+
+    fun hasReverse(count: Int): Boolean = count >= REVERSE_FROM
+
+    /** The indexes of all rows in the shown order. A reverse changes all rows, not only the loaded rows (R-LIST-13 item 7). */
+    fun indexes(count: Int, reversed: Boolean): List<Int> =
+        if (reversed) (count - 1 downTo 0).toList() else (0 until count).toList()
 }
 
 /** Shuffle plays the page one time in the sequence of the crate (musicindex ADR 0142 "Open Points" item 1). */

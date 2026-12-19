@@ -18,8 +18,8 @@ data class PageScreenState(
     /** The binding refuses a track add from a failed page (musicindex ADR 0125 R-API-1). */
     val canAddTrack: Boolean get() = state !is ListState.Failed
 
-    /** The items of ⋯ that this app shows (musicindex ADR 0142 R-PAGEHEADER-1 item 3). */
-    val menu: List<PageMenuItem> get() = PageMenu.shown(header?.actions?.menu.orEmpty())
+    /** The items of ⋯ that this app shows (musicindex ADR 0142 R-PAGEHEADER-1 item 3). The track order is fixed. */
+    val menu: List<PageMenuItem> get() = PageMenu.shown(header?.actions?.menu.orEmpty(), rows.size)
 
     fun queue(): List<FeedPageItem> = view().queue()
     fun queueFrom(row: FeedPageRow): PageQueue? = view().queueFrom(row, coverSource)
