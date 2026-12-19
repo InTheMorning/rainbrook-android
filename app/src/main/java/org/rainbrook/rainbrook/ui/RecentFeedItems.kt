@@ -47,6 +47,7 @@ internal fun LazyListScope.recentFeedItems(
     supported: Boolean? = true,
     emptyName: String? = null,
     heading: Boolean = false,
+    podcast: Boolean = false,
 ) {
     view.filter.shownNote()?.let { note -> item(key = "filter") {
         Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
@@ -56,7 +57,11 @@ internal fun LazyListScope.recentFeedItems(
         Text(stringResource(R.string.scope_releases), Modifier.padding(16.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium)
     }
-    recentFeedRows(view.rows, onPage)
+    // musicindex ADR 0149 R-PODSEARCH-4 item 3: after a 404 the crate gives the note in place of the rows.
+    view.note?.let { note -> item(key = "note") {
+        Text(note, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } }
+    recentFeedRows(view.rows, onPage, if (podcast) "podcast" else "release", podcast)
     item(key = endKey(view.rows.isEmpty())) {
         when {
             supported == false -> Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp))
@@ -81,17 +86,18 @@ internal fun BrowseListEnd(state: ListState, retry: () -> Unit) {
 }
 
 internal fun LazyListScope.recentFeedRows(rows: List<RecentFeedRow>, onPage: (Page) -> Unit,
-    prefix: String = "release") {
+    prefix: String = "release", podcast: Boolean = false) {
     items(rows, key = { "$prefix:${it.id}" }) { row ->
-        RecentFeedRowContent(row.feedGuid, row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, onPage)
+        RecentFeedRowContent(row.feedGuid, row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, onPage, podcast)
     }
 }
 
 @Composable
 internal fun RecentFeedRowContent(feedGuid: String, title: String, subtitle: String?, subtitleIsFallback: Boolean,
-    imageUrl: String?, onPage: (Page) -> Unit) {
+    imageUrl: String?, onPage: (Page) -> Unit, podcast: Boolean = false) {
+    // A show opens its page and adds to the Library in the group podcast (musicindex ADR 0149 open point 4).
     EntityRow(title, subtitle, subtitleIsFallback, imageUrl, null, null, null, RowDotColor.FEED,
-        item = LibraryItem.Release(feedGuid)) {
-        onPage(Page.Release(feedGuid, title))
+        item = LibraryItem.Release(feedGuid, if (podcast) MediumGroup.PODCAST else null)) {
+        onPage(if (podcast) Page.Podcast(feedGuid, null, title) else Page.Release(feedGuid, title))
     }
 }

@@ -27,6 +27,8 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
     val releasesState = states.getValue(BrowseTab.Releases)
     val artistsState = states.getValue(BrowseTab.Artists)
     val tracksState = states.getValue(BrowseTab.Tracks)
+    val podcastsState = states.getValue(BrowseTab.Podcasts)
+    val podcasts by model.podcasts.collectAsState()
     val recent by model.recent.collectAsState()
     val artists by model.artists.views.collectAsState()
     val filter by model.browseFilter.collectAsState()
@@ -35,6 +37,7 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
             BrowseTab.Releases -> R.string.scope_releases
             BrowseTab.Artists -> R.string.scope_artists
             BrowseTab.Tracks -> R.string.scope_tracks
+            BrowseTab.Podcasts -> R.string.scope_podcasts
         })
     }, onSelect = model::selectBrowse, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
     when (tab) {
@@ -42,6 +45,12 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
             NeedAtEnd(releasesState, recent.rows.lastOrNull()?.id, model::needRecentRows, model::releaseRecentRows)
             LazyColumn(state = releasesState, modifier = Modifier.fillMaxSize()) {
                 recentFeedItems(recent, onPage, model::retryRecent)
+            }
+        }
+        BrowseTab.Podcasts -> {
+            NeedAtEnd(podcastsState, podcasts.rows.lastOrNull()?.id, model::needPodcastRows, model::releasePodcastRows)
+            LazyColumn(state = podcastsState, modifier = Modifier.fillMaxSize()) {
+                recentFeedItems(podcasts, onPage, model::retryPodcasts, podcast = true)
             }
         }
         BrowseTab.Tracks -> {

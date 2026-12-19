@@ -49,7 +49,7 @@ class SearchModelTest {
     @Test fun browseTabStaysSelectedAcrossASearchAndOpensOnlyOnce() = runTest {
         val urls = mutableListOf<String>()
         withModel(get = { urls.add(it); HttpResult(200, empty) }) { model, _ ->
-            assertEquals(listOf(BrowseTab.Releases, BrowseTab.Artists), model.browseTabs.value)
+            assertEquals(listOf(BrowseTab.Releases, BrowseTab.Artists, BrowseTab.Podcasts), model.browseTabs.value)
             assertEquals(BrowseTab.Releases, model.browseTab.value)
             runCurrent()
             assertTrue(urls.none { it.contains("/artist-names") })
@@ -81,7 +81,7 @@ class SearchModelTest {
                 runCurrent()
                 model.selectBrowse(BrowseTab.Tracks)
                 runCurrent()
-                assertEquals(listOf(BrowseTab.Releases, BrowseTab.Artists), model.browseTabs.value)
+                assertEquals(listOf(BrowseTab.Releases, BrowseTab.Artists, BrowseTab.Podcasts), model.browseTabs.value)
                 assertEquals(BrowseTab.Releases, model.browseTab.value)
                 assertTrue(urls.none { it.contains("/recent-tracks") })
             }
@@ -373,8 +373,8 @@ class SearchModelTest {
         }
     }
 
-    /** musicindex ADR 0149 R-PODSEARCH-2 item 1. */
-    @Test fun aPodcast404RemovesTheScopeAndTheSection() = runTest {
+    /** musicindex ADR 0149 R-PODSEARCH-2: after a 404 the scope Podcasts stays with the note and no list error. */
+    @Test fun aPodcast404KeepsTheScopeWithTheNote() = runTest {
         val urls = mutableListOf<String>()
         withModel(get = { url ->
             urls.add(url)
@@ -383,12 +383,37 @@ class SearchModelTest {
             model.submit("rain")
             runCurrent()
             assertEquals(1, urls.count(PodcastSearchCase::isPodcast))
+            val scopes = model.views.value.scopes
             assertEquals(listOf(SearchListScope.RELEASES, SearchListScope.TRACKS, SearchListScope.ARTISTS,
-                SearchListScope.LABELS), model.views.value.scopes.map { it.scope })
+                SearchListScope.LABELS, SearchListScope.PODCASTS), scopes.map { it.scope })
+            val podcasts = scopes.last()
+            assertEquals(ListState.Idle, podcasts.state)
+            assertTrue(podcasts.rows.isEmpty())
+            assertEquals("This index has no podcasts.", podcasts.note?.title)
             assertNull(model.views.value.all.podcasts)
             model.submit("snow")
             runCurrent()
             assertEquals(1, urls.count(PodcastSearchCase::isPodcast))
+        }
+    }
+
+    /** musicindex ADR 0149 R-PODSEARCH-4: the browse tab Podcasts opens on its first selection only. */
+    @Test fun podcastsBrowseTabReadsTheShowsOnSelection() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(get = { url ->
+            urls.add(url)
+            if (url.contains("/podcast/v1/feeds/recent")) HttpResult(404, ByteArray(0)) else HttpResult(200, empty)
+        }) { model, _ ->
+            runCurrent()
+            assertTrue(urls.none { it.contains("/podcast/") })
+            model.selectBrowse(BrowseTab.Podcasts)
+            runCurrent()
+            model.selectBrowse(BrowseTab.Releases)
+            model.selectBrowse(BrowseTab.Podcasts)
+            runCurrent()
+            assertEquals(1, urls.count { it.contains("/podcast/v1/feeds/recent") })
+            assertEquals(ListState.Idle, model.podcasts.value.state)
+            assertEquals("This index has no podcasts.", model.podcasts.value.note)
         }
     }
 

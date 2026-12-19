@@ -117,6 +117,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     var tracksFilter by rememberSaveable { mutableStateOf(browseFilter) }
     var releasesFilter by rememberSaveable { mutableStateOf(browseFilter) }
     var artistsFilter by rememberSaveable { mutableStateOf(browseFilter) }
+    var podcastsFilter by rememberSaveable { mutableStateOf(browseFilter) }
     var listedBrowseSort by rememberSaveable {
         mutableStateOf(artistView?.sort ?: uniffi.musicindex_ffi.ArtistBrowseSort.A_TO_Z)
     }
@@ -125,6 +126,10 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             BrowseTab.Tracks -> if (tracksFilter != browseFilter) {
                 tracksFilter = browseFilter
                 browseStates.getValue(BrowseTab.Tracks).scrollToItem(0)
+            }
+            BrowseTab.Podcasts -> if (podcastsFilter != browseFilter) {
+                podcastsFilter = browseFilter
+                browseStates.getValue(BrowseTab.Podcasts).scrollToItem(0)
             }
             BrowseTab.Releases -> if (releasesFilter != browseFilter) {
                 releasesFilter = browseFilter
@@ -161,7 +166,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     // musicindex ADR 0149 R-PODSEARCH-2 item 2: a failure of Podcasts shows only in the scope Podcasts.
     val failed = shown.filter { selected != null || it.scope != SearchListScope.PODCASTS }
         .mapNotNull { (it.state as? ListState.Failed)?.text }.firstOrNull()
-    // R-PODSEARCH-2 item 1: after a 404 the crate removes Podcasts, so a selected Podcasts goes back to All.
+    // A scope that the crate removes goes back to All. After a 404, Podcasts stays with its note (R-PODSEARCH-2).
     LaunchedEffect(view.scopes.map { it.scope }) {
         if (selected != null && view.scopes.none { it.scope == selected }) selected = null
     }

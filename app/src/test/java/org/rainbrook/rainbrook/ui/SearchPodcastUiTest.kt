@@ -150,9 +150,14 @@ class SearchPodcastUiTest {
         compose.onNodeWithTag("tray-fade-end").assertDoesNotExist()
     }
 
-    @Test fun a404ShowsNoPodcastTabAndNoSection() = search(HttpResult(404, ByteArray(0))) { _ ->
+    /** R-PODSEARCH-2: after a 404 the scope Podcasts stays and shows the note, with no section in All. */
+    @Test fun a404KeepsThePodcastScopeWithTheNote() = search(HttpResult(404, ByteArray(0))) { _ ->
         await("the music tabs") { shows("Labels") }
         compose.waitForIdle()
-        compose.onAllNodesWithText("Podcasts", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("Podcasts", substring = true).assertCountEquals(1)
+        compose.onAllNodesWithText("This index has no podcasts.").assertCountEquals(0)
+        compose.onNodeWithText("Podcasts", substring = true).performSemanticsAction(SemanticsActions.OnClick)
+        await("the note") { shows("This index has no podcasts.") }
+        compose.onAllNodesWithText("Try again").assertCountEquals(0)
     }
 }

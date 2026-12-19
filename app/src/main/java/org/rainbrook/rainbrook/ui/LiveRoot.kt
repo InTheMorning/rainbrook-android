@@ -122,9 +122,13 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
             } else {
                 val segment = if (view.segment == LiveSegment.MUSIC) view.music else view.podcasts
                 liveStatus(segment.filter, segment.state, live::retry)
+                // musicindex ADR 0140 R-LIVETAB-1 item 4: a node with no podcasts gives the note in place of the rows.
+                segment.note?.let { note -> item(key = "note") {
+                    Text(note, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } }
                 liveRows(R.string.live_now, segment.liveNow, true, live, model, onPlay, onPage)
                 liveRows(R.string.live_starting_soon, segment.startingSoon, true, live, model, onPlay, onPage)
-                if (segment.liveNow.isEmpty() && segment.startingSoon.isEmpty() &&
+                if (segment.note == null && segment.liveNow.isEmpty() && segment.startingSoon.isEmpty() &&
                     (segment.state == ListState.Idle || segment.state is ListState.Failed)) item {
                     Text(stringResource(R.string.live_empty), Modifier.padding(16.dp))
                 }

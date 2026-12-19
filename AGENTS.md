@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `57c0d8ea1ff7aa5bfe4eeaa135db1d0345d5a8bd`.
+  The binding is at musicindex-lib `6e9c8398fe86789c1a18778d6ea2e2abd2b5d81e`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -105,6 +105,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   **My Stations**, **Music** and **Podcasts**, and `LiveSegmentStore` keeps the last segment. **My Stations** shows the
   station list, then the followed sections. A row of **Music** or **Podcasts** has **Play** and **Add**. **Add** sends
   `AddFeed` to the station list, and the crate then gives **Added**.
+- The crate gives the three Live segments from the first view. After a 404, **Podcasts** shows the `note` of the
+  segment and no rows (musicindex ADR 0140 R-LIVETAB-1 items 3 and 4).
 - For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the
   variant with the Medium maximum, and an HLS item starts 30 seconds behind the live edge (Rainbrook ADR 0020). The
   app has no quality or HLS buffer setting.
@@ -191,7 +193,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - In **All**, Search shows `LibraryView.lists.search` first when it has rows (ADR 0013 R-NAV-14 item 2).
   `SearchModel` sends the text to `LibraryContent`. The binding selects the Library rows.
 - Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).
-  The binding gives the scope **Podcasts** and its section in **All** (musicindex ADR 0149). A show row and an episode
+  The binding gives the scope **Podcasts** and its section in **All** (musicindex ADR 0149). After a 404, the scope
+  stays and shows its note, and **All** has no section Podcasts (R-PODSEARCH-2). A show row and an episode
   row open `Page.Podcast`, and `rowTargetPageOpen` of the binding gives its open event in the group podcast
   (R-PODSEARCH-1 item 5). The Library item of a show row, an episode row and a row of a podcast page keeps the group
   podcast, so its add reads the page in that group. The Library keeps a show as a release (open point 4). The header
@@ -205,7 +208,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `ListRunner` keeps the row at the visible edge of a list. After each event it asks the crate if the list needs a page
   (`needsMore`, `needsEarlier`, Rainbrook ADR 0050 items 18 and 24).
 - The model reads the node options before it opens the search list. The empty search shows the browse tabs
-  **Releases**, **Artists** and **Tracks** (Rainbrook ADR 0050). **Artists** reads `ArtistBrowseList` and has the
+  **Releases**, **Artists**, **Tracks** and **Podcasts** (Rainbrook ADR 0050). **Podcasts** shows from the first view.
+  It reads `RecentFeedsList` with the group podcast on its first selection, and a row opens the show page. A 404 gives
+  the `note` of the view and no rows (musicindex ADR 0149 R-PODSEARCH-4). The other browse tabs and
+  **Podcasts** have rows only. Android has no **Rows** and **Tiles** switch in Search. **Artists** reads `ArtistBrowseList` and has the
   letter rail. The crate gives the letter groups and the letters of the rail. The app keeps the touch, the scroll
   position and the selected letter (items 20 to 29). **Tracks** reads `RecentTracksList`. It shows only when the node
   states the capability `recent_tracks` (item 17).

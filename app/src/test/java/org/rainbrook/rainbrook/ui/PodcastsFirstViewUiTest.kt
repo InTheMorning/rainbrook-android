@@ -1,0 +1,200 @@
+package org.rainbrook.rainbrook.ui
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryFiles
+import org.rainbrook.rainbrook.live.LiveModel
+import org.rainbrook.rainbrook.live.LiveSegmentStore
+import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.relay.HttpResult
+import org.rainbrook.rainbrook.search.BrowseTab
+import org.rainbrook.rainbrook.search.ListHttp
+import org.rainbrook.rainbrook.search.LiveTabBinding
+import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.station.MemoryStationValues
+import org.rainbrook.rainbrook.station.StationStore
+import org.rainbrook.rainbrook.station.StationsModel
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import uniffi.musicindex_ffi.LiveSegment
+import uniffi.musicindex_ffi.LiveTabList
+
+/**
+ * Podcasts from the first view with fixed data: the three Live segments before an answer, the note after a 404, and
+ * the browse tab Podcasts (musicindex ADR 0140 R-LIVETAB-1 items 3 and 4, ADR 0149 R-PODSEARCH-4).
+ * The tests write the shots to app/build/shots/podcasts-first-view.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PodcastsFirstViewUiTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val temporary = TemporaryFolder()
+    private val store = ViewModelStore()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val empty = """{"data":[],"pagination":{"has_more":false,"cursor":null,"limit":200},"meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
+    private val show = """{"data":[{"feed_guid":"s1","title":"Show One","copy_count":0,"created_at":0,"explicit":false,
+        "feed_url":"https://feed.example/s1","updated_at":0}],"pagination":{"has_more":false,"cursor":null,"limit":100},
+        "meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
+    private val note = "This index has no podcasts."
+
+    private class Owner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this)
+    }
+
+    private object NoSegment : LiveSegmentStore {
+        override fun read(): LiveSegment? = null
+        override fun set(segment: LiveSegment) = Unit
+    }
+
+    @After fun cleanup() {
+        store.clear()
+        scope.cancel()
+    }
+
+    private fun await(what: String, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + 15_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < end) { "The screen did not reach the state in 15 s: $what" }
+            compose.waitForIdle()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    private fun shows(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun shot(name: String) {
+        val folder = File("build/shots/podcasts-first-view").apply { mkdirs() }
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun library(lifecycle: Lifecycle) = LibraryContent(LibraryFiles(temporary.newFolder()),
+        { _, _, _ -> throw IOException("No network in the test") }, { System.currentTimeMillis() }, { 1_800_000_000 },
+        Dispatchers.Main, Dispatchers.Main, lifecycle, MutableStateFlow(""), MutableStateFlow(null),
+        privateHttp = { throw IOException("No network in the test") }).also { store.put("library", it) }
+
+    private fun liveBody(url: String) = javaClass.getResourceAsStream("/live/" + when {
+        "view=upcoming" in url -> "upcoming"
+        "status=ended" in url -> "ended"
+        else -> "now"
+    } + ".json")!!.use { it.readBytes() }
+
+    /** Shows the Live tab. Each request of the tab goes to [http]. */
+    private fun live(http: ListHttp, check: () -> Unit) {
+        val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val stationStore = StationStore(MemoryStationValues())
+        val stations = StationsModel(stationStore.load("https://node.example"), stationStore,
+            { _, _, _ -> throw IOException("No network in the test") }, { System.currentTimeMillis() }, scope,
+            Dispatchers.Main, Dispatchers.IO)
+        val unixSeconds = { System.currentTimeMillis() / 1000 }
+        val live = LiveModel(LiveTabBinding(LiveTabList("https://node.example"), unixSeconds), NoSegment, http,
+            { System.currentTimeMillis() }, unixSeconds, scope, Dispatchers.Main, Dispatchers.IO, lifecycle)
+        val library = library(lifecycle)
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            controller.get().setContent { MaterialTheme {
+                LiveRoot(stations, rememberLazyListState(), {}, {}, {}, live, library, {}, {})
+            } }
+            check()
+        } finally {
+            controller.closeComposeActivity()
+            live.close()
+        }
+    }
+
+    /** R-LIVETAB-1 item 3: the three segments show at the first frame, before an answer of the index. */
+    @Test fun theLiveTabShowsTheThreeSegmentsBeforeAnAnswer() {
+        val answer = CountDownLatch(1)
+        try {
+            live({ _, _, _ -> answer.await(); HttpResult(200, empty) }) {
+                compose.waitForIdle()
+                for (segment in listOf("My Stations", "Music", "Podcasts")) {
+                    compose.onAllNodesWithText(segment).assertCountEquals(1)
+                }
+                shot("live-first-frame")
+            }
+        } finally { answer.countDown() }
+    }
+
+    /** R-LIVETAB-1 item 4: after a 404 for the group podcast, Podcasts shows the note and no list error. */
+    @Test fun aLivePodcast404ShowsTheNote() = live({ url, _, _ ->
+        if ("/podcast/" in url) HttpResult(404, ByteArray(0)) else HttpResult(200, liveBody(url))
+    }) {
+        compose.onNodeWithText("Podcasts").performSemanticsAction(SemanticsActions.OnClick)
+        await("the note") { shows(note) }
+        compose.onAllNodesWithText("Try again").assertCountEquals(0)
+        compose.onAllNodesWithText("Nothing is live or starting soon.").assertCountEquals(0)
+        compose.onAllNodesWithText("Podcasts").assertCountEquals(1)
+    }
+
+    /** Shows Search with no query on the browse tab Podcasts. The recent shows request gets [podcasts]. */
+    private fun browse(podcasts: HttpResult, check: (opened: MutableList<Page>) -> Unit) {
+        val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val model = SearchModel({ url, _, _ -> if ("/podcast/v1/feeds/recent" in url) podcasts else HttpResult(200, empty) },
+            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle)
+        store.put("search", model)
+        val library = library(lifecycle)
+        val opened = mutableListOf<Page>()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            controller.get().setContent { MaterialTheme {
+                SearchRoot(model, library, rememberLazyListState(), BrowseTab.entries.associateWith { rememberLazyListState() },
+                    { opened.add(it) }, {})
+            } }
+            await("the browse tabs") { shows("Podcasts") }
+            compose.onNodeWithText("Podcasts").performSemanticsAction(SemanticsActions.OnClick)
+            check(opened)
+        } finally { controller.closeComposeActivity() }
+    }
+
+    /** R-PODSEARCH-4 items 1 and 2: the tab lists the shows, and a tap opens the show page in the group podcast. */
+    @Test fun theBrowseTabListsTheShows() = browse(HttpResult(200, show)) { opened ->
+        await("the show row") { shows("Show One") }
+        shot("browse-podcasts")
+        compose.onNodeWithText("Show One").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Page.Podcast("s1", null, "Show One")), opened)
+    }
+
+    /** R-PODSEARCH-4 item 3: a 404 gives the note in the tab and no list error. */
+    @Test fun aBrowse404ShowsTheNote() = browse(HttpResult(404, ByteArray(0))) { _ ->
+        await("the note") { shows(note) }
+        compose.onAllNodesWithText("Try again").assertCountEquals(0)
+    }
+}

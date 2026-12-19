@@ -56,6 +56,12 @@ class SearchModel(
     private val tracksRunner = ListRunner(RecentTracksBinding(RecentTracksList(base)), http, clock,
         viewModelScope, events, io)
     val tracks = tracksRunner.views
+    // musicindex ADR 0149 R-PODSEARCH-4: the browse tab Podcasts reads the recent shows in the group podcast.
+    private val podcastsRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), http, clock,
+        viewModelScope, events, io)
+    val podcasts = podcastsRunner.views
+    private var podcastsOpened = false
+    private var podcastsFilter: ListFilter? = null
     private var tracksOpened = false
     private var tracksFilter: ListFilter? = null
     private val tabsState = MutableStateFlow<List<BrowseTab>>(org.rainbrook.rainbrook.search.browseTabs(null))
@@ -93,6 +99,7 @@ class SearchModel(
                 runner?.pause()
                 recentRunner.pause()
                 tracksRunner.pause()
+                podcastsRunner.pause()
                 namesRunner.pause()
                 artists.pause()
             }
@@ -100,6 +107,7 @@ class SearchModel(
                 runner?.resume()
                 recentRunner.resume()
                 tracksRunner.resume()
+                podcastsRunner.resume()
                 namesRunner.resume()
                 artists.resume()
             }
@@ -111,12 +119,16 @@ class SearchModel(
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             recentRunner.pause()
             tracksRunner.pause()
+            podcastsRunner.pause()
             namesRunner.pause()
         }
         lifecycle.addObserver(observer)
         val optionsStarted = CompletableDeferred<Unit>()
         val waitForFilter = savedFilter.value.trim().isNotEmpty()
-        if (!waitForFilter) recentRunner.send(RecentFeedsEvent.Filter(null))
+        if (!waitForFilter) {
+            recentRunner.send(RecentFeedsEvent.Filter(null))
+            podcastsRunner.send(RecentFeedsEvent.Filter(null))
+        }
         viewModelScope.launch {
             val loaded = withContext(io) {
                 optionsStarted.complete(Unit)
@@ -176,6 +188,10 @@ class SearchModel(
         if (filter != tracksFilter) {
             tracksRunner.send(RecentTracksEvent.Filter(filter))
             tracksFilter = filter
+        }
+        if (filter != podcastsFilter) {
+            podcastsRunner.send(RecentFeedsEvent.Filter(filter))
+            podcastsFilter = filter
         }
         namesRunner.send(ArtistNamesEvent.Filter(filter))
         artists.filter(filter)
@@ -252,6 +268,10 @@ class SearchModel(
             tracksOpened = true
             tracksRunner.send(RecentTracksEvent.Open)
         }
+        if (shown == BrowseTab.Podcasts && !podcastsOpened) {
+            podcastsOpened = true
+            podcastsRunner.send(RecentFeedsEvent.Open(podcastQuery))
+        }
     }
 
     fun retryTracks() { if (tracksOpened) tracksRunner.send(RecentTracksEvent.Open) }
@@ -261,6 +281,15 @@ class SearchModel(
         return need
     }
     fun releaseTrackRows(need: RowNeed) = tracksRunner.release(need)
+
+    private val podcastQuery = RecentFeedsQuery(null, null, null, MediumGroup.PODCAST)
+    fun retryPodcasts() { if (podcastsOpened) podcastsRunner.send(RecentFeedsEvent.Open(podcastQuery)) }
+    fun needPodcastRows(lastRow: String?): RowNeed {
+        val need = RowNeed(ListEdge(lastRow))
+        podcastsRunner.need(need)
+        return need
+    }
+    fun releasePodcastRows(need: RowNeed) = podcastsRunner.release(need)
 
     fun retryRecent() = recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
     fun needRecentRows(lastRow: String?): RowNeed {
@@ -291,6 +320,7 @@ class SearchModel(
         runner?.close()
         recentRunner.close()
         tracksRunner.close()
+        podcastsRunner.close()
         namesRunner.close()
         artists.close()
     }

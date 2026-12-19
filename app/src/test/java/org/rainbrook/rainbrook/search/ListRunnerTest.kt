@@ -168,6 +168,7 @@ class ListRunnerTest {
                     .put("confirmed_publisher", publisher(row.confirmedPublisher))
                     .put("unconfirmed_publisher", publisher(row.unconfirmedPublisher))
             })).put("state", stateText(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
+                .apply { view.note?.let { put("note", it) } }
         }
     }
 
@@ -281,12 +282,7 @@ class ListRunnerTest {
             "curator" -> FeedPageKind.CURATOR
             else -> error("Unknown feed page kind")
         },
-            event.getString("feed_guid"), event.nullableString("track_guid"), when (event.nullableString("group")) {
-                null -> null
-                "music" -> MediumGroup.MUSIC
-                "podcast" -> MediumGroup.PODCAST
-                else -> error("Unknown medium group")
-            })
+            event.getString("feed_guid"), event.nullableString("track_guid"), group(event))
         "response" -> FeedPageEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
             event.nullableString("retry_after"), event.body(), event.optLong("now_ms").toULong())
         "network_failed" -> FeedPageEvent.NetworkFailed(event.getLong("request").toULong())
@@ -401,11 +397,18 @@ class ListRunnerTest {
     private fun JSONObject.nullableString(key: String): String? = if (isNull(key)) null else getString(key)
     private fun JSONObject.body(): ByteArray = (if (has("body_text")) getString("body_text") else getJSONObject("body").toString()).toByteArray()
 
+    private fun group(value: JSONObject): MediumGroup? = when (value.nullableString("group")) {
+        null -> null
+        "music" -> MediumGroup.MUSIC
+        "podcast" -> MediumGroup.PODCAST
+        else -> error("Unknown medium group")
+    }
+
     private fun recentEvent(event: JSONObject): RecentFeedsEvent = when (event.getString("type")) {
         "open" -> {
             val q = event.getJSONObject("query")
             RecentFeedsEvent.Open(RecentFeedsQuery(q.nullableString("artist_key"), q.nullableString("medium"),
-                if (q.isNull("limit")) null else q.getInt("limit").toUInt()))
+                if (q.isNull("limit")) null else q.getInt("limit").toUInt(), group(q)))
         }
         "load_more" -> RecentFeedsEvent.LoadMore
         "response" -> RecentFeedsEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
