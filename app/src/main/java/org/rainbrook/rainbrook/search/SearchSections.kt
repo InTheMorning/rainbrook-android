@@ -20,4 +20,6 @@ fun allSections(library: List<LibrarySearchRow>, all: SearchListAllView): List<A
     if (all.releases.isNotEmpty()) add(AllSection.Index(R.string.scope_releases, all.releases))
     if (all.tracks.isNotEmpty()) add(AllSection.Index(R.string.scope_tracks, all.tracks))
     if (all.publishers.isNotEmpty()) add(AllSection.Index(R.string.group_publishers, all.publishers))
+    // musicindex ADR 0149 R-PODSEARCH-1 item 3: Podcasts after the music sections. The crate gives no section after a 404.
+    all.podcasts?.takeIf { it.isNotEmpty() }?.let { add(AllSection.Index(R.string.scope_podcasts, it)) }
 }

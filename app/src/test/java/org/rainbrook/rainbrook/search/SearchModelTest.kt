@@ -28,6 +28,7 @@ class SearchModelTest {
         onLibrarySearch: (String) -> Unit = {},
         savedFilter: StateFlow<String> = MutableStateFlow(""),
         get: (String) -> HttpResult = { HttpResult(200, empty) },
+        podcasts: Boolean = false,
         check: TestScope.(SearchModel, Owner) -> Unit,
     ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -36,7 +37,7 @@ class SearchModelTest {
         owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
         val model = SearchModel({ url, _, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
-            owner.lifecycle, onLibrarySearch, savedFilter)
+            owner.lifecycle, onLibrarySearch, savedFilter, podcasts)
         store.put("search", model)
         try { check(model, owner) } finally {
             store.clear()
@@ -346,6 +347,73 @@ class SearchModelTest {
             assertEquals(nodeOptionsUrl(base), urls.first())
             assertTrue(model.options.value!!.list.plan.searchMedium)
             assertTrue(urls.any { it.contains("/search?") })
+        }
+    }
+
+    /** musicindex ADR 0149: the app turns the scope Podcasts off until it has a page in the group podcast. */
+    @Test fun theAppSendsNoPodcastRequest() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(get = { url -> urls.add(url); HttpResult(200, empty) }) { model, _ ->
+            model.submit(PodcastSearchCase.TEXT)
+            runCurrent()
+            assertTrue(urls.any { it.contains("/v1/search?") })
+            assertTrue(urls.none(PodcastSearchCase::isPodcast))
+            assertTrue(model.views.value.scopes.none { it.scope == SearchListScope.PODCASTS })
+            assertNull(model.views.value.all.podcasts)
+        }
+    }
+
+    /** musicindex ADR 0149 R-PODSEARCH-1 items 1 to 6. */
+    @Test fun podcastsGiveAShowAndAnEpisodeAfterTheMusicScopes() = runTest {
+        withModel(podcasts = true, get = { url ->
+            HttpResult(200, if (PodcastSearchCase.isPodcast(url)) PodcastSearchCase.body else empty)
+        }) { model, _ ->
+            model.submit(PodcastSearchCase.TEXT)
+            runCurrent()
+            val view = model.views.value
+            assertEquals(listOf(SearchListScope.RELEASES, SearchListScope.TRACKS, SearchListScope.ARTISTS,
+                SearchListScope.LABELS, SearchListScope.PODCASTS), view.scopes.map { it.scope })
+            val rows = view.scopes.first { it.scope == SearchListScope.PODCASTS }.rows
+            assertEquals(listOf("Show", "Episode"), rows.map { it.typeWord })
+            assertEquals(SearchListRowTarget.Show("s1", PodcastSearchCase.SHOW), rows[0].target)
+            assertEquals(SearchListRowTarget.Episode("s1", "e1", "Ho-Ho-Homegrown Hits"), rows[1].target)
+            assertEquals(rows, view.all.podcasts)
+            assertEquals(AllSection.Index(org.rainbrook.rainbrook.R.string.scope_podcasts, rows),
+                allSections(emptyList(), view.all).last())
+            // The app has no page in the group podcast yet (podcast-search-task-001 §Open Points item 1).
+            assertTrue(rows.all { it.target.page() == null })
+        }
+    }
+
+    /** musicindex ADR 0149 R-PODSEARCH-2 item 1. */
+    @Test fun aPodcast404RemovesTheScopeAndTheSection() = runTest {
+        val urls = mutableListOf<String>()
+        withModel(podcasts = true, get = { url ->
+            urls.add(url)
+            if (PodcastSearchCase.isPodcast(url)) HttpResult(404, ByteArray(0)) else HttpResult(200, empty)
+        }) { model, _ ->
+            model.submit("rain")
+            runCurrent()
+            assertEquals(1, urls.count(PodcastSearchCase::isPodcast))
+            assertEquals(listOf(SearchListScope.RELEASES, SearchListScope.TRACKS, SearchListScope.ARTISTS,
+                SearchListScope.LABELS), model.views.value.scopes.map { it.scope })
+            assertNull(model.views.value.all.podcasts)
+            model.submit("snow")
+            runCurrent()
+            assertEquals(1, urls.count(PodcastSearchCase::isPodcast))
+        }
+    }
+
+    /** musicindex ADR 0149 R-PODSEARCH-2 item 2. */
+    @Test fun aPodcastFailureStaysInThePodcastScope() = runTest {
+        withModel(podcasts = true, get = { url ->
+            if (PodcastSearchCase.isPodcast(url)) HttpResult(500, ByteArray(0)) else HttpResult(200, empty)
+        }) { model, _ ->
+            model.submit("rain")
+            runCurrent()
+            val scopes = model.views.value.scopes
+            assertTrue(scopes.first { it.scope == SearchListScope.PODCASTS }.state is ListState.Failed)
+            assertTrue(scopes.filter { it.scope != SearchListScope.PODCASTS }.all { it.state == ListState.Idle })
         }
     }
 

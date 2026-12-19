@@ -77,6 +77,7 @@ private val SearchListScope.title: Int get() = when (this) {
     SearchListScope.TRACKS -> R.string.scope_tracks
     SearchListScope.ARTISTS -> R.string.scope_artists
     SearchListScope.LABELS -> R.string.scope_labels
+    SearchListScope.PODCASTS -> R.string.scope_podcasts
 }
 
 private val SearchListSort.title: Int get() = when (this) {
@@ -157,7 +158,13 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             is AllSection.Index -> section.rows.isEmpty()
         }
     }
-    val failed = shown.mapNotNull { (it.state as? ListState.Failed)?.text }.firstOrNull()
+    // musicindex ADR 0149 R-PODSEARCH-2 item 2: a failure of Podcasts shows only in the scope Podcasts.
+    val failed = shown.filter { selected != null || it.scope != SearchListScope.PODCASTS }
+        .mapNotNull { (it.state as? ListState.Failed)?.text }.firstOrNull()
+    // R-PODSEARCH-2 item 1: after a 404 the crate removes Podcasts, so a selected Podcasts goes back to All.
+    LaunchedEffect(view.scopes.map { it.scope }) {
+        if (selected != null && view.scopes.none { it.scope == selected }) selected = null
+    }
     val examples = remember(options) { exampleQueries((options ?: nodeOptions(0u, ByteArray(0))).list.plan) }
     var scopeChanged by remember { mutableStateOf(false) }
     val canLoadMore = selected != null && scopeView?.canLoadMore == true

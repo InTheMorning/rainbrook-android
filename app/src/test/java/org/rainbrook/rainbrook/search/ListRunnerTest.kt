@@ -14,7 +14,7 @@ import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListRunnerTest {
-    private fun list() = SearchList("https://node.example", SearchListOptions(SearchPlanOptions(false, false, false), false))
+    private fun list() = SearchList("https://node.example", SearchListOptions(SearchPlanOptions(false, false, false), false, podcasts = false))
     private val empty = """{"data":[],"pagination":{"has_more":false},"meta":{"api_version":"v1","node_pubkey":"node"}}""".toByteArray()
 
     @Test fun sendsEffectUrlsAndPublishesTheCaseRows() = runTest {
@@ -354,7 +354,7 @@ class ListRunnerTest {
             val case = cases.getJSONObject(index)
             val given = case.optJSONObject("options") ?: JSONObject()
             val options = SearchListOptions(SearchPlanOptions(given.optBoolean("send_exclusions_only"),
-                given.optBoolean("search_medium"), given.optBoolean("search_role_filter")), given.optBoolean("playlist_links"))
+                given.optBoolean("search_medium"), given.optBoolean("search_role_filter")), given.optBoolean("playlist_links"), given.optBoolean("podcasts"))
             SearchList(data.getString("base_url"), options).use { list ->
                 val binding = SearchListBinding(list)
                 val steps = case.getJSONArray("steps")

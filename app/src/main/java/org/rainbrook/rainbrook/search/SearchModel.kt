@@ -34,6 +34,9 @@ class SearchModel(
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
     private val onLibrarySearch: (String) -> Unit = {},
     private val savedFilter: StateFlow<String> = MutableStateFlow(""),
+    // musicindex ADR 0149: the scope Podcasts. The app has no page in the group podcast yet, so the app turns it off
+    // (docs/tasks/podcast-search-task-001.md §Open Points item 1). Tests turn it on.
+    private val podcasts: Boolean = false,
 ) : ViewModel() {
     companion object {
         fun create(savedFilter: StateFlow<String>, onLibrarySearch: (String) -> Unit): SearchModel {
@@ -81,7 +84,7 @@ class SearchModel(
     val typingDelay = delayState.asStateFlow()
     private val openedState = MutableStateFlow<String?>(null)
     val openedText = openedState.asStateFlow()
-    private val viewState = MutableStateFlow(SearchList(base, defaults.list).use { it.view() })
+    private val viewState = MutableStateFlow(SearchList(base, defaults.list.copy(podcasts = podcasts)).use { it.view() })
     val views = viewState.asStateFlow()
     private var typing: Job? = null
     private var naming: Job? = null
@@ -133,7 +136,7 @@ class SearchModel(
             tabsState.value = org.rainbrook.rainbrook.search.browseTabs(loaded)
             browseState.value = shownBrowseTab(browseState.value, tabsState.value)
             updateFields()
-            val current = ListRunner(SearchListBinding(SearchList(base, loaded.list)), http, clock,
+            val current = ListRunner(SearchListBinding(SearchList(base, loaded.list.copy(podcasts = podcasts))), http, clock,
                 viewModelScope, events, io)
             runner = current
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()

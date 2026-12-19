@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `bb6d4e6dc2fd5fddc4ca5439698bc47325fe7aab`.
+  The binding is at musicindex-lib `69a9ce4ed82948f38448c5435555e46f8f5c108d`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -183,6 +183,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - In **All**, Search shows `LibraryView.lists.search` first when it has rows (ADR 0013 R-NAV-14 item 2).
   `SearchModel` sends the text to `LibraryContent`. The binding selects the Library rows.
 - Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).
+  The binding gives the scope **Podcasts** and its section in **All** (musicindex ADR 0149). `SearchModel` turns the
+  scope off, because the crate has no page in the group podcast (`docs/tasks/podcast-search-task-001.md`).
   `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list, artist browse list, recent
   tracks list and artist names list.
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.

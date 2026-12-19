@@ -16,7 +16,7 @@ class SearchSectionsTest {
     private val releases = listOf(row("release", SearchRowEntity.FEED, RowDotColor.FEED))
     private val tracks = listOf(row("track", SearchRowEntity.TRACK, RowDotColor.TRACK))
     private val publishers = listOf(row("publisher", SearchRowEntity.PUBLISHER, RowDotColor.ARTIST))
-    private val all = SearchListAllView(FilterState.Off, releases, tracks, publishers, null)
+    private val all = SearchListAllView(FilterState.Off, releases, tracks, publishers, null, null)
 
     @Test fun libraryPrecedesReleasesTracksAndPublishers() {
         val library = LibraryModel().use { model ->
@@ -41,9 +41,22 @@ class SearchSectionsTest {
         ), allSections(emptyList(), all))
     }
 
+    /** musicindex ADR 0149 R-PODSEARCH-1 item 3 and R-PODSEARCH-2 item 1. */
+    @Test fun podcastsFollowTheMusicSectionsAndAreAbsentWithNoScope() {
+        val podcasts = listOf(row("show", SearchRowEntity.FEED, RowDotColor.FEED))
+        assertEquals(listOf(
+            AllSection.Index(R.string.scope_releases, releases),
+            AllSection.Index(R.string.scope_tracks, tracks),
+            AllSection.Index(R.string.group_publishers, publishers),
+            AllSection.Index(R.string.scope_podcasts, podcasts),
+        ), allSections(emptyList(), all.copy(podcasts = podcasts)))
+        assertEquals(3, allSections(emptyList(), all.copy(podcasts = emptyList())).size)
+        assertEquals(3, allSections(emptyList(), all.copy(podcasts = null)).size)
+    }
+
     @Test fun emptySectionsAreOmitted() {
-        assertTrue(allSections(emptyList(), SearchListAllView(FilterState.Off, emptyList(), emptyList(), emptyList(), null)).isEmpty())
+        assertTrue(allSections(emptyList(), SearchListAllView(FilterState.Off, emptyList(), emptyList(), emptyList(), null, null)).isEmpty())
         assertEquals(listOf(AllSection.Index(R.string.scope_tracks, tracks)),
-            allSections(emptyList(), SearchListAllView(FilterState.Off, emptyList(), tracks, emptyList(), null)))
+            allSections(emptyList(), SearchListAllView(FilterState.Off, emptyList(), tracks, emptyList(), null, null)))
     }
 }
