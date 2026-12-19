@@ -34,8 +34,10 @@ All paths of `app/src/main/java/` start with `org/rainbrook/rainbrook/`.
 2. A show row gives `Page.Podcast(feedGuid, null, title)`. An episode row gives `Page.Podcast(feedGuid, trackGuid,
    title)`. `PageModels` makes the row target again and gets the open event from `rowTargetPageOpen`, so the crate
    selects the kind, the track and the group.
-3. The podcast page uses `FeedPageScreen` with no feed GUID. Thus the page has no **Download** and no **Auto-boost**
-   override in ⋯. The crate gives the other items.
+3. The podcast page uses `FeedPageScreen` with the feed GUID of the show. The crate gives the items in ⋯, and the
+   page shows **Download** and the **Auto-boost** override as a release page does. **Download** of a show page
+   downloads the show, and **Download** of an episode page downloads its rows (`pageDownloadItems`).
+   Operator choice, 2026-12-19: a podcast episode can download as a track does.
 4. `Tray` with `fitLabels`: when the labels fit the row, the segments keep equal widths. When they do not fit, each
    segment has the width of its label with the label space on each side. A change of the selection scrolls the row
    until the selected segment is fully in view. The Live, Library and Browse trays do not change.

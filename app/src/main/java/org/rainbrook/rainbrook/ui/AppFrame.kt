@@ -222,14 +222,14 @@ fun AppFrame(
                                 { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext, rowModel::playlist,
                                 (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) }, search, boosts)
                         }
-                        // musicindex ADR 0149 R-PODSEARCH-1 item 5. A show has no Download and no Auto-boost override. The header of a
-                        // show page adds the show to the Library (open point 4). Each episode row adds in the group podcast.
+                        // musicindex ADR 0149 R-PODSEARCH-1 item 5. The page has Download and the Auto-boost override as a release page.
+                        // The header of a show page adds the show to the Library (open point 4). Each item reads in the group podcast.
                         is Page.Podcast -> {
                             val model = pageModels.model(page)
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
-                                { nav = nav.push(it) }, playQueue, libraryContent, null, upNext, rowModel::playlist,
-                                null, search, boosts, podcast = true, show = page.feedGuid.takeIf { page.trackGuid == null })
+                                { nav = nav.push(it) }, playQueue, libraryContent, page.feedGuid, upNext, rowModel::playlist,
+                                null, search, boosts, podcast = true, episode = page.trackGuid != null)
                         }
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
                             onBack, { nav = nav.push(it) }, search, libraryContent, playQueue, upNext,

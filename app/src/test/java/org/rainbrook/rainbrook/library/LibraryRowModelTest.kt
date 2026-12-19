@@ -252,6 +252,55 @@ class LibraryRowModelTest {
         }
     }
 
+    /**
+     * The crate gives Download and Auto-boost to each page of the kind release, also to a show page and an episode page.
+     * The header Download of a show page downloads the show, and of an episode page its rows, in the group podcast.
+     */
+    @Test fun podcastPageHeaderDownloadsInThePodcastGroup() = runTest {
+        for (trackGuid in listOf(null, "e")) {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val owner = Owner()
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
+            val requests = mutableListOf<String>()
+            val pages = PageModels({ url, _, _ -> requests.add(url); podcastStep(url) }, options, MutableStateFlow(""),
+                { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
+                { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+                MutableStateFlow(""), options)
+            val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
+            val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+            try {
+                runCurrent()
+                val page = pages.model(org.rainbrook.rainbrook.navigation.Page.Podcast("s", trackGuid, "Title"))
+                runCurrent()
+                val view = page.views.value
+                assertEquals(PageKind.RELEASE, view.header?.kind)
+                val menu = org.rainbrook.rainbrook.page.PageMenu.shown(view.header?.actions?.menu.orEmpty())
+                assertTrue(menu.toString(), PageMenuItem.DOWNLOAD in menu && PageMenuItem.AUTO_BOOST in menu)
+                val items = pageDownloadItems("s", MediumGroup.PODCAST, trackGuid != null,
+                    view.rows.mapNotNull { it.item })
+                assertEquals(if (trackGuid == null) listOf(LibraryItem.Release("s", MediumGroup.PODCAST))
+                    else listOf(LibraryItem.Track("s", "e", MediumGroup.PODCAST)), items)
+                requests.clear()
+                // The call of the header Download in FeedPageScreen.
+                items.forEach(row::download)
+                runCurrent()
+                assertNull(row.failure.value)
+                assertTrue(requests.toString(), requests.isNotEmpty() &&
+                    requests.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+                assertEquals(listOf("e"), library.views.value.allTracks.map { it.trackGuid })
+                assertEquals(if (trackGuid == null) listOf("s") else emptyList<String>(),
+                    library.views.value.releases.map { it.feedGuid })
+            } finally {
+                store.clear()
+                runCurrent()
+                Dispatchers.resetMain()
+            }
+        }
+    }
+
     @Test fun pageSelectionResolvesOneReleaseAndAddsBothTracks() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

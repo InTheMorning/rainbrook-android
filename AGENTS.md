@@ -195,7 +195,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   row open `Page.Podcast`, and `rowTargetPageOpen` of the binding gives its open event in the group podcast
   (R-PODSEARCH-1 item 5). The Library item of a show row, an episode row and a row of a podcast page keeps the group
   podcast, so its add reads the page in that group. The Library keeps a show as a release (open point 4). The header
-  of a show page has **Add**, and a podcast page has no **Download**. The scope row scrolls sideways, each segment has the width of its label, and the row moves
+  of a show page has **Add**. A podcast page has **Download** and the **Auto-boost** override as a release page. The scope row scrolls sideways, each segment has the width of its label, and the row moves
   the selected segment into view (R-PODSEARCH-1 item 7, `Tray` with `fitLabels`). An edge with a segment out of view
   shows a fade of 32 dp (item 8).
   `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list, artist browse list, recent
