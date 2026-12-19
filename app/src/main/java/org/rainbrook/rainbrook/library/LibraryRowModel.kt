@@ -98,7 +98,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         if (item in adding) return
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val page = pages.readRelease(item.feedGuid) {
+                val page = pages.readRelease(item.feedGuid, item.group) {
                     it.canAdd(item) || it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
                 }
                 val target = when (item) {
@@ -130,7 +130,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                 enqueue(stored.map { FeedPageItem(it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds) }, place)
                 return@launch
             }
-            val page = pages.readRelease(item.feedGuid) {
+            val page = pages.readRelease(item.feedGuid, item.group) {
                 it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
             }
             val tracks = when (item) {

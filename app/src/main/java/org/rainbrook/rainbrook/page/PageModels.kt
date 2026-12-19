@@ -23,6 +23,7 @@ import uniffi.musicindex_ffi.ArtistRelease
 import uniffi.musicindex_ffi.FeedPageItem
 import uniffi.musicindex_ffi.FeedPageEvent
 import uniffi.musicindex_ffi.FeedPageKind
+import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.rowTargetPageOpen
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.RecentFeedRow
@@ -80,9 +81,9 @@ class PageModels(
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     } as FeedPageModel
 
-    suspend fun readRelease(feedGuid: String, ready: (FeedPageView) -> Boolean): FeedPageView {
-        val model = FeedPageModel(FeedPageKind.RELEASE, feedGuid, http, options, clock, viewModelScope, events, io,
-            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    suspend fun readRelease(feedGuid: String, group: MediumGroup? = null, ready: (FeedPageView) -> Boolean): FeedPageView {
+        val model = FeedPageModel(FeedPageEvent.Open(FeedPageKind.RELEASE, feedGuid, null, group), http, options, clock,
+            viewModelScope, events, io, initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         reads.add(model)
         return try {
             model.views.first(ready)

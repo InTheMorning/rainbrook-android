@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.library
 
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.trackItemState
 import uniffi.musicindex_ffi.SearchListRow
 import uniffi.musicindex_ffi.SearchListRowTarget
@@ -8,8 +9,10 @@ import uniffi.musicindex_ffi.SearchRowEntity
 
 sealed interface LibraryItem {
     val feedGuid: String
-    data class Release(override val feedGuid: String) : LibraryItem
-    data class Track(override val feedGuid: String, val trackGuid: String) : LibraryItem
+    /** The route group of the feed page that gives the item. `null` is the group music. */
+    val group: MediumGroup? get() = null
+    data class Release(override val feedGuid: String, override val group: MediumGroup? = null) : LibraryItem
+    data class Track(override val feedGuid: String, val trackGuid: String, override val group: MediumGroup? = null) : LibraryItem
 }
 
 data class SavedItems(val releases: Set<String> = emptySet(), val tracks: Set<String> = emptySet()) {
@@ -21,8 +24,17 @@ data class SavedItems(val releases: Set<String> = emptySet(), val tracks: Set<St
 
 // A release row has its feed GUID only in its target. Its `feedGuid` is null.
 fun SearchListRow.libraryItem(): LibraryItem? = when (entity) {
-    SearchRowEntity.TRACK -> feedGuid?.let { LibraryItem.Track(it, entityId) }
-    SearchRowEntity.FEED -> (target as? SearchListRowTarget.Release)?.let { LibraryItem.Release(it.feedGuid) }
+    // A show or an episode of the podcast request reads its page in the group podcast (musicindex ADR 0149
+    // R-PODSEARCH-1 item 5).
+    SearchRowEntity.TRACK -> feedGuid?.let {
+        LibraryItem.Track(it, entityId, if (target is SearchListRowTarget.Episode) MediumGroup.PODCAST else null)
+    }
+    // musicindex ADR 0149 open point 4: the Library keeps a show as a release.
+    SearchRowEntity.FEED -> when (val target = target) {
+        is SearchListRowTarget.Release -> LibraryItem.Release(target.feedGuid)
+        is SearchListRowTarget.Show -> LibraryItem.Release(target.feedGuid, MediumGroup.PODCAST)
+        else -> null
+    }
     else -> null
 }
 

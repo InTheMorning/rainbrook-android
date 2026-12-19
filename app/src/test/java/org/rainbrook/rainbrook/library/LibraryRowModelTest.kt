@@ -167,6 +167,91 @@ class LibraryRowModelTest {
             }
         }
     }
+    private fun podcastStep(url: String): HttpResult {
+        val cases = JSONObject(File(requireNotNull(System.getProperty("musicindex.feedPageCases"))).readText())
+            .getJSONArray("cases")
+        val steps = (0 until cases.length()).map { cases.getJSONObject(it) }
+            .single { it.getString("name") == "episode-page-reads-the-podcast-group" }.getJSONArray("steps")
+        return if (!url.startsWith("https://api.musicindex.org/podcast/")) HttpResult(404, byteArrayOf())
+        else HttpResult(200, steps.getJSONObject(if (url.contains("/tracks/")) 2 else 1)
+            .getJSONObject("event").getJSONObject("body").toString().toByteArray())
+    }
+
+    /**
+     * musicindex ADR 0149 R-PODSEARCH-1 item 5 and open point 4: the add of a show row and of an episode row reads the
+     * page in the group podcast. The Library keeps the show as a release.
+     */
+    @Test fun showAndEpisodeRowsOfPodcastSearchAddFromThePodcastGroup() = runTest {
+        val show = SearchListRow("feed:s", SearchRowEntity.FEED, "s", null, null, "Show title", "Show",
+            RowDotColor.FEED, false, null, null, false, null, null, null, SearchListRowTarget.Show("s", "Show title"))
+        val episode = SearchListRow("track:s:e", SearchRowEntity.TRACK, "e", "s", "Show title", "Episode one", "Episode",
+            RowDotColor.TRACK, false, null, null, false, null, null, null, SearchListRowTarget.Episode("s", "e", "Episode one"))
+        for (searchRow in listOf(show, episode)) {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val owner = Owner()
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
+            val requests = mutableListOf<String>()
+            val pages = PageModels({ url, _, _ -> requests.add(url); podcastStep(url) }, options, MutableStateFlow(""),
+                { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
+                { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+                MutableStateFlow(""), options)
+            val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
+            val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+            try {
+                runCurrent()
+                val item = requireNotNull(searchRow.libraryItem())
+                row.add(item)
+                runCurrent()
+                assertNull(row.failure.value)
+                assertTrue(requests.toString(), requests.isNotEmpty() &&
+                    requests.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+                assertEquals(LibraryItemState.InLibrary, row.saved.value.state(item))
+                assertEquals(listOf("e"), library.views.value.allTracks.map { it.trackGuid })
+                assertEquals(if (searchRow == show) listOf("s") else emptyList<String>(),
+                    library.views.value.releases.map { it.feedGuid })
+            } finally {
+                store.clear()
+                runCurrent()
+                Dispatchers.resetMain()
+            }
+        }
+    }
+
+    /** musicindex ADR 0149 open points 3 and 4: the header of a show page gives Library, and its add keeps a release. */
+    @Test fun showPageHeaderAddsTheShowAsARelease() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
+        val pages = PageModels({ url, _, _ -> podcastStep(url) }, options, MutableStateFlow(""), { false },
+            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), options)
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library) }
+        try {
+            runCurrent()
+            val page = pages.model(org.rainbrook.rainbrook.navigation.Page.Podcast("s", null, "Show title"))
+            runCurrent()
+            val view = page.views.value
+            assertEquals(PageRightIcon.LIBRARY, view.header?.actions?.right)
+            assertTrue(view.canAddRelease)
+            // The call of the header button in FeedPageScreen.
+            assertTrue(library.add(LibraryAddTarget.ReleaseFeed("s"), view))
+            runCurrent()
+            assertEquals(listOf("s"), library.views.value.releases.map { it.feedGuid })
+            assertEquals(listOf("e"), library.views.value.allTracks.map { it.trackGuid })
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun pageSelectionResolvesOneReleaseAndAddsBothTracks() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
