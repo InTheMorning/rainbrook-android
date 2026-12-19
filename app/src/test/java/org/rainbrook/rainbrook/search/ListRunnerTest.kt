@@ -281,7 +281,12 @@ class ListRunnerTest {
             "curator" -> FeedPageKind.CURATOR
             else -> error("Unknown feed page kind")
         },
-            event.getString("feed_guid"), event.nullableString("track_guid"))
+            event.getString("feed_guid"), event.nullableString("track_guid"), when (event.nullableString("group")) {
+                null -> null
+                "music" -> MediumGroup.MUSIC
+                "podcast" -> MediumGroup.PODCAST
+                else -> error("Unknown medium group")
+            })
         "response" -> FeedPageEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
             event.nullableString("retry_after"), event.body(), event.optLong("now_ms").toULong())
         "network_failed" -> FeedPageEvent.NetworkFailed(event.getLong("request").toULong())

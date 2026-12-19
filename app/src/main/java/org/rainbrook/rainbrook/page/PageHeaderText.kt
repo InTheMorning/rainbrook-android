@@ -7,9 +7,11 @@ import java.util.Locale
 import java.util.TimeZone
 import uniffi.musicindex_ffi.FeedPageItem
 import uniffi.musicindex_ffi.PageDatePart
+import uniffi.musicindex_ffi.PageKind
 import uniffi.musicindex_ffi.PageMenuItem
 import uniffi.musicindex_ffi.PageMetadataLine
 import uniffi.musicindex_ffi.pageMetadataText
+import uniffi.musicindex_ffi.pageTrackOrder
 import uniffi.musicindex_ffi.shuffleOrder
 
 /**
@@ -52,26 +54,16 @@ object PageMenu {
         PageMenuItem.SUPPORT_LINKS, PageMenuItem.DOWNLOAD, PageMenuItem.AUTO_BOOST, PageMenuItem.SELECT,
         PageMenuItem.REVERSE_ORDER)
 
-    /**
-     * [reversibleTracks] is the count of tracks in one fixed order. Reverse order shows from
-     * [TrackOrder.REVERSE_FROM] tracks. A personal playlist gives 0, because the listener edits its order
-     * (musicindex ADR 0054 R-LIST-14 applies only to a list that the user does not edit).
-     */
-    fun shown(menu: List<PageMenuItem>, reversibleTracks: Int = 0): List<PageMenuItem> = menu.filter {
-        it in supported && (it != PageMenuItem.REVERSE_ORDER || TrackOrder.hasReverse(reversibleTracks))
-    }
+    /** The crate gives Reverse order only to a page that has it (musicindex ADR 0054 R-LIST-14). */
+    fun shown(menu: List<PageMenuItem>): List<PageMenuItem> = menu.filter { it in supported }
 }
 
-/** The reverse toggle of the tracks of a page (musicindex ADR 0054 R-LIST-14, Rainbrook ADR 0048 item 35). */
-object TrackOrder {
-    const val REVERSE_FROM = 8
-
-    fun hasReverse(count: Int): Boolean = count >= REVERSE_FROM
-
-    /** The indexes of all rows in the shown order. A reverse changes all rows, not only the loaded rows (R-LIST-13 item 7). */
-    fun indexes(count: Int, reversed: Boolean): List<Int> =
-        if (reversed) (count - 1 downTo 0).toList() else (0 until count).toList()
-}
+/**
+ * The indexes of all rows in the shown order of the crate. A reverse changes all rows, not only the loaded rows
+ * (musicindex ADR 0054 R-LIST-13 item 7).
+ */
+fun rowOrder(kind: PageKind, count: Int, reversed: Boolean): List<Int> =
+    pageTrackOrder(kind, count.toUInt(), reversed).map { it.toInt() }
 
 /** Shuffle plays the page one time in the sequence of the crate (musicindex ADR 0142 "Open Points" item 1). */
 fun List<FeedPageItem>.inShuffleOrder(seed: Long): List<FeedPageItem> =

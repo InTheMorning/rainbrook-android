@@ -24,7 +24,7 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageScreenState
-import org.rainbrook.rainbrook.page.TrackOrder
+import org.rainbrook.rainbrook.page.rowOrder
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
 
@@ -50,6 +50,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     val menu = state.menu
     val selection = rememberPageSelection(feedGuid ?: header?.title.orEmpty())
     var reversed by rememberSaveable(feedGuid ?: header?.title.orEmpty()) { mutableStateOf(false) }
+    val kind = header?.kind ?: PageKind.RELEASE
     val selectable = state.rows.filter { it.item != null }.map { it.id.toString() }.toSet()
     val selected = state.rows.filter { it.id.toString() in selection.value.selected }.mapNotNull { it.item }
     PageScaffold(header?.title, cover, pageSelectionBack(selection, onBack),
@@ -67,8 +68,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 } else null,
                 autoBoostLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice),
                 onSelect = { selection.value = selection.value.start() },
-                reversed = reversed, playlistOrder = header?.kind == PageKind.PUBLIC_PLAYLIST,
-                onReverse = { reversed = !reversed })
+                reverse = pageReverseItem(kind, state.rows.size.toUInt(), reversed), onReverse = { reversed = !reversed })
         },
         header = { titlePlaced ->
             if (header != null) PageHeaderContent(titlePlaced,
@@ -110,7 +110,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         val manyReleases = header?.kind == PageKind.PUBLIC_PLAYLIST
         val columnText = numberColumnText(1..state.rows.size) ?: "00"
         // musicindex ADR 0054 R-LIST-14: a row keeps its number and its place in the play sequence in each order.
-        items(TrackOrder.indexes(state.rows.size, reversed), key = { state.rows[it].id.toString() }) { index ->
+        items(rowOrder(kind, state.rows.size, reversed), key = { state.rows[it].id.toString() }) { index ->
             val row = state.rows[index]
             val unavailable = row.item == null && !row.pending
             val secondary = if (unavailable) muted.copy(alpha = .6f) else muted

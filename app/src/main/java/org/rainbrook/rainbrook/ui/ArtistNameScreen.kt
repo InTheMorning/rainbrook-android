@@ -42,7 +42,7 @@ fun ArtistNameScreen(
     val scope = rememberCoroutineScope()
     var reading by remember { mutableStateOf(false) }
     val canPlay = view.rows.isNotEmpty() && !reading
-    val actions = pageActions(PageKind.ARTIST, view.rows.isNotEmpty(), false)
+    val actions = pageActions(PageKind.ARTIST, view.rows.isNotEmpty(), false, view.rows.size.toUInt())
     // The node gives no release count. The page knows the count only after the last page of the list.
     val count = view.rows.size.toLong().takeIf { !view.hasMore && view.state == ListState.Idle }
     val metadata = PageDates.metadataText(artistMetadataLine(count))

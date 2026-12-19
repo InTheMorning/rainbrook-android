@@ -54,12 +54,6 @@
     <string name="examples">Examples</string>
     <string name="library_playlists">Playlists</string>
     <string name="select">Select</string>
-    <!-- musicindex ADR 0054 R-LIST-14 items 1 and 3: the text and the accessible name of the reverse toggle. -->
-    <string name="reverse">Reverse</string>
-    <string name="reverse_track_order">Reverse, now Track Order</string>
-    <string name="reverse_track_order_reversed">Reverse, now Track Order, Reversed</string>
-    <string name="reverse_playlist_order">Reverse, now Playlist Order</string>
-    <string name="reverse_playlist_order_reversed">Reverse, now Playlist Order, Reversed</string>
     <string name="select_all">Select all</string>
     <string name="unit_release">release</string>
     <string name="unit_releases">releases</string>

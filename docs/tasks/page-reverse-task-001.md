@@ -62,9 +62,7 @@ Visual (a person):
 
 ## Open Points
 
-1. The 8-track limit, the reverse sequence and the accessible name are Swift code of the iPhone and Kotlin code here.
-   musicindex ADR 0117 R-CORE-1 item 4 puts client logic of the two apps in musicindex-lib. The crate menu can take
-   the track count, and the crate can give the order and the name. This point is open for the orchestrator.
-2. Operator choice by the main session: the private release page also has the reverse, because the crate gives the
-   item for a release and the order of its tracks is fixed. The iPhone private release page uses a different menu
-   with no reverse.
+1. Closed: musicindex-lib 1d6df54 gives the 8-track limit, the order and the name. `TrackOrder` is removed
+   (`docs/tasks/page-reverse-task-002.md`).
+2. Orchestrator choice of 2026-12-18: the private release page keeps the reverse, because the crate gives the item for
+   a release and the order of its tracks is fixed. The iPhone gets the same item as parity work.

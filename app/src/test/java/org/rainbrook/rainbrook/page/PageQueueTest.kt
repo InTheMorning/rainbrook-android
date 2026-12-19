@@ -27,7 +27,7 @@ class PageQueueTest {
 
     @Test fun eachPageQueueCarriesThePageTitle() {
         val header = FeedPageHeader(PageKind.RELEASE, "Release title", null, null, null, null, null, emptyList(),
-            pageActions(PageKind.RELEASE, true, false))
+            pageActions(PageKind.RELEASE, true, false, 0u))
         val second = row(7u, 1u)
         val view = FeedPageView(FeedPageKind.RELEASE, ListState.Idle, header, null, null, listOf(row(8u, 0u), second), true)
         val state = view.screenState(CoverSource.Index)

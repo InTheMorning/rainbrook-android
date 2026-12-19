@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `69a9ce4ed82948f38448c5435555e46f8f5c108d`.
+  The binding is at musicindex-lib `3307be602dbfe58ae6c372bbf34fbc69e1df28d7`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -161,7 +161,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   Next, Add to Queue, Add to Playlist, Download, Auto-boost and Support links.
   The app has no Share. Reverse order shows from 8 tracks on a release page, a public playlist page and a private
   release page, and reverses all rows (musicindex ADR 0054 R-LIST-14, Rainbrook ADR 0048 item 35). A personal
-  playlist has no reverse.
+  playlist has no reverse. The crate gives the limit, the order and the name (`pageReverseItem`, `pageTrackOrder`).
   Select in ⋯ starts the track selection of a page (Rainbrook ADR 0044 items 17 to 24, musicindex ADR 0142).
   Play on the artist page reads each release that the page has loaded.
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,

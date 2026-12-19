@@ -39,7 +39,7 @@ class PageScreenStateTest {
             link = SearchListRowTarget.Curator("curator", "Source name"))
         val header = FeedPageHeader(PageKind.RELEASE, "Bound title", "Unexpected type", null, null, subtitle,
             "https://image.example", listOf(RelaySupportLink("https://support.example", "Support", "Support")),
-            pageActions(PageKind.RELEASE, false, true))
+            pageActions(PageKind.RELEASE, false, true, 0u))
         val rows = listOf(FeedPageRow(9u, "Bound row", true, "An unusual artist fallback", true, 89,
             "https://image.example/row", false, null, null))
         val view = FeedPageView(FeedPageKind.RELEASE, ListState.Failed("Bound failure"), header, null, null, rows, false)

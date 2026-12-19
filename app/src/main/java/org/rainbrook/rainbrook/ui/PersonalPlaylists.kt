@@ -133,7 +133,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     fun play(index: Int) { queue(items, index)?.let(onPlay) }
     val title = playlist?.name ?: page.name
     // musicindex ADR 0142: a personal playlist has Shuffle and Play, no right button, and no date of the last update.
-    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false)
+    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, entries.size.toUInt())
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     val first = entries.firstOrNull()?.track
