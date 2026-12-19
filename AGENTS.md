@@ -186,7 +186,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The binding gives the scope **Podcasts** and its section in **All** (musicindex ADR 0149). A show row and an episode
   row open `Page.Podcast`, and `rowTargetPageOpen` of the binding gives its open event in the group podcast
   (R-PODSEARCH-1 item 5). The scope row scrolls sideways, each segment has the width of its label, and the row moves
-  the selected segment into view (R-PODSEARCH-1 item 7, `Tray` with `fitLabels`).
+  the selected segment into view (R-PODSEARCH-1 item 7, `Tray` with `fitLabels`). An edge with a segment out of view
+  shows a fade of 32 dp (item 8).
   `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list, artist browse list, recent
   tracks list and artist names list.
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.

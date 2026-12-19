@@ -19,7 +19,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
@@ -30,12 +34,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+
+/** The width of the edge fade of a row that scrolls (musicindex ADR 0149 R-PODSEARCH-1 item 8). */
+private val FADE_WIDTH = 32.dp
 
 /**
  * The segmented tray of musicindex ADR 0051 R-SEG-1 and R-SELECT-1. The segments have equal widths when each label
  * fits. With [fitLabels], a row that does not fit gives each segment the width of its own label, scrolls sideways and
- * moves the selected segment into view (musicindex ADR 0149 R-PODSEARCH-1 item 7).
+ * moves the selected segment into view (musicindex ADR 0149 R-PODSEARCH-1 item 7). An edge with a segment out of view
+ * shows a fade from the tray fill to transparent (item 8). The fill is opaque over the page background, so the fade
+ * covers the segment text.
  */
 @Composable
 fun <T> Tray(
@@ -82,34 +92,50 @@ fun <T> Tray(
                 }
             }
         }
-        Row(Modifier.horizontalScroll(scroll)
-            .clip(RoundedCornerShape(SuiteShapes.trackRadius))
-            .background(SuiteColors.value("fill-soft", dark))
-            .padding(SuiteShapes.trackSpace)
-            .selectableGroup().semantics { collectionInfo = CollectionInfo(1, segments.size) }) {
-            segments.forEachIndexed { index, segment ->
-                val active = selected == segment
-                val fill = if (active) Modifier
-                    .background(Brush.verticalGradient(listOf(
-                        SuiteColors.value("selected-top", dark), SuiteColors.value("selected-bottom", dark))), shape)
-                    .drawWithContent {
-                        drawContent()
-                        val inset = SuiteShapes.segmentRadius.toPx()
-                        drawLine(highlight, Offset(inset, .5.dp.toPx()), Offset(size.width - inset, .5.dp.toPx()), 1.dp.toPx())
+        val fadeFill = SuiteColors.value("fill-soft", dark).compositeOver(MaterialTheme.colorScheme.background)
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        Box {
+            Row(Modifier.horizontalScroll(scroll)
+                .clip(RoundedCornerShape(SuiteShapes.trackRadius))
+                .background(SuiteColors.value("fill-soft", dark))
+                .padding(SuiteShapes.trackSpace)
+                .selectableGroup().semantics { collectionInfo = CollectionInfo(1, segments.size) }) {
+                segments.forEachIndexed { index, segment ->
+                    val active = selected == segment
+                    val fill = if (active) Modifier
+                        .background(Brush.verticalGradient(listOf(
+                            SuiteColors.value("selected-top", dark), SuiteColors.value("selected-bottom", dark))), shape)
+                        .drawWithContent {
+                            drawContent()
+                            val inset = SuiteShapes.segmentRadius.toPx()
+                            drawLine(highlight, Offset(inset, .5.dp.toPx()), Offset(size.width - inset, .5.dp.toPx()), 1.dp.toPx())
+                        }
+                        .border(1.dp, SuiteColors.value("selected-edge", dark), shape)
+                        else Modifier
+                    Box(Modifier.width(widths[index]).heightIn(min = 48.dp).clip(shape).then(fill)
+                        .selectable(selected = active, role = Role.Tab, onClick = { onSelect(segment) })
+                        .semantics {
+                            contentDescription = spoken[index]
+                            collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
+                        }.padding(horizontal = if (widths === own) SuiteShapes.labelSpace else padding), contentAlignment = Alignment.Center) {
+                        Text(labels[index], maxLines = 1, style = style,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    .border(1.dp, SuiteColors.value("selected-edge", dark), shape)
-                    else Modifier
-                Box(Modifier.width(widths[index]).heightIn(min = 48.dp).clip(shape).then(fill)
-                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(segment) })
-                    .semantics {
-                        contentDescription = spoken[index]
-                        collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
-                    }.padding(horizontal = if (widths === own) SuiteShapes.labelSpace else padding), contentAlignment = Alignment.Center) {
-                    Text(labels[index], maxLines = 1, style = style,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (scroll.canScrollBackward) EdgeFade(fadeFill, start = true, rtl, Modifier.matchParentSize())
+            if (scroll.canScrollForward) EdgeFade(fadeFill, start = false, rtl, Modifier.matchParentSize())
         }
+    }
+}
+
+/** A fade of [FADE_WIDTH] at the start or the end edge of the tray. It takes no touch. */
+@Composable
+private fun EdgeFade(fill: Color, start: Boolean, rtl: Boolean, modifier: Modifier) {
+    val atLeft = start != rtl
+    Box(modifier.testTag(if (start) "tray-fade-start" else "tray-fade-end"), contentAlignment = if (atLeft) Alignment.CenterStart else Alignment.CenterEnd) {
+        val colors = if (atLeft) listOf(fill, Color.Transparent) else listOf(Color.Transparent, fill)
+        Box(Modifier.width(FADE_WIDTH).fillMaxHeight().background(Brush.horizontalGradient(colors)))
     }
 }

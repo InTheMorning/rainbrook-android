@@ -1,10 +1,12 @@
 # Podcast Search Task 002: The Podcast Page And The Scope Row
 
-- Owner: musicindex ADR 0149 R-PODSEARCH-1 items 5 and 7, ADR 0051 R-SEG-1 and R-SELECT-1.
+- Owner: musicindex ADR 0149 R-PODSEARCH-1 items 5, 7 and 8, ADR 0051 R-SEG-1 and R-SELECT-1.
 - Request: the orchestrator, 2026-12-18. musicindex-lib 3307be6 gives `FeedPageEvent.Open` with a medium group and
   `rowTargetPageOpen`. musicindex-lib b32b414 gives "1 episode" and "N episodes" in the footer of these pages.
 - Operator choice of 2026-12-18: on a phone, the six scopes are one row that scrolls sideways. Each segment has the
   width of its own label and count, and the row moves the selected segment into view (R-PODSEARCH-1 item 7).
+- R-PODSEARCH-1 item 8 (orchestrator, 2026-12-18): an edge with a segment out of view shows a fade of 32 dp from the
+  tray fill to transparent. A row that fits the width shows no fade.
 - Pin: musicindex-lib `b32b41419cecf19cebe762eae945c4df4c1d6304`.
 
 ## Files
@@ -24,7 +26,7 @@ All paths of `app/src/main/java/` start with `org/rainbrook/rainbrook/`.
 | Feed page model | extend | app/src/main/java/org/rainbrook/rainbrook/page/FeedPageModel.kt | The model takes a full `FeedPageEvent.Open`. The old constructor stays for the music pages. |
 | Feed page screen | reuse | app/src/main/java/org/rainbrook/rainbrook/ui/FeedPageScreen.kt | A show page and an episode page use the release page screen. |
 | Page route | extend | app/src/main/java/org/rainbrook/rainbrook/navigation/NavState.kt | `Page.Podcast` keeps the feed, the track and the title, and the saved stack keeps it. |
-| Tray | extend | app/src/main/java/org/rainbrook/rainbrook/ui/Tray.kt | `fitLabels` gives each segment its own width when the row does not fit, and scrolls to the selected segment. |
+| Tray | extend | app/src/main/java/org/rainbrook/rainbrook/ui/Tray.kt | `fitLabels` gives each segment its own width when the row does not fit, scrolls to the selected segment and shows the edge fade. |
 
 ## Design
 
@@ -37,6 +39,9 @@ All paths of `app/src/main/java/` start with `org/rainbrook/rainbrook/`.
 4. `Tray` with `fitLabels`: when the labels fit the row, the segments keep equal widths. When they do not fit, each
    segment has the width of its label with the label space on each side. A change of the selection scrolls the row
    until the selected segment is fully in view. The Live, Library and Browse trays do not change.
+5. The edge fade is a box of 32 dp above the row, with the test tag `tray-fade-start` or `tray-fade-end`. It shows
+   only while the scroll position is not at that edge. The `fill-soft` token is transparent in part, so the fade
+   color is `fill-soft` over the page background. With the token alone, the segment text shows through the fade.
 
 ## Acceptance Criteria
 
@@ -52,18 +57,22 @@ Mechanical:
    start, and All is in view. After the selection, the Podcasts segment is fully in view, and its label has one line
    with no overflow. With the scroll removed from `Tray`, this test fails.
 5. `RowRouteTest` and `NavStateTest` include `Page.Podcast`.
-6. `scripts/check.sh` passes.
+6. `SearchPodcastUiTest.theScopeRowMovesPodcastsIntoView`: at the row start, `tray-fade-end` exists and
+   `tray-fade-start` does not exist. After the selection of Podcasts, `tray-fade-end` does not exist.
+   `SearchPodcastUiTest.aRowThatFitsShowsNoFade`: at 900 dp, neither fade exists. With the end fade shown at all
+   times, the two tests fail.
+7. `scripts/check.sh` passes.
 
 Visual (a person examines the screenshots in
 `~/build/musicindex-research/check-apks/podcast-search-001/`):
 
 1. In Light and Dark, the scope row at its start and at its end has the look of ADR 0051 R-SEG-1 and R-SELECT-1.
 2. A show page shows the show title and its episodes. An episode page shows the footer with the episode count.
+3. In Light and Dark, the row start (the files with `-fade`) shows a fade at the end edge, from the tray fill to
+   transparent.
 
 ## Open Points
 
 1. The visual criteria are open for a person. The emulator shots of 2026-12-18 are in the folder above.
    `build/emulator/podcast-search-shot.sh` makes them.
-2. At the start of the row on a phone of 411 dp, the segment **Labels** ends at the right edge. No part of
-   **Podcasts** shows, so the row gives no sign that it scrolls. A person decides if this agrees with R-PODSEARCH-1
-   item 7.
+2. Closed: the row with no sign that it scrolls is now R-PODSEARCH-1 item 8, the edge fade.

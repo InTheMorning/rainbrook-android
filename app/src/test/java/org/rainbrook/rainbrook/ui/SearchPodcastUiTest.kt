@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -120,6 +121,9 @@ class SearchPodcastUiTest {
         // The bounds before the clip of the row.
         fun podcasts() = compose.onNodeWithText("Podcasts 2+").fetchSemanticsNode().let { Rect(it.positionInRoot, it.size.toSize()) }
         check(podcasts().right > width) { "Podcasts is in view before the selection: ${podcasts()} in $width" }
+        // R-PODSEARCH-1 item 8: at the row start, only the end edge has a fade.
+        compose.onNodeWithTag("tray-fade-end").assertExists()
+        compose.onNodeWithTag("tray-fade-start").assertDoesNotExist()
         compose.onNodeWithText("All").assertExists()
         check(compose.onNodeWithText("All").fetchSemanticsNode().boundsInRoot.left >= 0f) { "The row does not start at All" }
         compose.onNodeWithText("Podcasts 2+").performSemanticsAction(SemanticsActions.OnClick)
@@ -133,6 +137,17 @@ class SearchPodcastUiTest {
         text.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         check(layouts.single().let { !it.hasVisualOverflow && it.lineCount == 1 }) { "The label of Podcasts is cut" }
         compose.onNodeWithText("Podcasts 2+").assertIsSelected()
+        // Podcasts is the last segment, so the end edge has no fade after the scroll.
+        compose.onNodeWithTag("tray-fade-end").assertDoesNotExist()
+        compose.onNodeWithTag("tray-fade-start").assertExists()
+    }
+
+    @Config(qualifiers = "w900dp-h800dp")
+    @Test fun aRowThatFitsShowsNoFade() = search(HttpResult(200, PodcastSearchCase.body)) { _ ->
+        await("the tab Podcasts") { shows("Podcasts 2+") }
+        compose.waitForIdle()
+        compose.onNodeWithTag("tray-fade-start").assertDoesNotExist()
+        compose.onNodeWithTag("tray-fade-end").assertDoesNotExist()
     }
 
     @Test fun a404ShowsNoPodcastTabAndNoSection() = search(HttpResult(404, ByteArray(0))) { _ ->
