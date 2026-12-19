@@ -8,9 +8,9 @@ import uniffi.musicindex_ffi.*
 /** The app calls the crate rule for the start state (Rainbrook ADR 0034 §Persistence). The crate cases hold the rule. */
 class LaunchShownTest {
     private fun station(id: String, streams: List<String>) =
-        StationRow(id, StationKind.Typed, "Station", null, StationState.Unread, streams, emptyList(), null, true, false)
+        StationRow(id, StationKind.Typed, "Station", null, StationState.Unread, streams.map { MediaCandidate(MediaCandidateKind.ENCLOSURE, null, listOf(it)) }, emptyList(), null, true, false)
     private fun live(id: String, streamUrl: String?) = LiveTabRow(MediumGroup.MUSIC, "live", false, id,
-        LiveTabSection.LIVE_NOW, "feed", "Live show", "Feed", null, null, null, streamUrl, emptyList(), true, true)
+        LiveTabSection.LIVE_NOW, "feed", "Live show", "Feed", null, null, null, streamUrl, emptyList(), emptyList(), true, true)
 
     @Test fun appCallsTheCrateWithOnlyPlayableRows() {
         val stations = listOf(station("playable", listOf("https://stream.example/live")), station("no-stream", emptyList()))

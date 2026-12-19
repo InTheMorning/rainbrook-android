@@ -18,6 +18,12 @@ class PrivateLibraryFileTest {
         else -> value
     }
 
+    /** A stored track with no candidates reads as one candidate from its audioURL, and the save writes it. */
+    private fun withStoredCandidates(track: JSONObject): JSONObject = track.apply {
+        if (!has("candidates")) put("candidates", JSONArray().put(JSONObject().put("kind", "enclosure")
+            .put("mimeType", JSONObject.NULL).put("sources", JSONArray().put(getString("audioURL")))))
+    }
+
     @Test fun saveKeepsPrivateSourceAndReleaseAndTrackValueBlocks() {
         val bytes = File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes()
         LibraryModel().use { model ->
@@ -32,6 +38,7 @@ class PrivateLibraryFileTest {
                 .single { it.getString("feedGuid") == original.getString("feedGuid") }
             assertTrue(kept.getJSONObject("source").has("privateFeed"))
             assertTrue(kept.getJSONArray("valueBlocks").length() > 0)
+            original.getJSONArray("tracks").let { tracks -> (0 until tracks.length()).forEach { withStoredCandidates(tracks.getJSONObject(it)) } }
             assertEquals(jsonValue(original), jsonValue(kept))
         }
     }

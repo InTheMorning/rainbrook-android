@@ -114,7 +114,7 @@ fun PersonalPlaylistRow(playlist: PersonalPlaylist, onClick: () -> Unit) {
         }) { Text(playlist.name) }
 }
 
-private fun LibraryTrack.playItem() = FeedPageItem(feedGuid, trackGuid, title, artist, artworkUrl, audioUrl, durationSeconds)
+private fun LibraryTrack.playItem() = FeedPageItem(feedGuid, trackGuid, title, artist, artworkUrl, audioUrl, candidates, durationSeconds)
 
 @Composable
 fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent, onBack: () -> Unit,

@@ -10,6 +10,7 @@ import uniffi.musicindex_ffi.LiveSource
 import uniffi.musicindex_ffi.LiveValueInput
 import uniffi.musicindex_ffi.LiveValuePlan
 import uniffi.musicindex_ffi.LiveValueRotation
+import org.rainbrook.rainbrook.relay.LiveValueOrder.Next
 import uniffi.musicindex_ffi.LiveValueTag
 import uniffi.musicindex_ffi.RelayEventForm
 import uniffi.musicindex_ffi.RelayStatus
@@ -78,16 +79,36 @@ class LiveValueOrderTest {
                     val input = when (val name = json.getString("input")) {
                         "connected" -> LiveValueInput.CONNECTED
                         "connection_failed" -> LiveValueInput.CONNECTION_FAILED
+                        "ended" -> LiveValueInput.ENDED
                         else -> error("Unknown input $name")
                     }
                     val change = rotation.step(input)
                     val current = if (json.isNull("current")) null else json.getInt("current").toUInt()
-                    if (change.current != current || change.changed != json.getBoolean("changed")) {
-                        differences += "${case.getString("name")}, step $step: expected $current ${json.getBoolean("changed")}, " +
-                            "got ${change.current} ${change.changed}"
+                    val wait = json.optInt("waitSeconds", 0).toUInt()
+                    if (change.current != current || change.changed != json.getBoolean("changed") || change.waitSeconds != wait) {
+                        differences += "${case.getString("name")}, step $step: expected $current ${json.getBoolean("changed")} " +
+                            "$wait, got ${change.current} ${change.changed} ${change.waitSeconds}"
                     }
                 }
             }
+        }
+        assertEquals("The binding differs from the case file:\n${differences.joinToString("\n")}", 0, differences.size)
+    }
+
+    @Test fun eachStopCasePasses() {
+        val all = cases("stops")
+        val differences = mutableListOf<String>()
+        for (index in 0 until all.length()) {
+            val case = all.getJSONObject(index)
+            val reason = when (val name = case.getString("reason")) {
+                "notFound" -> RelayStopReason.NOT_FOUND
+                "notReserved" -> RelayStopReason.NOT_RESERVED
+                "requested" -> RelayStopReason.REQUESTED
+                else -> error("Unknown reason $name")
+            }
+            val expected = if (case.isNull("expected")) Next.KEEP else Next.CHANGE
+            val actual = LiveValueOrder(listOf(first, second)).status(RelayStatus.Stopped(reason)).next
+            if (actual != expected) differences += "${case.getString("name")}: expected $expected, got $actual"
         }
         assertEquals("The binding differs from the case file:\n${differences.joinToString("\n")}", 0, differences.size)
     }

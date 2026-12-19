@@ -25,7 +25,7 @@ class DownloadHttpTest {
         try {
             val files = DownloadFiles(temporary.root)
             val http = DownloadHttp()
-            val job = DownloadJob("feed", "track", "http://127.0.0.1:${server.address.port}/audio")
+            val job = DownloadJob("feed", "track", "http://127.0.0.1:${server.address.port}/audio", emptyList(), 0u)
             var permissionChecked = false
             val progress = mutableListOf<Double?>()
             assertEquals(DownloadOutcome.Stored, http.transfer(http.call(job), files, {
@@ -56,7 +56,7 @@ class DownloadHttpTest {
         server.start()
         try {
             val http = DownloadHttp()
-            val job = DownloadJob("f", "t", "http://127.0.0.1:${server.address.port}/")
+            val job = DownloadJob("f", "t", "http://127.0.0.1:${server.address.port}/", emptyList(), 0u)
             assertEquals(DownloadOutcome.Failed(503u, "0"), http.transfer(http.call(job), DownloadFiles(temporary.root),
                 { error("A failed response must not be stored.") }, {}))
             assertEquals(1, requests.get())

@@ -327,7 +327,7 @@ class CoverLoaderTest {
     }
 
     @Test fun privateSourcePassesPageQueueMetadataAndShownTrack() {
-        val item = FeedPageItem("feed", "track", "Title", null, "https://example/cover", "https://example/audio", 10)
+        val item = FeedPageItem("feed", "track", "Title", null, "https://example/cover", "https://example/audio", emptyList(), 10)
         val row = FeedPageRow(1u, "Title", false, null, false, 10, null, false, item, 0u)
         val state = FeedPageView(FeedPageKind.RELEASE, ListState.Idle, null, null, null, listOf(row), true)
             .screenState(CoverSource.PrivateFeed)

@@ -28,16 +28,18 @@ class DownloadPlatformTest {
     }
     @Test fun fileSourceAndStreamSourceReachTheMediaItem() {
         val files = DownloadFiles(temporary.root)
-        val item = QueueItem("id", "feed", "track", "Track", null, null, "https://example.com/audio.mp3", null)
+        val item = QueueItem("id", "feed", "track", "Track", null, null, "https://example.com/audio.mp3", emptyList(), null)
         files.store(files.temporary().apply { writeText("audio") }, downloadJobFrom(item))
-        val local = queueMediaItem(item, downloadPlaybackUri(item, files.guids(), files))
+        val fileSource = downloadPlaybackSource(item, files.guids(), files)
+        assertTrue(fileSource.candidates.isEmpty())
+        val local = queueMediaItem(item, fileSource)
         assertEquals("file", local.localConfiguration!!.uri.scheme)
         assertEquals(files.file("track")!!.readText(), java.io.File(local.localConfiguration!!.uri.path!!).readText())
         files.delete(listOf("track"))
-        val stream = queueMediaItem(item, downloadPlaybackUri(item, files.guids(), files))
+        val stream = queueMediaItem(item, downloadPlaybackSource(item, files.guids(), files))
         assertEquals(item.audioUrl, stream.localConfiguration!!.uri.toString())
     }
-    private fun downloadJobFrom(item: QueueItem) = DownloadJob(item.feedGuid, item.trackGuid, item.audioUrl)
+    private fun downloadJobFrom(item: QueueItem) = DownloadJob(item.feedGuid, item.trackGuid, item.audioUrl, emptyList(), 0u)
 
     @Test fun dataSaverSelectsTheNetworkConstraint() {
         assertEquals(NetworkType.UNMETERED, downloadNetworkType(true))

@@ -7,7 +7,7 @@ import uniffi.musicindex_ffi.*
 
 class PageQueueTest {
     private fun row(id: ULong, index: ULong?): FeedPageRow {
-        val item = FeedPageItem("feed", "track$id", "Title$id", null, null, "https://audio.example/$id", 10)
+        val item = FeedPageItem("feed", "track$id", "Title$id", null, null, "https://audio.example/$id", emptyList(), 10)
         return FeedPageRow(id, item.title, false, null, false, 10, null, false, item, index)
     }
 

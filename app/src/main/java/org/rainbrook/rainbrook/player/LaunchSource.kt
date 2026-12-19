@@ -23,7 +23,7 @@ fun lastSourceOf(mediaId: String?, isStation: Boolean): LastSource? = when {
  * rows go to the crate. [liveNow] is null until the Live tab has read its items.
  */
 fun launchShownFor(stored: LastSource, stations: List<StationRow>, liveNow: List<LiveTabRow>?, queueHasCurrent: Boolean): LaunchShown =
-    launchShown(stored, stations.filter { it.streams.isNotEmpty() }.map { it.id },
+    launchShown(stored, stations.filter { it.candidates.isNotEmpty() }.map { it.id },
         liveNow?.filter { it.streamUrl != null }?.map { it.id }, queueHasCurrent)
 
 /** The live items of both segments, or null until each segment has a completed read or a failure. */

@@ -123,7 +123,7 @@ class PageSelectionUiTest {
         val library = library()
         val context = RuntimeEnvironment.getApplication()
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
-        val track = FeedPageItem("feed", "one", "Playable", "Artist", null, "https://audio.example/one", 30)
+        val track = FeedPageItem("feed", "one", "Playable", "Artist", null, "https://audio.example/one", emptyList(), 30)
         val header = FeedPageHeader(PageKind.RELEASE, "Release", null, null, null, null, null, emptyList(),
             pageActions(PageKind.RELEASE, true, false, 10u))
         val state = PageScreenState(CoverSource.Index, header, listOf(
@@ -153,7 +153,7 @@ class PageSelectionUiTest {
         fun header(count: Int) = FeedPageHeader(PageKind.PUBLIC_PLAYLIST, "Mix", null, null, null, null, null, emptyList(),
             pageActions(PageKind.PUBLIC_PLAYLIST, true, false, count.toUInt()))
         fun state(count: Int) = PageScreenState(CoverSource.Index, header(count), (1..count).map { number ->
-            val track = FeedPageItem("feed", "t$number", "Song $number", "Artist", null, "https://audio.example/$number", 30)
+            val track = FeedPageItem("feed", "t$number", "Song $number", "Artist", null, "https://audio.example/$number", emptyList(), 30)
             FeedPageRow(number.toULong(), "Song $number", false, "Artist", false, 30, null, false, track, number.toULong())
         }, ListState.Idle, true, false)
         var count by mutableStateOf(7)

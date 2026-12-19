@@ -30,7 +30,7 @@ class DownloadCenterTest {
         val files = DownloadFiles(temporary.root)
         val center = DownloadCenter(files, tasks, backgroundScope) { testScheduler.currentTime }
         center.start(); runCurrent(); center.ready.await()
-        val job = DownloadJob("feed", "track", "https://example.com/a.mp3")
+        val job = DownloadJob("feed", "track", "https://example.com/a.mp3", emptyList(), 0u)
         center.send(DownloadEvent.Enqueue(listOf(job), center.now()))
         val id = tasks.jobs.keys.single()
         assertEquals(listOf(id), tasks.resumes)
@@ -61,12 +61,12 @@ class DownloadCenterTest {
     @Test fun launchReadsFilesPendingBytesAndRecoversLiveTasks() = runTest {
         val files = DownloadFiles(temporary.root)
         val queue = DownloadQueue()
-        queue.enqueue(listOf(DownloadJob("f", "running", "https://example.com/a.mp3")))
+        queue.enqueue(listOf(DownloadJob("f", "running", "https://example.com/a.mp3", emptyList(), 0u)))
         queue.start(0u)
         files.write("queue.json", queue.write())
         files.write("pending-deletions.json", writePendingDeletions(listOf("removed")))
-        files.store(files.temporary().apply { writeText("audio") }, DownloadJob("f", "removed", "https://example.com/r.mp3"))
-        files.store(files.temporary().apply { writeText("audio") }, DownloadJob("f", "saved", "https://example.com/s.mp3"))
+        files.store(files.temporary().apply { writeText("audio") }, DownloadJob("f", "removed", "https://example.com/r.mp3", emptyList(), 0u))
+        files.store(files.temporary().apply { writeText("audio") }, DownloadJob("f", "saved", "https://example.com/s.mp3", emptyList(), 0u))
         val tasks = Tasks().apply { existing = listOf(ExistingTask("running", "live-id", true), ExistingTask("other", "dead-id", false)) }
         val center = DownloadCenter(files, tasks, backgroundScope) { 0 }
         center.start(); runCurrent(); center.ready.await()
@@ -80,7 +80,7 @@ class DownloadCenterTest {
         val tasks = Tasks()
         val center = DownloadCenter(DownloadFiles(temporary.root), tasks, backgroundScope) { 0 }
         center.start(); runCurrent()
-        center.send(DownloadEvent.Enqueue(listOf(DownloadJob("f", "t", "file:///audio.mp3")), 0u))
+        center.send(DownloadEvent.Enqueue(listOf(DownloadJob("f", "t", "file:///audio.mp3", emptyList(), 0u)), 0u))
         assertTrue(tasks.jobs.isEmpty())
         assertEquals(LibraryItemState.Failed, center.trackState("t", true))
     }
@@ -88,7 +88,7 @@ class DownloadCenterTest {
         val tasks = Tasks()
         val center = DownloadCenter(DownloadFiles(temporary.root), tasks, backgroundScope) { 0 }
         center.start(); runCurrent()
-        center.send(DownloadEvent.Enqueue(listOf(DownloadJob("f", "t", "https://example.com/a.mp3")), 0u))
+        center.send(DownloadEvent.Enqueue(listOf(DownloadJob("f", "t", "https://example.com/a.mp3", emptyList(), 0u)), 0u))
         repeat(3) {
             center.send(DownloadEvent.Completed("t", tasks.jobs.keys.last(), DownloadOutcome.Failed(null, null), 0u))
         }
@@ -99,7 +99,7 @@ class DownloadCenterTest {
         val tasks = Tasks()
         val center = DownloadCenter(DownloadFiles(temporary.root), tasks, backgroundScope) { 0 }
         center.start(); runCurrent()
-        val job = DownloadJob("f", "t", "https://example.com/audio.mp3")
+        val job = DownloadJob("f", "t", "https://example.com/audio.mp3", emptyList(), 0u)
         center.send(DownloadEvent.Enqueue(listOf(job), 0u))
         val worker = launch {
             completeDownloadTask(center, job, tasks.jobs.keys.single()) { awaitCancellation() }

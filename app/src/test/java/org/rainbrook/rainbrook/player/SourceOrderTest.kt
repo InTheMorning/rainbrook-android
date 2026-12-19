@@ -48,6 +48,7 @@ class SourceOrderTest {
         "start" -> SourceInput.Start
         "failed" -> SourceInput.Failed(failure(json.getJSONObject("failure")))
         "audio_started" -> SourceInput.AudioStarted
+        "recovery_ended" -> SourceInput.RecoveryEnded
         else -> error("Unknown input kind $kind")
     }
 
@@ -68,13 +69,29 @@ class SourceOrderTest {
             List(sources.length()) { sources.getString(it) })
     }
 
-    @Test fun eachTrialCasePasses() {
+    private fun cases(key: String) = run {
         val path = System.getProperty("musicindex.media-sourceCases")
             ?: error("The system property musicindex.media-sourceCases is not set. Run the tests through Gradle.")
         val file = File(path)
         assertTrue("$path is missing. Run scripts/build-musicindex-ffi.sh first.", file.isFile)
-        val trials = JSONObject(file.readText()).getJSONArray("trials")
-        assertTrue("The case file has no trial.", trials.length() > 0)
+        JSONObject(file.readText()).getJSONArray(key).also { assertTrue("The case file has no $key.", it.length() > 0) }
+    }
+
+    @Test fun eachFilterCasePasses() {
+        val filters = cases("filters")
+        val differences = mutableListOf<String>()
+        for (index in 0 until filters.length()) {
+            val case = filters.getJSONObject(index)
+            fun list(key: String) = case.getJSONArray(key).let { array -> List(array.length()) { candidate(array.getJSONObject(it)) } }
+            val types = case.getJSONArray("playable_types").let { array -> List(array.length()) { array.getString(it) } }
+            val actual = uniffi.musicindex_ffi.filterCandidates(list("candidates"), types)
+            if (actual != list("expected")) differences += "${case.getString("name")}: expected ${list("expected")}, got $actual"
+        }
+        assertEquals("The binding differs from the case file:\n${differences.joinToString("\n")}", 0, differences.size)
+    }
+
+    @Test fun eachTrialCasePasses() {
+        val trials = cases("trials")
         val differences = mutableListOf<String>()
         for (index in 0 until trials.length()) {
             val trial = trials.getJSONObject(index)
@@ -103,7 +120,7 @@ class SourceOrderTest {
     }
 
     @Test fun aFailedResponseGivesTheSecondStationSource() {
-        SourceOrder("station", stationCandidates(listOf(a, b))).use { order ->
+        SourceOrder("station", listOf(enclosure(a), enclosure(b))).use { order ->
             assertEquals(SourceAction.Try(0u, 0u, a, null, 15u), order.first)
             val next = order.failed(sourceFailure(httpError(404))!!)
             assertTrue(next is SourceAction.Try)
@@ -122,14 +139,17 @@ class SourceOrderTest {
         assertNull(sourceFailure(PlaybackException("Output", null, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED)))
     }
 
-    @Test fun mediaSourcesGiveOneCandidateWithAllSources() {
-        val extras = Bundle().apply { putStringArrayList(MEDIA_SOURCES, arrayListOf(a, b)) }
-        val item = MediaItem.Builder().setMediaId("station").setUri(a)
+    private fun enclosure(url: String, mimeType: String? = null) =
+        MediaCandidate(MediaCandidateKind.ENCLOSURE, mimeType, listOf(url))
+
+    @Test fun storedCandidatesKeepTheirSequenceAndTheCrateRemovesAnUnplayableType() {
+        val stored = listOf(enclosure(a, "audio/x-unknown"), enclosure(b), enclosure("https://stream.example/c", "audio/mpeg"))
+        val extras = Bundle().apply { putCandidates(stored) }
+        val item = MediaItem.Builder().setMediaId("queue:1").setUri(a)
             .setMediaMetadata(MediaMetadata.Builder().setExtras(extras).build()).build()
         val candidates = itemCandidates(item)
-        assertEquals(1, candidates.size)
-        assertEquals(listOf(a, b), candidates.single().sources)
-        assertEquals(a, firstSource(candidates))
+        assertEquals(listOf(stored[1], stored[2]), candidates)
+        assertEquals(b, firstSource(candidates))
     }
 
     @Test fun anItemWithOnlyAnAddressGivesOneEnclosureCandidate() {

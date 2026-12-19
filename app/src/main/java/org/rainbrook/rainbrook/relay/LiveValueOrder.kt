@@ -5,7 +5,8 @@ import uniffi.musicindex_ffi.LiveValuePlan
 import uniffi.musicindex_ffi.LiveValueRotation
 import uniffi.musicindex_ffi.LiveValueTag
 import uniffi.musicindex_ffi.RelayStatus
-import uniffi.musicindex_ffi.RelayStopReason
+import uniffi.musicindex_ffi.backoffSeconds
+import uniffi.musicindex_ffi.liveValueInputForStop
 import uniffi.musicindex_ffi.planLiveValues
 
 /**
@@ -16,7 +17,6 @@ class LiveValueOrder(values: List<LiveValueTag>) {
     val plans: List<LiveValuePlan> = planLiveValues(values)
     private val rotation = LiveValueRotation(plans.size.toUInt())
     private var documentFailures = 0
-    private var ends = 0
 
     /** The result of one connection, for the service. */
     enum class Next { KEEP, CHANGE }
@@ -30,17 +30,13 @@ class LiveValueOrder(values: List<LiveValueTag>) {
     fun status(status: RelayStatus): Step = when (status) {
         RelayStatus.Live -> { connected(); Step(Next.KEEP) }
         is RelayStatus.Waiting -> Step(failed())
-        is RelayStatus.Stopped -> when (status.value) {
-            RelayStopReason.NOT_FOUND, RelayStopReason.NOT_RESERVED -> ended()
-            RelayStopReason.REQUESTED -> Step(Next.KEEP)
-        }
+        is RelayStatus.Stopped -> if (liveValueInputForStop(status.value) == LiveValueInput.ENDED) ended() else Step(Next.KEEP)
         RelayStatus.Connecting -> Step(Next.KEEP)
     }
 
     fun connected() {
         rotation.step(LiveValueInput.CONNECTED)
         documentFailures = 0
-        ends = 0
     }
 
     /** One failed connection. CHANGE tells the service to connect to the new current value. */
@@ -49,36 +45,18 @@ class LiveValueOrder(values: List<LiveValueTag>) {
     /** A failed document read: one failure, and the wait before the next read (R-LIVEORDER-1 item 4). */
     fun documentFailed(): Step {
         val next = failed()
-        val wait = backoff(documentFailures)
+        val wait = backoffSeconds(documentFailures.toUInt()).toLong() * 1000L
         documentFailures = if (next == Next.CHANGE) 0 else documentFailures + 1
         return Step(next, wait)
     }
 
     /**
-     * R-LIVEORDER-1 item 5: no event or a relay stop changes to the next value at once. After each value ended once
-     * with no live connection, each change waits the backoff, and the rotation continues. With one value, the
-     * service connects to that value again after the wait. The binding has no input for an end yet, so the class
-     * gives failures until the index changes. Delete this loop when the binding has `LiveValueInput.ENDED`.
+     * R-LIVEORDER-1 item 5: no event or a relay stop. The crate moves to the next value and gives the wait. The
+     * service always connects again after the wait, also with one value, where the index does not change.
      */
     fun ended(): Step {
-        ends += 1
-        val wait = if (ends < plans.size) 0L else backoff(ends - plans.size)
-        if (plans.size > 1) {
-            for (attempt in 0 until LIVE_VALUE_FAILURES) {
-                if (rotation.step(LiveValueInput.CONNECTION_FAILED).changed) break
-            }
-        }
+        val change = rotation.step(LiveValueInput.ENDED)
         documentFailures = 0
-        return Step(Next.CHANGE, wait)
-    }
-
-    private fun backoff(count: Int): Long = BACKOFF_SECONDS[count.coerceAtMost(BACKOFF_SECONDS.lastIndex)] * 1000L
-
-    companion object {
-        // Temporary copies of the crate constants BACKOFF_SECONDS (relay-client/src/event_stream.rs) and
-        // LIVE_VALUE_FAILURES (relay-client/src/live_item.rs). Delete them when the binding exports the values
-        // (musicindex ADR 0150 R-LIVEORDER-1 item 5).
-        val BACKOFF_SECONDS = longArrayOf(1, 2, 4, 8, 16, 30)
-        const val LIVE_VALUE_FAILURES = 3
+        return Step(Next.CHANGE, change.waitSeconds.toLong() * 1000L)
     }
 }

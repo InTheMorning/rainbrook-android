@@ -8,6 +8,8 @@ import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.rainbrook.rainbrook.player.ItemSource
+import org.rainbrook.rainbrook.player.streamSource
 import uniffi.musicindex_ffi.*
 
 interface DownloadTasks {
@@ -89,13 +91,13 @@ class DownloadCenter(
     fun store(temporary: File, job: DownloadJob, id: String): Boolean = synchronized(lock) {
         if (!model.mayStore(job.trackGuid, id)) false else { files.store(temporary, job); true }
     }
-    fun source(item: QueueItem): String = synchronized(lock) {
-        downloadPlaybackUri(item, files.guids().filter { model.playsFromFile(it) }, files)
+    fun source(item: QueueItem): ItemSource = synchronized(lock) {
+        downloadPlaybackSource(item, files.guids().filter { model.playsFromFile(it) }, files)
     }
 }
 
-fun downloadPlaybackUri(item: QueueItem, downloaded: List<String>, files: DownloadFiles): String =
+fun downloadPlaybackSource(item: QueueItem, downloaded: List<String>, files: DownloadFiles): ItemSource =
     when (val source = playbackSource(item, downloaded)) {
-        is PlaybackSource.File -> requireNotNull(files.file(source.trackGuid)).toURI().toString()
-        is PlaybackSource.Stream -> source.audioUrl
+        is PlaybackSource.File -> ItemSource(requireNotNull(files.file(source.trackGuid)).toURI().toString(), emptyList())
+        is PlaybackSource.Stream -> streamSource(source.candidates, item.audioUrl)
     }

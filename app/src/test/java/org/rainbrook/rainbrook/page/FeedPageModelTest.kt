@@ -38,12 +38,12 @@ class FeedPageModelTest {
             assertNull(requests.first().second)
             assertTrue(requests.first().first.contains("/feeds/f?"))
             if (batch) {
-                assertTrue(requests.last().first.endsWith("/v1/track-batch"))
+                assertTrue(requests.last().first.endsWith("/v1/track-batch?include=source_enclosures"))
                 assertEquals(2, JSONObject(requests.last().second!!).getJSONArray("tracks").length())
             } else {
                 assertTrue(requests.all { it.second == null })
-                assertTrue(requests[1].first.endsWith("/tracks/a"))
-                assertTrue(requests[2].first.endsWith("/tracks/b"))
+                assertTrue(requests[1].first.endsWith("/tracks/a?include=source_enclosures"))
+                assertTrue(requests[2].first.endsWith("/tracks/b?include=source_enclosures"))
             }
             assertTrue(model.views.value.canPlay)
             model.close()
@@ -80,7 +80,7 @@ class FeedPageModelTest {
             }
             assertTrue(model.views.value.canPlay)
             assertEquals(2, requests.size)
-            assertTrue(requests.last().first.endsWith("/v1/track-batch"))
+            assertTrue(requests.last().first.endsWith("/v1/track-batch?include=source_enclosures"))
             assertNotNull(requests.last().second)
         } finally {
             answer.complete(HttpResult(500, byteArrayOf()))

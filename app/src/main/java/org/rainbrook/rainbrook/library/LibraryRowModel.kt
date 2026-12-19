@@ -127,7 +127,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                 }.takeIf { it.isNotEmpty() }
             }
             if (stored != null) {
-                enqueue(stored.map { FeedPageItem(it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.durationSeconds) }, place)
+                enqueue(stored.map { FeedPageItem(it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds) }, place)
                 return@launch
             }
             val page = pages.readRelease(item.feedGuid) {

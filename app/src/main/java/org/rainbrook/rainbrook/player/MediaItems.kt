@@ -7,6 +7,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import android.os.Bundle
 import uniffi.musicindex_ffi.LiveValueTag
+import uniffi.musicindex_ffi.MediaCandidate
 import uniffi.musicindex_ffi.StationPlay
 import uniffi.musicindex_ffi.RelayEvent
 import uniffi.musicindex_ffi.RelayParseException
@@ -16,12 +17,21 @@ import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverExtras
 import uniffi.musicindex_ffi.QueueItem
 
-fun queueMediaItem(item: QueueItem, source: String = item.audioUrl): MediaItem = MediaItem.Builder()
+/** The address to play first and the candidates of one item. A downloaded file has no candidates. */
+data class ItemSource(val uri: String, val candidates: List<MediaCandidate>)
+
+/** The item starts at the first playable source of the crate sequence (musicindex ADR 0150 R-SOURCEORDER-1). */
+fun streamSource(candidates: List<MediaCandidate>, fallback: String): ItemSource =
+    ItemSource(firstSource(playableCandidates(candidates)) ?: fallback, candidates)
+
+fun queueMediaItem(item: QueueItem, source: ItemSource = streamSource(item.candidates, item.audioUrl)): MediaItem =
+    MediaItem.Builder()
     .setMediaId("queue:" + item.id)
-    .setUri(source)
-    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(source.toUri()).build())
+    .setUri(source.uri)
+    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(source.uri.toUri()).build())
     .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setArtist(item.artist.orEmpty())
-        .setArtworkUri(item.imageUrl?.toUri()).setExtras(coverExtras(CoverSource.Index)).build())
+        .setArtworkUri(item.imageUrl?.toUri())
+        .setExtras(coverExtras(CoverSource.Index).apply { putCandidates(source.candidates) }).build())
     .build()
 
 const val STATION_ITEM = "org.rainbrook.rainbrook.STATION_ITEM"
@@ -51,7 +61,7 @@ fun stationLiveValues(item: MediaItem): List<LiveValueTag> {
  * (musicindex ADR 0150 R-SOURCEORDER-2).
  */
 fun stationMediaItem(play: StationPlay, name: String): MediaItem {
-    val first = firstSource(stationCandidates(play.streams)) ?: play.streams.first()
+    val first = streamSource(play.candidates, play.candidates.firstOrNull()?.sources?.firstOrNull().orEmpty()).uri
     return MediaItem.Builder()
     .setMediaId(play.id)
     .setUri(first)
@@ -59,7 +69,7 @@ fun stationMediaItem(play: StationPlay, name: String): MediaItem {
     .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist("Rainbrook").setExtras(Bundle().apply {
         putBoolean(STATION_ITEM, true)
         putString(STATION_NAME, name)
-        putStringArrayList(MEDIA_SOURCES, ArrayList(play.streams))
+        putCandidates(play.candidates)
         putString(TRACK_INFO, play.trackInfo)
         putLiveValues(play.liveValues)
     }).build())
@@ -87,18 +97,22 @@ fun stationRelayEvent(item: MediaItem): RelayEvent? = item.mediaMetadata.extras?
     ?.takeIf { it.isNotBlank() }
     ?.let { address -> try { parseRelayEvent(address) } catch (_: RelayParseException) { null } }
 
-fun liveRowMediaItem(row: uniffi.musicindex_ffi.LiveTabRow): MediaItem = MediaItem.Builder()
+fun liveRowMediaItem(row: uniffi.musicindex_ffi.LiveTabRow): MediaItem {
+    val first = streamSource(row.candidates, requireNotNull(row.streamUrl)).uri
+    return MediaItem.Builder()
     .setMediaId("live:" + row.id)
-    .setUri(requireNotNull(row.streamUrl))
-    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(requireNotNull(row.streamUrl).toUri()).build())
+    .setUri(first)
+    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(first.toUri()).build())
     .setMediaMetadata(MediaMetadata.Builder().setTitle(row.title).setArtist(row.feedTitle)
         .setArtworkUri(row.imageUrl?.toUri()).setExtras(coverExtras(CoverSource.Index).apply {
             putBoolean(STATION_ITEM, true)
             putString(STATION_NAME, row.title)
             putString(LIVE_FEED_TITLE, row.feedTitle)
             putLiveValues(row.liveValues)
+            putCandidates(row.candidates)
         }).build())
     .build()
+}
 
 const val LAUNCH_ITEM = "org.rainbrook.rainbrook.LAUNCH_ITEM"
 
@@ -107,7 +121,7 @@ const val LAUNCH_ITEM = "org.rainbrook.rainbrook.LAUNCH_ITEM"
  * The play control starts it through the station list, as for a station that the listener selects.
  */
 fun launchStationItem(row: uniffi.musicindex_ffi.StationRow): MediaItem {
-    val item = stationMediaItem(StationPlay(row.id, row.streams, row.liveValues, row.trackInfo), row.name)
+    val item = stationMediaItem(StationPlay(row.id, row.candidates, row.liveValues, row.trackInfo), row.name)
     val extras = Bundle(item.mediaMetadata.extras).apply { putBoolean(LAUNCH_ITEM, true) }
     return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }

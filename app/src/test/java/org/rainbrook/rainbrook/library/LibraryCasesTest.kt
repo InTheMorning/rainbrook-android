@@ -24,6 +24,17 @@ private fun kindText(value: FollowKind): String = when (value) {
     FollowKind.PLAYLIST -> "playlist"
     FollowKind.CURATOR -> "curator"
 }
+// A case record with no candidates reads as one candidate from its audio address, as the stored record of the crate
+// reads (musicindex-lib api/src/library/stored.rs).
+private fun candidates(v: JSONObject): List<MediaCandidate> = (v.optional("candidates") as? JSONArray)?.objects()?.map { c ->
+    val sources = c.getJSONArray("sources")
+    MediaCandidate(MediaCandidateKind.valueOf(c.getString("kind").uppercase()), c.optional("mimeType") as? String,
+        List(sources.length()) { sources.getString(it) })
+} ?: mediaCandidates(ItemMedia(MediaEnclosureInput(v.optString("audioURL", v.optString("audio_url")), null), emptyList()), null)
+private fun obj(v: List<MediaCandidate>): JSONArray = JSONArray(v.map { c ->
+    JSONObject().put("kind", c.kind.name.lowercase()).put("mimeType", c.mimeType ?: JSONObject.NULL)
+        .put("sources", JSONArray(c.sources))
+})
 private fun follow(v: JSONObject) = Follow(kind(v.getString("kind")), v.getString("key"), v.getString("name"))
 private fun obj(v: Follow): JSONObject = JSONObject().put("kind", kindText(v.kind)).put("key", v.key).put("name", v.name)
 private fun opaque(v: Any?): String? = when (v) {
@@ -84,6 +95,7 @@ private fun libraryTrack(v: JSONObject) = LibraryTrack(
     artworkUrl = v.optional("artworkURL") as? String,
     durationSeconds = (v.optional("durationSeconds") as? Number)?.toLong(),
     audioUrl = v.getString("audioURL"),
+    candidates = candidates(v),
     match = v.optional("match") as? String,
     itemGuid = v.optional("itemGuid") as? String,
     channelValueBlocks = opaque(v.optional("channelValueBlocks")),
@@ -106,6 +118,7 @@ private fun obj(v: LibraryTrack): JSONObject = JSONObject().apply {
     put("artworkURL", v.artworkUrl)
     put("durationSeconds", v.durationSeconds)
     put("audioURL", v.audioUrl)
+    put("candidates", obj(v.candidates))
     put("match", v.match)
     put("itemGuid", v.itemGuid)
     put("channelValueBlocks", parsed(v.channelValueBlocks))
@@ -317,7 +330,7 @@ class LibraryCasesTest {
             val actual = feedPageLibraryTrack(queueItem(case.getJSONObject("item")), release)
             val expected = case.getJSONObject("expected")
             assertEquals(case.getString("name"), queueItem(expected), FeedPageItem(actual.feedGuid,
-                actual.trackGuid, actual.title, actual.artist, actual.imageUrl, actual.audioUrl, actual.durationSecs))
+                actual.trackGuid, actual.title, actual.artist, actual.imageUrl, actual.audioUrl, actual.candidates, actual.durationSecs))
         }
     }
 
@@ -355,7 +368,7 @@ private fun page(script: JSONObject): FeedPageView = FeedPage("https://node.exam
     if (script.optBoolean("replace_state_with_idle")) view.copy(state = ListState.Idle) else view
 }
 private fun queueItem(v: JSONObject) = FeedPageItem(v.getString("feed_guid"), v.getString("track_guid"), v.getString("title"), v.optional("artist") as? String,
-    v.optional("image_url") as? String, v.getString("audio_url"), (v.optional("duration_secs") as? Number)?.toLong())
+    v.optional("image_url") as? String, v.getString("audio_url"), candidates(v), (v.optional("duration_secs") as? Number)?.toLong())
 private fun runAdds(cases: List<JSONObject>) {
     for (c in cases) {
         val pages = c.getJSONArray("pages").objects().map(::page)

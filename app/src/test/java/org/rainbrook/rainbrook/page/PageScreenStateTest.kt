@@ -15,7 +15,7 @@ class PageScreenStateTest {
     }
 
     @Test fun releaseAddFollowsTheBindingAndNotPlay() {
-        val item = FeedPageItem("feed", "one", "One", null, null, "https://audio.example/one.mp3", null)
+        val item = FeedPageItem("feed", "one", "One", null, null, "https://audio.example/one.mp3", emptyList(), null)
         val loaded = FeedPageRow(0u, "One", false, null, false, null, null, false, item, 0u)
         val partial = FeedPageView(FeedPageKind.RELEASE, ListState.Idle, null, null, null, listOf(loaded), true)
         for (state in listOf(ListState.Loading, ListState.Paused(1uL), ListState.Failed("Failed"), ListState.Idle)) {

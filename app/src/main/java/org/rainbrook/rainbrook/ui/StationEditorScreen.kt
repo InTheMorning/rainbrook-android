@@ -28,8 +28,8 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
     val station = remember(id, model) { model.views.value.rows.find { it.id == id } }
     val newId = rememberSaveable { UUID.randomUUID().toString() }
     var name by rememberSaveable { mutableStateOf(station?.name.orEmpty()) }
-    var stream by rememberSaveable { mutableStateOf(station?.streams?.firstOrNull().orEmpty()) }
-    var alternate by rememberSaveable { mutableStateOf(station?.streams?.getOrNull(1).orEmpty()) }
+    var stream by rememberSaveable { mutableStateOf(station?.candidates?.flatMap { it.sources }?.firstOrNull().orEmpty()) }
+    var alternate by rememberSaveable { mutableStateOf(station?.candidates?.flatMap { it.sources }?.getOrNull(1).orEmpty()) }
     var trackInfo by rememberSaveable { mutableStateOf(station?.trackInfo.orEmpty()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }

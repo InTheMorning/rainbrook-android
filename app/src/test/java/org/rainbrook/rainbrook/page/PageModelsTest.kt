@@ -47,7 +47,7 @@ class PageModelsTest {
             assertTrue(second.views.value.canPlay)
             assertEquals(4, requests.size)
             assertEquals(2, requests.count { it.second == null })
-            assertEquals(2, requests.count { it.first.endsWith("/v1/track-batch") && it.second != null })
+            assertEquals(2, requests.count { it.first.endsWith("/v1/track-batch?include=source_enclosures") && it.second != null })
             assertTrue(requests.none { it.first == nodeOptionsUrl("https://api.musicindex.org") })
         } finally {
             store.clear()

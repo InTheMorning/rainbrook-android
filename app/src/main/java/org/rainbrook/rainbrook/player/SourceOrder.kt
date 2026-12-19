@@ -1,18 +1,22 @@
 package org.rainbrook.rainbrook.player
 
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
+import org.json.JSONArray
+import org.json.JSONObject
 import uniffi.musicindex_ffi.ItemMedia
-import uniffi.musicindex_ffi.MediaAlternateInput
 import uniffi.musicindex_ffi.MediaCandidate
+import uniffi.musicindex_ffi.MediaCandidateKind
 import uniffi.musicindex_ffi.MediaEnclosureInput
 import uniffi.musicindex_ffi.SourceAction
 import uniffi.musicindex_ffi.SourceFailure
 import uniffi.musicindex_ffi.SourceInput
 import uniffi.musicindex_ffi.SourceTrial
+import uniffi.musicindex_ffi.filterCandidates
 import uniffi.musicindex_ffi.mediaCandidates
 
 /**
@@ -25,33 +29,42 @@ val PLAYABLE_TYPES = listOf(
     "application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl",
 )
 
-/** The source addresses of a station, in the sequence of the station list. */
-const val MEDIA_SOURCES = "org.rainbrook.rainbrook.MEDIA_SOURCES"
+/** The media candidates of an item, as JSON text in the extras of the media item. */
+const val MEDIA_CANDIDATES = "org.rainbrook.rainbrook.MEDIA_CANDIDATES"
 
-/**
- * Gives the candidates of [sources] in the sequence of the crate (musicindex ADR 0150 R-SOURCEORDER-1).
- * A station list gives only addresses, so the addresses are the sources of one default candidate.
- */
-fun stationCandidates(sources: List<String>): List<MediaCandidate> =
-    if (sources.isEmpty()) emptyList()
-    else candidates(ItemMedia(null, listOf(MediaAlternateInput(null, sources, null, true))))
-
-/** Gives the candidates of a media item. A queue item has one address, so it is an enclosure with no MIME type. */
-fun itemCandidates(item: MediaItem): List<MediaCandidate> {
-    item.mediaMetadata.extras?.getStringArrayList(MEDIA_SOURCES)?.takeIf { it.isNotEmpty() }
-        ?.let { return stationCandidates(it) }
-    val url = (item.requestMetadata.mediaUri ?: item.localConfiguration?.uri)?.toString() ?: return emptyList()
-    return candidates(ItemMedia(MediaEnclosureInput(url, null), emptyList()))
+/** Keeps the candidates of a record in the extras of its media item (musicindex ADR 0150 R-SOURCEORDER-3 item 4). */
+fun Bundle.putCandidates(candidates: List<MediaCandidate>) {
+    if (candidates.isEmpty()) return
+    putString(MEDIA_CANDIDATES, JSONArray(candidates.map { candidate ->
+        JSONObject().put("kind", candidate.kind.name).put("mimeType", candidate.mimeType ?: JSONObject.NULL)
+            .put("sources", JSONArray(candidate.sources))
+    }).toString())
 }
 
+private fun storedCandidates(item: MediaItem): List<MediaCandidate> {
+    val text = item.mediaMetadata.extras?.getString(MEDIA_CANDIDATES) ?: return emptyList()
+    val array = JSONArray(text)
+    return List(array.length()) { index ->
+        val json = array.getJSONObject(index)
+        val sources = json.getJSONArray("sources")
+        MediaCandidate(MediaCandidateKind.valueOf(json.getString("kind")),
+            if (json.isNull("mimeType")) null else json.getString("mimeType"),
+            List(sources.length()) { sources.getString(it) })
+    }
+}
+
+/** Gives the candidates that Media3 can play, in the sequence of the crate (R-SOURCEORDER-1 and R-SOURCEORDER-3). */
+fun playableCandidates(candidates: List<MediaCandidate>): List<MediaCandidate> =
+    filterCandidates(candidates, PLAYABLE_TYPES)
+
 /**
- * The pinned crate removes a candidate with no MIME type when the app gives a type list. ADR 0150 R-SOURCEORDER-3
- * item 5 keeps that candidate in its position. Until the pin has that rule, an item with no MIME type gives no list.
- * Delete this function and give [PLAYABLE_TYPES] each time when the pin keeps such a candidate.
+ * Gives the playable candidates of a media item. An item with no stored candidates, such as a downloaded file, has one
+ * address, so the crate makes one enclosure with no MIME type from it.
  */
-private fun candidates(item: ItemMedia): List<MediaCandidate> {
-    val typed = item.enclosure?.mimeType != null || item.alternates.any { it.mimeType != null }
-    return mediaCandidates(item, PLAYABLE_TYPES.takeIf { typed })
+fun itemCandidates(item: MediaItem): List<MediaCandidate> {
+    storedCandidates(item).takeIf { it.isNotEmpty() }?.let { return playableCandidates(it) }
+    val url = (item.requestMetadata.mediaUri ?: item.localConfiguration?.uri)?.toString() ?: return emptyList()
+    return mediaCandidates(ItemMedia(MediaEnclosureInput(url, null), emptyList()), null)
 }
 
 /** Gives the first source of the crate sequence, or null when no source can play. */
@@ -75,7 +88,7 @@ fun sourceFailure(error: PlaybackException): SourceFailure? {
 }
 
 /**
- * Steps through the sources of one media item until the first audio (musicindex ADR 0150 R-SOURCEORDER-2).
+ * Steps through the sources of one media item (musicindex ADR 0150 R-SOURCEORDER-2).
  * Each step gives the next action of the crate.
  */
 class SourceOrder(val mediaId: String, candidates: List<MediaCandidate>) : AutoCloseable {
@@ -87,6 +100,9 @@ class SourceOrder(val mediaId: String, candidates: List<MediaCandidate>) : AutoC
     fun failed(failure: SourceFailure): SourceAction = trial.step(SourceInput.Failed(failure))
 
     fun audioStarted(): SourceAction = trial.step(SourceInput.AudioStarted)
+
+    /** The recovery of the player ended with no playback after the first audio (R-SOURCEORDER-2 item 4). */
+    fun recoveryEnded(): SourceAction = trial.step(SourceInput.RecoveryEnded)
 
     override fun close() = trial.close()
 }

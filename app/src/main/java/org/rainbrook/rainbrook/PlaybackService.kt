@@ -170,7 +170,12 @@ class PlaybackService : MediaSessionService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 playedPhase = true
-                sourceOrder?.let { order -> order.audioStarted(); endSourceOrder() }
+                // The order stays after the first audio for the end of a recovery (R-SOURCEORDER-2 item 4).
+                sourceOrder?.let { order ->
+                    order.audioStarted()
+                    noAudioWait?.let(handler::removeCallbacks)
+                    noAudioWait = null
+                }
                 if (dropping) {
                     dropping = false
                     driver.dropEnd()
@@ -222,6 +227,7 @@ class PlaybackService : MediaSessionService() {
                 return
             }
             if (!playedPhase && nextSource(sourceFailure(error), error.errorCodeName)) return
+            endSourceOrder()
             playedPhase = false
             dropping = false
             driver.stop()
@@ -317,7 +323,7 @@ class PlaybackService : MediaSessionService() {
             post = { task, delay -> handler.postDelayed(task, delay) },
             remove = { handler.removeCallbacks(it) },
             release = { stopAtLimit(true, null) },
-            fail = { stopAtLimit(false, it) },
+            fail = { if (!recoverySource()) stopAtLimit(false, it) },
             pathSatisfied = { networkPathSatisfied },
             onChimeAllowed = { chimeAllowed = it; updateChime() },
         )
@@ -413,6 +419,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun stopAtLimit(release: Boolean, message: String?) {
+        endSourceOrder()
         playedPhase = false
         dropping = false
         driverAction = true
@@ -578,6 +585,22 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /**
+     * The recovery of the player ended with no playback after the first audio (musicindex ADR 0150 R-SOURCEORDER-2
+     * item 4). Returns true when the player changed to the next source. After the last source, the limit stops the
+     * player with its message.
+     */
+    private fun recoverySource(): Boolean {
+        val order = sourceOrder ?: return false
+        val action = order.recoveryEnded() as? SourceAction.Try ?: return false
+        PlaybackCenter.log("Recovery ended, next source ${action.url}")
+        playedPhase = false
+        dropping = false
+        driver.sourceChange()
+        playSource(order, action)
+        return true
+    }
+
     /** Plays the source of [action] in place of the current source. The item and its position stay. */
     private fun playSource(order: SourceOrder, action: SourceAction.Try) {
         val item = engine.currentMediaItem ?: return
@@ -701,12 +724,12 @@ class PlaybackService : MediaSessionService() {
             handler.post {
                 if (displaySession !== display) return@post
                 when (document) {
-                    is LiveValueSource.Document.Loaded -> {
-                        updateDisplay(player, display, DisplayEvent.EventChanged(document.value.event))
-                        selectSource(player, display, document.value.event, document.value.source)
+                    is LiveDocumentResult.Event -> {
+                        updateDisplay(player, display, DisplayEvent.EventChanged(document.event.event))
+                        selectSource(player, display, document.event.event, document.event.source)
                     }
-                    LiveValueSource.Document.NoEvent -> nextLiveValue(player, display, liveOrder?.ended())
-                    LiveValueSource.Document.Failed -> {
+                    LiveDocumentResult.NoEvent -> nextLiveValue(player, display, liveOrder?.ended())
+                    LiveDocumentResult.Failed -> {
                         val step = liveOrder?.documentFailed() ?: return@post
                         if (step.next == LiveValueOrder.Next.CHANGE) nextLiveValue(player, display, step)
                         else handler.postDelayed({

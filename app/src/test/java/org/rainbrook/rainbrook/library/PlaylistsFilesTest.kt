@@ -20,6 +20,12 @@ class PlaylistsFilesTest {
         else -> value
     }
 
+    /** A stored track with no candidates reads as one candidate from its audioURL, and the save writes it. */
+    private fun withStoredCandidates(track: JSONObject): JSONObject = track.apply {
+        if (!has("candidates")) put("candidates", JSONArray().put(JSONObject().put("kind", "enclosure")
+            .put("mimeType", JSONObject.NULL).put("sources", JSONArray().put(getString("audioURL")))))
+    }
+
     @Test fun additionPreservesTheIphoneDocument() {
         PlaylistsModel().use { model ->
             val bytes = fixture()
@@ -31,7 +37,13 @@ class PlaylistsFilesTest {
             val entries = saved.getJSONArray("playlists").getJSONObject(0).getJSONArray("entries")
             assertEquals("added-entry", entries.getJSONObject(entries.length() - 1).getString("id"))
             entries.remove(entries.length() - 1)
-            assertEquals(jsonValue(JSONObject(bytes.toString(Charsets.UTF_8))), jsonValue(saved))
+            val expected = JSONObject(bytes.toString(Charsets.UTF_8))
+            expected.getJSONArray("playlists").let { lists -> (0 until lists.length()).forEach { list ->
+                lists.getJSONObject(list).getJSONArray("entries").let { entries -> (0 until entries.length()).forEach {
+                    withStoredCandidates(entries.getJSONObject(it).getJSONObject("track"))
+                } }
+            } }
+            assertEquals(jsonValue(expected), jsonValue(saved))
         }
     }
 

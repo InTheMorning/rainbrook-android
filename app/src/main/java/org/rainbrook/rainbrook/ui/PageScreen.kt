@@ -94,7 +94,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val release = view.releases.find { it.feedGuid == page.feedGuid }
     val tracks = release?.tracks.orEmpty()
     val items = tracks.map {
-        FeedPageItem(it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.durationSeconds)
+        FeedPageItem(it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds)
     }
     val title = release?.title ?: page.title
     fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title))

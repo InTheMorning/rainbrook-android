@@ -61,7 +61,7 @@ class StationsModelTest {
         played = null
         model.play("feed", { played = it }, select = true)
         runCurrent()
-        assertEquals(listOf("https://stream.example/live"), played?.streams)
+        assertEquals(listOf("https://stream.example/live"), played?.candidates?.flatMap { it.sources })
         assertNull(played?.trackInfo)
         assertEquals("feed", model.selected?.id)
         assertTrue(model.views.value.rows.first { it.id == "feed" }.showsLiveDot)

@@ -89,8 +89,9 @@ class DownloadHttp(client: okhttp3.OkHttpClient = mediaHttpClient()) {
 }
 
 class DownloadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    // The crate sets audioUrl to the current source of the job. The worker downloads that one address.
     private val job get() = DownloadJob(inputData.getString("feed").orEmpty(),
-        inputData.getString("track").orEmpty(), inputData.getString("audio").orEmpty())
+        inputData.getString("track").orEmpty(), inputData.getString("audio").orEmpty(), emptyList(), 0u)
     private fun foreground(fraction: Double? = null): ForegroundInfo {
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("downloads", applicationContext.getString(R.string.download),

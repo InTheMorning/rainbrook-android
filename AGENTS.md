@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `495cf01ac2d801415ead4d329e764958a708c3e2`.
+  The binding is at musicindex-lib `57c0d8ea1ff7aa5bfe4eeaa135db1d0345d5a8bd`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -89,14 +89,16 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the key `rainbrook.stations`. With no stored list, it adds the HeyCitizen Icecast stream and the HLS test station as
   typed stations. The Live root shows the station list, **Add Station**, the station editor and **Delete Station**
   with the undo pill.
-- A tap on a station selects it and plays the first source of the crate sequence. `SourceOrder` gives each error
-  before the first audio to the crate `SourceTrial`, and `PlaybackService` then plays the next source. An error is
-  an HTTP status, a transport error, an undecodable type or no audio in the crate time limit. After the last source,
-  the item shows its load error (musicindex ADR 0150 R-SOURCEORDER-1 to R-SOURCEORDER-3). `PLAYABLE_TYPES` is the
-  Media3 type list that the app gives to the crate. The stations and the queue items give only their addresses until
-  the lib records have candidates.
+- A station, a live row and a queue item keep the media candidates of their lib record. `filterCandidates` keeps the
+  candidates that the `PLAYABLE_TYPES` of Media3 can play, and the item plays the first source of the crate sequence.
+  `SourceOrder` gives each error before the first audio to the crate `SourceTrial`, and `PlaybackService` then plays
+  the next source. An error is an HTTP status, a transport error, an undecodable type or no audio in the crate time
+  limit (musicindex ADR 0150 R-SOURCEORDER-1 to R-SOURCEORDER-3). A downloaded file has no candidates.
+- When the drop limit or the stall budget ends the recovery after the first audio, the trial also gives the next
+  source. After the last source, the item shows its error (musicindex ADR 0150 R-SOURCEORDER-2 item 4).
 - The `trackInfo` of a typed station gives the relay event. `LiveValueOrder` keeps the live values of a station or a live
-  row in the sequence of the crate (musicindex ADR 0150 R-LIVEORDER-1).
+  row in the sequence of the crate (musicindex ADR 0150 R-LIVEORDER-1). The crate gives the sequence of the values, the
+  wait after an end and the wait after a document read that did not succeed.
   `LiveValueSource` reads the document of a `musicindex` value and the probe. Each client status goes to `LiveValueOrder`,
   and a change of the value starts the relay for the new value. `PlaybackService` starts the relay client or
   `SocketIoAdapter` for the source that the crate selects.

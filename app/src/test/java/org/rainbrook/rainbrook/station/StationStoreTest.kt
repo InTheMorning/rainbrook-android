@@ -24,7 +24,7 @@ class StationStoreTest {
             assertEquals(listOf("heycitizen", "heycitizens-test-radio"), list.view().rows.map { it.id })
             assertEquals(listOf("HeyCitizen", "HeyCitizen Test Radio"), list.view().rows.map { it.name })
             assertEquals(listOf("https://bastone.heycitizen.xyz/stream",
-                "https://radio.heycitizen.xyz/hls/heycitizens_test_radio/live.m3u8"), list.view().rows.map { it.streams.single() })
+                "https://radio.heycitizen.xyz/hls/heycitizens_test_radio/live.m3u8"), list.view().rows.map { it.candidates.flatMap { c -> c.sources }.single() })
             assertEquals(listOf("https://api.musicindex.org/v1/liveitems/DFnUwDM1mzcljaF4pI9Q6w",
                 "https://api.musicindex.org/v1/liveitems/Nx7Pcae5FVqzwZtMDZiXFw"), list.view().rows.map { it.trackInfo })
             assertTrue(list.view().rows.all { it.kind == StationKind.Typed })
