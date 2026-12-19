@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.navigation
 
+import uniffi.musicindex_ffi.SearchListRowTarget
+
 enum class Destination {
     Live, Library, Settings, Search;
 
@@ -24,6 +26,12 @@ sealed interface Page {
     data class Root(val destination: Destination) : Page
     data class PrivateRelease(val feedGuid: String, val title: String) : Page
     data class Release(val feedGuid: String, val title: String) : Page
+    /** A show page, or an episode page with [trackGuid], in the group podcast (musicindex ADR 0149 R-PODSEARCH-1 item 5). */
+    data class Podcast(val feedGuid: String, val trackGuid: String?, val title: String) : Page {
+        /** The row target of the crate that gives the open event of this page. */
+        val target: SearchListRowTarget get() = if (trackGuid == null) SearchListRowTarget.Show(feedGuid, title)
+            else SearchListRowTarget.Episode(feedGuid, trackGuid, title)
+    }
     data class Playlist(val feedGuid: String, val title: String) : Page
     data class Curator(val feedGuid: String, val name: String) : Page
     data class ArtistName(val key: String, val name: String) : Page
@@ -105,6 +113,7 @@ data class NavState(
                     is Page.Root -> { add("root"); add(page.destination.name) }
                     is Page.PrivateRelease -> { add("privateRelease"); add(page.feedGuid); add(page.title) }
                     is Page.Release -> { add("release"); add(page.feedGuid); add(page.title) }
+                    is Page.Podcast -> { add("podcast"); add(page.feedGuid); add(page.trackGuid.orEmpty()); add(page.title) }
                     is Page.Playlist -> { add("playlist"); add(page.feedGuid); add(page.title) }
                     is Page.Curator -> { add("curator"); add(page.feedGuid); add(page.name) }
                     is Page.ArtistName -> { add("artistName"); add(page.key); add(page.name) }
@@ -142,6 +151,7 @@ data class NavState(
                         "root" -> Page.Root(Destination.valueOf(iterator.next()))
                         "privateRelease" -> Page.PrivateRelease(iterator.next(), iterator.next())
                         "release" -> Page.Release(iterator.next(), iterator.next())
+                        "podcast" -> Page.Podcast(iterator.next(), iterator.next().ifEmpty { null }, iterator.next())
                         "playlist" -> Page.Playlist(iterator.next(), iterator.next())
                         "curator" -> Page.Curator(iterator.next(), iterator.next())
                         "artistName" -> Page.ArtistName(iterator.next(), iterator.next())

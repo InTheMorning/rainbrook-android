@@ -11,6 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.*
 
@@ -28,7 +29,6 @@ class SearchModelTest {
         onLibrarySearch: (String) -> Unit = {},
         savedFilter: StateFlow<String> = MutableStateFlow(""),
         get: (String) -> HttpResult = { HttpResult(200, empty) },
-        podcasts: Boolean = false,
         check: TestScope.(SearchModel, Owner) -> Unit,
     ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -37,7 +37,7 @@ class SearchModelTest {
         owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
         val model = SearchModel({ url, _, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
-            owner.lifecycle, onLibrarySearch, savedFilter, podcasts)
+            owner.lifecycle, onLibrarySearch, savedFilter)
         store.put("search", model)
         try { check(model, owner) } finally {
             store.clear()
@@ -288,17 +288,17 @@ class SearchModelTest {
             assertEquals(2, urls.size)
             advanceTimeBy(1)
             runCurrent()
-            assertEquals(5, urls.size)
+            assertEquals(6, urls.size)
             assertTrue(urls.drop(2).all { it.contains("q=snow") })
             assertEquals("snow", model.openedText.value)
             assertFalse(model.typingDelay.value)
             model.onText(" snow ")
             advanceTimeBy(500)
             runCurrent()
-            assertEquals(5, urls.size)
+            assertEquals(6, urls.size)
             model.submit("rain")
             runCurrent()
-            assertEquals(8, urls.size)
+            assertEquals(10, urls.size)
             model.onText("")
             runCurrent()
             assertNull(model.openedText.value)
@@ -307,7 +307,7 @@ class SearchModelTest {
             model.onText("")
             advanceTimeBy(500)
             runCurrent()
-            assertEquals(8, urls.size)
+            assertEquals(10, urls.size)
         }
     }
 
@@ -330,7 +330,7 @@ class SearchModelTest {
             assertEquals(count, urls.size)
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
             runCurrent()
-            assertEquals(count + 3, urls.size)
+            assertEquals(count + 4, urls.size)
             assertEquals(1, urls.count { it.contains("/feeds/recent") })
         }
     }
@@ -350,22 +350,9 @@ class SearchModelTest {
         }
     }
 
-    /** musicindex ADR 0149: the app turns the scope Podcasts off until it has a page in the group podcast. */
-    @Test fun theAppSendsNoPodcastRequest() = runTest {
-        val urls = mutableListOf<String>()
-        withModel(get = { url -> urls.add(url); HttpResult(200, empty) }) { model, _ ->
-            model.submit(PodcastSearchCase.TEXT)
-            runCurrent()
-            assertTrue(urls.any { it.contains("/v1/search?") })
-            assertTrue(urls.none(PodcastSearchCase::isPodcast))
-            assertTrue(model.views.value.scopes.none { it.scope == SearchListScope.PODCASTS })
-            assertNull(model.views.value.all.podcasts)
-        }
-    }
-
     /** musicindex ADR 0149 R-PODSEARCH-1 items 1 to 6. */
     @Test fun podcastsGiveAShowAndAnEpisodeAfterTheMusicScopes() = runTest {
-        withModel(podcasts = true, get = { url ->
+        withModel(get = { url ->
             HttpResult(200, if (PodcastSearchCase.isPodcast(url)) PodcastSearchCase.body else empty)
         }) { model, _ ->
             model.submit(PodcastSearchCase.TEXT)
@@ -380,15 +367,16 @@ class SearchModelTest {
             assertEquals(rows, view.all.podcasts)
             assertEquals(AllSection.Index(org.rainbrook.rainbrook.R.string.scope_podcasts, rows),
                 allSections(emptyList(), view.all).last())
-            // The app has no page in the group podcast yet (podcast-search-task-001 §Open Points item 1).
-            assertTrue(rows.all { it.target.page() == null })
+            // R-PODSEARCH-1 item 5: a show page and an episode page in the group podcast.
+            assertEquals(Page.Podcast("s1", null, PodcastSearchCase.SHOW), rows[0].target.page())
+            assertEquals(Page.Podcast("s1", "e1", "Ho-Ho-Homegrown Hits"), rows[1].target.page())
         }
     }
 
     /** musicindex ADR 0149 R-PODSEARCH-2 item 1. */
     @Test fun aPodcast404RemovesTheScopeAndTheSection() = runTest {
         val urls = mutableListOf<String>()
-        withModel(podcasts = true, get = { url ->
+        withModel(get = { url ->
             urls.add(url)
             if (PodcastSearchCase.isPodcast(url)) HttpResult(404, ByteArray(0)) else HttpResult(200, empty)
         }) { model, _ ->
@@ -406,7 +394,7 @@ class SearchModelTest {
 
     /** musicindex ADR 0149 R-PODSEARCH-2 item 2. */
     @Test fun aPodcastFailureStaysInThePodcastScope() = runTest {
-        withModel(podcasts = true, get = { url ->
+        withModel(get = { url ->
             if (PodcastSearchCase.isPodcast(url)) HttpResult(500, ByteArray(0)) else HttpResult(200, empty)
         }) { model, _ ->
             model.submit("rain")
@@ -428,7 +416,7 @@ class SearchModelTest {
             model.submit("rain")
             runCurrent()
             val searches = urls.filter { it.contains("/search?") }
-            assertEquals(3, searches.size)
+            assertEquals(4, searches.size)
             assertTrue(searches.all { it.contains("not_host=wavlake.com") })
             assertEquals(1, urls.count { it.contains("/feeds/recent") })
             assertTrue(model.recent.value.filter is FilterState.Partial)
@@ -442,7 +430,7 @@ class SearchModelTest {
             saved.value = ""
             runCurrent()
             val reopened = urls.drop(count)
-            assertEquals(3, reopened.count { it.contains("/search?") })
+            assertEquals(4, reopened.count { it.contains("/search?") })
             assertEquals(1, reopened.count { it.contains("/feeds/recent") })
             assertEquals(1, reopened.count { it.contains("/artist-names") })
             assertTrue(reopened.none { it.contains("not_host") })
@@ -466,7 +454,7 @@ class SearchModelTest {
             model.submit("rain")
             runCurrent()
             assertEquals(nodeOptions(0u, ByteArray(0)), model.options.value)
-            assertEquals(3, urls.count { it.contains("/search?") })
+            assertEquals(4, urls.count { it.contains("/search?") })
         }
     }
 
@@ -504,9 +492,9 @@ class SearchModelTest {
             runCurrent()
             assertEquals(nodeOptionsUrl(base), urls.first())
             val searches = urls.filter { it.contains("/search?") }
-            assertEquals(6, searches.size)
-            assertTrue(searches.take(3).all { it.contains("q=rain") })
-            assertTrue(searches.drop(3).all { it.contains("q=snow") })
+            assertEquals(8, searches.size)
+            assertTrue(searches.take(4).all { it.contains("q=rain") })
+            assertTrue(searches.drop(4).all { it.contains("q=snow") })
         } finally {
             store.clear()
             runCurrent()

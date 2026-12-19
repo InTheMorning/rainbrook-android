@@ -4,7 +4,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +25,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -66,7 +74,7 @@ class SearchPodcastUiTest {
     private fun search(podcast: HttpResult, check: (opened: MutableList<Page>) -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val model = SearchModel({ url, _, _ -> if (PodcastSearchCase.isPodcast(url)) podcast else HttpResult(200, empty) },
-            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle, podcasts = true)
+            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle)
         store.put("search", model)
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> throw IOException("No network in the test") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
@@ -93,10 +101,38 @@ class SearchPodcastUiTest {
         // R-PODSEARCH-1 items 1 and 4: the tab Podcasts with its count. The crate gives two rows and more.
         compose.onNodeWithText("Podcasts 2+").performClick()
         await("the tab Podcasts") { shows("Show") && shows("Episode") }
+        // R-PODSEARCH-1 item 5: a tap opens the show page and the episode page in the group podcast.
         compose.onNodeWithText(PodcastSearchCase.SHOW).performClick()
-        // The app has no page in the group podcast yet (podcast-search-task-001 §Open Points item 1).
+        compose.onNodeWithText("Ho-Ho-Homegrown Hits").performClick()
         compose.waitForIdle()
-        check(opened.isEmpty()) { "A podcast row opened $opened" }
+        assertEquals(listOf(Page.Podcast("s1", null, PodcastSearchCase.SHOW), Page.Podcast("s1", "e1", "Ho-Ho-Homegrown Hits")),
+            opened)
+    }
+
+    /**
+     * R-PODSEARCH-1 item 7: on a narrow phone, the six scopes are one row that scrolls sideways. A selection moves
+     * Podcasts into view with its complete label.
+     */
+    @Config(qualifiers = "w320dp-h800dp")
+    @Test fun theScopeRowMovesPodcastsIntoView() = search(HttpResult(200, PodcastSearchCase.body)) { _ ->
+        await("the tab Podcasts") { shows("Podcasts 2+") }
+        val width = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
+        // The bounds before the clip of the row.
+        fun podcasts() = compose.onNodeWithText("Podcasts 2+").fetchSemanticsNode().let { Rect(it.positionInRoot, it.size.toSize()) }
+        check(podcasts().right > width) { "Podcasts is in view before the selection: ${podcasts()} in $width" }
+        compose.onNodeWithText("All").assertExists()
+        check(compose.onNodeWithText("All").fetchSemanticsNode().boundsInRoot.left >= 0f) { "The row does not start at All" }
+        compose.onNodeWithText("Podcasts 2+").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        val bounds = podcasts()
+        check(bounds.left >= 0f && bounds.right <= width) { "Podcasts is not in view: $bounds in $width" }
+        val text = compose.onNodeWithText("Podcasts 2+", useUnmergedTree = true).fetchSemanticsNode()
+        val textBounds = Rect(text.positionInRoot, text.size.toSize())
+        check(textBounds.left >= bounds.left && textBounds.right <= bounds.right) { "The label is outside its segment" }
+        val layouts = mutableListOf<TextLayoutResult>()
+        text.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        check(layouts.single().let { !it.hasVisualOverflow && it.lineCount == 1 }) { "The label of Podcasts is cut" }
+        compose.onNodeWithText("Podcasts 2+").assertIsSelected()
     }
 
     @Test fun a404ShowsNoPodcastTabAndNoSection() = search(HttpResult(404, ByteArray(0))) { _ ->

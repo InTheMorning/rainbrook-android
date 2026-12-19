@@ -267,7 +267,8 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     else if (part.hasMore) stringResource(R.string.scope_count_more, title, count)
                     else pluralStringResource(R.plurals.scope_count, count, title, count)
                 }
-            }, onSelect = { scopeChanged = true; selected = it }, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
+            }, onSelect = { scopeChanged = true; selected = it }, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
+                fitLabels = true)
             Box(Modifier.fillMaxWidth().height(4.dp)) {
                 if (typingDelay || shown.any { it.state == ListState.Loading }) {
                     val searchLabel = stringResource(R.string.search_field)

@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `3307be602dbfe58ae6c372bbf34fbc69e1df28d7`.
+  The binding is at musicindex-lib `b32b41419cecf19cebe762eae945c4df4c1d6304`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -183,8 +183,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - In **All**, Search shows `LibraryView.lists.search` first when it has rows (ADR 0013 R-NAV-14 item 2).
   `SearchModel` sends the text to `LibraryContent`. The binding selects the Library rows.
 - Search shows the `SearchList` view of the binding (musicindex ADR 0125 R-API-2).
-  The binding gives the scope **Podcasts** and its section in **All** (musicindex ADR 0149). `SearchModel` turns the
-  scope off, because the crate has no page in the group podcast (`docs/tasks/podcast-search-task-001.md`).
+  The binding gives the scope **Podcasts** and its section in **All** (musicindex ADR 0149). A show row and an episode
+  row open `Page.Podcast`, and `rowTargetPageOpen` of the binding gives its open event in the group podcast
+  (R-PODSEARCH-1 item 5). The scope row scrolls sideways, each segment has the width of its label, and the row moves
+  the selected segment into view (R-PODSEARCH-1 item 7, `Tray` with `fitLabels`).
   `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list, artist browse list, recent
   tracks list and artist names list.
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.

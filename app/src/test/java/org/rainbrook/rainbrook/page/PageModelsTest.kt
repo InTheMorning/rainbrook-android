@@ -56,6 +56,46 @@ class PageModelsTest {
         }
     }
 
+    /** musicindex ADR 0149 R-PODSEARCH-1 item 5: a show page and an episode page read the group podcast. */
+    @Test fun podcastPagesReadThePodcastGroup() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val cases = org.json.JSONObject(java.io.File(requireNotNull(System.getProperty("musicindex.feedPageCases"))).readText())
+            .getJSONArray("cases")
+        val steps = (0 until cases.length()).map { cases.getJSONObject(it) }
+            .single { it.getString("name") == "episode-page-reads-the-podcast-group" }.getJSONArray("steps")
+        val urls = mutableListOf<String>()
+        val holder = PageModels({ url, _, _ ->
+            urls.add(url)
+            val step = if (url.contains("/tracks/")) 2 else 1
+            HttpResult(200, steps.getJSONObject(step).getJSONObject("event").getJSONObject("body").toString().toByteArray())
+        }, MutableStateFlow(nodeOptions(200u, "{}".toByteArray())), MutableStateFlow(""), { false },
+            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val store = ViewModelStore()
+        store.put("pages", holder)
+        try {
+            val show = holder.model(Page.Podcast("s", null, "Show title"))
+            runCurrent()
+            assertTrue(urls.isNotEmpty())
+            assertTrue(urls.toString(), urls.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+            assertTrue(show.views.value.canPlay)
+            urls.clear()
+            val episode = holder.model(Page.Podcast("s", "e", "Episode one"))
+            runCurrent()
+            assertTrue(urls.toString(), urls.isNotEmpty() && urls.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+            assertEquals(listOf("Episode one"), episode.views.value.rows.map { it.title })
+            // The crate counts episodes on a page of the group podcast.
+            assertEquals("1 episode, 10 min", episode.views.value.footer?.total)
+            assertEquals("1 episode, 10 min", show.views.value.footer?.total)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun holdsOpenPagesAndDefersNewBackgroundPages() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

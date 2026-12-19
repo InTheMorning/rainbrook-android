@@ -16,8 +16,7 @@ import org.rainbrook.rainbrook.search.ListRunner
 import uniffi.musicindex_ffi.*
 
 class FeedPageModel(
-    kind: FeedPageKind,
-    feedGuid: String,
+    private val open: FeedPageEvent.Open,
     http: ListHttp,
     options: StateFlow<NodeOptions?>,
     clock: () -> Long,
@@ -26,7 +25,10 @@ class FeedPageModel(
     io: CoroutineDispatcher,
     initiallyPaused: Boolean = false,
 ) : OpenPage {
-    private val open = FeedPageEvent.Open(kind, feedGuid, null)
+    constructor(kind: FeedPageKind, feedGuid: String, http: ListHttp, options: StateFlow<NodeOptions?>, clock: () -> Long,
+        scope: CoroutineScope, events: CoroutineDispatcher, io: CoroutineDispatcher, initiallyPaused: Boolean = false) :
+        this(FeedPageEvent.Open(kind, feedGuid, null), http, options, clock, scope, events, io, initiallyPaused)
+
     private val runner = ListRunner(FeedPageBinding(FeedPage("https://api.musicindex.org")),
         http, clock, scope, events, io)
     val views = runner.views

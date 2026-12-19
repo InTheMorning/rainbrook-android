@@ -67,8 +67,6 @@ Visual (a person): the visual check of ADR 0149. It is open until the scope is o
 
 ## Open Points
 
-1. Operator choice by the orchestrator on 2026-12-18: `SearchListOptions.podcasts` is `false` in the app, so a
-   person sees no row that opens nothing. The crate has no page in the group podcast: `FeedPageEvent.Open` has no
-   medium group. The orchestrator sent that change to musicindex-lib. After it, the app turns the option on, sends
-   `Show` and `Episode` to the page, and adds the tap test and the screenshots.
-2. The F-Droid build reads musicindex-lib from its remote. The release needs `69a9ce4` pushed.
+1. Closed: musicindex-lib 3307be6 gives the page in the group podcast. The app turns the option on in
+   `docs/tasks/podcast-search-task-002.md`.
+2. The F-Droid build reads musicindex-lib from its remote. The release needs the pinned revision pushed.

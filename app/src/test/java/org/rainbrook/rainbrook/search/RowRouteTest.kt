@@ -12,6 +12,8 @@ class RowRouteTest {
         assertEquals(Page.Curator("f", "name"), SearchListRowTarget.Curator("f", "name").page())
         assertEquals(Page.ArtistPublisher("f", "name"), SearchListRowTarget.ArtistPublisher("f", "name").page())
         assertEquals(Page.ArtistName("k", "name"), SearchListRowTarget.ArtistName("k", "name").page())
+        assertEquals(Page.Podcast("f", null, "show"), SearchListRowTarget.Show("f", "show").page())
+        assertEquals(Page.Podcast("f", "t", "episode"), SearchListRowTarget.Episode("f", "t", "episode").page())
     }
     @Test fun searchTargetSubmitsQueryWithoutPage() {
         val target = SearchListRowTarget.Search("Late Rain")

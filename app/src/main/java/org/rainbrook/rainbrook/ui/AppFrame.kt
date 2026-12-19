@@ -222,6 +222,14 @@ fun AppFrame(
                                 { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext, rowModel::playlist,
                                 (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) }, search, boosts)
                         }
+                        // musicindex ADR 0149 R-PODSEARCH-1 item 5. A show has no Download and no Auto-boost override.
+                        is Page.Podcast -> {
+                            val model = pageModels.model(page)
+                            val view by model.views.collectAsState()
+                            FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
+                                { nav = nav.push(it) }, playQueue, libraryContent, null, upNext, rowModel::playlist,
+                                null, search, boosts)
+                        }
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
                             onBack, { nav = nav.push(it) }, search, libraryContent, playQueue, upNext,
                             pageModels::publisherPlayItems)

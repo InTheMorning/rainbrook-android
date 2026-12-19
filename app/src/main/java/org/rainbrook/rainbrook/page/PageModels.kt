@@ -21,7 +21,9 @@ import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.ArtistRelease
 import uniffi.musicindex_ffi.FeedPageItem
+import uniffi.musicindex_ffi.FeedPageEvent
 import uniffi.musicindex_ffi.FeedPageKind
+import uniffi.musicindex_ffi.rowTargetPageOpen
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.RecentFeedRow
 import uniffi.musicindex_ffi.artistPlayItems
@@ -65,14 +67,16 @@ class PageModels(
     init { lifecycle.addObserver(observer) }
 
     fun model(page: Page): FeedPageModel = models.getOrPut(page) {
-        val (kind, guid) = when (page) {
-            is Page.Release -> FeedPageKind.RELEASE to page.feedGuid
-            is Page.ArtistPublisher -> FeedPageKind.ARTIST_PUBLISHER to page.feedGuid
-            is Page.Curator -> FeedPageKind.CURATOR to page.feedGuid
-            is Page.Playlist -> FeedPageKind.PUBLIC_PLAYLIST to page.feedGuid
-            else -> error("This page has no feed model")
-        }
-        FeedPageModel(kind, guid, http, options, clock, viewModelScope, events, io,
+        val open = when (page) {
+            is Page.Release -> FeedPageEvent.Open(FeedPageKind.RELEASE, page.feedGuid, null)
+            // musicindex ADR 0149 R-PODSEARCH-1 item 5: the crate gives the kind, the track and the group podcast.
+            is Page.Podcast -> rowTargetPageOpen(page.target) as? FeedPageEvent.Open
+            is Page.ArtistPublisher -> FeedPageEvent.Open(FeedPageKind.ARTIST_PUBLISHER, page.feedGuid, null)
+            is Page.Curator -> FeedPageEvent.Open(FeedPageKind.CURATOR, page.feedGuid, null)
+            is Page.Playlist -> FeedPageEvent.Open(FeedPageKind.PUBLIC_PLAYLIST, page.feedGuid, null)
+            else -> null
+        } ?: error("This page has no feed model")
+        FeedPageModel(open, http, options, clock, viewModelScope, events, io,
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     } as FeedPageModel
 

@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +32,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 
+/**
+ * The segmented tray of musicindex ADR 0051 R-SEG-1 and R-SELECT-1. The segments have equal widths when each label
+ * fits. With [fitLabels], a row that does not fit gives each segment the width of its own label, scrolls sideways and
+ * moves the selected segment into view (musicindex ADR 0149 R-PODSEARCH-1 item 7).
+ */
 @Composable
 fun <T> Tray(
     segments: List<T>,
@@ -39,6 +45,7 @@ fun <T> Tray(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     accessibilityLabel: @Composable (T) -> String = label,
+    fitLabels: Boolean = false,
 ) {
     if (segments.isEmpty()) return
     val labels = segments.map { label(it) }
@@ -47,17 +54,35 @@ fun <T> Tray(
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = MaterialTheme.typography.bodyMedium
-    val labelWidth = with(density) {
-        labels.maxOf { measurer.measure(AnnotatedString(it), style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1).size.width }.toDp()
+    val labelWidths = with(density) {
+        labels.map { measurer.measure(AnnotatedString(it), style.copy(fontWeight = FontWeight.SemiBold), maxLines = 1).size.width.toDp() }
     }
+    val labelWidth = labelWidths.max()
+    val scroll = rememberScrollState()
     val shape = RoundedCornerShape(SuiteShapes.segmentRadius)
     val highlight = SuiteColors.value("selected-highlight", dark)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val available = (maxWidth - SuiteShapes.trackSpace * 2) / segments.size
         val padding = if (available >= labelWidth + SuiteShapes.labelSpace * 2) SuiteShapes.labelSpace
             else SuiteShapes.minimumLabelSpace
-        val width = maxOf(available, labelWidth + padding * 2)
-        Row(Modifier.horizontalScroll(rememberScrollState())
+        val own = labelWidths.map { it + SuiteShapes.labelSpace * 2 }
+        val widths = if (fitLabels && own.reduce { a, b -> a + b } > maxWidth - SuiteShapes.trackSpace * 2) own
+            else List(segments.size) { maxOf(available, labelWidth + padding * 2) }
+        val selectedIndex = segments.indexOf(selected)
+        LaunchedEffect(selectedIndex, widths) {
+            if (!fitLabels || selectedIndex < 0) return@LaunchedEffect
+            with(density) {
+                val start = (SuiteShapes.trackSpace + widths.take(selectedIndex).fold(0.dp) { a, b -> a + b }).roundToPx()
+                val end = start + widths[selectedIndex].roundToPx() + SuiteShapes.trackSpace.roundToPx()
+                val viewport = scroll.viewportSize
+                when {
+                    start - SuiteShapes.trackSpace.roundToPx() < scroll.value ->
+                        scroll.animateScrollTo(start - SuiteShapes.trackSpace.roundToPx())
+                    end > scroll.value + viewport -> scroll.animateScrollTo(end - viewport)
+                }
+            }
+        }
+        Row(Modifier.horizontalScroll(scroll)
             .clip(RoundedCornerShape(SuiteShapes.trackRadius))
             .background(SuiteColors.value("fill-soft", dark))
             .padding(SuiteShapes.trackSpace)
@@ -74,12 +99,12 @@ fun <T> Tray(
                     }
                     .border(1.dp, SuiteColors.value("selected-edge", dark), shape)
                     else Modifier
-                Box(Modifier.width(width).heightIn(min = 48.dp).clip(shape).then(fill)
+                Box(Modifier.width(widths[index]).heightIn(min = 48.dp).clip(shape).then(fill)
                     .selectable(selected = active, role = Role.Tab, onClick = { onSelect(segment) })
                     .semantics {
                         contentDescription = spoken[index]
                         collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
-                    }.padding(horizontal = padding), contentAlignment = Alignment.Center) {
+                    }.padding(horizontal = if (widths === own) SuiteShapes.labelSpace else padding), contentAlignment = Alignment.Center) {
                     Text(labels[index], maxLines = 1, style = style,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
