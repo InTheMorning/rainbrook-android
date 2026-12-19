@@ -221,6 +221,21 @@
     <string name="amount">Amount</string>
     <string name="message">Message</string>
     <string name="payments">Payments</string>
+    <string name="boost_history">Boost history</string>
+    <string name="boost_history_empty">No boosts yet.</string>
+    <string name="boost_history_auto">Auto</string>
+    <string name="boost_history_manual">Manual</string>
+    <string name="boost_history_recipient">Recipient</string>
+    <string name="boost_history_keysend">Keysend</string>
+    <string name="boost_history_lightning_address">Lightning address</string>
+    <string name="boost_history_lightning_address_path">Lightning address, %1$s</string>
+    <plurals name="boost_history_attempts">
+        <item quantity="one">%1$d attempt</item>
+        <item quantity="other">%1$d attempts</item>
+    </plurals>
+    <string name="boost_history_open">Open</string>
+    <string name="boost_history_closed">Closed</string>
+    <string name="retry">Retry</string>
     <string name="auto_boost_settings">Auto-boost settings</string>
     <string name="fee">fee</string>
     <string name="copy">Copy</string>

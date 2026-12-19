@@ -10,11 +10,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.*
 import androidx.compose.ui.semantics.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.boost.retryableHistoryEntry
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -80,14 +82,65 @@ class ManualBoostSemanticsTest {
         for (wallet in listOf(false, true)) {
             val model = org.rainbrook.rainbrook.boost.BoostSettingsModel(org.rainbrook.rainbrook.boost.FakeSettings(),
                 org.rainbrook.rainbrook.boost.FakeLimit(), org.rainbrook.rainbrook.boost.FakeOverrides())
-            withContent({ BoostsScreen(model, wallet, {}, {}, {}) }) { nodes ->
+            withContent({ BoostsScreen(model, wallet, {}, {}, {}, {}) }) { nodes ->
                 val field = nodes().single { node -> node.config.contains(SemanticsProperties.EditableText) &&
                     node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Boost message" } }
                 assertEquals(!wallet, field.config.contains(SemanticsProperties.Disabled))
                 assertEquals(wallet, field.config.contains(SemanticsActions.SetText))
+                val history = requireNotNull(nodes().withText("Boost history"))
+                assertEquals(!wallet, history.config.contains(SemanticsProperties.Disabled))
             }
         }
     }
+
+    @Test fun historyWithNoEntriesShowsEmptyText() {
+        withContent({ BoostHistoryList(emptyList(), emptySet(), {}) }) { nodes ->
+            assertNotNull(nodes().withText("No boosts yet."))
+        }
+    }
+
+    @Test fun historyRowMergesItsResultAndOpensThePaymentParts() {
+        val entry = retryableHistoryEntry()
+        var retried: String? = null
+        withContent({ BoostHistoryList(listOf(entry), emptySet(), { retried = it }) }) { nodes ->
+            val row = requireNotNull(nodes().withText(entry.title))
+            assertTrue(row.config[SemanticsProperties.Text].any { it.text == boostHistoryResultWords(entry) })
+            assertEquals("Closed", row.config[SemanticsProperties.StateDescription])
+            assertNull(nodes().withText("Retry"))
+            assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals("Open", nodes().withText(entry.title)!!.config[SemanticsProperties.StateDescription])
+            assertNotNull(nodes().withText(entry.parts.single().name!!))
+            val retry = requireNotNull(nodes().withText("Retry"))
+            assertEquals(Role.Button, retry.config[SemanticsProperties.Role])
+            assertFalse(retry.config.contains(SemanticsProperties.Disabled))
+            val density = org.robolectric.RuntimeEnvironment.getApplication().resources.displayMetrics.density
+            assertTrue(retry.touchBoundsInRoot.height >= 48 * density - 0.5f)
+            assertTrue(retry.touchBoundsInRoot.width >= 48 * density - 0.5f)
+            assertTrue(retry.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(entry.id, retried)
+        }
+    }
+
+    @Test fun closedHistoryOpensTheNewEntryAndDisablesRetryDuringPayment() {
+        val entry = retryableHistoryEntry()
+        val opened = mutableStateOf<String?>(null)
+        withContent({
+            BoostHistoryList(listOf(entry), setOf(entry.id), { error("Retry already in progress") },
+                openedEntryId = opened.value, closedRow = true)
+        }) { nodes ->
+            assertNotNull(nodes().withText("Boost history"))
+            assertNull(nodes().withText(entry.title))
+            opened.value = entry.id
+            assertNotNull(nodes().withText("Boost history"))
+            assertEquals("Open", nodes().withText(entry.title)!!.config[SemanticsProperties.StateDescription])
+            assertNotNull(nodes().withText(entry.parts.single().name!!))
+            val retry = requireNotNull(nodes().withText("Retry"))
+            assertTrue(retry.config.contains(SemanticsProperties.Disabled))
+        }
+    }
+
+    private fun List<SemanticsNode>.withText(text: String): SemanticsNode? =
+        singleOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
 
     private fun withContent(content: @Composable () -> Unit, check: (() -> List<SemanticsNode>) -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible().windowFocusChanged(true)

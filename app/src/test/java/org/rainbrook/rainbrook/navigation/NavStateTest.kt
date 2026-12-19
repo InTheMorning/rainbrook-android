@@ -186,4 +186,12 @@ class NavStateTest {
         assertEquals(state, NavState.decode(state.encode()))
         assertEquals(Page.Boosts, SettingsRows.rows[SettingsRows.rows.indexOf(Page.Wallet) + 1])
     }
+
+    @Test fun boostHistoryRestoresWithItsRouteKey() {
+        val boosts = NavState().select(Destination.Settings).state.push(Page.Boosts)
+        val history = boosts.push(Page.BoostHistory)
+        assertTrue("boostHistory" in history.encode())
+        assertEquals(history, NavState.decode(history.encode()))
+        assertEquals(boosts, NavState.decode(history.encode()).back().state)
+    }
 }

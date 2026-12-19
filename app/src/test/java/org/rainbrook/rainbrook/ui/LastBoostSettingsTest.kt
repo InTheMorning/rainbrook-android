@@ -34,7 +34,7 @@ class LastBoostSettingsTest {
         try {
             activity.setContent {
                 MaterialTheme {
-                    BoostsScreen(model, true, {}, {}, {}, status)
+                    BoostsScreen(model, true, {}, {}, {}, {}, status)
                 }
             }
             val root = activity.window.decorView

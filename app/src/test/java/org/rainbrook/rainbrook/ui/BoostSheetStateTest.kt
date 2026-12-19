@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.ui
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
+import org.rainbrook.rainbrook.boost.ManualBoostOutcome
 import uniffi.musicindex_ffi.*
 
 class BoostSheetStateTest {
@@ -16,7 +17,7 @@ class BoostSheetStateTest {
             state.amountText = text
             assertNull(boostParseAmount(text))
             assertEquals(boostAmountRangeText(), state.amountError)
-            state.send { _, _, _ -> fail("Invalid amount sent"); "" }
+            state.send { _, _, _ -> error("Invalid amount sent") }
             assertFalse(state.canSend)
         }
         val long = "message ".repeat(1000)
@@ -24,7 +25,7 @@ class BoostSheetStateTest {
         assertEquals(boostCutMessage(long), state.message)
         state.amountText = "100"
         assertNull(state.amountError)
-        val answer = CompletableDeferred<String>()
+        val answer = CompletableDeferred<ManualBoostOutcome>()
         var sends = 0
         val sending = launch(start = CoroutineStart.UNDISPATCHED) {
             state.send { t, amount, message ->
@@ -36,15 +37,16 @@ class BoostSheetStateTest {
             }
         }
         assertTrue(state.sending)
-        state.send { _, _, _ -> sends++; "second" }
+        state.send { _, _, _ -> error("Send already in progress") }
         assertEquals(1, sends)
         assertEquals(org.rainbrook.rainbrook.R.string.boost_override_cancel, state.closeLabel)
-        answer.complete("Paid")
+        answer.complete(ManualBoostOutcome("Paid", "boost-id"))
         sending.join()
         assertFalse(state.sending)
         assertEquals("Paid", state.result)
+        assertEquals("boost-id", state.entryId)
         assertEquals(org.rainbrook.rainbrook.R.string.close, state.closeLabel)
-        state.send { _, _, _ -> sends++; "third" }
+        state.send { _, _, _ -> error("Send already complete") }
         assertEquals(1, sends)
     }
 

@@ -30,7 +30,7 @@ import uniffi.musicindex_ffi.boostSettingsConstants
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BoostPage(@StringRes title: Int, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun BoostPage(@StringRes title: Int, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(title = { Text(stringResource(title)) }, navigationIcon = {
@@ -90,7 +90,15 @@ private fun BoostSwitch(@StringRes label: Int, checked: Boolean, enabled: Boolea
 }
 
 @Composable
-fun BoostsScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Unit, onWallet: () -> Unit, onAutoBoost: () -> Unit, lastBoost: String? = null) {
+fun BoostsScreen(
+    model: BoostSettingsModel,
+    connected: Boolean,
+    onBack: () -> Unit,
+    onWallet: () -> Unit,
+    onAutoBoost: () -> Unit,
+    onHistory: () -> Unit,
+    lastBoost: String? = null,
+) {
     val state by model.state.collectAsState()
     BoostPage(R.string.boosts, onBack) {
         if (!connected) {
@@ -113,6 +121,12 @@ fun BoostsScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Un
         if (lastBoost != null) {
             BoostHeading(R.string.last_boost)
             Text(lastBoost)
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(enabled = connected, role = Role.Button, onClick = onHistory),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.boost_history), Modifier.weight(1f), color = rowColor)
+            Icon(painterResource(R.drawable.chevron_right_default), null, tint = rowColor)
         }
     }
 }

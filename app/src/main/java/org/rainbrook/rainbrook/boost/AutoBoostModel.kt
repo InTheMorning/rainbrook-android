@@ -1,12 +1,15 @@
 package org.rainbrook.rainbrook.boost
 
 import android.util.Log
+import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.rainbrook.rainbrook.player.AudioClock
 import uniffi.musicindex_ffi.*
+
+data class ManualBoostOutcome(val text: String, val entryId: String?)
 
 /** The activity and the service use this model on the main thread. */
 class AutoBoostModel(
@@ -22,6 +25,12 @@ class AutoBoostModel(
     private val stationName: () -> String? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     readFeedTitle: suspend (String) -> String? = { null },
+    history: BoostHistoryStorage = object : BoostHistoryStorage {
+        override fun read(): List<BoostHistoryEntry> = emptyList()
+        override fun write(entries: List<BoostHistoryEntry>) = Unit
+    },
+    private val retryDelaysMs: List<Long> = listOf(60_000, 600_000),
+    private val now: () -> Long = { Instant.now().epochSecond },
 ) {
     private var playing = PlayingShowSource()
     private var keptShowTitle: String? = null
@@ -47,6 +56,11 @@ class AutoBoostModel(
         private set
     private val mutableManualTarget = MutableStateFlow<ManualBoostTarget?>(null)
     val manualTarget = mutableManualTarget.asStateFlow()
+    private val historyStore = history
+    private val mutableHistory = MutableStateFlow(historyStore.read())
+    val history = mutableHistory.asStateFlow()
+    private val mutableRetrying = MutableStateFlow(emptySet<String>())
+    val retrying = mutableRetrying.asStateFlow()
 
     fun manualPreview(target: ManualBoostTarget?, amountSats: Long): ManualBoostPreview =
         when (val decision = boostDecideManual(amountSats, target, pairing)) {
@@ -83,29 +97,125 @@ class AutoBoostModel(
         scope.launch { block() }
     }
 
-    suspend fun sendManualBoost(target: ManualBoostTarget?, amountSats: Long, message: String): String {
+    suspend fun sendManualBoost(target: ManualBoostTarget?, amountSats: Long, message: String): ManualBoostOutcome {
         val decision = boostDecideManual(amountSats, target, pairing)
-        if (decision is BoostDecision.Skip) return boostSkipText(decision.reason) ?: "No boost. No V4V track plays."
+        if (decision is BoostDecision.Skip) {
+            return ManualBoostOutcome(boostSkipText(decision.reason) ?: "No boost. No V4V track plays.", null)
+        }
         decision as BoostDecision.Pay
+        val sender = BoostSender(message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
         reservedSats += amountSats
         logger("Manual boost started: $amountSats sats, ${decision.parts.size} parts")
-        try {
+        val (parts, text) = try {
             val uri = walletText()
-            val text = if (uri == null) boostNoWalletText() else {
-                mutablePulseCount.value += 1
-                val sender = BoostSender(message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
-                val context = context(BoostAction.BOOST, decision.payload)
-                val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amountSats, sender, context), uri)
-                val counts = boostResultSummary(parts)
-                boostSpentSats(counts).takeIf { it > 0 }?.let { limits.record(it) }
-                boostStatusText(counts)
+            if (uri == null) {
+                val text = boostNoWalletText()
+                mutableStatus.value = text
+                return ManualBoostOutcome(text, null)
             }
+            mutablePulseCount.value += 1
+            val context = context(BoostAction.BOOST, decision.payload)
+            val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amountSats, sender, context), uri)
+            val counts = boostResultSummary(parts)
+            boostSpentSats(counts).takeIf { it > 0 }?.let { limits.record(it) }
+            val text = boostStatusText(counts)
             mutableStatus.value = text
-            return text
+            parts to text
         } finally {
             reservedSats -= amountSats
             logger("Manual boost done")
             refresh()
+        }
+        val (title, artist) = when (val paidTarget = checkNotNull(target)) {
+            is ManualBoostTarget.Station -> paidTarget.track.title to paidTarget.track.artist
+            is ManualBoostTarget.OnDemand -> paidTarget.title to paidTarget.artist
+        }
+        val id = addHistoryEntry(BoostEntryKind.MANUAL, title, artist, amountSats, sender.message, parts)
+        return ManualBoostOutcome(text, id)
+    }
+
+    private fun addHistoryEntry(
+        kind: BoostEntryKind,
+        title: String,
+        artist: String?,
+        amountSats: Long,
+        message: String?,
+        parts: List<BoostPartResult>,
+    ): String {
+        val entry = BoostHistoryEntry(UUID.randomUUID().toString().uppercase(), now(), kind, title,
+            artist?.takeIf { it.isNotEmpty() }, amountSats, message, parts)
+        saveHistory(boostHistoryAdd(history.value, entry))
+        if (boostEntryHasRetryableParts(entry)) {
+            scope.launch {
+                for ((index, waitMs) in retryDelaysMs.withIndex()) {
+                    delay(waitMs)
+                    if (!retryEntry(entry.id, index + 1)) break
+                }
+            }
+        }
+        return entry.id
+    }
+
+    private fun saveHistory(entries: List<BoostHistoryEntry>) {
+        mutableHistory.value = entries
+        historyStore.write(entries)
+    }
+
+    suspend fun retry(entryId: String) {
+        retryEntry(entryId, automaticAttempt = null)
+    }
+
+    fun launchRetry(entryId: String) {
+        scope.launch { retry(entryId) }
+    }
+
+    private suspend fun retryEntry(id: String, automaticAttempt: Int?): Boolean {
+        val entry = history.value.firstOrNull { it.id == id } ?: return false
+        if (!boostEntryHasRetryableParts(entry)) return false
+        val attempt = automaticAttempt?.let { "automatic $it" } ?: "manual"
+        if (id in retrying.value) {
+            logger("Boost retry skipped ($attempt). A retry is in progress.")
+            return true
+        }
+        mutableRetrying.value += id
+        try {
+            val amount = boostEntryRetryableSats(entry)
+            if (automaticAttempt != null && entry.kind == BoostEntryKind.AUTO) {
+                val day = limits.today()
+                val limit = spendingLimitRecording(limits.limit(day), reservedSats, day)
+                if (!spendingLimitPermits(limit, amount, day)) {
+                    spendingLimitRemaining(limit, day)?.let { remaining ->
+                        mutableStatus.value = boostSkipText(BoostSkipReason.OverDailyLimit(remaining))
+                        logger("Boost retry stopped ($attempt). The amount exceeds the daily limit.")
+                        return false
+                    }
+                }
+            }
+            reservedSats += amount
+            try {
+                val uri = walletText()
+                if (uri == null) {
+                    mutableStatus.value = boostNoWalletText()
+                    logger("Boost retry stopped ($attempt). There is no wallet.")
+                    return false
+                }
+                logger("Boost retry started ($attempt) for ${boostEntryRetryableCount(entry)} parts and $amount sats.")
+                val newParts = pay(BoostPayer.retry(entry.parts), uri)
+                boostRetrySpentSats(entry.parts, newParts).takeIf { it > 0 }?.let { limits.record(it) }
+                val updated = entry.copy(parts = newParts)
+                saveHistory(boostHistoryUpdate(history.value, updated))
+                val result = boostResultSummary(newParts)
+                mutableStatus.value = boostRetryText(result)
+                if (entry.kind == BoostEntryKind.AUTO) {
+                    heartMark.record(boostResultFailed(result), null, trigger.running()?.id)
+                    refresh()
+                }
+                return boostEntryHasRetryableParts(updated)
+            } finally {
+                reservedSats -= amount
+            }
+        } finally {
+            mutableRetrying.value -= id
         }
     }
 
@@ -202,12 +312,13 @@ class AutoBoostModel(
                 val sender = BoostSender(settings.message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
                 val context = context(BoostAction.AUTO, decision.payload)
                 scope.launch {
-                    try {
+                    val paidParts = try {
                         val uri = walletText()
                         if (uri == null) {
                             mutableStatus.value = boostNoWalletText()
                             heartMark.record(true, playId, trigger.running()?.id)
                             logger("Boost not paid: no wallet")
+                            null
                         } else {
                             mutablePulseCount.value += 1
                             val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amount.sats, sender, context), uri)
@@ -219,10 +330,15 @@ class AutoBoostModel(
                             logger("Boost done: ${result.paidParts} paid, ${result.unknownParts} unknown, ${result.totalParts} total parts")
                             val addresses = parts.filter { it.kind == BoostPartKind.LIGHTNING_ADDRESS }
                             logger("Boost lightning address paths: ${addresses.count { it.path == BoostPaymentPath.KEYSEND }} keysend, ${addresses.count { it.path == BoostPaymentPath.INVOICE }} invoice")
+                            parts
                         }
                     } finally {
                         reservedSats -= amount.sats
                         refresh()
+                    }
+                    val track = completed.track
+                    if (track != null && paidParts != null) {
+                        addHistoryEntry(BoostEntryKind.AUTO, track.title, track.artist, amount.sats, sender.message, paidParts)
                     }
                 }
             }

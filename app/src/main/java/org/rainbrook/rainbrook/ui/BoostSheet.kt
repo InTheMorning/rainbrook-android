@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModel
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.AutoBoostModel
 import org.rainbrook.rainbrook.boost.BoostSettingsModel
+import org.rainbrook.rainbrook.boost.ManualBoostOutcome
 import uniffi.musicindex_ffi.*
 
 class BoostSheetState(
@@ -28,8 +29,9 @@ class BoostSheetState(
         private set
     var sending by mutableStateOf(false)
         private set
-    var result by mutableStateOf<String?>(null)
-        private set
+    private var outcome by mutableStateOf<ManualBoostOutcome?>(null)
+    val result: String? get() = outcome?.text
+    val entryId: String? get() = outcome?.entryId
     val amount: Long? get() = boostParseAmount(amountText)
     val amountError: String? get() = if (amount == null) boostAmountRangeText() else null
     val canSend: Boolean get() = amount != null && !sending && result == null
@@ -37,11 +39,11 @@ class BoostSheetState(
 
     fun editMessage(text: String) { message = boostCutMessage(text) }
 
-    suspend fun send(pay: suspend (ManualBoostTarget, Long, String) -> String) {
+    suspend fun send(pay: suspend (ManualBoostTarget, Long, String) -> ManualBoostOutcome) {
         if (!canSend) return
         val sats = amount ?: return
         sending = true
-        try { result = pay(payTarget, sats, message) } finally { sending = false }
+        try { outcome = pay(payTarget, sats, message) } finally { sending = false }
     }
 }
 
@@ -69,6 +71,8 @@ fun BoostSheet(
     onSend: () -> Unit,
 ) {
     val settingsState by settings.state.collectAsState()
+    val history by model.history.collectAsState()
+    val retrying by model.retrying.collectAsState()
     val preview = model.manualPreview(state.payTarget, state.amount ?: 0)
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
@@ -112,6 +116,7 @@ fun BoostSheet(
             }
             Text(boostAutoBoostFooter())
             BoostRoutes(preview, state.target, state.amount ?: 0)
+            BoostHistoryList(history, retrying, model::launchRetry, openedEntryId = state.entryId, closedRow = true)
         }
     }
 }

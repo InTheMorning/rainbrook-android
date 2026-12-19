@@ -55,6 +55,12 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   After each payment, `SpendingLimitStore` records the spent sats of the lib function `boostSpentSats`.
 
   The heart pulses at each send and shows the lib error mark. Boosts shows **Last boost** (Rainbrook ADR 0048 item 27.3).
+
+  Each paid boost adds an entry to the boost history of the lib. `BoostHistoryStore` keeps `boost-history.json` in
+  `noBackupFilesDir` and keeps a file that the lib cannot read as `boost-history.json.unreadable-<seconds>`. An entry
+  with a retryable part gets automatic retries after 60 and 600 seconds, and an open entry has **Retry** (Rainbrook ADR
+  0047 §The retry and §The history). The Boosts screen has **Boost history**. The boost sheet has a closed
+  **Boost history** row, and after **Send** it opens the new entry (ADR 0048 items 54, 57 and 58).
   The on-demand value read is slice 4 part 4.
 
   The heart and the mini player **Boost** button open the station boost sheet with a wallet and a manual target.

@@ -156,7 +156,7 @@ class AccessibilityAuditTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val model = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
         var case by mutableStateOf<Pair<Boolean, String?>>(false to null)
-        content { BoostsScreen(model, case.first, {}, {}, {}, case.second) }
+        content { BoostsScreen(model, case.first, {}, {}, {}, {}, case.second) }
         for (wallet in listOf(false, true)) for (status in listOf(null, "Payment failed")) {
             case = wallet to status
             audit("Boosts wallet=$wallet lastBoost=$status")

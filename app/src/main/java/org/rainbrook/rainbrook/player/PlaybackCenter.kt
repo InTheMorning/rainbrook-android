@@ -57,7 +57,8 @@ object PlaybackCenter {
             logger = ::log,
             walletText = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallet.read().uri } },
             pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name },
-            readFeedTitle = feedTitleReader())
+            readFeedTitle = feedTitleReader(),
+            history = BoostHistoryStore(context.applicationContext.noBackupFilesDir))
         settings = QueueSettingsStore(context.applicationContext)
         lastSource = lastSourceRead(read("last-source.json"))
         queueState.value = model.view()

@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.boost
 
 import java.io.File
 import kotlinx.coroutines.*
+import kotlinx.coroutines.test.runTest
 import java.util.concurrent.Executor
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -10,6 +11,24 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.rainbrook.rainbrook.player.AudioClock
 import uniffi.musicindex_ffi.*
+
+internal fun retryableHistoryPart() = BoostPartResult(
+    "Example recipient", BoostPartKind.KEYSEND, 100_000, BoostPaymentResult.FAILED,
+    BoostFailure.NotSent, BoostRetryPayment.Keysend("02" + "11".repeat(32), 100_000, emptyList()),
+    1, BoostPaymentPath.KEYSEND,
+)
+
+internal fun retryableHistoryEntry() = BoostHistoryEntry(
+    "C7435EC2-2FDD-4E9A-A59F-4A0A077C333B", 1_761_000_000, BoostEntryKind.MANUAL, "Example song", "Example artist",
+    100, "Example message", listOf(retryableHistoryPart()),
+)
+
+private class FakeHistory(var entries: List<BoostHistoryEntry> = emptyList()) : BoostHistoryStorage {
+    override fun read() = entries
+    override fun write(entries: List<BoostHistoryEntry>) {
+        this.entries = entries
+    }
+}
 
 class AutoBoostModelTest {
     @get:Rule val folder = TemporaryFolder(File("build").apply { mkdirs() })
@@ -141,9 +160,11 @@ class AutoBoostModelTest {
         val answer = CompletableDeferred<List<BoostPartResult>>()
         val parts = listOf(BoostPartResult(null, BoostPartKind.KEYSEND, 100_000,
             BoostPaymentResult.CONFIRMED, null, null, 1, BoostPaymentPath.KEYSEND))
+        val history = FakeHistory()
         var calls = 0
         val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
-            scope = CoroutineScope(Dispatchers.Unconfined), walletText = { "wallet" }, pay = { payer, uri ->
+            scope = CoroutineScope(Dispatchers.Unconfined), walletText = { "wallet" }, history = history,
+            now = { 123L }, pay = { payer, uri ->
                 calls++
                 assertEquals("wallet", uri)
                 val effect = payer.start() as BoostPayerEffect.Pay
@@ -163,8 +184,15 @@ class AutoBoostModelTest {
         assertEquals(100L, model.reservedSats)
         assertEquals(1, calls)
         answer.complete(parts)
-        assertEquals(boostStatusText(boostResultSummary(parts)), sent.await())
-        assertEquals(sent.await(), model.status.value)
+        val outcome = sent.await()
+        val entry = model.history.value.single()
+        assertEquals(boostStatusText(boostResultSummary(parts)), outcome.text)
+        assertEquals(outcome.text, model.status.value)
+        assertEquals(entry.id, outcome.entryId)
+        assertEquals(entry.copy(dateSeconds = 123L, kind = BoostEntryKind.MANUAL, title = "Song", artist = "Artist",
+            amountSats = 100, message = "sheet message", parts = parts), entry)
+        assertEquals(listOf(entry), history.entries)
+        assertEquals(history.entries, boostReadHistory(requireNotNull(boostWriteHistory(history.entries))).entries)
         assertEquals(boostSpentSats(boostResultSummary(parts)), limits.spent)
         assertEquals(0L, model.reservedSats)
     }
@@ -179,27 +207,141 @@ class AutoBoostModelTest {
         val sheet = org.rainbrook.rainbrook.ui.BoostSheetState(target, "100", payTarget = model.pinnedManualTarget(target))
         for (i in 1..9) model.payload(payload("block$i"))
         val skip = boostDecideManual(100, target, BoostPairing()) as BoostDecision.Skip
-        assertEquals(boostSkipText(skip.reason) ?: "No boost. No V4V track plays.", model.sendManualBoost(target, 100, ""))
+        assertEquals(ManualBoostOutcome(boostSkipText(skip.reason) ?: "No boost. No V4V track plays.", null),
+            model.sendManualBoost(target, 100, ""))
         assertEquals(0, calls)
         sheet.send(model::sendManualBoost)
         assertEquals(1, calls)
+        assertEquals(model.history.value.single().id, sheet.entryId)
         assertEquals(target, sheet.target)
         assertFalse(model.manualPreview(sheet.payTarget, 100).shares.isEmpty())
     }
 
     @Test fun manualSkipAndMissingWalletPayNothing() = runBlocking {
         var calls = 0
+        val history = FakeHistory()
         val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
-            scope = CoroutineScope(Dispatchers.Unconfined), pay = { _, _ -> calls++; emptyList() })
+            scope = CoroutineScope(Dispatchers.Unconfined), history = history, pay = { _, _ -> calls++; emptyList() })
         val decision = boostDecideManual(100, null, BoostPairing()) as BoostDecision.Skip
-        assertEquals(boostSkipText(decision.reason) ?: "No boost. No V4V track plays.", model.sendManualBoost(null, 100, ""))
+        assertEquals(ManualBoostOutcome(boostSkipText(decision.reason) ?: "No boost. No V4V track plays.", null),
+            model.sendManualBoost(null, 100, ""))
         model.payload(payload())
         model.selectedTrack(track(), false)
-        assertEquals(boostNoWalletText(), model.sendManualBoost(model.manualTarget.value, 100, ""))
+        assertEquals(ManualBoostOutcome(boostNoWalletText(), null), model.sendManualBoost(model.manualTarget.value, 100, ""))
         assertEquals(boostNoWalletText(), model.status.value)
+        assertTrue(model.history.value.isEmpty())
+        assertTrue(history.entries.isEmpty())
         assertEquals(0, calls)
         assertEquals(0L, limits.spent)
         assertEquals(0L, model.reservedSats)
+    }
+
+    @Test fun autoBoostAddsHistoryAfterPaymentAndSkipsAddNothing() = runTest {
+        val history = FakeHistory()
+        val parts = listOf(retryableHistoryPart().copy(result = BoostPaymentResult.CONFIRMED, failure = null, retry = null))
+        var calls = 0
+        settings.message = "Auto message"
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store,
+            logger = {}, walletText = { "wallet" }, scope = this, history = history,
+            pay = { _, _ -> calls++; parts })
+        model.payload(payload())
+        start(model)
+        now += 1_000
+        complete(model)
+        testScheduler.runCurrent()
+        assertTrue(model.newestDecision is BoostDecision.Skip)
+        assertEquals(0, calls)
+        assertTrue(model.history.value.isEmpty())
+
+        model.sessionEnded()
+        model.payload(payload())
+        start(model)
+        now += 10_000
+        complete(model)
+        testScheduler.runCurrent()
+        assertEquals(1, calls)
+        val entry = model.history.value.single()
+        assertEquals(entry.copy(kind = BoostEntryKind.AUTO, title = "Song", artist = "Artist",
+            amountSats = settings.amountSats, message = settings.message, parts = parts), entry)
+        assertEquals(listOf(entry), history.entries)
+    }
+
+    @Test fun retryReservesAndPaysOnceThenUpdatesTheSameEntry() = runTest {
+        val entry = retryableHistoryEntry()
+        val history = FakeHistory(listOf(entry))
+        val answer = CompletableDeferred<Unit>()
+        val expectedPay = BoostPayer.retry(entry.parts).use { it.start() }
+        var calls = 0
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, logger = {},
+            scope = this, history = history, walletText = { "wallet" }, pay = { payer, _ ->
+                calls++
+                assertEquals(expectedPay, payer.start())
+                answer.await()
+                (payer.step(BoostPayerInput.WalletAnswered(listOf(NwcPaymentOutcome.Paid))) as BoostPayerEffect.Finished).parts
+            })
+        assertEquals(listOf(entry), model.history.value)
+        val retry = launch { model.retry(entry.id) }
+        testScheduler.runCurrent()
+        assertEquals(setOf(entry.id), model.retrying.value)
+        assertEquals(boostEntryRetryableSats(entry), model.reservedSats)
+        model.retry(entry.id)
+        assertEquals(1, calls)
+        answer.complete(Unit)
+        retry.join()
+
+        val updated = model.history.value.single()
+        assertEquals(entry.copy(parts = updated.parts), updated)
+        assertEquals(BoostPaymentResult.CONFIRMED, updated.parts.single().result)
+        assertEquals(2L, updated.parts.single().attempts)
+        assertEquals(listOf(updated), history.entries)
+        assertEquals(boostRetrySpentSats(entry.parts, updated.parts), limits.spent)
+        assertEquals(boostRetryText(boostResultSummary(updated.parts)), model.status.value)
+        assertEquals(0L, model.reservedSats)
+        assertTrue(model.retrying.value.isEmpty())
+    }
+
+    @Test fun automaticRetriesStopAfterTwoAttempts() = runTest {
+        limits.daily = DailyLimit.Sats(1)
+        val part = retryableHistoryPart()
+        var calls = 0
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, logger = {},
+            scope = this, walletText = { "wallet" }, retryDelaysMs = listOf(0, 0),
+            pay = { _, _ -> listOf(part.copy(attempts = (++calls).toLong())) })
+        model.sendManualBoost(ManualBoostTarget.OnDemand("Song", "", payload()), 100, "")
+        testScheduler.advanceUntilIdle()
+        assertEquals(3, calls)
+        assertEquals(3L, model.history.value.single().parts.single().attempts)
+        assertNull(model.history.value.single().artist)
+        assertEquals(0L, model.reservedSats)
+    }
+
+    @Test fun dailyLimitStopsAutomaticRetryOfAutoBoostButAllowsManualRetry() = runTest {
+        settings.amountSats = 100
+        limits.daily = DailyLimit.Sats(100)
+        val part = retryableHistoryPart()
+        var calls = 0
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store,
+            logger = {}, walletText = { "wallet" }, scope = this, retryDelaysMs = listOf(0, 0), pay = { _, _ ->
+                calls++
+                if (calls == 1) {
+                    limits.record(100)
+                    listOf(part)
+                } else {
+                    listOf(part.copy(result = BoostPaymentResult.CONFIRMED, failure = null, retry = null, attempts = 2))
+                }
+            })
+        model.payload(payload())
+        start(model)
+        now += 10_000
+        complete(model)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, calls)
+        assertEquals(boostSkipText(BoostSkipReason.OverDailyLimit(0)), model.status.value)
+        val entry = model.history.value.single()
+        model.retry(entry.id)
+        assertEquals(2, calls)
+        assertEquals(BoostPaymentResult.CONFIRMED, model.history.value.single().parts.single().result)
+        assertEquals(100 + boostRetrySpentSats(entry.parts, model.history.value.single().parts), limits.spent)
     }
 
     @Test fun manualReservationClearsAfterCancellation() = runBlocking {

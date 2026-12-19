@@ -14,6 +14,7 @@ sealed interface Page {
     data object NewPlaylist : Page
     data class PersonalPlaylist(val id: String, val name: String) : Page
     data object Boosts : Page
+    data object BoostHistory : Page
     data object AutoBoost : Page
     data object Wallet : Page
     data object Playback : Page
@@ -105,6 +106,7 @@ data class NavState(
                     is Page.LicenseDetail -> { add("licenseDetail"); add(page.index.toString()) }
                     Page.Diagnostics -> add("diagnostics")
                     Page.Boosts -> add("boosts")
+                    Page.BoostHistory -> add("boostHistory")
                     Page.AutoBoost -> add("autoBoost")
                     Page.Wallet -> add("wallet")
                     Page.Playback -> add("playback")
@@ -143,6 +145,7 @@ data class NavState(
                         "licenseDetail" -> Page.LicenseDetail(iterator.next().toInt())
                         "diagnostics" -> Page.Diagnostics
                         "boosts" -> Page.Boosts
+                        "boostHistory" -> Page.BoostHistory
                         "autoBoost" -> Page.AutoBoost
                         "wallet" -> Page.Wallet
                         "playback" -> Page.Playback

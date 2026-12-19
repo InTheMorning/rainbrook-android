@@ -245,7 +245,9 @@ fun AppFrame(
                         is Page.LicenseDetail -> LicenseDetailScreen(page.index, onBack)
                         Page.Diagnostics -> DiagnosticsScreen(onBack) { nav = nav.push(Page.PlaybackLog) }
                         Page.Boosts -> BoostsScreen(boosts, walletState.summary != null, onBack,
-                            { nav = nav.push(Page.Wallet) }, { boosts.openAutoBoost(); nav = nav.push(Page.AutoBoost) }, PlaybackCenter.autoBoost.status.collectAsState().value)
+                            { nav = nav.push(Page.Wallet) }, { boosts.openAutoBoost(); nav = nav.push(Page.AutoBoost) },
+                            { nav = nav.push(Page.BoostHistory) }, PlaybackCenter.autoBoost.status.collectAsState().value)
+                        Page.BoostHistory -> BoostHistoryScreen(PlaybackCenter.autoBoost, onBack)
                         Page.AutoBoost -> AutoBoostScreen(boosts, walletState.summary != null, onBack)
                         Page.Wallet -> WalletScreen(wallet, onBack)
                         Page.Playback -> PlaybackSettingsScreen(onBack)
