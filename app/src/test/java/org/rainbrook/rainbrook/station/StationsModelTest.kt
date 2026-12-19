@@ -23,6 +23,7 @@ class StationsModelTest {
         val store = StationStore(values)
         val model = StationsModel(store.load("https://node.example"), store,
             { _, _, _ -> HttpResult(200, feed) }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        model.send(StationEvent.AddTyped("first", "First", "https://first.example/live", "", ""))
         model.send(StationEvent.AddFeed("feed", "f", MediumGroup.PODCAST, "live", "Feed", null))
         model.send(StationEvent.AddTyped("last", "Last", "https://last.example/live", "", ""))
         model.send(StationEvent.Select("feed"))
@@ -32,7 +33,7 @@ class StationsModelTest {
         model.send(StationEvent.Delete("feed")) { deletion = it.deletion }
         runCurrent()
         assertNotNull(deletion)
-        assertEquals(listOf("heycitizen", "heycitizens-test-radio", "last"), model.views.value.rows.map { it.id })
+        assertEquals(listOf("first", "last"), model.views.value.rows.map { it.id })
         assertNull(model.selected)
         model.send(StationEvent.Restore(deletion!!))
         runCurrent()
@@ -49,14 +50,15 @@ class StationsModelTest {
         val model = StationsModel(store.load("https://node.example"), store,
             { url, _, _ -> urls.add(url); HttpResult(200, feed) },
             { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        model.send(StationEvent.AddTyped("typed", "Typed", "https://typed.example/live", "", ""))
         model.send(StationEvent.AddFeed("feed", "f", MediumGroup.PODCAST, "live", "Feed", null))
         var superseded = false
         var played: StationPlay? = null
         model.play("feed", { superseded = true })
-        model.play("heycitizen", { played = it })
+        model.play("typed", { played = it })
         runCurrent()
         assertFalse(superseded)
-        assertEquals("heycitizen", played?.id)
+        assertEquals("typed", played?.id)
         assertEquals(listOf("https://node.example/podcast/v1/feeds/f"), urls)
         played = null
         model.play("feed", { played = it }, select = true)
@@ -156,7 +158,7 @@ class StationsModelTest {
         runCurrent()
         assertNotNull(error)
         assertEquals(before, values.values)
-        assertEquals(1, values.writes)
+        assertEquals(0, values.writes)
         model.close()
         runCurrent()
     }

@@ -5,6 +5,7 @@
   musicindex ADR 0140 are open for the operator. No test enforces each rule, so this record stays current.
 - Date: 2026-12-11
 - Revised: 2026-12-11. R-LIVE-4 item 2 uses the live value event of musicindex-lib b9ca06b.
+- Revised: 2026-12-19. R-LIVE-5 item 2 and the mechanical criterion 1 give a new install an empty station list.
 - Owner: musicindex ADR 0140 owns each rule that this record restates. This record owns only the items that name
   this app in their text.
 - Bar: crosses repositories. The rules come from musicindex ADR 0140, and the crate `musicindex-api` of musicindex-lib
@@ -15,7 +16,9 @@
 - Uses: musicindex ADR 0117 R-CORE-1 and R-CORE-4, musicindex ADR 0121 R-IO-1 and R-IO-2, musicindex ADR 0125 R-VIEW-1,
   musicindex ADR 0139 R-NOTICE-2, and [ADR 0007](0007-a-removal-shows-the-undo-pill.md) of this app. Rainbrook ADR
   0051 is the example.
-- App session choices, open for the operator, 2026-12-11: R-LIVE-4 item 3, and R-LIVE-5 items 1 and 2.
+- App session choices, open for the operator, 2026-12-11: R-LIVE-4 item 3, and R-LIVE-5 item 1.
+- Operator choice, 2026-12-19: R-LIVE-5 item 2. The app adds no default station. A new install showed the two
+  stations of the operator to a different person.
 
 ## Terms
 
@@ -93,9 +96,8 @@ The crate has no rule at this time that changes the live values of a live item i
 1. The app keeps the stored text of the crate station list (`toJson`) in the key `rainbrook.stations`, and the
    selected id in the key `rainbrook.selectedStationID`. The app writes them when a result has `changed` true. The
    app keeps no station rule (musicindex ADR 0117 R-CORE-1, R-STATION-4 item 2).
-2. With no stored station text, the app adds the two stations that the code fixed before this record as typed
-   stations, with their ids, names, streams and live value addresses. Thus an earlier install loses no station
-   (R-STATION-3 item 2). The first station is selected.
+2. With no stored station text, the app starts with an empty crate station list and writes nothing. The app adds
+   no default station. The person adds each station with **Add Station** or with **Add** on a live row.
 
 ### Durable And Situational Rules
 
@@ -124,9 +126,8 @@ ADR 0117 R-CORE-1 item 4). The orchestrator gave the move to musicindex-lib.
 
 ### Mechanical
 
-1. A unit test: the stored station text that the app writes for the two earlier stations reads back into the crate
-   station list with each station, in the same order, with the same id, name, stream and live value address, and with
-   the first station selected (R-LIVE-5 item 2).
+1. A unit test: with no stored station text, the store gives an empty crate station list with no selected station,
+   and it writes nothing (R-LIVE-5 item 2).
 2. A unit test: the stored segment gives a `Segment` event before `Open`, and no stored segment gives no `Segment`
    event (R-LIVE-1 item 2).
 3. A unit test: `Segment` with **My Stations** before `Open` gives the followed sections (R-LIVE-3 item 1).

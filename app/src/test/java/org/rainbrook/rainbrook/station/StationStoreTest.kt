@@ -16,24 +16,13 @@ internal class MemoryStationValues : StationValues {
 }
 
 class StationStoreTest {
-    @Test fun migrationWritesBothEarlierStationsOnceAndReadsThemWithoutLoss() {
+    @Test fun newInstallGetsEmptyListAndWritesNothing() {
         val values = MemoryStationValues()
         StationStore(values).load("https://node.example").use { list ->
-            assertEquals(1, values.writes)
-            assertEquals("heycitizen", list.view().selected)
-            assertEquals(listOf("heycitizen", "heycitizens-test-radio"), list.view().rows.map { it.id })
-            assertEquals(listOf("HeyCitizen", "HeyCitizen Test Radio"), list.view().rows.map { it.name })
-            assertEquals(listOf("https://bastone.heycitizen.xyz/stream",
-                "https://radio.heycitizen.xyz/hls/heycitizens_test_radio/live.m3u8"), list.view().rows.map { it.candidates.flatMap { c -> c.sources }.single() })
-            assertEquals(listOf("https://api.musicindex.org/v1/liveitems/DFnUwDM1mzcljaF4pI9Q6w",
-                "https://api.musicindex.org/v1/liveitems/Nx7Pcae5FVqzwZtMDZiXFw"), list.view().rows.map { it.trackInfo })
-            assertTrue(list.view().rows.all { it.kind == StationKind.Typed })
-            StationStore(values).load("https://node.example").use { again ->
-                assertEquals(list.view(), again.view())
-                assertEquals(list.toJson(), again.toJson())
-                assertEquals(1, values.writes)
-            }
+            assertTrue(list.view().rows.isEmpty())
+            assertNull(list.view().selected)
         }
+        assertEquals(0, values.writes)
     }
 
     @Test fun unreadableTextGivesEmptyListAndKeepsStoredText() {
@@ -46,12 +35,5 @@ class StationStoreTest {
             assertEquals("invalid", values.values[StationStore.STATIONS])
             assertEquals(0, values.writes)
         }
-    }
-
-    @Test fun storedEmptyListDoesNotMigrateAgain() {
-        val values = MemoryStationValues()
-        values.values[StationStore.STATIONS] = "[]"
-        StationStore(values).load("https://node.example").use { assertTrue(it.view().rows.isEmpty()) }
-        assertEquals(0, values.writes)
     }
 }

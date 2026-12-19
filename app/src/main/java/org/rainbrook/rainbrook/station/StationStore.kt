@@ -22,11 +22,7 @@ class StationStore(
             readFailed(error)
             StationList(baseUrl)
         }
-        return StationList(baseUrl).also { list ->
-            EarlierStations.forEach { list.update(it) }
-            list.update(StationEvent.Select(EarlierStations.first().id))
-            save(list)
-        }
+        return StationList(baseUrl)
     }
 
     fun save(list: StationList) = values.write(list.toJson(), list.view().selected)
@@ -45,12 +41,3 @@ class StationStore(
         }
     }
 }
-
-val EarlierStations = listOf(
-    StationEvent.AddTyped("heycitizen", "HeyCitizen", "https://bastone.heycitizen.xyz/stream", "",
-        "https://api.musicindex.org/v1/liveitems/DFnUwDM1mzcljaF4pI9Q6w"),
-    // Its HLS segments carry the musicindex segment frame (Rainbrook ADR 0030).
-    StationEvent.AddTyped("heycitizens-test-radio", "HeyCitizen Test Radio",
-        "https://radio.heycitizen.xyz/hls/heycitizens_test_radio/live.m3u8", "",
-        "https://api.musicindex.org/v1/liveitems/Nx7Pcae5FVqzwZtMDZiXFw"),
-)

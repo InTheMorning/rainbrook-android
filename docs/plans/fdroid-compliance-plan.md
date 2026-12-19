@@ -91,9 +91,8 @@ are the services that the app sends requests to:
 
 | Service | Evidence in the code | Server software |
 | --- | --- | --- |
-| `api.musicindex.org`: search, release pages, artist pages and live items | `NODE_BASE_URL` in `search/SearchModel.kt:26`, `page/ArtistNamePageModel.kt:30`, `page/FeedPageModel.kt:28`, `station/StationStore.kt:51` and `:55` | `stophammer` serves the host (`stophammer/docs/operations.md:635`). AGPL-3.0, public at `https://github.com/InTheMorning/stophammer` (HTTP 200 on 2026-12-16). |
+| `api.musicindex.org`: search, release pages, artist pages and live items | `NODE_BASE_URL` in `search/SearchModel.kt:26`, `page/ArtistNamePageModel.kt:30`, `page/FeedPageModel.kt:28` | `stophammer` serves the host (`stophammer/docs/operations.md:635`). AGPL-3.0, public at `https://github.com/InTheMorning/stophammer` (HTTP 200 on 2026-12-16). |
 | The live relay of a station | The relay address comes from the live item document or the `trackInfo` of a station. `PlaybackService` starts the relay client of the binding. | Inference: `musicindex-live-relay`. AGPL-3.0, public at `https://github.com/InTheMorning/musicindex-live-relay` (HTTP 200 on 2026-12-16). |
-| The two default stations | `bastone.heycitizen.xyz` and `radio.heycitizen.xyz` in `station/StationStore.kt:50` and `:54` | Audio streams. The listener can remove them. |
 | Feed hosts, cover hosts and stream hosts | The addresses come from the feeds and the stations that the listener selects. | Third-party hosts. |
 | The Nostr relay of the wallet | The address comes from the NWC connection that the listener pastes or scans. | The selection of the listener. The app works with no wallet. |
 

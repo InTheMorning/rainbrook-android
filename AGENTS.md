@@ -86,9 +86,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the lines (Rainbrook ADR 0011). The service keeps the timer of each wait and sends the fire back. The app has no
   Kotlin rule for the relay display and no Kotlin parser for ICY text, ID3 text or a playlist.
 - `StationsModel` keeps the `StationList` of the crate (ADR 0008 R-LIVE-3 to R-LIVE-5). `StationStore` writes it to
-  the key `rainbrook.stations`. With no stored list, it adds the HeyCitizen Icecast stream and the HLS test station as
-  typed stations. The Live root shows the station list, **Add Station**, the station editor and **Delete Station**
-  with the undo pill.
+  the key `rainbrook.stations`. With no stored list, the list is empty (ADR 0008 R-LIVE-5 item 2). The Live root
+  shows the station list, **Add Station**, the station editor and **Delete Station** with the undo pill.
 - A station, a live row and a queue item keep the media candidates of their lib record. `filterCandidates` keeps the
   candidates that the `PLAYABLE_TYPES` of Media3 can play, and the item plays the first source of the crate sequence.
   `SourceOrder` gives each error before the first audio to the crate `SourceTrial`, and `PlaybackService` then plays
