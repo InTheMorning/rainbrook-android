@@ -19,7 +19,15 @@ class StationMediaItemTest {
         assertTrue(isStationItem(item))
         assertEquals("https://stream.example/live", item.localConfiguration!!.uri.toString())
         assertEquals("Station", item.mediaMetadata.title)
+        assertEquals(listOf("https://stream.example/live"), item.mediaMetadata.extras!!.getStringArrayList(MEDIA_SOURCES))
         assertEquals(parseRelayEvent(address), stationRelayEvent(item))
+    }
+
+    @Test fun stationItemKeepsEachStreamAndPlaysTheFirst() {
+        val streams = listOf("https://stream.example/a", "https://stream.example/b")
+        val item = stationMediaItem(StationPlay("feed", streams, emptyList(), null), "Feed")
+        assertEquals(streams[0], item.localConfiguration!!.uri.toString())
+        assertEquals(streams, item.mediaMetadata.extras!!.getStringArrayList(MEDIA_SOURCES))
     }
 
     @Test fun feedStationItemGivesNoRelayEventAfterMetadataChange() {

@@ -10,6 +10,8 @@ fun playbackState(player: Player, extras: Bundle? = null): PlaybackState = when 
     player.playbackState == Player.STATE_IDLE && extras?.getBoolean(PlaybackService.LIMIT_RELEASED) == true ->
         PlaybackState.Released
     player.playerError != null -> PlaybackState.Failed(player.playerError!!.errorCodeName)
+    player.playbackState == Player.STATE_IDLE && extras?.getString(PlaybackService.LOAD_ERROR) != null ->
+        PlaybackState.Failed(extras.getString(PlaybackService.LOAD_ERROR)!!)
     player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED -> PlaybackState.Stopped
     !player.playWhenReady -> PlaybackState.Paused
     player.playbackState == Player.STATE_BUFFERING -> PlaybackState.Connecting

@@ -46,17 +46,25 @@ fun stationLiveValues(item: MediaItem): List<LiveValueTag> {
     return uris.zip(protocols) { uri, protocol -> LiveValueTag(uri, protocol) }
 }
 
-fun stationMediaItem(play: StationPlay, name: String): MediaItem = MediaItem.Builder()
+/**
+ * The item starts at the first source of the crate sequence. The service steps to the next source after a failure
+ * (musicindex ADR 0150 R-SOURCEORDER-2).
+ */
+fun stationMediaItem(play: StationPlay, name: String): MediaItem {
+    val first = firstSource(stationCandidates(play.streams)) ?: play.streams.first()
+    return MediaItem.Builder()
     .setMediaId(play.id)
-    .setUri(play.streams.first())
-    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(play.streams.first().toUri()).build())
+    .setUri(first)
+    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(first.toUri()).build())
     .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist("Rainbrook").setExtras(Bundle().apply {
         putBoolean(STATION_ITEM, true)
         putString(STATION_NAME, name)
+        putStringArrayList(MEDIA_SOURCES, ArrayList(play.streams))
         putString(TRACK_INFO, play.trackInfo)
         putLiveValues(play.liveValues)
     }).build())
     .build()
+}
 
 fun isStationItem(item: MediaItem?): Boolean = item?.mediaMetadata?.extras?.getBoolean(STATION_ITEM) == true
 

@@ -44,6 +44,7 @@ import java.util.concurrent.RejectedExecutionException
 import org.rainbrook.rainbrook.relay.EventStreamAdapter
 import org.rainbrook.rainbrook.relay.ShownTrack
 import org.rainbrook.rainbrook.relay.SocketIoAdapter
+import org.rainbrook.rainbrook.relay.LiveValueOrder
 import org.rainbrook.rainbrook.relay.LiveValueSource
 import uniffi.musicindex_ffi.DisplayEvent
 import uniffi.musicindex_ffi.DisplaySession
@@ -65,6 +66,9 @@ class PlaybackService : MediaSessionService() {
         const val TARGET_DURATION = "org.rainbrook.rainbrook.TARGET_DURATION"
         const val LIMIT_RELEASED = "org.rainbrook.rainbrook.LIMIT_RELEASED"
         const val LIMIT_MESSAGE = "org.rainbrook.rainbrook.LIMIT_MESSAGE"
+        /** The load error of an item with no audio from each source (musicindex ADR 0150 R-SOURCEORDER-2). */
+        const val LOAD_ERROR = "org.rainbrook.rainbrook.LOAD_ERROR"
+        const val LOAD_ERROR_NO_AUDIO = "ERROR_CODE_NO_AUDIO"
         private const val TAG = "Rainbrook"
         /** The HLS buffer of ADR 0020, the default of 30 seconds. The app has no HLS buffer setting. */
         private const val HLS_LIVE_OFFSET_MILLISECONDS = 30_000L
@@ -96,6 +100,10 @@ class PlaybackService : MediaSessionService() {
     private var dropping = false
     private var loadedQueueId: String? = null
     private var changingItem = false
+    // The source order of the item until its first audio (musicindex ADR 0150 R-SOURCEORDER-2).
+    private var sourceOrder: SourceOrder? = null
+    private var noAudioWait: Runnable? = null
+    private var loadError: String? = null
     private val playTick = PlayTickGate(
         isPlaying = { engine.isPlaying },
         post = { handler.postDelayed(it, 1000) },
@@ -137,6 +145,9 @@ class PlaybackService : MediaSessionService() {
     private val resolver: ExecutorService = Executors.newSingleThreadExecutor()
     private val liveValueExecutor: ExecutorService = Executors.newCachedThreadPool()
     private val liveValues = LiveValueSource(liveValueExecutor)
+    // The live value order of the current station. It stays when the service connects to the next value.
+    private var liveOrder: LiveValueOrder? = null
+    private var liveOrderStation: List<String?>? = null
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             val fromLimit = driverAction || (!playWhenReady && limitPausePending)
@@ -159,6 +170,7 @@ class PlaybackService : MediaSessionService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 playedPhase = true
+                sourceOrder?.let { order -> order.audioStarted(); endSourceOrder() }
                 if (dropping) {
                     dropping = false
                     driver.dropEnd()
@@ -172,6 +184,7 @@ class PlaybackService : MediaSessionService() {
                 dropping = true
                 driver.dropStart()
             }
+            if (playbackState == Player.STATE_BUFFERING && engine.playWhenReady && !playedPhase) startSourceOrder()
             if (playbackState == Player.STATE_IDLE) {
                 val fromLimit = driverAction || limitStopPending
                 limitStopPending = false
@@ -181,6 +194,7 @@ class PlaybackService : MediaSessionService() {
                     if (!fromLimit && engine.playerError == null) {
                         driver.stop()
                         clearLimitsExtras()
+                        endSourceOrder()
                     }
                 }
             }
@@ -207,6 +221,7 @@ class PlaybackService : MediaSessionService() {
                 engine.prepare()
                 return
             }
+            if (!playedPhase && nextSource(sourceFailure(error), error.errorCodeName)) return
             playedPhase = false
             dropping = false
             driver.stop()
@@ -386,12 +401,14 @@ class PlaybackService : MediaSessionService() {
             putDouble(TARGET_DURATION, targetDuration())
             putBoolean(LIMIT_RELEASED, released)
             limitMessage?.let { putString(LIMIT_MESSAGE, it) }
+            loadError?.let { putString(LOAD_ERROR, it) }
         })
     }
 
     private fun clearLimitsExtras() {
         released = false
         limitMessage = null
+        loadError = null
         publishSessionExtras()
     }
 
@@ -486,7 +503,7 @@ class PlaybackService : MediaSessionService() {
         val selected = StationsModel.shared.selected ?: return
         StationsModel.shared.play(selected.id, { play ->
             val item = stationMediaItem(play, StationsModel.shared.views.value.rows.find { it.id == play.id }?.name.orEmpty())
-            val url = play.streams.first()
+            val url = item.localConfiguration?.uri?.toString() ?: return@play
             resolver.execute {
                 val stream = StreamResolver.resolve(url, MasterPlaylistReader.read(url),
                     StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)
@@ -499,6 +516,94 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         })
+    }
+
+    /** Starts the source order of the current item at the first play, and starts the wait for the first audio. */
+    private fun startSourceOrder() {
+        val item = engine.currentMediaItem ?: return
+        if (sourceOrder?.mediaId != item.mediaId) {
+            endSourceOrder()
+            val order = SourceOrder(item.mediaId, itemCandidates(item))
+            sourceOrder = order
+            val first = order.first
+            // The item starts at the first source of the crate. A different address changes to that source.
+            if (first is SourceAction.Try && first.url != item.localConfiguration?.uri?.toString() &&
+                first.url != item.requestMetadata.mediaUri?.toString()) {
+                playSource(order, first)
+                return
+            }
+        }
+        waitForAudio(sourceOrder ?: return)
+    }
+
+    private fun endSourceOrder() {
+        noAudioWait?.let(handler::removeCallbacks)
+        noAudioWait = null
+        sourceOrder?.close()
+        sourceOrder = null
+    }
+
+    private fun waitForAudio(order: SourceOrder) {
+        if (noAudioWait != null) return
+        val wait = Runnable {
+            noAudioWait = null
+            if (sourceOrder !== order || !engine.playWhenReady || engine.isPlaying) return@Runnable
+            if (!nextSource(SourceFailure.NoAudio, "no audio")) {
+                PlaybackCenter.log("Item failed: no audio in ${noAudioSeconds()} s")
+                engine.stop()
+                loadError = LOAD_ERROR_NO_AUDIO
+                publishSessionExtras()
+            }
+        }
+        noAudioWait = wait
+        handler.postDelayed(wait, noAudioSeconds().toLong() * 1000)
+    }
+
+    /**
+     * Gives [failure] to the source order (musicindex ADR 0150 R-SOURCEORDER-2). Returns true when the player changed
+     * to the next source, and false when the item shows its load error.
+     */
+    private fun nextSource(failure: SourceFailure?, name: String): Boolean {
+        val order = sourceOrder ?: return false
+        if (failure == null) { endSourceOrder(); return false }
+        noAudioWait?.let(handler::removeCallbacks)
+        noAudioWait = null
+        return when (val action = order.failed(failure)) {
+            is SourceAction.Try -> {
+                PlaybackCenter.log("Source failed: $name, next source ${action.url}")
+                playSource(order, action)
+                true
+            }
+            else -> { endSourceOrder(); false }
+        }
+    }
+
+    /** Plays the source of [action] in place of the current source. The item and its position stay. */
+    private fun playSource(order: SourceOrder, action: SourceAction.Try) {
+        val item = engine.currentMediaItem ?: return
+        val replace = { next: MediaItem ->
+            if (sourceOrder === order) {
+                changingItem = true
+                if (isStationItem(item)) engine.setMediaItem(next) else engine.setMediaItem(next, engine.currentPosition)
+                changingItem = false
+                engine.prepare()
+                engine.play()
+                waitForAudio(order)
+            }
+        }
+        if (!isStationItem(item)) {
+            replace(item.buildUpon().setUri(action.url).setMimeType(action.mimeType).build())
+            return
+        }
+        resolver.execute {
+            val stream = StreamResolver.resolve(action.url, MasterPlaylistReader.read(action.url),
+                StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)
+            handler.post {
+                engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
+                    .setMaxAudioBitrate(stream.maximumBitrate ?: Int.MAX_VALUE).build()
+                replace(playbackItem(item, stream))
+            }
+        }
     }
 
     private val callback = object : MediaSession.Callback {
@@ -567,23 +672,67 @@ class PlaybackService : MediaSessionService() {
 
     private fun startRelay(player: Player, station: MediaItem) {
         if (displaySession != null) return
+        val key = stationKey(station)
         val values = stationLiveValues(station)
-        val event = if (values.isEmpty()) stationRelayEvent(station) else null
+        val order = liveOrder.takeIf { liveOrderStation == key }
+            ?: values.takeIf { it.isNotEmpty() }?.let(::LiveValueOrder)
+        liveOrder = order
+        liveOrderStation = key
+        val plan = order?.current()
+        val event = when {
+            values.isEmpty() -> stationRelayEvent(station)
+            plan is LiveValuePlan.Event -> plan.event.event
+            else -> null
+        }
         val display = DisplaySession(event)
         displaySession = display
-        relayStation = stationKey(station)
-        if (values.isNotEmpty()) {
-            liveValues.executor.execute {
-                val value = liveValues.resolve(values)
-                handler.post {
-                    if (displaySession !== display) return@post
-                    updateDisplay(player, display, DisplayEvent.EventChanged(value?.event))
-                    value?.let { selectSource(player, display, it.event, it.source) }
+        relayStation = key
+        when (plan) {
+            is LiveValuePlan.Document -> readDocument(player, display, plan.url)
+            is LiveValuePlan.Event -> selectSource(player, display, plan.event.event, plan.event.source)
+            null -> if (event != null) selectSource(player, display, event, null)
+        }
+    }
+
+    /** Reads the `musicindex` document of the current live value (musicindex ADR 0150 R-LIVEORDER-1). */
+    private fun readDocument(player: Player, display: DisplaySession, url: String) {
+        liveValues.executor.execute {
+            val document = liveValues.load(url)
+            handler.post {
+                if (displaySession !== display) return@post
+                when (document) {
+                    is LiveValueSource.Document.Loaded -> {
+                        updateDisplay(player, display, DisplayEvent.EventChanged(document.value.event))
+                        selectSource(player, display, document.value.event, document.value.source)
+                    }
+                    LiveValueSource.Document.NoEvent -> nextLiveValue(player, display, liveOrder?.ended())
+                    LiveValueSource.Document.Failed -> {
+                        val step = liveOrder?.documentFailed() ?: return@post
+                        if (step.next == LiveValueOrder.Next.CHANGE) nextLiveValue(player, display, step)
+                        else handler.postDelayed({
+                            if (displaySession === display) readDocument(player, display, url)
+                        }, step.waitMs)
+                    }
                 }
             }
-        } else if (event != null) {
-            selectSource(player, display, event, null)
         }
+    }
+
+    /** Gives one client status to the live value order, and connects to the next value when the order changes. */
+    private fun liveValueStatus(player: Player, display: DisplaySession, status: RelayStatus) {
+        nextLiveValue(player, display, liveOrder?.status(status))
+    }
+
+    /** Connects to the current value of the order after the wait of [step]. A new relay session cancels the wait. */
+    private fun nextLiveValue(player: Player, display: DisplaySession, step: LiveValueOrder.Step?) {
+        if (step?.next != LiveValueOrder.Next.CHANGE) return
+        val restart = Runnable {
+            if (displaySession !== display) return@Runnable
+            val station = player.currentMediaItem ?: return@Runnable
+            stopRelay()
+            startRelay(player, station)
+        }
+        if (step.waitMs == 0L) restart.run() else handler.postDelayed(restart, step.waitMs)
     }
 
     private fun selectSource(player: Player, display: DisplaySession, event: RelayEvent, selected: LiveSource?) {
@@ -637,7 +786,11 @@ class PlaybackService : MediaSessionService() {
                                 showSocketTrack(player, display)
                             } else decodeBoostValue(update)?.let { boost.payload(it) }
                         }
-                        is RelayUpdate.Status -> { socketKeys.status(update.value); Log.i(TAG, "Socket.IO client: ${update.value}") }
+                        is RelayUpdate.Status -> {
+                            socketKeys.status(update.value)
+                            Log.i(TAG, "Socket.IO client: ${update.value}")
+                            liveValueStatus(player, display, update.value)
+                        }
                         else -> Unit
                     }
                 }
@@ -657,6 +810,10 @@ class PlaybackService : MediaSessionService() {
         adapter = EventStreamAdapter(feed, listener = { update ->
             handler.post {
                 if (displaySession !== display) return@post
+                if (update is RelayUpdate.Status) {
+                    liveValueStatus(player, display, update.value)
+                    if (displaySession !== display) return@post
+                }
                 logRelayState(update)
                 updateDisplay(player, display, DisplayEvent.Relay(update, player.totalBufferedDuration / 1000.0))
             }
