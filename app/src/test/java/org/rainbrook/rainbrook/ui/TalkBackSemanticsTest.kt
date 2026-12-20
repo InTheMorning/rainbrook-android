@@ -195,7 +195,7 @@ class TalkBackSemanticsTest {
 
     // Criterion 7: a queue row is one focus stop with the title and the artist.
     @Test fun queueRowIsOneNodeWithTitleAndArtist() {
-        val item = QueueItem("id", "feed", "track", "Queue title", "Queue artist", null, "https://example.com/a.mp3", emptyList(), 185.0)
+        val item = QueueItem(MediumGroup.MUSIC, "id", "feed", "track", "Queue title", "Queue artist", null, "https://example.com/a.mp3", emptyList(), 185.0)
         withContent({ QueueItemRow(item) }) { nodes ->
             val rows = nodes().filter { it.texts().isNotEmpty() }
             assertEquals(rows.toString(), 1, rows.size)

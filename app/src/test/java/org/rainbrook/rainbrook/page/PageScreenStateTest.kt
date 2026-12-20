@@ -8,16 +8,16 @@ import uniffi.musicindex_ffi.*
 class PageScreenStateTest {
     @Test fun pendingRowsShowLoadingOnlyBeforeFailure() {
         val row = FeedPageRow(0u, "Track", false, null, false, null, null, true, null, null)
-        val loading = FeedPageView(FeedPageKind.RELEASE, ListState.Loading, null, null, null, listOf(row), false).screenState(CoverSource.Index)
+        val loading = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Loading, null, null, null, listOf(row), false).screenState(CoverSource.Index)
         assertTrue(loading.showsLoading(row))
         assertFalse(loading.copy(state = ListState.Failed("Failed")).showsLoading(row))
         assertFalse(loading.showsLoading(row.copy(pending = false)))
     }
 
     @Test fun releaseAddFollowsTheBindingAndNotPlay() {
-        val item = FeedPageItem("feed", "one", "One", null, null, "https://audio.example/one.mp3", emptyList(), null)
+        val item = FeedPageItem(MediumGroup.MUSIC, "feed", "one", "One", null, null, "https://audio.example/one.mp3", emptyList(), null)
         val loaded = FeedPageRow(0u, "One", false, null, false, null, null, false, item, 0u)
-        val partial = FeedPageView(FeedPageKind.RELEASE, ListState.Idle, null, null, null, listOf(loaded), true)
+        val partial = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Idle, null, null, null, listOf(loaded), true)
         for (state in listOf(ListState.Loading, ListState.Paused(1uL), ListState.Failed("Failed"), ListState.Idle)) {
             val screen = partial.copy(state = state).screenState(CoverSource.Index)
             assertTrue(screen.canPlay)
@@ -27,7 +27,7 @@ class PageScreenStateTest {
     }
 
     @Test fun trackAddIsNotAvailableOnAFailedPage() {
-        val view = FeedPageView(FeedPageKind.RELEASE, ListState.Loading, null, null, null, emptyList(), false)
+        val view = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Loading, null, null, null, emptyList(), false)
         assertTrue(view.screenState(CoverSource.Index).canAddTrack)
         assertTrue(view.copy(state = ListState.Paused(1uL)).screenState(CoverSource.Index).canAddTrack)
         assertTrue(view.copy(state = ListState.Idle).screenState(CoverSource.Index).canAddTrack)
@@ -42,7 +42,7 @@ class PageScreenStateTest {
             pageActions(PageKind.RELEASE, false, true, 0u))
         val rows = listOf(FeedPageRow(9u, "Bound row", true, "An unusual artist fallback", true, 89,
             "https://image.example/row", false, null, null))
-        val view = FeedPageView(FeedPageKind.RELEASE, ListState.Failed("Bound failure"), header, null, null, rows, false)
+        val view = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Failed("Bound failure"), header, null, null, rows, false)
         val screen = view.screenState(CoverSource.Index)
         assertEquals(header, screen.header)
         assertEquals(subtitle, screen.header!!.subtitle)

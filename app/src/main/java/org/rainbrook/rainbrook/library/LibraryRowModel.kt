@@ -49,8 +49,10 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         playlistLoading.value = true
         viewModelScope.launch {
             try {
-                val releases = items.map { it.feedGuid }.distinct().map { guid ->
-                    source?.takeIf { it.release?.feedGuid == guid } ?: pages.readRelease(guid) {
+                // Each release is read in the group of its first item.
+                val releases = items.distinctBy { it.feedGuid }.map { first ->
+                    val guid = first.feedGuid
+                    source?.takeIf { it.release?.feedGuid == guid } ?: pages.readRelease(guid, first.group) {
                         it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
                     }
                 }
@@ -75,7 +77,8 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                         val stored = library.views.value.allTracks.find { it.trackGuid == target.trackGuid }
                         if (stored != null) return@map uniffi.musicindex_ffi.LibraryAddItems.Tracks(listOf(stored))
                         val page = releases[target.feedGuid] ?: source?.takeIf { it.release?.feedGuid == target.feedGuid }
-                            ?: pages.readRelease(target.feedGuid) {
+                            // A track target has no group. The page that holds the selection gives it.
+                            ?: pages.readRelease(target.feedGuid, source?.group) {
                                 it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
                             }
                         releases[target.feedGuid] = page
@@ -127,7 +130,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                 }.takeIf { it.isNotEmpty() }
             }
             if (stored != null) {
-                enqueue(stored.map { FeedPageItem(it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds) }, place)
+                enqueue(stored.map { FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds) }, place)
                 return@launch
             }
             val page = pages.readRelease(item.feedGuid, item.group) {

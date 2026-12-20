@@ -97,7 +97,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val release = view.releases.find { it.feedGuid == page.feedGuid }
     val tracks = release?.tracks.orEmpty()
     val items = tracks.map {
-        FeedPageItem(it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds)
+        FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds)
     }
     val title = release?.title ?: page.title
     fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title))
@@ -131,14 +131,14 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.PrivateFeed, title)) },
                 right = if (release != null) { {
                     ReleaseStateButton(true, false, {}, { library.removeRelease(release.feedGuid) },
-                        org.rainbrook.rainbrook.library.LibraryItem.Release(release.feedGuid), library)
+                        org.rainbrook.rainbrook.library.LibraryItem.Release(release.feedGuid, release.group), library)
                 } } else null)
         }) {
         // musicindex ADR 0141 R-TRACKROW-4: this page shows the tracks of one release.
         val columnText = numberColumnText(1..tracks.size) ?: "00"
         items(rowOrder(PageKind.RELEASE, tracks.size, reversed), key = { tracks[it].trackGuid }) { index ->
             val track = tracks[index]
-            val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid)
+            val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
             PageSelectionRow(selection, selectable, track.trackGuid, track.title) {
                 ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
                     playsNow(track.feedGuid, track.trackGuid),

@@ -77,7 +77,11 @@ private fun obj(v: LibraryArtistInputs): JSONObject = JSONObject().apply {
     put("releaseArtistSource", v.releaseArtistSource)
     put("publishers", JSONArray(v.publishers.map(::obj)))
 }
+// A stored record of the group music has no "group" key (musicindex-lib api-task-050).
+private fun group(v: JSONObject) = if (v.optional("group") == "podcast") MediumGroup.PODCAST else MediumGroup.MUSIC
+private fun JSONObject.putGroup(v: MediumGroup) { if (v == MediumGroup.PODCAST) put("group", "podcast") }
 private fun libraryTrack(v: JSONObject) = LibraryTrack(
+    group = group(v),
     feedGuid = v.getString("feedGuid"),
     trackGuid = v.getString("trackGuid"),
     title = v.getString("title"),
@@ -101,6 +105,7 @@ private fun libraryTrack(v: JSONObject) = LibraryTrack(
     channelValueBlocks = opaque(v.optional("channelValueBlocks")),
 )
 private fun obj(v: LibraryTrack): JSONObject = JSONObject().apply {
+    putGroup(v.group)
     put("feedGuid", v.feedGuid)
     put("trackGuid", v.trackGuid)
     put("title", v.title)
@@ -124,6 +129,7 @@ private fun obj(v: LibraryTrack): JSONObject = JSONObject().apply {
     put("channelValueBlocks", parsed(v.channelValueBlocks))
 }
 private fun libraryRelease(v: JSONObject) = LibraryRelease(
+    group = group(v),
     feedGuid = v.getString("feedGuid"),
     title = v.getString("title"),
     artist = v.getString("artist"),
@@ -140,6 +146,7 @@ private fun libraryRelease(v: JSONObject) = LibraryRelease(
     tracks = v.getJSONArray("tracks").objects().map(::libraryTrack),
 )
 private fun obj(v: LibraryRelease): JSONObject = JSONObject().apply {
+    putGroup(v.group)
     put("feedGuid", v.feedGuid)
     put("title", v.title)
     put("artist", v.artist)
@@ -329,7 +336,7 @@ class LibraryCasesTest {
                 v.optional("release_artist_source") as? String, publishers)
             val actual = feedPageLibraryTrack(queueItem(case.getJSONObject("item")), release)
             val expected = case.getJSONObject("expected")
-            assertEquals(case.getString("name"), queueItem(expected), FeedPageItem(actual.feedGuid,
+            assertEquals(case.getString("name"), queueItem(expected), FeedPageItem(actual.group, actual.feedGuid,
                 actual.trackGuid, actual.title, actual.artist, actual.imageUrl, actual.audioUrl, actual.candidates, actual.durationSecs))
         }
     }
@@ -367,7 +374,7 @@ private fun page(script: JSONObject): FeedPageView = FeedPage("https://node.exam
     } else check(effects.isEmpty())
     if (script.optBoolean("replace_state_with_idle")) view.copy(state = ListState.Idle) else view
 }
-private fun queueItem(v: JSONObject) = FeedPageItem(v.getString("feed_guid"), v.getString("track_guid"), v.getString("title"), v.optional("artist") as? String,
+private fun queueItem(v: JSONObject) = FeedPageItem(group(v), v.getString("feed_guid"), v.getString("track_guid"), v.getString("title"), v.optional("artist") as? String,
     v.optional("image_url") as? String, v.getString("audio_url"), candidates(v), (v.optional("duration_secs") as? Number)?.toLong())
 private fun runAdds(cases: List<JSONObject>) {
     for (c in cases) {

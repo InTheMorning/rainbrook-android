@@ -177,8 +177,8 @@ fun LibraryRoot(
             when (state.segment) {
                 LibrarySegment.Releases -> {
                     entries(rows.releases, { it.feedGuid }, ::releaseLabel,
-                        { row -> LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title)) } },
-                        { row -> LibraryReleaseTile(row) { onPage(libraryReleasePage(row.feedGuid, row.title)) } })
+                        { row -> LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } },
+                        { row -> LibraryReleaseTile(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } })
                     // R-NAV-13 item 6: Add Private Feed… is the last row of Releases. It does not show in the selection.
                     if (!selection.isActive) item { ListItem(modifier = Modifier.clickable(role = Role.Button) { onPage(Page.AddPrivateFeed) }) {
                         Text(stringResource(R.string.add_private_feed_row), color = MaterialTheme.colorScheme.primary)
@@ -187,8 +187,8 @@ fun LibraryRoot(
                 }
                 LibrarySegment.Tracks -> {
                     entries(rows.tracks, { it.trackGuid }, ::trackLabel,
-                        { row -> LibraryTracksSegmentRow(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle)) } },
-                        { row -> LibraryTrackTile(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle)) } })
+                        { row -> LibraryTracksSegmentRow(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)) } },
+                        { row -> LibraryTrackTile(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)) } })
                     note(rows.tracks.isEmpty())
                 }
                 LibrarySegment.Artists -> {

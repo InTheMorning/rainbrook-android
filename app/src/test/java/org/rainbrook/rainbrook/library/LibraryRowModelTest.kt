@@ -220,6 +220,84 @@ class LibraryRowModelTest {
         }
     }
 
+    /**
+     * Podcast search task 003 step 3: the Library add of a queued item gives the group of its `QueueItem` to
+     * `readRelease`. The app has no Library control in the Up Next sheet or the player, so this is the call that such a
+     * control must make.
+     */
+    @Test fun queuedPodcastItemAddsFromThePodcastGroup() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
+        val requests = mutableListOf<String>()
+        val pages = PageModels({ url, _, _ -> requests.add(url); podcastStep(url) }, options, MutableStateFlow(""),
+            { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), options)
+        val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+        try {
+            runCurrent()
+            val queued = QueueItem(MediumGroup.PODCAST, "id", "s", "e", "Episode one", null, null,
+                "https://example.com/e.mp3", emptyList(), null)
+            val item = LibraryItem.Track(queued.feedGuid, queued.trackGuid, queued.group)
+            assertEquals(MediumGroup.PODCAST, item.group)
+            row.add(item)
+            runCurrent()
+            assertNull(row.failure.value)
+            assertTrue(requests.toString(), requests.isNotEmpty() &&
+                requests.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+            assertEquals(listOf("e"), library.views.value.allTracks.map { it.trackGuid })
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    /**
+     * Podcast search task 003 step 4: a stored show keeps its group. Up Next of the stored show reads the page in the
+     * group podcast, and its page open is the podcast page.
+     */
+    @Test fun storedPodcastReleaseReadsItsPageInThePodcastGroup() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
+        val requests = mutableListOf<String>()
+        val pages = PageModels({ url, _, _ -> requests.add(url); podcastStep(url) }, options, MutableStateFlow(""),
+            { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), options)
+        val queued = mutableListOf<List<FeedPageItem>>()
+        val row = LibraryRowModel(library, pages) { tracks, _ -> queued.add(tracks) }
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+        try {
+            runCurrent()
+            row.add(LibraryItem.Release("s", MediumGroup.PODCAST))
+            runCurrent()
+            val stored = library.views.value.releases.single()
+            assertEquals(MediumGroup.PODCAST, stored.group)
+            assertEquals(org.rainbrook.rainbrook.navigation.Page.Podcast("s", null, stored.title),
+                org.rainbrook.rainbrook.ui.libraryReleasePage(stored.feedGuid, stored.title, stored.group))
+            requests.clear()
+            row.upNext(LibraryItem.Release(stored.feedGuid, stored.group), UpNextPlace.entries.first())
+            runCurrent()
+            assertTrue(requests.toString(), requests.isNotEmpty() &&
+                requests.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+            assertTrue(queued.single().all { it.group == MediumGroup.PODCAST })
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     /** musicindex ADR 0149 open points 3 and 4: the header of a show page gives Library, and its add keeps a release. */
     @Test fun showPageHeaderAddsTheShowAsARelease() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

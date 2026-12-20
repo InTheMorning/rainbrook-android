@@ -41,6 +41,7 @@ import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.relay.ShownTrack
 import org.rainbrook.rainbrook.wallet.WalletState
 import uniffi.musicindex_ffi.MainControl
+import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.QueueItem
 import uniffi.musicindex_ffi.TransportSource
@@ -218,8 +219,8 @@ class AccessibilityAuditTest {
 
     /** The rows of the Up Next sheet. The sheet is a modal window, which the root view does not hold. */
     @Test fun upNextRows() {
-        val items = listOf(QueueItem("a", "feed", "one", "First title", "First artist", null, "https://example.com/1.mp3", emptyList(), 185.0),
-            QueueItem("b", "feed", "two", "Second title", null, null, "https://example.com/2.mp3", emptyList(), null))
+        val items = listOf(QueueItem(MediumGroup.MUSIC, "a", "feed", "one", "First title", "First artist", null, "https://example.com/1.mp3", emptyList(), 185.0),
+            QueueItem(MediumGroup.MUSIC, "b", "feed", "two", "Second title", null, null, "https://example.com/2.mp3", emptyList(), null))
         content { Column { items.forEach { QueueItemRow(it) } } }
         audit("UpNextRows")
     }

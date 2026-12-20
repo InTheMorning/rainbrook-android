@@ -5,6 +5,7 @@ import uniffi.musicindex_ffi.*
 
 data class PageScreenState(
     val coverSource: CoverSource,
+    val group: MediumGroup,
     val header: FeedPageHeader?,
     val rows: List<FeedPageRow>,
     val state: ListState,
@@ -25,8 +26,8 @@ data class PageScreenState(
     fun queueFrom(row: FeedPageRow): PageQueue? = view().queueFrom(row, coverSource)
     fun queueFromStart(): PageQueue = view().queueFromStart(coverSource)
     fun shuffledQueue(seed: Long): PageQueue = queueFromStart().let { it.copy(items = it.items.inShuffleOrder(seed)) }
-    private fun view() = FeedPageView(null, state, header, footer, null, rows, canPlay, canAddRelease)
+    private fun view() = FeedPageView(group, null, state, header, footer, null, rows, canPlay, canAddRelease)
 }
 
-fun FeedPageView.screenState(coverSource: CoverSource) = PageScreenState(coverSource, header, rows, state, canPlay,
+fun FeedPageView.screenState(coverSource: CoverSource) = PageScreenState(coverSource, group, header, rows, state, canPlay,
     canAddRelease, footer, this)

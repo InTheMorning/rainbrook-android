@@ -28,7 +28,7 @@ class DownloadPlatformTest {
     }
     @Test fun fileSourceAndStreamSourceReachTheMediaItem() {
         val files = DownloadFiles(temporary.root)
-        val item = QueueItem("id", "feed", "track", "Track", null, null, "https://example.com/audio.mp3", emptyList(), null)
+        val item = QueueItem(MediumGroup.MUSIC, "id", "feed", "track", "Track", null, null, "https://example.com/audio.mp3", emptyList(), null)
         files.store(files.temporary().apply { writeText("audio") }, downloadJobFrom(item))
         val fileSource = downloadPlaybackSource(item, files.guids(), files)
         assertTrue(fileSource.candidates.isEmpty())

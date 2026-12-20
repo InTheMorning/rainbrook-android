@@ -211,7 +211,8 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
             } else Row(verticalAlignment = Alignment.CenterVertically) {
                 // The iPhone LiveStationAddRow: the label plays the row, and Add is at the end of the same line.
                 LiveItemLabel(row, Modifier.weight(1f)) {
-                    if (row.canPlay) onPlay(row) else onPage(Page.Release(row.feedGuid, row.feedTitle ?: row.title))
+                    if (row.canPlay) onPlay(row) else onPage(if (row.group == MediumGroup.PODCAST) Page.Podcast(row.feedGuid, null, row.feedTitle ?: row.title)
+                        else Page.Release(row.feedGuid, row.feedTitle ?: row.title))
                 }
                 val addName = stringResource(R.string.live_add_named, row.title)
                 if (showsAdd) TextButton(enabled = !row.added && !adding,

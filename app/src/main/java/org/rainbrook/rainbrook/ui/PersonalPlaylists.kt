@@ -141,7 +141,7 @@ internal fun PlaylistReorderHandle(index: Int, count: Int, active: Boolean, move
     }
 }
 
-private fun LibraryTrack.playItem() = FeedPageItem(feedGuid, trackGuid, title, artist, artworkUrl, audioUrl, candidates, durationSeconds)
+private fun LibraryTrack.playItem() = FeedPageItem(group, feedGuid, trackGuid, title, artist, artworkUrl, audioUrl, candidates, durationSeconds)
 
 @Composable
 fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent, onBack: () -> Unit,
@@ -200,7 +200,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 PageSelectionRow(selection, selectable, entry.id, listOf(track.title, track.artist).joinToString(", ")) {
                     PlaylistTrackRow(TrackRowText.playlist(track.title, track.artist, track.durationSeconds), track.artworkUrl,
                         keyCoverSource(track.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
-                        playsNow(track.feedGuid, track.trackGuid), LibraryItem.Track(track.feedGuid, track.trackGuid),
+                        playsNow(track.feedGuid, track.trackGuid), LibraryItem.Track(track.feedGuid, track.trackGuid, track.group),
                         trailing = {
                             PlaylistReorderHandle(index, playlist.entries.size, dragging == entry.id,
                                 { from, to -> library.movePlaylist(page.id, from, to) },

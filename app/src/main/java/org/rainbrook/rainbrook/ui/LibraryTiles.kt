@@ -110,11 +110,10 @@ internal fun LibraryTile(
 @Composable
 internal fun LibraryReleaseTile(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> Unit) {
     val text = privateReleaseText(row)
-    val item = LibraryItem.Release(row.feedGuid)
-    // The crate second line of a private row holds the type word.
+    val item = LibraryItem.Release(row.feedGuid, row.group)
     LibraryTile(text?.title ?: row.title, text?.secondLine ?: row.artist,
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.FEED, false,
-        if (text == null) row.typeWord else null, onClick, privateMark = text?.mark, releaseDate = row.releaseDate,
+        row.typeWord, onClick, privateMark = text?.mark, releaseDate = row.releaseDate,
         item = item) { EntityStateIcon(item) }
 }
 
@@ -122,7 +121,7 @@ internal fun LibraryReleaseTile(row: uniffi.musicindex_ffi.LibraryRelease, onCli
 @Composable
 internal fun LibraryTrackTile(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
     val text = privateTrackText(row)
-    val item = LibraryItem.Track(row.feedGuid, row.trackGuid)
+    val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
     LibraryTile(text?.title ?: row.title, segmentArtist(row, text),
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.TRACK, false,
         if (text == null) row.typeWord else null, onClick, privateMark = text?.mark, releaseDate = row.releaseDate,

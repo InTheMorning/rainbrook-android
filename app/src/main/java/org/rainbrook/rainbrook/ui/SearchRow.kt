@@ -238,8 +238,10 @@ internal fun EntityRowContent(
 internal fun keyCoverSource(feedGuid: String?): CoverSource =
     if (feedGuid != null && uniffi.musicindex_ffi.isPrivateKey(feedGuid)) CoverSource.PrivateFeed else CoverSource.Index
 
-internal fun libraryReleasePage(feedGuid: String, title: String): org.rainbrook.rainbrook.navigation.Page =
+/** The page of a Library record. A show of the group podcast opens the podcast page (musicindex ADR 0149 R-PODSEARCH-1). */
+internal fun libraryReleasePage(feedGuid: String, title: String, group: uniffi.musicindex_ffi.MediumGroup): org.rainbrook.rainbrook.navigation.Page =
     if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) org.rainbrook.rainbrook.navigation.Page.PrivateRelease(feedGuid, title)
+    else if (group == uniffi.musicindex_ffi.MediumGroup.PODCAST) org.rainbrook.rainbrook.navigation.Page.Podcast(feedGuid, null, title)
     else org.rainbrook.rainbrook.navigation.Page.Release(feedGuid, title)
 
 /** The crate texts of a private release row, or null for a public release. */
@@ -267,8 +269,7 @@ internal fun EntityStateIcon(item: LibraryItem) {
 fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> Unit) {
     val text = privateReleaseText(row)
     EntityRow(text?.title ?: row.title, text?.secondLine ?: row.artist, false, row.artworkUrl, RowDotColor.FEED to false,
-        // The crate second line of a private row holds the type word.
-        if (text == null) row.typeWord else null, null, item = LibraryItem.Release(row.feedGuid), coverSource = keyCoverSource(row.feedGuid),
+        row.typeWord, null, item = LibraryItem.Release(row.feedGuid, row.group), coverSource = keyCoverSource(row.feedGuid),
         privateMark = text?.mark, onClick = onClick)
 }
 
@@ -276,7 +277,7 @@ fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> 
 fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
     val text = privateTrackText(row)
     EntityRow(text?.title ?: row.title, text?.secondLine ?: listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
-        RowDotColor.TRACK to false, if (text == null) row.typeWord else null, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid),
+        RowDotColor.TRACK to false, if (text == null) row.typeWord else null, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group),
         coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark, onClick = onClick)
 }
 
@@ -305,7 +306,7 @@ internal fun trackLabel(row: uniffi.musicindex_ffi.LibraryTrack): String {
 fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
     val text = privateTrackText(row)
     val artist = segmentArtist(row, text)
-    val item = LibraryItem.Track(row.feedGuid, row.trackGuid)
+    val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
     PlaylistTrackRow(TrackRowText.playlist(text?.title ?: row.title, artist, row.durationSeconds), row.artworkUrl,
         keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
         playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
@@ -316,10 +317,10 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ()
 fun LibrarySearchRow(row: uniffi.musicindex_ffi.LibrarySearchRow, onPage: (org.rainbrook.rainbrook.navigation.Page) -> Unit) {
     when (row) {
         is uniffi.musicindex_ffi.LibrarySearchRow.Release -> LibraryReleaseRow(row.release) {
-            onPage(libraryReleasePage(row.release.feedGuid, row.release.title))
+            onPage(libraryReleasePage(row.release.feedGuid, row.release.title, row.release.group))
         }
         is uniffi.musicindex_ffi.LibrarySearchRow.Track -> LibraryTrackRow(row.track) {
-            onPage(libraryReleasePage(row.track.feedGuid, row.track.releaseTitle))
+            onPage(libraryReleasePage(row.track.feedGuid, row.track.releaseTitle, row.track.group))
         }
     }
 }
