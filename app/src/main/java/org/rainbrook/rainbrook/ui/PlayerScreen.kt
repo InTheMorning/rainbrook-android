@@ -185,6 +185,8 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         PlayerLibraryState(libraryItem)
                         AutoBoostHeart(onBoost)
                     }
+                    // The add of the Library state control gives its failure here, as a Search row does below the row.
+                    RowFailureText(libraryItem, 16.dp)
                 }
                 if (compact) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),

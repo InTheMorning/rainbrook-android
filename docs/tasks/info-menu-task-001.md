@@ -112,3 +112,25 @@ Visual, for the last walk series:
 - The icon meaning "information" uses the Material Symbol `info`, without fill.
 - Add AndroidX MediaRouter 1.9.1 for the output switcher of the system.
 - The icon meaning "audio output" uses the Material Symbol `media_output`, without fill.
+
+## Walk
+
+The main session did the agent walk on 2026-12-20 at `76abb49` on the emulator at 360 x 780 dp. The shots are in
+`build/emulator/shots/`.
+
+- Visual 1: met. The row shows route, Info, Library state and the Boost heart. Shot `w17-player`.
+- Visual 2: met. A station shows the groups Song and Station (shot `w18-info`). A queue play shows Song and Now
+  playing (shot `w49-info-queue`). A live item shows Now playing with the listing, the website and the RSS rows of
+  its feed (shot `w53-live-info`).
+- Visual 3: partly met. A link opens Chrome (shot `w54-link`). **Edit Station** opens the station editor (shot
+  `w22-edit`). **Open Release** of a queue play opens the release page (shot `w50-release`). Two findings:
+  - The copy works, but Android shows its clipboard preview over the Info button, so the "Copied" label is not
+    visible (shots `w19-copied` and `w50-copied-crop`).
+  - **Open Release** of the station song gives "musicindex is not available" (shot `w20-release`). The relay
+    payload has the type "music", but musicindex has the feed only in the podcast group: `/v1/feeds/GUID` gives 404,
+    and `/podcast/v1/feeds/GUID` gives 200. The lib selects the group and the failure text.
+- Visual 4: met. The route control opens the output switcher of the system (shot `w23-route`). A tap on the Library
+  state control of a queue play adds the song, and the control reads "In Library" (shot `w48-libstate-add`).
+- Fix from the walk: for the station song, the add got the same 404 and the player showed nothing. The player now
+  shows the failure text of the add below its row, as a Search row does. Test:
+  `PlayerLibraryFailureTest.playerShowsTheFailureOfAFailedLibraryAddBelowTheControls`.

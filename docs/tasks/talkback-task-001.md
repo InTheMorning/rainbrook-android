@@ -226,3 +226,13 @@ The orchestrator sent these three points as defects on 2026-12-19. No walk exami
 
 `SearchPodcastUiTest` and `PodcastsFirstViewUiTest` find a segment by its description now, because the segment
 text has no semantics.
+
+Second walk, 2026-12-20, at `76abb49` with TalkBack on the emulator at 360 x 780 dp. The shots are in
+`build/emulator/shots/`.
+
+- Visual 6: met for the playlist picker, the override sheet and the boost sheet. On each sheet, focus goes to the
+  drag handle of the sheet first. After the last item of the sheet, focus goes back to the drag handle. The content
+  behind the sheet is not reachable. The override sheet reads "Selected. Use the default. Radio button. 1 of 3".
+  Shots `w36-tb-boostsheet`, `w38-tb-override` and `w43-tb-picker`.
+- Visual 7: open. The camera of the emulator has no QR code, so the walk cannot get a scan result.
+- Open for the operator: the words "Show address" and "Hide address" (choice 2).

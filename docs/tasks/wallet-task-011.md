@@ -194,3 +194,18 @@ These items need a person. They stay open for the last walk series of the operat
   reads the feed has the name `fetchPlayFeed`, because the binding now has the name `readPlayFeed`. The title comes
   from `PlayFeed.title`. The model does not keep `websiteUrl`, `npub` or `feedUrl`, because the Android player has no
   info menu (ADR 0048 items 49 to 51).
+
+## Walk
+
+The main session did the agent walk on 2026-12-20 at `76abb49` on the emulator, with Auto-boost on and a test
+wallet. The track was "Inner Stillness" by Haleen. The shots are in `build/emulator/shots/`.
+
+- Visual 1: met. The heart shows 100 at the start and fills while the track plays. Shots `w27-sheet` and
+  `w28-fill-35s`.
+- Visual 2: met for the agent check. After the end, the heart has the result mark, and the line of the boost sheet
+  reads "The boost failed. No payment was sent.", because the test wallet has no relay. Shot `w41-sheet`. The
+  result colors stay open for the operator (wallet-task-010 choice 3).
+- Visual 3: met. **Boost** is active during the play. The boost sheet shows the title, the artist, the line "100
+  sats when this song ends" and the row **For this release**. Shot `w29-sheet-up`. The override sheet of the play
+  shows the three choices. Shot `w30-override`.
+- While the value read runs, **Boost** of the mini player is not active. Shot `w27-mini-start`.
