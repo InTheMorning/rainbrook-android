@@ -1,13 +1,21 @@
 package org.rainbrook.rainbrook.library
 
 import uniffi.musicindex_ffi.LibraryList
+import uniffi.musicindex_ffi.LibrarySegment as BindingSegment
 import uniffi.musicindex_ffi.ListSort
 import uniffi.musicindex_ffi.libraryListSorts
 
-enum class LibrarySegment {
-    Releases, Artists, Tracks, Playlists;
+enum class LibrarySegment(val binding: BindingSegment, val list: LibraryList?) {
+    Artists(BindingSegment.ARTISTS, LibraryList.ARTISTS),
+    Releases(BindingSegment.RELEASES, LibraryList.RELEASES),
+    Tracks(BindingSegment.TRACKS, LibraryList.TRACKS),
+    Playlists(BindingSegment.PLAYLISTS, LibraryList.PLAYLISTS),
+    Podcasts(BindingSegment.PODCASTS, null);
 
-    companion object { val first = Releases }
+    companion object {
+        val first = Releases
+        fun fromBinding(segment: BindingSegment): LibrarySegment = entries.first { it.binding == segment }
+    }
 }
 
 enum class LibraryShow { AllReleases, DownloadedOnly, PrivateFeedsOnly }
@@ -30,11 +38,14 @@ data class LibraryState(
 ) {
     fun select(segment: LibrarySegment): LibraryState = copy(segment = segment)
 
-    fun menu(sort: ListSort): List<MenuGroupView> = listOf(
-        MenuGroupView(MenuGroup.Sort, libraryListSorts(segment.list).map { MenuEntry.Sort(it) }, MenuEntry.Sort(sort)),
-        MenuGroupView(MenuGroup.Show, LibraryShow.entries.map { MenuEntry.Show(it) }, MenuEntry.Show(show)),
-        MenuGroupView(MenuGroup.View, LibraryLayout.entries.map { MenuEntry.View(it) }, MenuEntry.View(view)),
-    )
+    fun menu(sort: ListSort): List<MenuGroupView> {
+        val list = segment.list ?: return emptyList()
+        return listOf(
+            MenuGroupView(MenuGroup.Sort, libraryListSorts(list).map { MenuEntry.Sort(it) }, MenuEntry.Sort(sort)),
+            MenuGroupView(MenuGroup.Show, LibraryShow.entries.map { MenuEntry.Show(it) }, MenuEntry.Show(show)),
+            MenuGroupView(MenuGroup.View, LibraryLayout.entries.map { MenuEntry.View(it) }, MenuEntry.View(view)),
+        )
+    }
 
     fun choose(entry: MenuEntry): LibraryState = when (entry) {
         is MenuEntry.Sort -> this
@@ -55,16 +66,10 @@ data class LibraryState(
     }
 }
 
-val LibrarySegment.list: LibraryList get() = when (this) {
-    LibrarySegment.Artists -> LibraryList.ARTISTS
-    LibrarySegment.Releases -> LibraryList.RELEASES
-    LibrarySegment.Tracks -> LibraryList.TRACKS
-    LibrarySegment.Playlists -> LibraryList.PLAYLISTS
-}
-
 val LibrarySegment.listIndex: Int get() = when (this) {
     LibrarySegment.Artists -> 0
     LibrarySegment.Releases -> 1
     LibrarySegment.Tracks -> 2
     LibrarySegment.Playlists -> 3
+    LibrarySegment.Podcasts -> -1
 }

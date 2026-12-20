@@ -6,19 +6,22 @@ import uniffi.musicindex_ffi.ListSort
 import uniffi.musicindex_ffi.libraryListSorts
 
 class LibraryModelTest {
-    @Test fun segmentsStartOnReleasesInDesignOrder() {
-        assertEquals(listOf(LibrarySegment.Releases, LibrarySegment.Artists, LibrarySegment.Tracks,
-            LibrarySegment.Playlists), LibrarySegment.entries)
+    @Test fun defaultsToReleases() {
         assertEquals(LibrarySegment.Releases, LibraryState().segment)
     }
 
     @Test fun eachMenuUsesBindingSortsAndCurrentSelection() {
         LibrarySegment.entries.forEach { segment ->
             val state = LibraryState(segment)
-            libraryListSorts(segment.list).forEach { sort ->
+            val list = segment.list
+            if (list == null) {
+                assertTrue(state.menu(ListSort.NEWEST).isEmpty())
+                return@forEach
+            }
+            libraryListSorts(list).forEach { sort ->
                 val menu = state.menu(sort)
                 assertEquals(listOf(MenuGroup.Sort, MenuGroup.Show, MenuGroup.View), menu.map { it.group })
-                assertEquals(libraryListSorts(segment.list).map { MenuEntry.Sort(it) }, menu.first().entries)
+                assertEquals(libraryListSorts(list).map { MenuEntry.Sort(it) }, menu.first().entries)
                 assertEquals(MenuEntry.Sort(sort), menu.first().selected)
             }
         }

@@ -25,8 +25,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.boost.BoostSettingsModel
+import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
@@ -151,6 +155,74 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         // musicindex ADR 0142 R-PAGEHEADER-4: the date, the count and the total time under the last row.
         if (tracks.isNotEmpty()) pageFooter(release?.releaseDate?.let { PageDates.date(it) },
             pageTotalText(tracks.map { it.durationSeconds }))
+    }
+}
+
+@Composable
+fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: BoostSettingsModel, onBack: () -> Unit,
+    onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
+    val view by library.views.collectAsState()
+    val show = view.lists.podcasts.shows.find { it.feedGuid == page.feedGuid }
+    val tracks by remember(library, page.feedGuid) { library.showEpisodes(page.feedGuid) }.collectAsState(emptyList())
+    val items = remember(tracks) {
+        tracks.map {
+            FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl,
+                it.candidates, it.durationSeconds, it.pubDate)
+        }
+    }
+    val title = show?.title ?: page.title
+    fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.Index, title))
+    val rowModel = LocalLibraryRows.current
+    val release = LibraryItem.Release(page.feedGuid, MediumGroup.PODCAST)
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, tracks.size.toUInt())
+    val menu = PageMenu.shown(actions.menu)
+    val cover = show?.artworkUrl?.let { Cover(it, CoverSource.Index) }
+    val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
+    val target = BoostOverrideTarget.Release(page.feedGuid)
+    val boostState by boosts.state.collectAsState()
+    val choice = boostState.overrides.firstOrNull { it.target == target }?.choice
+    val overrideLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice)
+    val selection = rememberPageSelection(page.feedGuid)
+    val selectable = tracks.map { it.trackGuid }.toSet()
+    val selected = tracks.filter { it.trackGuid in selection.value.selected }
+    PageScaffold(title, cover, pageSelectionBack(selection, onBack),
+        selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
+        bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
+            listOf(LibraryAddTarget.Tracks(selected)), false, showsAdd = false) } } else null,
+        menu = if (menu.isEmpty()) null else { close ->
+            PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
+                onDownload = if (tracks.isNotEmpty()) { { library.downloadTracks(tracks) } } else null,
+                onAutoBoost = { boosts.openOverride(target, title) },
+                autoBoostLabel = overrideLabel, onSelect = { selection.value = selection.value.start() })
+        },
+        header = { titlePlaced ->
+            PageHeaderContent(titlePlaced,
+                artwork = { PageHeaderArtwork(cover, placeholder) },
+                title = title,
+                credit = show?.artist?.takeIf { it.isNotBlank() },
+                play = actions.play,
+                onPlay = { play(0) },
+                onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, title)) },
+                right = { ReleaseStateButton(show?.isSavedShow == true, rowModel != null,
+                    { rowModel?.add(release) }, { library.removeRelease(page.feedGuid) }, release, library) },
+                below = { RowFailureText(release, 0.dp) })
+        }) {
+        val columnText = numberColumnText(1..tracks.size) ?: "00"
+        itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
+            val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
+            PageSelectionRow(selection, selectable, track.trackGuid, track.title) {
+                ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
+                    playsNow(track.feedGuid, track.trackGuid),
+                    { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.Index) },
+                        CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
+                    item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
+                    more = { LibraryTrackMenu(item, track.title, contains = true, canAdd = false, showsLibrary = true,
+                        upNext = { place -> onUpNext(listOf(items[index]), place) },
+                        add = {}, remove = { library.removeTrack(track.trackGuid) },
+                        playlist = { library.playlistSelection.value = listOf(track) }) }) { play(index) }
+            }
+        }
+        if (tracks.isNotEmpty()) pageFooter(null, pageTotalText(tracks.map { it.durationSeconds }))
     }
 }
 

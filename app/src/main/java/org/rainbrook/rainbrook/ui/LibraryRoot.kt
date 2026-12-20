@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +41,6 @@ import uniffi.musicindex_ffi.ListSort
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.library.LibraryContent
-import org.rainbrook.rainbrook.library.list
 import org.rainbrook.rainbrook.library.listIndex
 import uniffi.musicindex_ffi.LibraryArtistRoute
 import uniffi.musicindex_ffi.FollowKind
@@ -57,6 +55,8 @@ import org.rainbrook.rainbrook.navigation.Page
 import androidx.activity.compose.BackHandler
 import org.rainbrook.rainbrook.library.LibrarySelection
 import org.rainbrook.rainbrook.library.LibrarySelectionItems
+import uniffi.musicindex_ffi.PodcastView
+import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.boostCountText
 
@@ -72,6 +72,7 @@ fun LibraryRoot(
     val view by content.views.collectAsState()
     val rows = view.lists
     val snapshot by content.playlistSnapshot.collectAsState()
+    val podcasts = rows.podcasts
     val sort = rows.sorts[LibrarySegment.Playlists.listIndex]
     val sections = remember(snapshot, view, sort) { playlistsSections(snapshot, view, sort) }
     LaunchedEffect(content) { content.refreshPrivateFeeds() }
@@ -84,7 +85,7 @@ fun LibraryRoot(
         LibrarySegment.Releases -> rows.releases.filter { it.tracks.isNotEmpty() }.map { it.feedGuid }.toSet()
         LibrarySegment.Artists -> rows.artists.filter { it.feedGuids.isNotEmpty() }.map { it.id }.toSet()
         LibrarySegment.Tracks -> rows.tracks.map { it.trackGuid }.toSet()
-        LibrarySegment.Playlists -> emptySet()
+        LibrarySegment.Playlists, LibrarySegment.Podcasts -> emptySet()
     }
     fun select(id: String, label: String) =
         ItemSelect(id in selection.selected, id in selectable, label) { selection = selection.toggle(id, selectable) }
@@ -95,12 +96,13 @@ fun LibraryRoot(
                 LibrarySegment.Releases -> rows.releases.isNotEmpty()
                 LibrarySegment.Artists -> rows.artists.isNotEmpty()
                 LibrarySegment.Tracks -> rows.tracks.isNotEmpty()
-                LibrarySegment.Playlists -> false
+                LibrarySegment.Playlists, LibrarySegment.Podcasts -> false
             }
             if (selection.isActive) TextButton(onClick = { selection = selection.toggleAll(selectable) }) {
                 Text(stringResource(if (selection.allSelected(selectable)) R.string.clear else R.string.select_all))
             } else if (hasRows) TextButton(onClick = { selection = selection.start() }) { Text(stringResource(R.string.select)) }
-            Box {
+            val list = state.segment.list
+            if (list != null) Box {
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(painterResource(R.drawable.sort_default), stringResource(R.string.sort_and_view))
                 }
@@ -117,7 +119,7 @@ fun LibraryRoot(
                             DropdownMenuItem(
                                 text = { Text(stringResource(entry.title)) },
                                 onClick = {
-                                    if (entry is MenuEntry.Sort) content.sort(state.segment.list, entry.value)
+                                    if (entry is MenuEntry.Sort) content.sort(list, entry.value)
                                     else onState(state.choose(entry))
                                     menuOpen = false
                                 },
@@ -131,8 +133,22 @@ fun LibraryRoot(
                 }
             }
         })
-        Tray(LibrarySegment.entries, state.segment, label = { stringResource(it.title) },
-            onSelect = { onState(state.select(it)) }, modifier = Modifier.padding(horizontal = 16.dp))
+        Tray(rows.segments.map(LibrarySegment::fromBinding), state.segment, label = { stringResource(it.title) },
+            onSelect = {
+                if (it != state.segment && (it == LibrarySegment.Podcasts || state.segment == LibrarySegment.Podcasts)) {
+                    listState.requestScrollToItem(0)
+                }
+                onState(state.select(it))
+            }, modifier = Modifier.padding(horizontal = 16.dp), fitLabels = true)
+        if (state.segment == LibrarySegment.Podcasts) {
+            Tray(podcasts.views, podcasts.view, label = { stringResource(it.title) },
+                onSelect = {
+                    if (it != podcasts.view) {
+                        listState.requestScrollToItem(0)
+                        content.selectPodcastView(it)
+                    }
+                }, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
+        }
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             fun letter(id: String): String = rows.sections.getOrNull(state.segment.listIndex)
                 ?.firstOrNull { it.ids.firstOrNull() == id }?.letter.orEmpty()
@@ -164,14 +180,10 @@ fun LibraryRoot(
                     }
                 }
             }
-            fun androidx.compose.foundation.lazy.LazyListScope.note(empty: Boolean) {
-                if (empty && state.segment != LibrarySegment.Playlists) item {
-                    Text(stringResource(when (state.segment) {
-                        LibrarySegment.Releases -> R.string.note_releases
-                        LibrarySegment.Artists -> R.string.note_artists
-                        else -> R.string.note_tracks
-                    }), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+            fun androidx.compose.foundation.lazy.LazyListScope.note(empty: Boolean, text: Int) {
+                if (empty) item {
+                    Text(stringResource(text), Modifier.padding(16.dp).politeLiveRegion(),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             when (state.segment) {
@@ -183,13 +195,13 @@ fun LibraryRoot(
                     if (!selection.isActive) item { ListItem(modifier = Modifier.clickable(role = Role.Button) { onPage(Page.AddPrivateFeed) }) {
                         Text(stringResource(R.string.add_private_feed_row), color = MaterialTheme.colorScheme.primary)
                     } }
-                    note(rows.releases.isEmpty())
+                    note(rows.releases.isEmpty(), R.string.note_releases)
                 }
                 LibrarySegment.Tracks -> {
                     entries(rows.tracks, { it.trackGuid }, ::trackLabel,
                         { row -> LibraryTracksSegmentRow(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)) } },
                         { row -> LibraryTrackTile(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)) } })
-                    note(rows.tracks.isEmpty())
+                    note(rows.tracks.isEmpty(), R.string.note_tracks)
                 }
                 LibrarySegment.Artists -> {
                     entries(rows.artists, { it.id }, { it.title }, { row ->
@@ -201,7 +213,24 @@ fun LibraryRoot(
                             row.linkState?.let { uniffi.musicindex_ffi.RowDotColor.ARTIST }, row.hollow, row.typeWord,
                             { openArtist(row.route, onPage) }, linkState = row.linkState)
                     })
-                    note(rows.artists.isEmpty())
+                    note(rows.artists.isEmpty(), R.string.note_artists)
+                }
+                LibrarySegment.Podcasts -> when (podcasts.view) {
+                    PodcastView.SHOWS -> {
+                        items(podcasts.shows, key = { it.feedGuid }) { show ->
+                            EntityRow(show.title, show.artist, false, show.artworkUrl, null, null, null,
+                                entity = RowDotColor.FEED) {
+                                onPage(Page.LibraryShow(show.feedGuid, show.title))
+                            }
+                        }
+                        note(podcasts.showsEmpty, R.string.library_shows_empty)
+                    }
+                    PodcastView.EPISODES -> {
+                        items(podcasts.episodes, key = { it.trackGuid }) { episode ->
+                            LibraryTracksSegmentRow(episode) { onPage(Page.LibraryShow(episode.feedGuid, episode.releaseTitle)) }
+                        }
+                        note(podcasts.episodesEmpty, R.string.library_episodes_empty)
+                    }
                 }
                 LibrarySegment.Playlists -> {
                     item { PlaylistError(content) }
@@ -289,6 +318,12 @@ private val LibrarySegment.title: Int get() = when (this) {
     LibrarySegment.Artists -> R.string.scope_artists
     LibrarySegment.Tracks -> R.string.scope_tracks
     LibrarySegment.Playlists -> R.string.library_playlists
+    LibrarySegment.Podcasts -> R.string.scope_podcasts
+}
+
+private val PodcastView.title: Int get() = when (this) {
+    PodcastView.SHOWS -> R.string.library_shows
+    PodcastView.EPISODES -> R.string.library_episodes
 }
 
 private val MenuGroup.title: Int get() = when (this) {

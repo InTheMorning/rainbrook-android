@@ -203,6 +203,8 @@ android {
             it.inputs.file(ffi.file("cases/library-public-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.libraryReadAddCases", ffi.file("cases/library-read-add-cases.json").asFile.path)
             it.inputs.file(ffi.file("cases/library-read-add-cases.json")).withPathSensitivity(PathSensitivity.NONE)
+            it.systemProperty("musicindex.libraryPodcastCases", ffi.file("cases/library-podcast-cases.json").asFile.path)
+            it.inputs.file(ffi.file("cases/library-podcast-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.libraryTrackCases", ffi.file("cases/library-track-cases.json").asFile.path)
             it.inputs.file(ffi.file("cases/library-track-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.iphoneLibrary", ffi.file("cases/iphone-library-current.json").asFile.path)

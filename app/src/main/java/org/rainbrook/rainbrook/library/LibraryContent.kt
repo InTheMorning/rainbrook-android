@@ -265,6 +265,7 @@ class LibraryContent(
     }
 
     fun search(text: String) = send(LibraryEvent.Search(text))
+    fun selectPodcastView(view: PodcastView) = send(LibraryEvent.PodcastView(view))
     fun sort(list: LibraryList, sort: ListSort) = send(LibraryEvent.Sort(list, sort))
     fun removeRelease(feedGuid: String) = remove({ listOf(LibraryEvent.RemoveRelease(feedGuid)) }) { view ->
         view.releases.find { it.feedGuid == feedGuid }?.let { Removal(RemovedItem.RELEASE, it.title, 1u) }
@@ -457,6 +458,7 @@ class LibraryContent(
             }
         }
     }
+    fun showEpisodes(feedGuid: String) = views.map { withContext(events) { model.showEpisodes(feedGuid) } }
     fun containsFeed(feedGuid: String) = views.map { withContext(events) { model.containsFeed(feedGuid) } }
     fun containsTrack(trackGuid: String) = views.map { withContext(events) { model.containsTrack(trackGuid) } }
     fun isFollowed(follow: Follow) = views.map { withContext(events) { model.isFollowed(follow.kind, follow.key) } }

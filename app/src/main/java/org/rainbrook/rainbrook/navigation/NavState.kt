@@ -25,6 +25,7 @@ sealed interface Page {
     data class LicenseDetail(val index: Int) : Page
     data object Diagnostics : Page
     data class Root(val destination: Destination) : Page
+    data class LibraryShow(val feedGuid: String, val title: String) : Page
     data class PrivateRelease(val feedGuid: String, val title: String) : Page
     data class Release(val feedGuid: String, val title: String) : Page
     /** A show page, or an episode page with [trackGuid], in the group podcast (musicindex ADR 0149 R-PODSEARCH-1 item 5). */
@@ -122,6 +123,7 @@ data class NavState(
                     Page.PlaybackLog -> add("playbackLog")
                     is Page.StationEditor -> { add("stationEditor"); add(page.id.orEmpty()) }
                     is Page.Root -> { add("root"); add(page.destination.name) }
+                    is Page.LibraryShow -> { add("libraryShow"); add(page.feedGuid); add(page.title) }
                     is Page.PrivateRelease -> { add("privateRelease"); add(page.feedGuid); add(page.title) }
                     is Page.Release -> { add("release"); add(page.feedGuid); add(page.title) }
                     is Page.Podcast -> { add("podcast"); add(page.feedGuid); add(page.trackGuid.orEmpty()); add(page.title) }
@@ -161,6 +163,7 @@ data class NavState(
                         "playbackLog" -> Page.PlaybackLog
                         "stationEditor" -> Page.StationEditor(iterator.next().ifEmpty { null })
                         "root" -> Page.Root(Destination.valueOf(iterator.next()))
+                        "libraryShow" -> Page.LibraryShow(iterator.next(), iterator.next())
                         "privateRelease" -> Page.PrivateRelease(iterator.next(), iterator.next())
                         "release" -> Page.Release(iterator.next(), iterator.next())
                         "podcast" -> Page.Podcast(iterator.next(), iterator.next().ifEmpty { null }, iterator.next())

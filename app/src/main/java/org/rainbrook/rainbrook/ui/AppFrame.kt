@@ -244,6 +244,7 @@ fun AppFrame(
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
                             onBack, { nav = nav.push(it) }, search, libraryContent, playQueue, upNext,
                             pageModels::publisherPlayItems)
+                        is Page.LibraryShow -> LibraryShowScreen(page, libraryContent, boosts, onBack, playQueue, upNext)
                         is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, onBack)

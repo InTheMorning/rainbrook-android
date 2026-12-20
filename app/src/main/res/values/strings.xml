@@ -73,6 +73,11 @@
     <string name="add_private_feed">Add Private Feed</string>
     <string name="new_action">New</string>
     <string name="new_playlist">New Playlist</string>
+    <!-- Show and Episode use the musicindex glossary (ADR 0087 R-WORD-11 item 2). -->
+    <string name="library_shows">Shows</string>
+    <string name="library_episodes">Episodes</string>
+    <string name="library_shows_empty">No shows yet. Add a show or an episode from Search.</string>
+    <string name="library_episodes_empty">No episodes yet. Add an episode from a show page.</string>
     <string name="note_releases">The releases that you added. A release streams. The icon shows a release that you downloaded for offline play.</string>
     <string name="note_artists">The artists of the items in your Library and the artists that you follow.</string>
     <string name="note_tracks">The tracks that you added, alone or with their release. A tap plays the track. A gray track cannot play.</string>

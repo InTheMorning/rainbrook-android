@@ -83,8 +83,8 @@ fun <T> Tray(
         val available = (maxWidth - SuiteShapes.trackSpace * 2) / segments.size
         val padding = if (available >= labelWidth + SuiteShapes.labelSpace * 2) SuiteShapes.labelSpace
             else SuiteShapes.minimumLabelSpace
-        val own = labelWidths.map { it + SuiteShapes.labelSpace * 2 }
-        val widths = if (fitLabels && own.reduce { a, b -> a + b } > maxWidth - SuiteShapes.trackSpace * 2) own
+        val useLabelWidths = fitLabels && available < labelWidth + SuiteShapes.minimumLabelSpace * 2
+        val widths = if (useLabelWidths) labelWidths.map { it + SuiteShapes.labelSpace * 2 }
             else List(segments.size) { maxOf(available, labelWidth + padding * 2) }
         val selectedIndex = segments.indexOf(selected)
         LaunchedEffect(selectedIndex, widths) {
@@ -125,7 +125,7 @@ fun <T> Tray(
                         .semantics {
                             contentDescription = spoken[index]
                             collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
-                        }.padding(horizontal = if (widths === own) SuiteShapes.labelSpace else padding), contentAlignment = Alignment.Center) {
+                        }.padding(horizontal = if (useLabelWidths) SuiteShapes.labelSpace else padding), contentAlignment = Alignment.Center) {
                         // The segment reads only its spoken label, so the text of the label is not merged a second time.
                         // The tag and the text layout stay for the test of a cut label.
                         var layout by remember { mutableStateOf<TextLayoutResult?>(null) }

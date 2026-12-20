@@ -163,7 +163,7 @@ private fun PageArtwork(cover: Cover?, edge: Int, entity: Color) {
 }
 
 @Composable
-private fun LibraryTrackMenu(item: LibraryItem, title: String, contains: Boolean, canAdd: Boolean, showsLibrary: Boolean,
+internal fun LibraryTrackMenu(item: LibraryItem, title: String, contains: Boolean, canAdd: Boolean, showsLibrary: Boolean,
     upNext: (UpNextPlace) -> Unit, add: () -> Unit, remove: () -> Unit, playlist: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
