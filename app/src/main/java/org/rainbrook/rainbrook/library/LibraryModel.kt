@@ -57,9 +57,12 @@ data class LibraryState(
 
     fun menu(sort: ListSort): List<MenuGroupView> {
         val list = segment.list ?: return emptyList()
-        return listOf(
+        // Rainbrook ADR 0046 item 11.2: the Show group is only on Releases.
+        return listOfNotNull(
             MenuGroupView(MenuGroup.Sort, libraryListSorts(list).map { MenuEntry.Sort(it) }, MenuEntry.Sort(sort)),
-            MenuGroupView(MenuGroup.Show, LibraryShow.entries.map { MenuEntry.Show(it) }, MenuEntry.Show(show)),
+            if (segment == LibrarySegment.Releases)
+                MenuGroupView(MenuGroup.Show, LibraryShow.entries.map { MenuEntry.Show(it) }, MenuEntry.Show(show))
+            else null,
             MenuGroupView(MenuGroup.View, LibraryLayout.entries.map { MenuEntry.View(it) }, MenuEntry.View(view)),
         )
     }

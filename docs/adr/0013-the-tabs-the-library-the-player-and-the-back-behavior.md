@@ -220,9 +220,10 @@ These conditions apply to each step:
    Library has no filter chips and no add button in the title row. **Select** shows only while the selected segment
    has rows.
 4. The Sort and View menu opens from one icon button with the TalkBack label **Sort and View**. It is a Material 3
-   dropdown menu with three groups. Each group has a heading:
+   dropdown menu with these groups. Each group has a heading:
    - **Sort**: **Newest**, **Oldest**, **A to Z** and **Z to A**.
-   - **Show**: **All releases**, **Downloaded only** and **Private feeds only**.
+   - **Show**, only on **Releases** (Rainbrook ADR 0046 item 11.2): **All releases**, **Downloaded only** and
+     **Private feeds only**.
    - **View**: **Rows** and **Tiles**.
 5. Each group has one selected entry, with a check mark. The first selections are **Newest**, **All releases** and
    **Rows**. A tap on an entry selects it at once, does not change the other groups, and closes the menu.

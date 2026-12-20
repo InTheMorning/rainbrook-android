@@ -82,7 +82,6 @@
     <string name="note_artists">The artists of the items in your Library and the artists that you follow.</string>
     <string name="note_tracks">The tracks that you added, alone or with their release. A tap plays the track. A gray track cannot play.</string>
     <string name="no_release_matches_filter">No release matches this filter.</string>
-    <string name="no_track_matches_filter">No track matches this filter.</string>
     <string name="show_all_releases_action">Show All Releases</string>
     <string name="support_links">Support links</string>
     <string name="try_again">Try Again</string>

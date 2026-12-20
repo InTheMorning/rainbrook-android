@@ -81,12 +81,6 @@ fun LibraryRoot(
             isPrivate = { keyCoverSource(it.feedGuid) == CoverSource.PrivateFeed })
         else rows.releases
     }
-    val tracks = remember(view, content, state.show, state.segment, downloadRevision) {
-        if (state.segment == LibrarySegment.Tracks) state.show.filterRows(rows.tracks,
-            itemState = { content.itemState(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) },
-            isPrivate = { keyCoverSource(it.feedGuid) == CoverSource.PrivateFeed })
-        else rows.tracks
-    }
     val snapshot by content.playlistSnapshot.collectAsState()
     val podcasts = rows.podcasts
     val sort = rows.sorts[LibrarySegment.Playlists.listIndex]
@@ -100,7 +94,7 @@ fun LibraryRoot(
     val selectable: Set<String> = when (state.segment) {
         LibrarySegment.Releases -> releases.filter { it.tracks.isNotEmpty() }.map { it.feedGuid }.toSet()
         LibrarySegment.Artists -> rows.artists.filter { it.feedGuids.isNotEmpty() }.map { it.id }.toSet()
-        LibrarySegment.Tracks -> tracks.map { it.trackGuid }.toSet()
+        LibrarySegment.Tracks -> rows.tracks.map { it.trackGuid }.toSet()
         LibrarySegment.Playlists, LibrarySegment.Podcasts -> emptySet()
     }
     fun select(id: String, label: String) =
@@ -111,7 +105,7 @@ fun LibraryRoot(
             val hasRows = when (state.segment) {
                 LibrarySegment.Releases -> releases.isNotEmpty()
                 LibrarySegment.Artists -> rows.artists.isNotEmpty()
-                LibrarySegment.Tracks -> tracks.isNotEmpty()
+                LibrarySegment.Tracks -> rows.tracks.isNotEmpty()
                 LibrarySegment.Playlists, LibrarySegment.Podcasts -> false
             }
             if (selection.isActive) TextButton(onClick = { selection = selection.toggleAll(selectable) }) {
@@ -231,10 +225,10 @@ fun LibraryRoot(
                     showNote(releases.isEmpty(), R.string.note_releases, R.string.no_release_matches_filter)
                 }
                 LibrarySegment.Tracks -> {
-                    entries(tracks, { it.trackGuid }, ::trackLabel,
+                    entries(rows.tracks, { it.trackGuid }, ::trackLabel,
                         { row -> LibraryTracksSegmentRow(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)) } },
                         { row -> LibraryTrackTile(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)) } })
-                    showNote(tracks.isEmpty(), R.string.note_tracks, R.string.no_track_matches_filter)
+                    note(rows.tracks.isEmpty(), R.string.note_tracks)
                 }
                 LibrarySegment.Artists -> {
                     entries(rows.artists, { it.id }, { it.title }, { row ->

@@ -37,7 +37,10 @@ class LibraryModelTest {
             }
             libraryListSorts(list).forEach { sort ->
                 val menu = state.menu(sort)
-                assertEquals(listOf(MenuGroup.Sort, MenuGroup.Show, MenuGroup.View), menu.map { it.group })
+                val expectedGroups = if (segment == LibrarySegment.Releases)
+                    listOf(MenuGroup.Sort, MenuGroup.Show, MenuGroup.View)
+                else listOf(MenuGroup.Sort, MenuGroup.View)
+                assertEquals(expectedGroups, menu.map { it.group })
                 assertEquals(libraryListSorts(list).map { MenuEntry.Sort(it) }, menu.first().entries)
                 assertEquals(MenuEntry.Sort(sort), menu.first().selected)
             }
