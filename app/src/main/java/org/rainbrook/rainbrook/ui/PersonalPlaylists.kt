@@ -1,11 +1,12 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -149,10 +150,9 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     val view by library.playlists.collectAsState()
     val playlist = view.playlists.find { it.id == page.id }
     val list = rememberLazyListState()
-    var dragging by remember { mutableStateOf<String?>(null) }
-    var target by remember { mutableIntStateOf(0) }
-    var dragY by remember { mutableFloatStateOf(0f) }
     val entries = playlist?.entries.orEmpty()
+    val reorder = remember(page.id) { ListReorder(entries.map { it.id }) }
+    LaunchedEffect(entries) { reorder.reset(entries.map { it.id }) }
     val items = entries.map { it.track.playItem() }
     fun queue(items: List<FeedPageItem>, index: Int) = playlist?.let {
         PageQueue(items, index, keyCoverSource(items.getOrNull(index)?.feedGuid), it.name)
@@ -193,32 +193,34 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
         item(key = "playlist-error") { PlaylistError(library) }
         if (playlist == null) item(key = "playlist-deleted") { Text(stringResource(R.string.playlist_deleted), Modifier.padding(16.dp)) }
         else {
-            itemsIndexed(playlist.entries, key = { _, entry -> entry.id }) { index, entry ->
+            // The rows show the order of the drag. The lib keeps the order, and the index of each action is its index there.
+            val byId = playlist.entries.associateBy { it.id }
+            val shown = reorder.keys.mapNotNull { byId[it] }
+            items(shown, key = { entry -> entry.id }) { entry ->
+                val index = playlist.entries.indexOf(entry)
                 var menuOpen by remember { mutableStateOf(false) }
                 val track = entry.track
+                val lifted = reorder.dragged == entry.id
+                // The lifted row follows the finger with elevation, and the other rows move aside with an animation.
+                Surface(Modifier.then(if (lifted) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.translation }
+                    else Modifier.animateItem()), shadowElevation = if (lifted) 8.dp else 0.dp) {
                 // musicindex ADR 0141 R-TRACKROW-4: a personal playlist shows tracks from many releases.
                 PageSelectionRow(selection, selectable, entry.id, listOf(track.title, track.artist).joinToString(", ")) {
                     PlaylistTrackRow(TrackRowText.playlist(track.title, track.artist, track.durationSeconds), track.artworkUrl,
                         keyCoverSource(track.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
                         playsNow(track.feedGuid, track.trackGuid), LibraryItem.Track(track.feedGuid, track.trackGuid, track.group),
-                        trailing = {
-                            PlaylistReorderHandle(index, playlist.entries.size, dragging == entry.id,
+                        end = {
+                            PlaylistReorderHandle(index, playlist.entries.size, lifted,
                                 { from, to -> library.movePlaylist(page.id, from, to) },
-                                Modifier.pointerInput(entry.id, playlist.entries) {
-                                    detectDragGesturesAfterLongPress(onDragStart = {
-                                        dragging = entry.id; target = index
-                                        dragY = list.layoutInfo.visibleItemsInfo.find { it.key == entry.id }?.let { it.offset + it.size / 2f } ?: 0f
-                                    }, onDragCancel = { dragging = null }, onDragEnd = {
-                                        if (dragging == entry.id && target != index) library.movePlaylist(page.id, index,
-                                            if (target > index) target + 1 else target)
-                                        dragging = null
+                                Modifier.pointerInput(entry.id) {
+                                    fun slots() = list.layoutInfo.visibleItemsInfo.map { ReorderSlot(it.key, it.offset, it.size) }
+                                    detectDragGestures(onDragStart = {
+                                        slots().find { it.key == entry.id }?.let { reorder.start(entry.id, it) }
+                                    }, onDragCancel = { reorder.cancel() }, onDragEnd = {
+                                        reorder.end()?.let { (from, to) -> library.movePlaylist(page.id, from, to) }
                                     }) { change, amount ->
                                         change.consume()
-                                        dragY += amount.y
-                                        // The header and the notes are list items too. The key gives the entry.
-                                        list.layoutInfo.visibleItemsInfo.find { dragY >= it.offset && dragY < it.offset + it.size }
-                                            ?.let { item -> playlist.entries.indexOfFirst { it.id == item.key } }
-                                            ?.takeIf { it >= 0 }?.let { target = it }
+                                        reorder.dragBy(amount.y, slots())
                                     }
                                 })
                         }, more = {
@@ -239,6 +241,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                             }
                         }
                     }) { play(index) }
+                }
                 }
             }
             // musicindex ADR 0142 R-PAGEHEADER-4: the count and the total time under the last row.

@@ -176,6 +176,7 @@ internal fun PlaylistTrackRow(
     titleColor: Color = Color.Unspecified,
     enabled: Boolean = true,
     trailing: @Composable RowScope.() -> Unit = {},
+    end: @Composable RowScope.() -> Unit = {},
     more: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -215,6 +216,8 @@ internal fun PlaylistTrackRow(
                 TrackStateIcon(item)
                 trailing()
                 more()
+                // The drag handle is at the trailing edge, in the Material form.
+                end()
             }
         }
         RowFailureText(item, 80.dp)
