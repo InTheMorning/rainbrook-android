@@ -79,10 +79,18 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(state.queue(), place) },
                 { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),
-                onDownload = if (feedGuid != null && header?.kind == PageKind.RELEASE && rowModel != null) {
-                    { org.rainbrook.rainbrook.library.pageDownloadItems(feedGuid, rowGroup, episode, state.queue())
-                        .forEach(rowModel::download) }
-                } else null,
+                onDownload = when {
+                    header?.kind == PageKind.PUBLIC_PLAYLIST && rowModel != null -> {
+                        { state.queue().forEach { item ->
+                            rowModel.download(LibraryItem.Track(item.feedGuid, item.trackGuid, item.group))
+                        } }
+                    }
+                    feedGuid != null && header?.kind == PageKind.RELEASE && rowModel != null -> {
+                        { org.rainbrook.rainbrook.library.pageDownloadItems(feedGuid, rowGroup, episode, state.queue())
+                            .forEach(rowModel::download) }
+                    }
+                    else -> null
+                },
                 downloadWord = actions?.downloadWord, removeDownloadsWord = actions?.removeDownloadsWord,
                 onRemoveDownloads = { library.removePageDownloads(tracks.mapNotNull { it?.trackGuid }, header?.title.orEmpty()) },
                 onAutoBoost = if (target != null && header?.kind == PageKind.RELEASE) {

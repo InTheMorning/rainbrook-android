@@ -281,24 +281,33 @@ class PageSelectionUiTest {
         }
     }
 
-    @Test fun publicPlaylistShowsRemoveDownloadsWhenTracksAreUnresolved() {
+    @Test fun publicPlaylistDownloadsEachTrackAndUpdatesMenuActions() {
         val downloads = downloads()
         val library = library(downloads = downloads.center)
         await { library.views.value.releases.size == 3 }
         val tracks = library.views.value.releases.first { it.title == "Example Album" }.tracks
         val complete = feedState(PageKind.PUBLIC_PLAYLIST, tracks)
-        var state by mutableStateOf(complete.copy(rows = listOf(complete.rows.first(),
-            complete.rows.last().copy(item = null, queueIndex = null))))
+        var state by mutableStateOf(complete)
         val boosts = boosts()
         showMenu(library) {
             FeedPageScreen(state, {}, {}, {}, {}, library, "mix", { _, _ -> }, { _, _ -> },
                 onSearch = {}, boosts = boosts)
         }.use {
+            compose.onNodeWithText("Download All").assertExists()
+            compose.onNodeWithText("Remove All Downloads").assertDoesNotExist()
+            compose.onNodeWithText("Download All").performClick()
+            tracks.forEach { track ->
+                await { downloads.jobs.any { it.trackGuid == track.trackGuid } }
+                downloads.finish(track)
+            }
+            await { tracks.all { downloads.center.hasDownload(it.trackGuid) } }
+            openMenu()
             compose.onNodeWithText("Download All").assertDoesNotExist()
             compose.onNodeWithText("Remove All Downloads").assertExists()
-            state = complete
-            compose.onNodeWithText("Remove All Downloads").assertDoesNotExist()
-            downloads.finish(tracks.first())
+            state = complete.copy(rows = listOf(complete.rows.first(),
+                complete.rows.last().copy(item = null, queueIndex = null)))
+            compose.waitForIdle()
+            compose.onNodeWithText("Download All").assertExists()
             compose.onNodeWithText("Remove All Downloads").assertExists()
         }
     }
