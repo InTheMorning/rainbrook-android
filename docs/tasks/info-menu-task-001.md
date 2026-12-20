@@ -21,6 +21,9 @@ Station. No iPhone code sets their values (api task 059 decision 2).
   `AGENTS.md` and `scripts/build-musicindex-ffi.sh`.
 - New: `app/src/main/java/org/rainbrook/rainbrook/ui/PlayerInfoMenu.kt` and
   `app/src/main/res/drawable/info_default.xml`.
+- Change for the player row: `gradle/libs.versions.toml` and `app/build.gradle.kts`.
+- New for the player row: `app/src/main/java/org/rainbrook/rainbrook/ui/PlayerRowControls.kt` and
+  `app/src/main/res/drawable/media_output_default.xml`.
 
 ## Base components
 
@@ -32,6 +35,8 @@ Station. No iPhone code sets their values (api task 059 decision 2).
 | First stream source | reuse | app/src/main/java/org/rainbrook/rainbrook/player/SourceOrder.kt | `firstSource` gives the first source of the station candidates. |
 | Copy and open link | reuse | app/src/main/java/org/rainbrook/rainbrook/ui/BoostRoutes.kt | The same `LocalClipboard` and `ClipEntry` call, and `LocalUriHandler` as in `PageHeader.kt`. |
 | Station editor | reuse | app/src/main/java/org/rainbrook/rainbrook/ui/StationEditorScreen.kt | **Edit Station** opens `Page.StationEditor` with the ID of the station that plays. |
+| Library state control | reuse | app/src/main/java/org/rainbrook/rainbrook/ui/TrackRows.kt | `TrackStateIcon` gives the state, the tap and the menu of a track row. With no song, `LibraryStateIcon` shows Not in Library with no tap. |
+| Route control | new | app/src/main/java/org/rainbrook/rainbrook/ui/PlayerRowControls.kt | Searched `app/src/main` and the Gradle catalog for a route button and an output switcher call. None exists. The button calls `SystemOutputSwitcherDialogController` of AndroidX MediaRouter 1.9.1. |
 | Info button and menu | new | app/src/main/java/org/rainbrook/rainbrook/ui/PlayerInfoMenu.kt | Searched `app/src/main` for an info menu, an Info button and the menu labels. None exists. The page menu of `PageHeader.kt` draws page links, not groups of the lib. |
 
 ## Design
@@ -45,6 +50,10 @@ Station. No iPhone code sets their values (api task 059 decision 2).
    is false. A copy shows "Copied" below the button for 2 seconds, and TalkBack reads it as the button state.
 4. The actions: **OpenUrl** opens the link and **CopyText** writes the clipboard. **OpenRelease** closes the player
    and opens the feed page. **EditStation** closes the player and opens the station editor.
+5. The player row has the sequence of ADR 0048 item 39: route, Info, Library state and Boost heart.
+   `PlayInfo.libraryItem` gives the Library item of the song of the menu (item 51).
+6. The route control calls `SystemOutputSwitcherDialogController.showDialog`, the output switcher of the system. On
+   Android 10 and older, that call opens nothing on a phone, so the route control does not show there.
 
 ## Acceptance Criteria
 
@@ -57,14 +66,18 @@ Mechanical:
    URL** and **Edit Station**. A model with no play gives `PlayInfo.NONE`.
 3. `stationInfoGivesTheSongOfThePayloadAndTheLinksUntilTheValueEnds`: a station track gives the song of its payload
    and its funding links. An ended value gives no links.
-4. `scripts/check.sh` passes.
+4. `libraryStateControlUsesTheSongOfTheMenu`: a queue play and a station track give the Library item of
+   `PlayInfo.song`, with its feed GUID, item GUID and group. No play gives no item.
+5. `scripts/check.sh` passes.
 
 Visual, for the last walk series:
 
-1. The Info button shows before the Boost heart in the player row.
+1. The player row shows route, Info, Library state and Boost heart, in that sequence.
 2. The menu opens with the group titles and the entries of the play.
 3. Each action does its work: a link opens, a copy shows "Copied", **Open Release** opens the feed page and **Edit
    Station** opens the station editor.
+4. The route control opens the output switcher of the system. The Library state control shows the state of the song
+   of the menu, and a tap adds the song.
 
 ## Open Points
 
@@ -72,12 +85,14 @@ Visual, for the last walk series:
    item of a live row has no feed GUID and no group now.
 2. Two rules of the iPhone `TrackActions` stay in the app: a queue play gives no support links, and an ended value
    gives no support links. They are inputs of the menu, not menu rules. A lib call can own them later.
-3. The player row has no route control and no Library state control. ADR 0048 item 39 puts the Info button after
-   the route control and before the Library state control.
-4. After the auto-boost decision of a queue play, the model removes its play record, so the manual target ends for
-   the rest of the play. This task does not change that. The visual item 3 of wallet task 011 examines it.
+3. Closed: the player row has the route control and the Library state control (Design items 5 and 6).
+4. Closed: after the auto-boost decision of a queue play, the model removes its play record, so the manual target
+   ends for the rest of the play. The iPhone app at `689cc77` does the same in `BoostModel.onDemandMoment`, and ADR
+   0047 makes the decision moment the end of the play. This is not a defect.
 
 ## Result
 
 - Pin musicindex-lib `1a47079cf30ff74266c4848422f1b790f67158ef` for `infoMenuState` and `trackSongSelect`.
 - The icon meaning "information" uses the Material Symbol `info`, without fill.
+- Add AndroidX MediaRouter 1.9.1 for the output switcher of the system.
+- The icon meaning "audio output" uses the Material Symbol `media_output`, without fill.

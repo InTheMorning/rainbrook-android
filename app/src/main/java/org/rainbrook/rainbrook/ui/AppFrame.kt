@@ -348,7 +348,7 @@ fun AppFrame(
                                     playingStation?.let { nav = nav.closePlayer().push(Page.StationEditor(it.id)) }
                             }
                         }
-                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction)
+                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction, playInfo.libraryItem)
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }

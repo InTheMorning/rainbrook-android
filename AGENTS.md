@@ -185,9 +185,11 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the timer and the view before the removal, and `restoreEvents` gives the events that put it back. A removal from
   **Up Next** also shows the undo pill, and `RestoreUpNext` of the queue puts the items back. **Play Next** and **Add
   to Queue** show the short pill (musicindex ADR 0139 R-NOTICE-4).
-- The player row has the **Info** button before the Boost heart. The lib call `infoMenuState` gives its groups and
-  entries, and the app only draws them and does the actions (Rainbrook ADR 0048 items 39 and 49 to 51, musicindex
-  ADR 0117 R-CORE-1).
+- The player row has route, **Info**, Library state and Boost heart, in that sequence (Rainbrook ADR 0048 item 39).
+  The lib call `infoMenuState` gives the groups and entries of the menu, and the app only draws them and does the
+  actions (ADR 0048 items 49 to 51, musicindex ADR 0117 R-CORE-1). The Library state control uses the song of the
+  menu. The route control opens the output switcher of the system through AndroidX MediaRouter, and shows only on
+  Android 11 and up.
 - The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.

@@ -12,6 +12,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.player.AudioClock
 import uniffi.musicindex_ffi.*
 
@@ -329,6 +330,24 @@ class AutoBoostModelTest {
         assertEquals(listOf("Song: Song", "Support links"), playing.menu("Song", null).groups.map { it.title })
         model.selectedTrack(track, true)
         assertEquals(emptyList<RelaySupportLink>(), model.playInfo.value.supportLinks)
+    }
+
+    @Test fun libraryStateControlUsesTheSongOfTheMenu() = runTest {
+        assertEquals(null, PlayInfo.NONE.libraryItem)
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrackValue = { _, id -> trackValue(id) }, fetchPlayFeed = { feedAnswer() })
+        model.startOnDemandPlay("play", queueTrack(MediumGroup.PODCAST))
+        model.currentPlay(play())
+        testScheduler.runCurrent()
+        val playing = model.playInfo.value
+        assertEquals(LibraryItem.Track("F", "T", MediumGroup.PODCAST), playing.libraryItem)
+        assertEquals(playing.song?.itemGuid, playing.libraryItem?.trackGuid)
+        val station = model()
+        station.selectedTrack(null, false)
+        station.payload(payload(), 20.0, 100.0)
+        station.hearPayloads(20.0)
+        station.selectedTrack(track(), false)
+        assertEquals(LibraryItem.Track("feed", "item", MediumGroup.MUSIC), station.playInfo.value.libraryItem)
     }
 
     @Test fun infoMenuStationGroupComesLastAndNoPlayGivesNoInfo() = runTest {

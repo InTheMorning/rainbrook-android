@@ -63,6 +63,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     onPrevious: () -> Unit, onNext: () -> Unit,
     hasCurrent: Boolean, onUpNext: () -> Unit, onBoost: () -> Unit = {},
     infoMenu: InfoMenuState = InfoMenuState(emptyList(), false), onInfoAction: (InfoMenuAction) -> Unit = {},
+    libraryItem: org.rainbrook.rainbrook.library.LibraryItem? = null,
 ) {
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
@@ -176,10 +177,12 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                             }
                         }
                     }
-                    // ADR 0048 item 39: Info comes before the Boost heart.
+                    // ADR 0048 item 39: route, Info, Library state, Boost heart.
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically) {
+                        AudioOutputButton()
                         PlayerInfoMenu(infoMenu, onInfoAction)
+                        PlayerLibraryState(libraryItem)
                         AutoBoostHeart(onBoost)
                     }
                 }

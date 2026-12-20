@@ -279,6 +279,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     implementation(libs.media3.exoplayer.hls)
+    implementation(libs.androidx.mediarouter)
     // The UniFFI Kotlin code calls the library through JNA. The AAR has the JNA library for Android.
     implementation(libs.jna) { artifact { type = "aar" } }
 

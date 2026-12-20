@@ -6,6 +6,7 @@ import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.player.AudioClock
 import org.rainbrook.rainbrook.player.firstSource
 import org.rainbrook.rainbrook.relay.HttpResult
@@ -26,6 +27,10 @@ data class PlayInfo(
 ) {
     fun menu(trackTitle: String, station: InfoMenuStation?): InfoMenuState =
         infoMenuState(InfoMenuInput(song, trackTitle, feedGuid, feed, supportLinks, station))
+
+    /** The Library item of the player Library state control: the same song as the menu (ADR 0048 item 51). */
+    val libraryItem: LibraryItem.Track?
+        get() = song?.let { LibraryItem.Track(it.feedGuid, it.itemGuid, it.group) }
 
     companion object {
         val NONE = PlayInfo(null, null, null, emptyList())

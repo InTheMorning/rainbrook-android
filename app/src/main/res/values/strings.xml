@@ -251,6 +251,7 @@
     <string name="fee">fee</string>
     <string name="copy">Copy</string>
     <string name="info">Info</string>
+    <string name="audio_output">Audio output</string>
     <string name="copied">Copied</string>
     <!-- The footer of the Settings root, as on the iPhone app. -->
     <string name="settings_footer">Each change applies at once.</string>
