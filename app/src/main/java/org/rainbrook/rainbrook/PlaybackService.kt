@@ -68,7 +68,8 @@ class PlaybackService : MediaSessionService() {
         const val LIMIT_MESSAGE = "org.rainbrook.rainbrook.LIMIT_MESSAGE"
         /** The load error of an item with no audio from each source (musicindex ADR 0150 R-SOURCEORDER-2). */
         const val LOAD_ERROR = "org.rainbrook.rainbrook.LOAD_ERROR"
-        const val LOAD_ERROR_NO_AUDIO = "ERROR_CODE_NO_AUDIO"
+        // The value names the cause for a reader of the extras. The screen shows playbackFailureText() for each load error.
+        const val LOAD_ERROR_NO_AUDIO = "no audio"
         private const val TAG = "Rainbrook"
         /** The HLS buffer of ADR 0020, the default of 30 seconds. The app has no HLS buffer setting. */
         private const val HLS_LIVE_OFFSET_MILLISECONDS = 30_000L

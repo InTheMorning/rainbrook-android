@@ -134,3 +134,5 @@ The main session did the agent walk on 2026-12-20 at `76abb49` on the emulator a
 - Fix from the walk: for the station song, the add got the same 404 and the player showed nothing. The player now
   shows the failure text of the add below its row, as a Search row does. Test:
   `PlayerLibraryFailureTest.playerShowsTheFailureOfAFailedLibraryAddBelowTheControls`.
+- Fix after the walk: from Android 13 the app shows no "Copied" label, because the system shows its own
+  confirmation. See [walk-fixes-001](walk-fixes-task-001.md) §A.

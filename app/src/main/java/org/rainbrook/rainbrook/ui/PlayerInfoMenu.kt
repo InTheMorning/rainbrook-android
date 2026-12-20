@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.rainbrook.rainbrook.R
@@ -33,11 +35,18 @@ import uniffi.musicindex_ffi.InfoMenuAction
 import uniffi.musicindex_ffi.InfoMenuState
 
 /**
+ * True when the app shows its own copy confirmation. From Android 13 (API 33) the system shows a standard confirmation,
+ * and the Android guide "Copy and paste" tells apps to remove a second one (docs/tasks/walk-fixes-task-001.md §A).
+ */
+internal fun showsInAppCopyFeedback(sdk: Int): Boolean = sdk <= Build.VERSION_CODES.S_V2
+
+/**
  * The Info button of the player and its menu (Rainbrook ADR 0048 items 39 and 49 to 51). The lib gives the groups,
  * the entries and their sequence. The view only draws them and gives the action of an entry to [onAction].
  */
 @Composable
-fun PlayerInfoMenu(state: InfoMenuState, onAction: (InfoMenuAction) -> Unit) {
+fun PlayerInfoMenu(state: InfoMenuState, onAction: (InfoMenuAction) -> Unit,
+    inAppCopyFeedback: Boolean = showsInAppCopyFeedback(Build.VERSION.SDK_INT)) {
     var open by remember { mutableStateOf(false) }
     var copies by remember { mutableIntStateOf(0) }
     var copied by remember { mutableStateOf(false) }
@@ -54,7 +63,8 @@ fun PlayerInfoMenu(state: InfoMenuState, onAction: (InfoMenuAction) -> Unit) {
             Icon(painterResource(R.drawable.info_default), stringResource(R.string.info))
         }
         // The button state gives the copy result to TalkBack, so the text has no semantics of its own.
-        if (copied) Text(copiedText, Modifier.offset(y = 18.dp).clearAndSetSemantics { }, style = MaterialTheme.typography.labelSmall)
+        if (copied && inAppCopyFeedback) Text(copiedText, Modifier.offset(y = 18.dp).clearAndSetSemantics { testTag = "copiedLabel" },
+            style = MaterialTheme.typography.labelSmall)
         DropdownMenu(expanded = open && state.active, onDismissRequest = { open = false }) {
             state.groups.forEach { group ->
                 Text(group.title, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() },
