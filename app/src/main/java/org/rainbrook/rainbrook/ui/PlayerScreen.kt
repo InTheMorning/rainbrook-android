@@ -46,6 +46,7 @@ import uniffi.musicindex_ffi.*
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.SliderState
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Slider
@@ -64,6 +65,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     hasCurrent: Boolean, onUpNext: () -> Unit, onBoost: () -> Unit = {},
     infoMenu: InfoMenuState = InfoMenuState(emptyList(), false), onInfoAction: (InfoMenuAction) -> Unit = {},
     libraryItem: org.rainbrook.rainbrook.library.LibraryItem? = null,
+    contextTitle: String? = null,
 ) {
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
@@ -97,7 +99,10 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
         }
     }) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopAppBar(title = { Text(if (stationSource) station else track?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
+            TopAppBar(title = {
+                Text(if (stationSource) station else contextTitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.app_name),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }, navigationIcon = {
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.keyboard_arrow_down_default), stringResource(R.string.close_player)) }
             }, actions = {
                 if (hasCurrent) IconButton(onClick = onUpNext) {
@@ -145,6 +150,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                                         draft?.let { onSeek(it.toDouble()) }
                                         draft = null
                                     },
+                                    track = { SliderDefaults.Track(sliderState = it, drawStopIndicator = null) },
                                     modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
                                         contentDescription = positionLabel
                                         if (spoken.isNotEmpty()) stateDescription = spoken
