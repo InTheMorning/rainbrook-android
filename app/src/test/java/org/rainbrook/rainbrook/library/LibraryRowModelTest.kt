@@ -471,6 +471,13 @@ class LibraryRowModelTest {
         assertEquals(requests.toString(), 2, requests.size)
     }
 
+    @Test fun pageSelectionWithNoItemCandidateUsesThePageRow() = runTest {
+        val items = listOf(pageItem("f", "a"), pageItem("f", "b")).map { it.copy(candidates = emptyList()) }
+        val (requests, tracks) = addSelection(items, repeat = false)
+        assertEquals(setOf("f" to "a", "f" to "b"), tracks.toSet())
+        assertEquals(requests.toString(), 2, requests.size)
+    }
+
     @Test fun pageSelectionOfTwoFeedsReadsOneReleasePageForEachFeed() = runTest {
         val (requests, tracks) = addSelection(listOf(pageItem("f", "a"), pageItem("g", "b")), repeat = false)
         assertEquals(listOf("f" to "a", "g" to "b"), tracks)

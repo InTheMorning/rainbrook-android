@@ -130,6 +130,9 @@ GRADLE_USER_HOME=$PWD/build/gradle-home ./gradlew --stop
   The pages of a release, a playlist, a curator and an artist give the group music. A Library record with no group
   gives the group music. The app has no track value read. The test `BoostTrackValueUrlTest` gives the group of a
   queue item to `boostTrackValueUrl`.
+- Pin `49bf3f0397242ba21f8738ea96cbe5abf7f11e2e`: `libraryAddTracks` makes each track from the page row with the same
+  group, feed GUID and track GUID. It uses the selected item only when the page has no such row. The binding does not
+  change. Test: `pageSelectionWithNoItemCandidateUsesThePageRow` in `LibraryRowModelTest`.
 
 ## Walk
 
