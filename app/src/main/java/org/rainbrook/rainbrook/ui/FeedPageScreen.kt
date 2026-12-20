@@ -61,7 +61,8 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     PageScaffold(header?.title, cover, pageSelectionBack(selection, onBack),
         selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
-            selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid, it.group) }, state.canAddTrack, state.source) } } else null,
+            selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid, it.group) }, state.canAddTrack, state.source,
+            items = selected) } } else null,
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(state.queue(), place) },
                 { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),

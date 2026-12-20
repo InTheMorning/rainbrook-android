@@ -51,7 +51,7 @@ internal fun PageSelectionRow(selection: MutableState<LibrarySelection>, selecta
 internal fun PageSelectionBar(selection: MutableState<LibrarySelection>, library: LibraryContent,
     targets: List<LibraryAddTarget>, canAdd: Boolean, source: FeedPageView? = null,
     playlistEntries: List<PersonalPlaylistEntry>? = null, playlistId: String? = null,
-    showsAdd: Boolean = true) {
+    showsAdd: Boolean = true, items: List<FeedPageItem> = emptyList()) {
     val rows = LocalLibraryRows.current
     val view by library.views.collectAsState()
     library.downloads?.revision?.collectAsState()?.value
@@ -73,7 +73,7 @@ internal fun PageSelectionBar(selection: MutableState<LibrarySelection>, library
         if (view.allTracks.none { it.trackGuid == guid }) canAdd else library.downloads?.canDownload(guid) == true
     }
     fun add(download: Boolean) {
-        if (targets.any { it is LibraryAddTarget.Track } && rows != null) rows.addTracks(targets, source, download)
+        if (items.isNotEmpty() && rows != null) rows.addTracks(items, source, download)
         else library.add(targets, source, download)
     }
     fun finish(action: () -> Unit) { action(); selection.value = selection.value.end() }

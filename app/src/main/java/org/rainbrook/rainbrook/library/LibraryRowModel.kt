@@ -53,11 +53,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         playlistLoading.value = true
         viewModelScope.launch {
             try {
-                // The crate gives one release page for each feed and group.
-                val releases = libraryAddTrackPageOpens(items).filterIsInstance<FeedPageEvent.Open>().map { open ->
-                    source?.takeIf { it.opens(open) } ?: pages.read(open, ::loaded)
-                }
-                library.playlistSelection.value = libraryAddTracks(items, releases)
+                library.playlistSelection.value = libraryAddTracks(items, releasePages(items, source))
             } catch (_: LibraryAddException) {
                 playlistFailure.value = true
             } finally {
@@ -66,28 +62,42 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         }
     }
 
-    /** Gets page tracks before one Library update, also for a public playlist. */
-    fun addTracks(targets: List<LibraryAddTarget>, source: FeedPageView?, download: Boolean) {
+    /** The crate gives one release page for each feed and group (musicindex ADR 0149 R-PODSEARCH-5). */
+    private suspend fun releasePages(items: List<FeedPageItem>, source: FeedPageView?) =
+        libraryAddTrackPageOpens(items).filterIsInstance<FeedPageEvent.Open>().map { open ->
+            source?.takeIf { it.opens(open) } ?: pages.read(open, ::loaded)
+        }
+
+    /**
+     * Adds the selected page tracks in one Library update, also for a public playlist. One track reads its track page
+     * with `libraryAddPageOpen`. More tracks read one release page for each feed and group with `libraryAddTracks`.
+     */
+    fun addTracks(items: List<FeedPageItem>, source: FeedPageView?, download: Boolean) {
+        if (items.isEmpty()) return
         viewModelScope.launch {
             playlistFailure.value = false
             playlistLoading.value = true
             try {
-                val releases = mutableMapOf<FeedPageEvent.Open, FeedPageView>()
-                val resolved = targets.map { target ->
-                    if (target is LibraryAddTarget.Track) {
-                        val stored = library.views.value.allTracks.find { it.trackGuid == target.trackGuid }
-                        if (stored != null) return@map uniffi.musicindex_ffi.LibraryAddItems.Tracks(listOf(stored))
-                        // The crate gives the page of the target group (musicindex ADR 0149 R-PODSEARCH-5).
-                        val open = libraryAddPageOpen(target) as? FeedPageEvent.Open ?: throw LibraryAddException.UnplayableRelease()
-                        val page = releases[open] ?: source?.takeIf { it.opens(open) } ?: pages.read(open, ::loaded)
-                        releases[open] = page
-                        libraryAddItems(target, page)
-                    } else libraryAddItems(target, null)
+                val stored = items.associateWith { item ->
+                    library.views.value.allTracks.find { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }
                 }
-                library.add(resolved.map { item -> when (item) {
-                    is uniffi.musicindex_ffi.LibraryAddItems.Tracks -> LibraryAddTarget.Tracks(item.tracks)
-                    is uniffi.musicindex_ffi.LibraryAddItems.Release -> LibraryAddTarget.Release(item.release)
-                } }, download = download)
+                val missing = items.filter { stored[it] == null }
+                val read = when {
+                    missing.isEmpty() -> emptyList()
+                    missing.size == 1 -> missing.single().let { item ->
+                        val target = LibraryAddTarget.Track(item.feedGuid, item.trackGuid, item.group)
+                        val open = libraryAddPageOpen(target) as? FeedPageEvent.Open ?: throw LibraryAddException.UnplayableRelease()
+                        when (val added = libraryAddItems(target, source?.takeIf { it.opens(open) } ?: pages.read(open, ::loaded))) {
+                            is uniffi.musicindex_ffi.LibraryAddItems.Tracks -> added.tracks
+                            is uniffi.musicindex_ffi.LibraryAddItems.Release -> throw LibraryAddException.UnplayableRelease()
+                        }
+                    }
+                    else -> libraryAddTracks(missing, releasePages(missing, source))
+                }
+                val tracks = items.mapNotNull { item ->
+                    stored[item] ?: read.find { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }
+                }
+                library.add(listOf(LibraryAddTarget.Tracks(tracks)), download = download)
             } catch (_: LibraryAddException) { playlistFailure.value = true }
             catch (_: LibraryBindingException) { playlistFailure.value = true }
             finally { playlistLoading.value = false }

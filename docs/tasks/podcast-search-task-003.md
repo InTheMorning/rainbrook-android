@@ -121,6 +121,11 @@ GRADLE_USER_HOME=$PWD/build/gradle-home ./gradlew --stop
   `LibraryAddTarget.Track` have the group of the record. The app gets each page open from `libraryAddPageOpen`
   and `libraryAddTrackPageOpens` (musicindex ADR 0117 R-CORE-1). A Track target reads one track page: a feed
   request and a track request. Test: `LibraryRowModelTest.podcastAddTracksItemOpensItsPageInThePodcastGroup`.
+- Orchestrator choice of 2026-12-19: a page selection of more than one track uses `libraryAddTrackPageOpens` and
+  `libraryAddTracks`, as the queue add does. It reads one release page for each feed and group. A selection of one
+  track uses `LibraryAddTarget.Track` and `libraryAddPageOpen`. Tests:
+  `LibraryRowModelTest.pageSelectionResolvesOneReleaseAndAddsBothTracks` and
+  `LibraryRowModelTest.pageSelectionOfTwoFeedsReadsOneReleasePageForEachFeed`.
 
 ## Walk
 

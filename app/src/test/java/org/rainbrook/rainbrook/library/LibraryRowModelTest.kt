@@ -60,6 +60,9 @@ class LibraryRowModelTest {
      * `/tracks/GUID`, and gets the track of the batch answer.
      */
     private fun musicAnswer(url: String, body: String?): ByteArray {
+        if ("/feeds/g" in url || body?.contains(Regex("\"feed_guid\"\\s*:\\s*\"g\"")) == true) {
+            return String(musicAnswer(url.replace("/feeds/g", "/feeds/f"), body?.let { "" })).replace("\":\"f\"", "\":\"g\"").toByteArray()
+        }
         if (body != null) return answer(3)
         val trackGuid = Regex("/tracks/([^/?]+)").find(url)?.groupValues?.get(1) ?: return answer(2)
         val answer = JSONObject(String(answer(3)))
@@ -293,7 +296,7 @@ class LibraryRowModelTest {
         val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
         try {
             runCurrent()
-            row.addTracks(listOf(LibraryAddTarget.Track("s", "e", MediumGroup.PODCAST)), null, false)
+            row.addTracks(listOf(pageItem("s", "e", MediumGroup.PODCAST)), null, false)
             runCurrent()
             assertFalse(row.playlistFailure.value)
             assertTrue(requests.toString(), requests.isNotEmpty() &&
@@ -424,7 +427,12 @@ class LibraryRowModelTest {
         }
     }
 
-    @Test fun pageSelectionReadsOneTrackPageForEachTargetAndAddsBothTracks() = runTest {
+    private fun pageItem(feedGuid: String, trackGuid: String, group: MediumGroup = MediumGroup.MUSIC) =
+        FeedPageItem(group, feedGuid, trackGuid, trackGuid, null, null, "https://audio.example/$trackGuid",
+            listOf(MediaCandidate(MediaCandidateKind.ENCLOSURE, null, listOf("https://audio.example/$trackGuid"))), null)
+
+    /** Adds a page selection with the fake of batch-release, and gives the requests and the stored tracks. */
+    private fun TestScope.addSelection(items: List<FeedPageItem>, repeat: Boolean): Pair<List<String>, List<Pair<String, String>>> {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val owner = Owner()
@@ -442,18 +450,33 @@ class LibraryRowModelTest {
         val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
         try {
             runCurrent()
-            val targets = listOf("a", "b").map { LibraryAddTarget.Track("f", it, MediumGroup.MUSIC) }
-            row.addTracks(targets, null, false)
+            row.addTracks(items, null, false)
             runCurrent()
-            // The crate opens one track page for each Track target: a feed request and a track request.
-            assertEquals(setOf("a", "b"), library.views.value.allTracks.map { it.trackGuid }.toSet())
-            assertEquals(4, requests.size)
             assertFalse(row.playlistFailure.value)
             assertFalse(row.playlistLoading.value)
-            row.addTracks(targets, null, false)
-            runCurrent()
-            assertEquals(4, requests.size)
+            val first = requests.toList()
+            if (repeat) {
+                row.addTracks(items, null, false)
+                runCurrent()
+                assertEquals("A stored selection reads no page", first, requests)
+            }
+            return first to library.views.value.allTracks.map { it.feedGuid to it.trackGuid }
         } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
+    // A selection of more than one track reads one release page for each feed and group (libraryAddTrackPageOpens).
+    @Test fun pageSelectionResolvesOneReleaseAndAddsBothTracks() = runTest {
+        val (requests, tracks) = addSelection(listOf(pageItem("f", "a"), pageItem("f", "b")), repeat = true)
+        assertEquals(setOf("f" to "a", "f" to "b"), tracks.toSet())
+        assertEquals(requests.toString(), 2, requests.size)
+    }
+
+    @Test fun pageSelectionOfTwoFeedsReadsOneReleasePageForEachFeed() = runTest {
+        val (requests, tracks) = addSelection(listOf(pageItem("f", "a"), pageItem("g", "b")), repeat = false)
+        assertEquals(listOf("f" to "a", "g" to "b"), tracks)
+        assertEquals(requests.toString(), 4, requests.size)
+        assertEquals(requests.toString(), 1, requests.count { "/feeds/f?" in it })
+        assertEquals(requests.toString(), 1, requests.count { "/feeds/g?" in it })
     }
 
 }
