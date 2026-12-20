@@ -45,8 +45,11 @@ class DownloadCenter(
         scope.launch {
             try {
                 val recovered = tasks.recovered()
-                send(DownloadEvent.Recovered(recovered, now()))
-                ready.complete(Unit)
+                synchronized(lock) {
+                    run(model.update(DownloadEvent.Recovered(recovered, now())))
+                    ready.complete(Unit)
+                    mutableRevision.value++
+                }
             } catch (error: Exception) { ready.completeExceptionally(error); throw error }
         }
     }

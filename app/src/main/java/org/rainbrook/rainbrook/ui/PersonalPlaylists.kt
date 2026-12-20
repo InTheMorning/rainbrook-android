@@ -160,7 +160,12 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     fun play(index: Int) { queue(items, index)?.let(onPlay) }
     val title = playlist?.name ?: page.name
     // musicindex ADR 0142: a personal playlist has Shuffle and Play, no right button, and no date of the last update.
-    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, entries.size.toUInt())
+    val tracks = entries.map { it.track }
+    library.views.collectAsState().value
+    library.downloads?.revision?.collectAsState()?.value
+    val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
+        complete = playlist != null)
+    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, entries.size.toUInt(), downloads)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     val first = entries.firstOrNull()?.track
@@ -175,7 +180,10 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
             playlistEntries = selected, playlistId = page.id) } } else null,
         menu = if (playlist == null) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(items, place) },
-                { library.playlistSelection.value = entries.map { it.track } },
+                { library.playlistSelection.value = tracks },
+                onDownload = { library.add(LibraryAddTarget.Tracks(tracks), download = true) },
+                downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
+                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title) },
                 onSelect = { selection.value = selection.value.start() })
             DropdownMenuItem(text = { Text(stringResource(R.string.delete_playlist)) }, onClick = {
                 close(); library.deletePlaylist(playlist)

@@ -22,6 +22,7 @@ import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
+import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageScreenState
 import org.rainbrook.rainbrook.page.rowOrder
@@ -52,7 +53,19 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     val boostState by boosts.state.collectAsState()
     val target = feedGuid?.let { BoostOverrideTarget.Release(it) }
     val choice = boostState.overrides.firstOrNull { it.target == target }?.choice
-    val menu = state.menu
+    val tracks = state.rows.map { it.item }
+    library.views.collectAsState().value
+    library.downloads?.revision?.collectAsState()?.value
+    val trackCount = state.rows.size.toUInt()
+    val complete = state.state == ListState.Idle && tracks.all { it != null } &&
+        (state.source?.release?.trackCount ?: trackCount.toULong()) == trackCount.toULong()
+    val actions = header?.let {
+        val downloads = library.pageDownloads(tracks.map { track ->
+            track?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
+        }, complete)
+        pageActions(it.kind, state.canPlay, it.fundingLinks.isNotEmpty(), trackCount, downloads)
+    }
+    val menu = PageMenu.shown(actions?.menu.orEmpty())
     val selection = rememberPageSelection(feedGuid ?: header?.title.orEmpty())
     var reversed by rememberSaveable(feedGuid ?: header?.title.orEmpty()) { mutableStateOf(false) }
     val kind = header?.kind ?: PageKind.RELEASE
@@ -70,6 +83,8 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                     { org.rainbrook.rainbrook.library.pageDownloadItems(feedGuid, rowGroup, episode, state.queue())
                         .forEach(rowModel::download) }
                 } else null,
+                downloadWord = actions?.downloadWord, removeDownloadsWord = actions?.removeDownloadsWord,
+                onRemoveDownloads = { library.removePageDownloads(tracks.mapNotNull { it?.trackGuid }, header?.title.orEmpty()) },
                 onAutoBoost = if (target != null && header?.kind == PageKind.RELEASE) {
                     { boosts.openOverride(target, header.title) }
                 } else null,

@@ -401,6 +401,10 @@ class LibraryContent(
                 tracks(item).map { DownloadTrack(it.trackGuid, true) }) ?: saved.value.state(item)
         }
     }
+    fun pageDownloads(tracks: List<LibraryItem.Track?>, complete: Boolean): PageDownloads {
+        val ready = downloads?.ready?.let { it.isCompleted && !it.isCancelled } == true
+        return PageDownloads(complete, tracks.map { if (ready && it != null) itemState(it) else null })
+    }
     fun stopDownload(item: LibraryItem) { downloads?.send(DownloadEvent.Stop(tracks(item).map { it.trackGuid }, downloads.now())) }
     fun downloadStored(item: LibraryItem) { downloads?.enqueue(tracks(item)) }
     fun removeDownload(item: LibraryItem) {
@@ -420,11 +424,21 @@ class LibraryContent(
             if (guids.isNotEmpty()) removeDownloads(guids, titles.firstOrNull().orEmpty(), titles.size)
         }
     }
-    private fun removeDownloads(guids: List<String>, title: String, count: Int) {
+    fun removePageDownloads(trackGuids: List<String>, title: String) {
+        viewModelScope.launch {
+            loaded.await()
+            downloads?.ready?.await()
+            removeDownloads(trackGuids.distinct(), title, onlyAvailable = true)
+        }
+    }
+    private fun removeDownloads(guids: List<String>, title: String, count: Int = guids.size, onlyAvailable: Boolean = false) {
         runner.send({ emptyList() }) { _, after ->
-            updatePill(PillEvent.Removed(++removalNumber, Removal(RemovedItem.DOWNLOAD, title, count.toUInt()),
+            val removed = if (onlyAvailable) guids.filter { downloads?.hasDownload(it) == true } else guids
+            if (onlyAvailable && removed.isEmpty()) return@send
+            val removedCount = if (onlyAvailable) removed.size else count
+            updatePill(PillEvent.Removed(++removalNumber, Removal(RemovedItem.DOWNLOAD, title, removedCount.toUInt()),
                 undoTime(), clock().toULong()), after)
-            pendingDownloads = guids
+            pendingDownloads = removed
             downloads?.send(DownloadEvent.MarkForDeletion(pendingDownloads))
         }
     }

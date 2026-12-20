@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `48e2c66d87ddfa213db74fd41f8fe74847a2c18c`.
+  The binding is at musicindex-lib `c6a4f62e050ae2f11887a17bf1c6038d63f83f95`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -181,11 +181,14 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   musicindex ADR 0142 through `PageScaffold` and `PageHeaderContent`. The crate gives the action row, the items of ⋯,
   the words of the metadata line, the total time and the plain description. `PageDates` formats each date in the
   language and the time zone of the reader (R-PAGEHEADER-5 item 4). ⋯ shows only the items that the app has: Play
-  Next, Add to Queue, Add to Playlist, Download, Auto-boost and Support links.
+  Next, Add to Queue, Add to Playlist, Download, Remove Downloads, Auto-boost and Support links.
   The app has no Share. Reverse order shows from 8 tracks on a release page, a public playlist page and a private
   release page, and reverses all rows (musicindex ADR 0054 R-LIST-14, Rainbrook ADR 0048 item 35). A personal
   playlist has no reverse. The crate gives the limit, the order and the name (`pageReverseItem`, `pageTrackOrder`).
   Select in ⋯ starts the track selection of a page (Rainbrook ADR 0044 items 17 to 24, musicindex ADR 0142).
+  Each page with tracks gives the download state of each track to `pageActions`. ⋯ shows the Download entry and the
+  Remove Downloads entry with the crate words. Remove Downloads removes the downloads of the page tracks with one undo
+  pill and no confirmation (musicindex ADR 0153).
   Play on the artist page reads each release that the page has loaded.
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
   musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps

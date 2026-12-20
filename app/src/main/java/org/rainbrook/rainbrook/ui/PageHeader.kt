@@ -133,7 +133,8 @@ private fun PageMoreButton(items: @Composable ColumnScope.(close: () -> Unit) ->
 internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> Unit, onUpNext: (UpNextPlace) -> Unit,
     onPlaylist: () -> Unit, links: List<RelaySupportLink> = emptyList(), onDownload: (() -> Unit)? = null,
     onAutoBoost: (() -> Unit)? = null, autoBoostLabel: String = stringResource(R.string.auto_boost), onSelect: (() -> Unit)? = null,
-    reverse: PageReverseItem? = null, onReverse: (() -> Unit)? = null) {
+    reverse: PageReverseItem? = null, onReverse: (() -> Unit)? = null,
+    downloadWord: String? = null, removeDownloadsWord: String? = null, onRemoveDownloads: (() -> Unit)? = null) {
     var showLinks by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     if (showLinks) {
@@ -164,8 +165,11 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
                 onClick = { close(); onUpNext(UpNextPlace.END) })
             PageMenuItem.AUTO_BOOST -> if (onAutoBoost != null) DropdownMenuItem(text = { Text(autoBoostLabel) },
                 onClick = { close(); onAutoBoost() })
-            PageMenuItem.DOWNLOAD -> if (onDownload != null) DropdownMenuItem(text = { Text(stringResource(R.string.download)) },
+            PageMenuItem.DOWNLOAD -> if (onDownload != null) DropdownMenuItem(
+                text = { Text(downloadWord ?: stringResource(R.string.download)) },
                 onClick = { close(); onDownload() })
+            PageMenuItem.REMOVE_DOWNLOADS -> if (onRemoveDownloads != null && removeDownloadsWord != null) DropdownMenuItem(
+                text = { Text(removeDownloadsWord) }, onClick = { close(); onRemoveDownloads() })
             PageMenuItem.ADD_TO_PLAYLIST -> DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) },
                 onClick = { close(); onPlaylist() })
             PageMenuItem.SUPPORT_LINKS -> if (links.isNotEmpty()) DropdownMenuItem(

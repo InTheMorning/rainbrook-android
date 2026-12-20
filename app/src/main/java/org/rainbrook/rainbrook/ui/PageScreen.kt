@@ -105,7 +105,10 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     }
     val title = release?.title ?: page.title
     fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title))
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, tracks.size.toUInt())
+    library.downloads?.revision?.collectAsState()?.value
+    val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
+        complete = release != null)
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, tracks.size.toUInt(), downloads)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = release?.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) }
@@ -120,6 +123,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
                 onDownload = rowModel?.let { { it.download(org.rainbrook.rainbrook.library.LibraryItem.Release(page.feedGuid)) } },
+                downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
+                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title) },
                 onSelect = { selection.value = selection.value.start() },
                 reverse = pageReverseItem(PageKind.RELEASE, tracks.size.toUInt(), reversed), onReverse = { reversed = !reversed })
         },
@@ -171,7 +176,8 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
     val view by library.views.collectAsState()
     val show = view.lists.podcasts.shows.find { it.feedGuid == page.feedGuid }
-    val tracks by remember(library, page.feedGuid) { library.showEpisodes(page.feedGuid) }.collectAsState(emptyList())
+    val episodes by remember(library, page.feedGuid) { library.showEpisodes(page.feedGuid) }.collectAsState(null)
+    val tracks = episodes.orEmpty()
     val items = remember(tracks) {
         tracks.map {
             FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl,
@@ -182,7 +188,10 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.Index, title))
     val rowModel = LocalLibraryRows.current
     val release = LibraryItem.Release(page.feedGuid, MediumGroup.PODCAST)
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, tracks.size.toUInt())
+    library.downloads?.revision?.collectAsState()?.value
+    val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
+        complete = episodes != null)
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, tracks.size.toUInt(), downloads)
     val menu = PageMenu.shown(actions.menu)
     val cover = show?.artworkUrl?.let { Cover(it, CoverSource.Index) }
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
@@ -200,6 +209,8 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
                 onDownload = if (tracks.isNotEmpty()) { { library.downloadTracks(tracks) } } else null,
+                downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
+                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title) },
                 onAutoBoost = { boosts.openOverride(target, title) },
                 autoBoostLabel = overrideLabel, onSelect = { selection.value = selection.value.start() })
         },
