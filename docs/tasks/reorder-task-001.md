@@ -15,12 +15,17 @@ The lib playlist model keeps the sequence, as before (`PlaylistsEvent.Move`).
 The handle icon stays `drag_handle`. The shared icon map `musicindex-assets/icons/map.json` gives this Material
 Symbol for the meaning "drag to reorder". The iPhone app uses the SF Symbol `line.3.horizontal` for the same meaning.
 
+Operator choice, 2026-12-20, after commit 8e2327b: the row with +, More and the handle broke a title in a word
+("Roadmast / er."). A line of `PlaylistTrackRow` breaks only at a space now. Only a word that is wider than the line
+gets an ellipsis. The + and More buttons stay.
+
 ## Base components
 
 | Component | Status | Location | Reason |
 | --- | --- | --- | --- |
 | Playlist track row | extend | app/src/main/java/org/rainbrook/rainbrook/ui/TrackRows.kt | `PlaylistTrackRow` gets the slot `end` after More. |
 | Reorder handle | reuse | app/src/main/java/org/rainbrook/rainbrook/ui/PersonalPlaylists.kt | `PlaylistReorderHandle` keeps the label and the TalkBack move actions. |
+| Word wrap text | new | app/src/main/java/org/rainbrook/rainbrook/ui/WordWrapText.kt | Searched `ui/` for `LineBreak`, `Hyphens` and a word wrap. Compose `Text` breaks a word that does not fit on a line, and has no setting that stops it. |
 | Drag state | new | app/src/main/java/org/rainbrook/rainbrook/ui/ListReorder.kt | Searched `UpNextSheet.kt` and `PersonalPlaylists.kt`. The Up Next drag shows an insertion line and moves no row during the drag, so it is not correct for this task. |
 
 ## Design
@@ -42,8 +47,12 @@ Mechanical:
 2. A drag up past two rows in one step gives one move. Test: `ListReorderTest.aDragUpPastTwoRowsInOneStepGivesOneMove`.
 3. A drag back to the start, or a cancel, gives no move and keeps the order of the lib. Test:
    `ListReorderTest.aDragBackToItsPlaceOrACancelGivesNoMove`.
+4. A line breaks only at a space, a word that is wider than the line stays on one line, and the last permitted line
+   holds the remaining words. Tests: `WordWrapTextTest.aLineBreaksOnlyAtASpace`,
+   `WordWrapTextTest.aWordWiderThanTheLineStaysOnOneLine` and `WordWrapTextTest.theLastPermittedLineHoldsTheRemainingWords`.
 
 Visual:
 
 1. The handle is at the trailing edge of each playlist row.
 2. During a drag, the lifted row has a shadow and stays at the finger, and the other rows move aside.
+3. At 320 dp, no playlist row title or artist line breaks in a word, and the + and More buttons show.

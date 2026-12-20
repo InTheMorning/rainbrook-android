@@ -19,11 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -199,16 +194,16 @@ internal fun PlaylistTrackRow(
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text(text.title, style = MaterialTheme.typography.bodyLarge,
+                // A line breaks only at a space, so the row with its controls does not cut a word.
+                WordWrapText(text.title, style = MaterialTheme.typography.bodyLarge,
                     color = if (playing) MaterialTheme.colorScheme.primary else titleColor,
-                    maxLines = if (wraps) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = if (wraps) Int.MAX_VALUE else 2)
                 privateMark?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondaryColor) }
                 // A long second line wraps, and the duration stays in view (R-TRACKROW-3 item 1.2).
                 text.secondLine?.let { line ->
                     val spoken = listOfNotNull(text.artist?.takeIf { it.isNotBlank() },
                         text.durationSeconds?.let { PlayTimeText.spoken(it.toDouble(), resources) }).joinToString(", ")
-                    Text(line, Modifier.clearAndSetSemantics { this.text = AnnotatedString(spoken) },
-                        style = MaterialTheme.typography.bodyMedium, color = secondaryColor)
+                    WordWrapText(line, style = MaterialTheme.typography.bodyMedium, color = secondaryColor, spoken = spoken)
                 }
             }
             // In the selection, the circle replaces the controls (Rainbrook ADR 0044 item 17).
