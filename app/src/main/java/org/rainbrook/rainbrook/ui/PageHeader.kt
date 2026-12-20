@@ -298,8 +298,8 @@ internal fun ReleaseStateControl(
     menu: @Composable () -> Unit = {},
 ) {
     val label = libraryStateLabel(state)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        LibraryPartlyCount(state)
+    // The side slot of the action row is narrower than the count and the button together, so the count is below.
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             FilledTonalIconButton(onClick = onClick, enabled = enabled,
                 modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
@@ -307,6 +307,7 @@ internal fun ReleaseStateControl(
             }
             menu()
         }
+        LibraryPartlyCount(state)
     }
 }
 
