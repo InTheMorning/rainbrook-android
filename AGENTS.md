@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `e09ac399c7cfc01a920fbd960b2ea298f8650d6a`.
+  The binding is at musicindex-lib `bdee52543c481a5f0b0e1f9c0cd1970143016f3e`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -123,7 +123,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - `PlaybackCenter` keeps the `PlaybackQueue`, `OnDemandPlays` and `PlaybackLog` of the binding in `queue.json` and
   `playback-log.json` (Rainbrook ADR 0034 and ADR 0022). `QueuePlayer` sends previous and next to the queue. The player
   screen shows `playerScreen` of the binding: the seek row of a track and the window row of an HLS station (Rainbrook
-  ADR 0035). The app has no Kotlin queue rule or transport rule.
+  ADR 0035). The app has no Kotlin queue rule or transport rule. At the end of the queue, the binding result `Cue`
+  gives the first item, and the service shows it at 0:00, paused (Rainbrook ADR 0034 §The end of the queue).
 - `PlaybackCenter` also keeps the last source (a station, a live item or the queue) in `last-source.json`, through
   `lastSourceRead` and `lastSourceJson` of the binding. After a start, `launchShown` of the binding decides what the
   mini player shows, and playback does not start (Rainbrook ADR 0034 §Persistence, musicindex ADR 0117 R-CORE-1

@@ -38,6 +38,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import org.rainbrook.rainbrook.download.DownloadCenter
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
@@ -101,6 +102,7 @@ class PlaybackService : MediaSessionService() {
     private var dropping = false
     private var loadedQueueId: String? = null
     private var changingItem = false
+    private var uncheckedResume: Pair<String, Long>? = null
     // The source order of the item until its first audio (musicindex ADR 0150 R-SOURCEORDER-2).
     private var sourceOrder: SourceOrder? = null
     private var noAudioWait: Runnable? = null
@@ -211,7 +213,7 @@ class PlaybackService : MediaSessionService() {
             }
             PlaybackCenter.log("Status change: $text")
             if (playbackState == Player.STATE_IDLE) saveResume()
-            if (playbackState == Player.STATE_ENDED) {
+            if (playbackState == Player.STATE_ENDED && engine.playbackState == Player.STATE_ENDED) {
                 PlaybackCenter.log("Item end")
                 if (loadedQueueId != null) {
                     demand(OnDemandEvent.Leave(true))
@@ -242,6 +244,7 @@ class PlaybackService : MediaSessionService() {
                 }
             }
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                uncheckedResume = null
                 driver.seek()
                 val seconds = newPosition.positionMs / 1000.0
                 demand(OnDemandEvent.Seek(seconds))
@@ -282,6 +285,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            checkQueueResume()
             publishTargetDuration()
         }
 
@@ -357,7 +361,10 @@ class PlaybackService : MediaSessionService() {
         // The stored last source decides what the mini player shows. Playback does not start (Rainbrook ADR 0034 §Persistence).
         val saved = PlaybackCenter.queue.value
         val stations = StationsModel.shared.views.value.rows
-        val showQueueItem = { saved.current?.let { player.setMediaItem(queueMediaItem(it, org.rainbrook.rainbrook.download.DownloadCenter.get(this).source(it)), (saved.resumeSeconds * 1000).toLong()) } }
+        fun showQueueItem() {
+            val item = saved.current ?: return
+            setQueueItem(item, (saved.resumeSeconds * 1000).toLong())
+        }
         when (val shown = launchShownFor(PlaybackCenter.lastSource, stations, null, saved.current != null)) {
             is LaunchShown.Station -> stations.find { it.id == shown.id }?.let { player.setMediaItem(launchStationItem(it)) }
             LaunchShown.QueueItem -> showQueueItem()
@@ -483,7 +490,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun nextQueue() {
         if (transportPreviousNext(transportSource(engine)) != PreviousNext.QUEUE_TRACKS) return
-        applyQueue(PlaybackCenter.queue(QueueEvent.Next(PlaybackCenter.endAction.value, true)))
+        applyQueue(PlaybackCenter.queue(QueueEvent.Next(PlaybackCenter.endAction.value, StationsModel.shared.selected != null)))
     }
 
     private fun previousQueue() {
@@ -495,12 +502,16 @@ class PlaybackService : MediaSessionService() {
         when (result) {
             is QueueResult.Play -> {
                 demand(OnDemandEvent.Leave(false))
-                changingItem = true
-                engine.setMediaItem(queueMediaItem(result.item, org.rainbrook.rainbrook.download.DownloadCenter.get(this).source(result.item)),
-                    (PlaybackCenter.queue.value.resumeSeconds * 1000).toLong())
-                changingItem = false
+                setQueueItem(result.item, (PlaybackCenter.queue.value.resumeSeconds * 1000).toLong())
                 engine.prepare()
                 engine.play()
+            }
+            is QueueResult.Cue -> {
+                demand(OnDemandEvent.Leave(false))
+                endSourceOrder()
+                limitsMediaId = null
+                setQueueItem(result.item, 0, pause = true)
+                engine.prepare()
             }
             QueueResult.Restart -> engine.seekTo(0)
             QueueResult.PlayStation -> {
@@ -515,6 +526,30 @@ class PlaybackService : MediaSessionService() {
             }
             else -> Unit
         }
+    }
+
+    private fun setQueueItem(item: QueueItem, positionMs: Long, pause: Boolean = false) {
+        val mediaItem = queueMediaItem(item, DownloadCenter.get(this).source(item))
+        uncheckedResume = if (item.durationSeconds == null && positionMs > 0) mediaItem.mediaId to positionMs else null
+        changingItem = true
+        try {
+            if (pause) engine.pause()
+            engine.setMediaItem(mediaItem, positionMs)
+        } finally {
+            changingItem = false
+        }
+    }
+
+    private fun checkQueueResume() {
+        val (mediaId, positionMs) = uncheckedResume ?: return
+        if (engine.currentMediaItem?.mediaId != mediaId) {
+            uncheckedResume = null
+            return
+        }
+        val durationMs = engine.duration
+        if (durationMs == C.TIME_UNSET) return
+        uncheckedResume = null
+        if (positionMs >= durationMs) engine.seekTo(0)
     }
 
     private fun playStation() {

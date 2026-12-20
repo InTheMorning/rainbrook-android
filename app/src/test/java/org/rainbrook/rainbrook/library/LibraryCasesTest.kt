@@ -103,6 +103,7 @@ private fun libraryTrack(v: JSONObject) = LibraryTrack(
     match = v.optional("match") as? String,
     itemGuid = v.optional("itemGuid") as? String,
     channelValueBlocks = opaque(v.optional("channelValueBlocks")),
+    pubDate = (v.optional("pubDate") as? Number)?.toLong(),
 )
 private fun obj(v: LibraryTrack): JSONObject = JSONObject().apply {
     putGroup(v.group)
@@ -127,6 +128,7 @@ private fun obj(v: LibraryTrack): JSONObject = JSONObject().apply {
     put("match", v.match)
     put("itemGuid", v.itemGuid)
     put("channelValueBlocks", parsed(v.channelValueBlocks))
+    put("pubDate", v.pubDate)
 }
 private fun libraryRelease(v: JSONObject) = LibraryRelease(
     group = group(v),
