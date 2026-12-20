@@ -7,13 +7,11 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.rainbrook.rainbrook.player.AudioClock
+import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.search.NODE_BASE_URL
 import uniffi.musicindex_ffi.*
 
 data class ManualBoostOutcome(val text: String, val entryId: String?)
-
-/** The feed of a queue play. [title] is null when the feed has no title. */
-data class PlayFeed(val title: String?)
 
 /** The activity and the service use this model on the main thread. */
 class AutoBoostModel(
@@ -29,8 +27,8 @@ class AutoBoostModel(
     private val stationName: () -> String? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     readFeedTitle: suspend (String) -> String? = { null },
-    /** Reads the feed of a queue play at the URL from the lib. Null means that the read failed. */
-    private val readPlayFeed: suspend (url: String) -> PlayFeed? = { null },
+    /** Gets the answer of the feed read of a queue play at the URL from the lib. Null means that the request failed. */
+    private val readPlayFeed: suspend (url: String) -> HttpResult? = { null },
     private val readTrackValue: suspend (url: String, playId: String) -> BoostTrackValue? = { _, _ -> null },
     private val libraryTrack: (feedGuid: String, trackGuid: String) -> LibraryTrack? = { _, _ -> null },
     history: BoostHistoryStorage = object : BoostHistoryStorage {
@@ -345,7 +343,11 @@ class AutoBoostModel(
                     ?.let { readTrackValue(it, playId) }
             }
             // musicindex ADR 0149 R-PODSEARCH-5 item 4: the lib gives the feed URL in the group of the item.
-            val feed = async { boostTrackValueFeedUrl(NODE_BASE_URL, item.feedGuid, item.group)?.let { readPlayFeed(it) } }
+            val feed = async {
+                // musicindex ADR 0117 R-CORE-1: only an answer with the status 200 goes to the lib decode.
+                boostTrackValueFeedUrl(NODE_BASE_URL, item.feedGuid, item.group)?.let { readPlayFeed(it) }
+                    ?.takeIf { it.status == 200 }?.let { boostReadTrackValueFeed(it.body) }
+            }
             val read = feed.await()
             val payload = track.await()?.payload
             record.value = PlayValue(payload.takeIf { read != null }, release, read?.title ?: item.title)

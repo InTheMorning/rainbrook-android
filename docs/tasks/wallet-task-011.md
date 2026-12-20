@@ -186,3 +186,6 @@ These items need a person. They stay open for the last walk series of the operat
   URL means a private key, and the app makes no read. The app decodes the title from `data.title` of the answer, as
   the iPhone app decodes `FeedResponse`. A failed read gives no payload. `readFeedTitle` of the station song path
   opens the release page in the group MUSIC, as before this task. This closes the former open point 1.
+- Pin musicindex-lib `2070a656056cf4ee2d1008b2cc0aacb4010a84af`: `boostReadTrackValueFeed(bytes)` decodes the feed
+  answer. The model gives it the body only when the status is 200. A null result gives no payload. The title comes
+  from the result. The app decoder of `data.title` is deleted. Test: `feedAnswerGivesThePayloadOnlyWithStatus200AndADataObject`.

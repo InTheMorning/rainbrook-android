@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import org.rainbrook.rainbrook.library.AtomicFiles
 import org.rainbrook.rainbrook.page.readFeedTitle
 import org.rainbrook.rainbrook.relay.Abort
+import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.*
@@ -128,17 +129,13 @@ object PlaybackCenter {
         return { guid -> readFeedTitle(guid, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO) }
     }
 
-    /** Reads the feed of a queue play. The answer is `{"data": feed}`, as in the iPhone `FeedResponse` read. */
-    private suspend fun readPlayFeed(url: String): PlayFeed? = withContext(Dispatchers.IO) {
-        val answer = try {
+    /** Gets the answer of the feed read of a queue play. The model gives the body to the lib decode. */
+    private suspend fun readPlayFeed(url: String): HttpResult? = withContext(Dispatchers.IO) {
+        try {
             HttpUrlConnectionTransport().get(url, "application/json", 30.0, Abort())
         } catch (_: IOException) {
-            return@withContext null
+            null
         }
-        if (answer.status != 200) return@withContext null
-        val feed = runCatching { org.json.JSONObject(answer.body.toString(Charsets.UTF_8)).getJSONObject("data") }
-            .getOrNull() ?: return@withContext null
-        PlayFeed(feed.optString("title").takeIf { it.isNotEmpty() })
     }
 
     private suspend fun readTrackValue(url: String, playId: String): BoostTrackValue? = withContext(Dispatchers.IO) {
