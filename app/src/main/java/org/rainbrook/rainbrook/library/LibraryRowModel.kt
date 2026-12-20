@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.page.PageModels
 import org.rainbrook.rainbrook.page.queue
 import uniffi.musicindex_ffi.FeedPageItem
+import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.FeedPageView
 import uniffi.musicindex_ffi.LibraryAddTarget
@@ -139,7 +140,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                 enqueue(stored.map { FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds) }, place)
                 return@launch
             }
-            val page = pages.readRelease(item.feedGuid, item.group) {
+            val page = pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC) {
                 it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
             }
             val tracks = when (item) {

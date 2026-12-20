@@ -207,7 +207,7 @@ class PageModelsTest {
             options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
         val store = ViewModelStore().apply { put("pages", holder) }
         try {
-            val cancelled = backgroundScope.launch { holder.readRelease("cancelled") { it.state is ListState.Failed } }
+            val cancelled = backgroundScope.launch { holder.readRelease("cancelled", MediumGroup.MUSIC) { it.state is ListState.Failed } }
             runCurrent()
             assertEquals(1, options.subscriptionCount.value)
             cancelled.cancel()
@@ -216,7 +216,7 @@ class PageModelsTest {
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
             runCurrent()
             assertTrue(requests.isEmpty())
-            val result = backgroundScope.async { holder.readRelease("missing") { it.state is ListState.Failed } }
+            val result = backgroundScope.async { holder.readRelease("missing", MediumGroup.MUSIC) { it.state is ListState.Failed } }
             runCurrent()
             assertTrue(result.await().state is ListState.Failed)
             runCurrent()

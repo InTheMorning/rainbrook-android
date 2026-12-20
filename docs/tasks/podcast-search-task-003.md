@@ -126,6 +126,10 @@ GRADLE_USER_HOME=$PWD/build/gradle-home ./gradlew --stop
   track uses `LibraryAddTarget.Track` and `libraryAddPageOpen`. Tests:
   `LibraryRowModelTest.pageSelectionResolvesOneReleaseAndAddsBothTracks` and
   `LibraryRowModelTest.pageSelectionOfTwoFeedsReadsOneReleasePageForEachFeed`.
+- Pin `e1586f4b113d73a2db08c8a6f90877837e7a3c07`: `FeedPageEvent.Open` and `boostTrackValueUrl` need the group.
+  The pages of a release, a playlist, a curator and an artist give the group music. A Library record with no group
+  gives the group music. The app has no track value read. The test `BoostTrackValueUrlTest` gives the group of a
+  queue item to `boostTrackValueUrl`.
 
 ## Walk
 

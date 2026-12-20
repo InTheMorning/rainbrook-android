@@ -69,19 +69,19 @@ class PageModels(
 
     fun model(page: Page): FeedPageModel = models.getOrPut(page) {
         val open = when (page) {
-            is Page.Release -> FeedPageEvent.Open(FeedPageKind.RELEASE, page.feedGuid, null)
+            is Page.Release -> FeedPageEvent.Open(FeedPageKind.RELEASE, page.feedGuid, null, MediumGroup.MUSIC)
             // musicindex ADR 0149 R-PODSEARCH-1 item 5: the crate gives the kind, the track and the group podcast.
             is Page.Podcast -> rowTargetPageOpen(page.target) as? FeedPageEvent.Open
-            is Page.ArtistPublisher -> FeedPageEvent.Open(FeedPageKind.ARTIST_PUBLISHER, page.feedGuid, null)
-            is Page.Curator -> FeedPageEvent.Open(FeedPageKind.CURATOR, page.feedGuid, null)
-            is Page.Playlist -> FeedPageEvent.Open(FeedPageKind.PUBLIC_PLAYLIST, page.feedGuid, null)
+            is Page.ArtistPublisher -> FeedPageEvent.Open(FeedPageKind.ARTIST_PUBLISHER, page.feedGuid, null, MediumGroup.MUSIC)
+            is Page.Curator -> FeedPageEvent.Open(FeedPageKind.CURATOR, page.feedGuid, null, MediumGroup.MUSIC)
+            is Page.Playlist -> FeedPageEvent.Open(FeedPageKind.PUBLIC_PLAYLIST, page.feedGuid, null, MediumGroup.MUSIC)
             else -> null
         } ?: error("This page has no feed model")
         FeedPageModel(open, http, options, clock, viewModelScope, events, io,
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     } as FeedPageModel
 
-    suspend fun readRelease(feedGuid: String, group: MediumGroup? = null, ready: (FeedPageView) -> Boolean): FeedPageView =
+    suspend fun readRelease(feedGuid: String, group: MediumGroup, ready: (FeedPageView) -> Boolean): FeedPageView =
         read(FeedPageEvent.Open(FeedPageKind.RELEASE, feedGuid, null, group), ready)
 
     /** Reads the page of [open], for example an open of `libraryAddPageOpen`, until [ready]. */
@@ -110,7 +110,7 @@ class PageModels(
 
     private suspend fun artistWorkPlayItems(releases: List<Pair<String, Long?>>): List<FeedPageItem> = coroutineScope {
         val pages = releases.map { (guid, date) ->
-            async { ArtistRelease(date, readRelease(guid) {
+            async { ArtistRelease(date, readRelease(guid, MediumGroup.MUSIC) {
                 it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
             }.queue()) }
         }

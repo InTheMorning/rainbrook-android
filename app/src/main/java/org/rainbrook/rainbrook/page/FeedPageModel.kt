@@ -27,7 +27,7 @@ class FeedPageModel(
 ) : OpenPage {
     constructor(kind: FeedPageKind, feedGuid: String, http: ListHttp, options: StateFlow<NodeOptions?>, clock: () -> Long,
         scope: CoroutineScope, events: CoroutineDispatcher, io: CoroutineDispatcher, initiallyPaused: Boolean = false) :
-        this(FeedPageEvent.Open(kind, feedGuid, null), http, options, clock, scope, events, io, initiallyPaused)
+        this(FeedPageEvent.Open(kind, feedGuid, null, MediumGroup.MUSIC), http, options, clock, scope, events, io, initiallyPaused)
 
     private val runner = ListRunner(FeedPageBinding(FeedPage("https://api.musicindex.org")),
         http, clock, scope, events, io)

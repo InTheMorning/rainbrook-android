@@ -30,7 +30,7 @@ class FeedPageBindingTest {
             urls.add(url)
             answer(url)
         }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
-        runner.send(FeedPageEvent.Open(FeedPageKind.RELEASE, "f", null))
+        runner.send(FeedPageEvent.Open(FeedPageKind.RELEASE, "f", null, MediumGroup.MUSIC))
         runCurrent()
         val view = runner.views.value
         assertEquals(3, urls.size)
