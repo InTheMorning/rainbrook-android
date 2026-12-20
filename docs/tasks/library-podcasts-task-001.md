@@ -7,6 +7,9 @@ Owner: musicindex ADR 0151 R-LIBPOD-1 to R-LIBPOD-7
 The binding is at musicindex-lib `bdee52543c481a5f0b0e1f9c0cd1970143016f3e`. Its task file is
 `/home/citizen/build/musicindex-lib/docs/tasks/api-task-065.md`. Do not change the pin, `vendor/` or the lib.
 
+Orchestrator choice, 2026-12-20: the first open of the Library shows Releases. ADR 0151 gives the sequence of the
+segments, not the segment of the first open.
+
 ## Goal
 
 The Library has five segments: Artists, Releases, Tracks, Playlists and Podcasts. Podcasts has the two views Shows and
