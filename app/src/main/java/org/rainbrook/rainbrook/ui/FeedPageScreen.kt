@@ -198,14 +198,30 @@ internal fun LibraryTrackMenu(
         IconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title))
         }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            actions.menu.forEach { item ->
-                DropdownMenuItem(text = { Text(item.label,
+        TrackActionMenu(expanded, { expanded = false }, actions, onAction, extraItems)
+    }
+}
+
+@Composable
+internal fun TrackActionMenu(
+    expanded: Boolean,
+    close: () -> Unit,
+    actions: TrackRowActions,
+    onAction: (TrackRowAction) -> Unit,
+    extraItems: @Composable (close: () -> Unit) -> Unit = {},
+) {
+    DropdownMenu(expanded, onDismissRequest = close) {
+        actions.menu.forEach { item ->
+            DropdownMenuItem(
+                text = { Text(item.label,
                     color = if (item.destructive) MaterialTheme.colorScheme.error else Color.Unspecified) },
-                    onClick = { expanded = false; onAction(item.action) })
-            }
-            extraItems { expanded = false }
+                onClick = {
+                    close()
+                    onAction(item.action)
+                },
+            )
         }
+        extraItems(close)
     }
 }
 

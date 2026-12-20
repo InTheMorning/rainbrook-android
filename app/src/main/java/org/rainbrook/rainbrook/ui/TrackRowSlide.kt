@@ -69,9 +69,7 @@ internal fun TrackRowSlide(
         }
     }
     val accessibility = Modifier.semantics(mergeDescendants = true) {
-        customActions = (actions.leading + actions.trailing).map { item ->
-            CustomAccessibilityAction(item.label) { runAction(item.action); true }
-        } + extraActions
+        customActions = (actions.leading + actions.trailing).accessibilityActions(::runAction) + extraActions
     }
     BoxWithConstraints(modifier.fillMaxWidth().clipToBounds()) {
         val buttonWidth = minOf(112.dp, maxWidth / 3)
@@ -122,6 +120,13 @@ internal fun TrackRowSlide(
             .anchoredDraggable(state, Orientation.Horizontal, flingBehavior = fling)) {
             content(accessibility)
         }
+    }
+}
+
+internal fun List<TrackRowItem>.accessibilityActions(onAction: (TrackRowAction) -> Unit) = map { item ->
+    CustomAccessibilityAction(item.label) {
+        onAction(item.action)
+        true
     }
 }
 

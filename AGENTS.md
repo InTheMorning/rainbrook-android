@@ -158,6 +158,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   **Select** starts the selection of **Releases**, **Artists** or **Tracks** in **Rows** and in **Tiles** (Rainbrook
   ADR 0044 items 17 to 24). `LibrarySelection` keeps the selected ids, and the selection bar has **Download**,
   **Remove Download** and **Remove from Library**. A selection removal gives one undo pill with the count.
+  A track tile has no ⋯ button and no state icon. A long press opens the items of ⋯ of the track row, and TalkBack
+  gets them as custom actions (Rainbrook ADR 0044 item 13).
 - **Podcasts** shows the saved shows and episodes, and each show opens its saved episodes (musicindex ADR 0151).
 - The download center holds one binding `DownloadModel` and runs its effects through WorkManager (ADR 0010).
   `DownloadFiles` keeps the files in `noBackupFilesDir/downloads`. The player uses the binding source to select a file or a stream.

@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,21 +13,35 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.page.PageDates
 import uniffi.musicindex_ffi.LinkState
+import uniffi.musicindex_ffi.LibraryTrack
+import uniffi.musicindex_ffi.itemTypeWord
 import uniffi.musicindex_ffi.RowDotColor
 
 // ADR 0013 R-NAV-13 item 4: the Tiles view shows two columns of equal width with 16 dp between them.
@@ -46,11 +61,7 @@ internal fun LibraryTileRow(tiles: List<@Composable () -> Unit>) {
 }
 
 /**
- * One tile of the Library: the cover, the title, the private mark, the second line, the dot with the type word and
- * the state icon, the date and the duration. The text is the text of the row of the same item.
- *
- * The cover is a square with the width of the column. A wide or a tall image fills the square and the loader crops
- * the remainder, so the image cannot make the tile wider than its column.
+ * The cover fills the width of the column. The loader crops the image to a square.
  */
 @Composable
 internal fun LibraryTile(
@@ -67,16 +78,25 @@ internal fun LibraryTile(
     durationSecs: Long? = null,
     item: LibraryItem? = null,
     artwork: EntityCoverArt? = null,
+    trackControls: TrackRowControls? = null,
     stateIcon: @Composable () -> Unit = {},
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
     val marker = linkMarkerPresentation(linkState, hollow, typeWord != null)
     val shownTypeWord = typeWord ?: marker.word
-    val lines = if (wrapsRowText()) Int.MAX_VALUE else 2
+    val lines = if (trackControls == null && wrapsRowText()) Int.MAX_VALUE else 2
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     val selecting = LocalSelecting.current
-    Column(Modifier.fillMaxWidth().testTag("library-tile").then(if (selecting) Modifier else Modifier.clickable(onClick = onClick)),
+    val menuControls = trackControls?.takeIf { !selecting && it.actions.menu.isNotEmpty() }
+    var expanded by remember(item, menuControls != null) { mutableStateOf(false) }
+    val interaction = when {
+        selecting -> Modifier
+        menuControls == null -> Modifier.clickable(onClick = onClick)
+        else -> Modifier.combinedClickable(onClick = onClick, onLongClick = { expanded = true })
+            .semantics { customActions = menuControls.actions.menu.accessibilityActions(menuControls.run) }
+    }
+    Column(Modifier.fillMaxWidth().testTag("library-tile").then(interaction),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val coverArt = artwork ?: cover?.let { EntityCoverArt.Image(it) } ?: EntityCoverArt.Placeholder
@@ -89,23 +109,39 @@ internal fun LibraryTile(
             }
         }
         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = lines, overflow = TextOverflow.Ellipsis)
-        privateMark?.let { Text(it, style = small, color = secondary) }
+        if (trackControls == null) privateMark?.let { Text(it, style = small, color = secondary) }
         subtitle?.takeIf { it.isNotEmpty() }?.let {
-            Text(it, style = small, color = secondary, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            Text(it, style = small, color = secondary, maxLines = if (trackControls == null) lines else 1,
+                overflow = TextOverflow.Ellipsis)
         }
         if (color != null || shownTypeWord != null || item != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (color != null) LinkStateMarker(marker, color)
-                shownTypeWord?.let {
-                    Text(it, Modifier.weight(1f, fill = false), style = small, maxLines = lines, overflow = TextOverflow.Ellipsis,
-                        color = if (typeWord == null) secondary else Color.Unspecified)
+                if (trackControls != null && privateMark != null) {
+                    Icon(painterResource(R.drawable.lock_default), privateMark, Modifier.size(16.dp), tint = secondary)
+                }
+                shownTypeWord?.let { word ->
+                    val typeModifier = Modifier.weight(1f, fill = false)
+                    if (durationSecs == null) {
+                        Text(word, typeModifier, style = small, maxLines = if (trackControls == null) lines else 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (typeWord == null) secondary else Color.Unspecified)
+                    } else {
+                        val seconds = durationSecs.toDouble()
+                        val spoken = PlayTimeText.spoken(seconds, LocalResources.current)
+                        Text("$word · ${PlayTimeText.text(seconds)}",
+                            typeModifier.semantics { contentDescription = "$word, $spoken" },
+                            style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (!selecting) stateIcon()
             }
         }
         releaseDate?.let { Text(PageDates.date(it), style = small, color = secondary) }
-        durationSecs?.let { RowDuration(it, small, secondary) }
         RowFailureText(item, 0.dp)
+        if (menuControls != null) {
+            TrackActionMenu(expanded, { expanded = false }, menuControls.actions, menuControls.run)
+        }
     }
 }
 
@@ -120,16 +156,18 @@ internal fun LibraryReleaseTile(row: uniffi.musicindex_ffi.LibraryRelease, onCli
         item = item) { EntityStateIcon(item) }
 }
 
-/** The tile of a track of the Tracks segment. The state icon and More are the controls of the track row. */
 @Composable
-internal fun LibraryTrackTile(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
+internal fun LibraryTrackTile(row: LibraryTrack, onClick: () -> Unit) {
     val text = privateTrackText(row)
     val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
-    LibraryTile(text?.title ?: row.title, segmentArtist(row, text),
+    val playlists = LocalPlaylistContent.current
+    val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(),
+        playlist = { playlists?.playlistSelection?.value = listOf(row) })
+    val subtitle = listOfNotNull(segmentArtist(row, text), row.releaseTitle)
+        .filter { it.isNotBlank() }.joinToString(" · ")
+    LibraryTile(text?.title ?: row.title, subtitle,
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.TRACK, false,
-        if (text == null) row.typeWord else null, onClick, privateMark = text?.mark, releaseDate = row.releaseDate,
-        durationSecs = row.durationSeconds, item = item) {
-        TrackStateIcon(item)
-        LibraryItemMore(item, text?.title ?: row.title, null)
-    }
+        itemTypeWord(row.medium), onClick, privateMark = text?.mark,
+        durationSecs = row.durationSeconds, item = item,
+        trackControls = controls)
 }
