@@ -53,7 +53,7 @@ class AutoBoostModel(
     /** The name of the selected station, for the override rows. A boost record never uses it (musicindex ADR 0146). */
     private val stationName: () -> String? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    readFeedTitle: suspend (String) -> String? = { null },
+    readFeedTitle: suspend (String, MediumGroup) -> String? = { _, _ -> null },
     /**
      * Gets the answer of the feed read of a queue play or a live item at the URL from the lib. Null means that the
      * request failed.

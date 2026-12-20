@@ -136,3 +136,6 @@ The main session did the agent walk on 2026-12-20 at `76abb49` on the emulator a
   `PlayerLibraryFailureTest.playerShowsTheFailureOfAFailedLibraryAddBelowTheControls`.
 - Fix after the walk: from Android 13 the app shows no "Copied" label, because the system shows its own
   confirmation. See [walk-fixes-001](walk-fixes-task-001.md) §A.
+- Fix in the lib: musicindex-lib `4749bd9` reads the payload key "group" (musicindex ADR 0149 R-PODSEARCH-5 item 5).
+  For "group": "podcast", **Open Release** and the Library add of a station item read `/podcast/v1`. The app pins
+  that revision and needs no code change. The visual check of a podcast item is open for the next walk.

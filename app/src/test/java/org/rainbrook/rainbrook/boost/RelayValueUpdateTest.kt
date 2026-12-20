@@ -30,6 +30,7 @@ class RelayValueUpdateTest {
                         assertEquals(expected.getString("event_guid"), payload.eventGuid)
                         assertEquals(expected.getBoolean("is_dead_block"), payload.isDeadBlock)
                         assertEquals(expected.getBoolean("is_payable"), payload.isPayable)
+                        assertEquals(if (expected.isNull("group")) null else expected.getString("group"), payload.group)
                         assertEquals(expected.getJSONArray("destinations").length(), payload.destinations.size)
                         BoostPairing().use { pairing ->
                             pairing.receive(payload, null, null)
@@ -43,7 +44,7 @@ class RelayValueUpdateTest {
                 }
             }
         }
-        assertEquals(84, checked)
+        assertEquals(86, checked)
         assertNull(decodeBoostValue(RelayUpdate.Status(RelayStatus.Live)))
         assertNull(decodeBoostValue(RelayUpdate.Event(RelayServerSentEvent("remoteValue", null, "not json"))))
     }

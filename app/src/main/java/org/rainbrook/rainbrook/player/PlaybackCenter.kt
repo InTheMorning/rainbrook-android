@@ -122,11 +122,11 @@ object PlaybackCenter {
     }
 
     /** Reads the index feed title of a song feed through the release page model (musicindex ADR 0146). */
-    private fun feedTitleReader(): suspend (String) -> String? {
+    private fun feedTitleReader(): suspend (String, MediumGroup) -> String? {
         val http = listHttp(HttpUrlConnectionTransport())
         val scope = CoroutineScope(SupervisorJob())
         val events = Dispatchers.Default.limitedParallelism(1)
-        return { guid -> readFeedTitle(guid, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO) }
+        return { guid, group -> readFeedTitle(guid, group, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO) }
     }
 
     /** Gets the answer of the feed read of a queue play. The model gives the body to the lib decode. */

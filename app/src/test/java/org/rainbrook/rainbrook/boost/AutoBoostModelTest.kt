@@ -73,7 +73,8 @@ class AutoBoostModelTest {
         """"title":"Jeff Across The Street","blockGuid":"$block","feedGuid":"song-feed","itemGuid":"song-item"""")
 
     /** A model that records the boost record of each payment, with "home HLS" as the selected station of the list. */
-    private fun recordingModel(records: MutableList<JSONObject>, readFeedTitle: suspend (String) -> String? = { null }) =
+    private fun recordingModel(records: MutableList<JSONObject>,
+        readFeedTitle: suspend (String, MediumGroup) -> String? = { _, _ -> null }) =
         AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
             walletText = { "wallet" }, stationName = { "home HLS" }, scope = CoroutineScope(Dispatchers.Unconfined),
             readFeedTitle = readFeedTitle, pay = { payer, _ ->
@@ -122,7 +123,7 @@ class AutoBoostModelTest {
     @Test fun songFeedTitleIsReadOnceAndBoostSendsNoRequest() = runBlocking {
         val records = mutableListOf<JSONObject>()
         val reads = mutableListOf<String>()
-        val model = recordingModel(records) { guid -> reads += guid; "Kurtisdrums" }
+        val model = recordingModel(records) { guid, _ -> reads += guid; "Kurtisdrums" }
         model.payload(songPayload())
         model.payload(songPayload("second"))
         assertEquals(listOf("song-feed"), reads)
@@ -132,6 +133,17 @@ class AutoBoostModelTest {
         model.payload(showPayload)
         model.payload(valuePayload(""""title":"Named","blockGuid":"named","feedGuid":"named-feed","itemGuid":"i","podcastName":"Feed""""))
         assertEquals(listOf("song-feed"), reads)
+    }
+
+    // musicindex ADR 0149 R-PODSEARCH-5 item 5: the payload group selects the feed group of the title read.
+    @Test fun songFeedTitleReadUsesTheGroupOfThePayload() = runBlocking {
+        val reads = mutableListOf<Pair<String, MediumGroup>>()
+        val model = recordingModel(mutableListOf()) { guid, group -> reads += guid to group; "Title" }
+        model.payload(songPayload())
+        model.payload(valuePayload(""""title":"Episode","blockGuid":"episode","feedGuid":"podcast-feed","itemGuid":"episode-item","group":"podcast""""))
+        model.payload(valuePayload(""""title":"Other","blockGuid":"other","feedGuid":"other-feed","itemGuid":"other-item","group":"video""""))
+        assertEquals(listOf("song-feed" to MediumGroup.MUSIC, "podcast-feed" to MediumGroup.PODCAST, "other-feed" to MediumGroup.MUSIC),
+            reads)
     }
 
     @Test fun manualTargetFollowsHeardPayloadAndValueEnd() {
