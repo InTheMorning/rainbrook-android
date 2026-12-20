@@ -317,6 +317,26 @@ class AutoBoostModelTest {
         assertEquals(listOf("Listing on musicindex.org"), missing.menu("Queue track", null).groups[1].entries.map { it.label })
     }
 
+    @Test fun playInfoGivesThePlayTheRelayTrackAndTheValueEndToTheSupportLinkCall() = runTest {
+        val calls = mutableListOf<Triple<Boolean, RelayTrackDisplay?, Boolean>>()
+        val links = listOf(RelaySupportLink("https://example.org/support", "Support", "Support"))
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store,
+            {}, scope = this, readTrackValue = { _, id -> trackValue(id) }, fetchPlayFeed = { feedAnswer() },
+            supportLinks = { queuePlay, track, valueEnded -> calls += Triple(queuePlay, track, valueEnded); links })
+        playStation(model)
+        val track = track()
+        model.selectedTrack(track, false)
+        assertEquals(Triple(false, track, false), calls.last())
+        assertEquals(links, model.playInfo.value.supportLinks)
+        model.selectedTrack(track, true)
+        assertEquals(Triple(false, track, true), calls.last())
+        model.startOnDemandPlay("play", queueTrack())
+        model.currentPlay(play())
+        testScheduler.runCurrent()
+        assertEquals(true, calls.last().first)
+        assertEquals(links, model.playInfo.value.supportLinks)
+    }
+
     @Test fun stationInfoGivesTheSongOfThePayloadAndTheLinksUntilTheValueEnds() {
         val model = model()
         model.selectedTrack(null, false)

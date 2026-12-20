@@ -1,12 +1,13 @@
 # Info Menu Task 001: The Player Shows The Info Menu Of The Lib
 
 Owner: Rainbrook ADR 0048 items 39 and 49 to 51 own the menu. musicindex ADR 0117 R-CORE-1 owns the rule that the
-app only draws the menu. The lib task is `docs/tasks/api-task-059.md` of musicindex-lib at
-`1a47079cf30ff74266c4848422f1b790f67158ef`.
+app only draws the menu. The lib tasks are `docs/tasks/api-task-059.md` of musicindex-lib at
+`1a47079cf30ff74266c4848422f1b790f67158ef` and `docs/tasks/api-task-060.md` at
+`71aa083242a2cd7848caca1347b3a28e396df9e9`.
 
 Source: messages from the orchestrator session on 2026-12-20. The Android goal is parity with the iPhone app.
 
-Status: done on 2026-12-20, with the open points below.
+Status: done on 2026-12-20. All open points are closed.
 
 Orchestrator choice, 2026-12-20: the menu has no **Open Live Page** row and no **Website** row in the group
 Station. No iPhone code sets their values (api task 059 decision 2).
@@ -32,7 +33,7 @@ Station. No iPhone code sets their values (api task 059 decision 2).
 
 | Component | Status | Location | Reason |
 | --- | --- | --- | --- |
-| Menu groups, entries and song | reuse | build/musicindex-ffi/gen/uniffi/musicindex_ffi/musicindex_ffi.kt | `infoMenuState` and `trackSongSelect` of the lib give all menu rules. |
+| Menu groups, entries and song | reuse | build/musicindex-ffi/gen/uniffi/musicindex_ffi/musicindex_ffi.kt | `infoMenuState`, `trackSongSelect` and `infoMenuSupportLinks` of the lib give all menu rules. |
 | Feed read of a play | extend | app/src/main/java/org/rainbrook/rainbrook/boost/AutoBoostModel.kt | The auto-boost read of the play keeps its `PlayFeed` for the menu, so the app makes no second read. A live item uses the same `playFeed` function. |
 | Show source of the play | extend | app/src/main/java/org/rainbrook/rainbrook/boost/BoostShowSource.kt | `PlayingShowSource` gets the feed GUID and the group of the lib Live row from the media item. |
 | Feed page of a song | reuse | app/src/main/java/org/rainbrook/rainbrook/ui/SearchRow.kt | `libraryReleasePage` gives the page of a feed GUID in its group. |
@@ -47,7 +48,8 @@ Station. No iPhone code sets their values (api task 059 decision 2).
 
 1. `AutoBoostModel.playInfo` gives the inputs of the play: the song, the feed GUID, the `PlayFeed` and the support
    links. A queue play gives its item and the feed read of the play. The read stays after the boost decision, until
-   the play ends. A station gives the relay track that plays, the payload of a manual boost and the funding links.
+   the play ends. A station gives the relay track that plays and the payload of a manual boost. The lib call
+   `infoMenuSupportLinks(play != null, currentTrack, currentValueEnded)` selects the support links.
 2. `PlayInfo.menu(trackTitle, station)` calls `infoMenuState`. The track title is the shown title, or the station
    name when no track shows. The station is the station row that plays, with its kind and its first stream source.
 3. `PlayerInfoMenu` draws the groups and the entries in the sequence of the lib. The button is disabled when `active`
@@ -80,7 +82,9 @@ Mechanical:
    `PlayInfo.NONE`.
 6. `liveRowGivesItsFeedGuidAndGroupToTheShowSource`: the media item of a Live row gives its feed GUID and its group
    to `playingShowSource`. A station gives no feed GUID.
-7. `scripts/check.sh` passes.
+7. `playInfoGivesThePlayTheRelayTrackAndTheValueEndToTheSupportLinkCall`: `playInfo` gives the play, the relay
+   track and the end of its value to the support link call, and gives its result to `PlayInfo.supportLinks`.
+8. `scripts/check.sh` passes.
 
 Visual, for the last walk series:
 
@@ -94,8 +98,8 @@ Visual, for the last walk series:
 ## Open Points
 
 1. Closed: a live item gets the feed read of a queue play (Design item 7).
-2. Two rules of the iPhone `TrackActions` stay in the app: a queue play gives no support links, and an ended value
-   gives no support links. They are inputs of the menu, not menu rules. A lib call can own them later.
+2. Closed: the lib call `infoMenuSupportLinks` of api task 060 owns the two support link rules. The app has no
+   Kotlin copy of them.
 3. Closed: the player row has the route control and the Library state control (Design items 5 and 6).
 4. Closed: after the auto-boost decision of a queue play, the model removes its play record, so the manual target
    ends for the rest of the play. The iPhone app at `689cc77` does the same in `BoostModel.onDemandMoment`, and ADR
@@ -103,7 +107,8 @@ Visual, for the last walk series:
 
 ## Result
 
-- Pin musicindex-lib `1a47079cf30ff74266c4848422f1b790f67158ef` for `infoMenuState` and `trackSongSelect`.
+- Pin musicindex-lib `71aa083242a2cd7848caca1347b3a28e396df9e9` for `infoMenuState`, `trackSongSelect` and
+  `infoMenuSupportLinks`.
 - The icon meaning "information" uses the Material Symbol `info`, without fill.
 - Add AndroidX MediaRouter 1.9.1 for the output switcher of the system.
 - The icon meaning "audio output" uses the Material Symbol `media_output`, without fill.

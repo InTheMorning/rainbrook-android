@@ -54,8 +54,14 @@ class AutoBoostModel(
     private val stationName: () -> String? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     readFeedTitle: suspend (String) -> String? = { null },
-    /** Gets the answer of the feed read of a queue play at the URL from the lib. Null means that the request failed. */
+    /**
+     * Gets the answer of the feed read of a queue play or a live item at the URL from the lib. Null means that the
+     * request failed.
+     */
     private val fetchPlayFeed: suspend (url: String) -> HttpResult? = { null },
+    /** The lib selection of the support links of the Info menu (musicindex ADR 0117 R-CORE-1). */
+    private val supportLinks: (queuePlay: Boolean, track: RelayTrackDisplay?, valueEnded: Boolean) -> List<RelaySupportLink> =
+        ::infoMenuSupportLinks,
     private val readTrackValue: suspend (url: String, playId: String) -> BoostTrackValue? = { _, _ -> null },
     private val libraryTrack: (feedGuid: String, trackGuid: String) -> LibraryTrack? = { _, _ -> null },
     history: BoostHistoryStorage = object : BoostHistoryStorage {
@@ -573,18 +579,20 @@ class AutoBoostModel(
 
     /**
      * A queue play gives its item and its feed read. A station gives the relay track that plays, with the payload of
-     * a manual boost and the funding links, as the iPhone `TrackActions` does. An ended value gives no links.
+     * a manual boost. A live item also gives its feed read. The lib call `infoMenuSupportLinks` selects the support
+     * links from the play, the relay track and the end of its value.
      */
     private fun playInfo(play: CurrentPlay?): PlayInfo {
+        val links = supportLinks(play != null, currentTrack, currentValueEnded)
         if (play != null) {
             val source = playInfoSources[play.playId] ?: return PlayInfo.NONE
             return PlayInfo(trackSongSelect(source.item, source.item.title, null), source.item.feedGuid, source.feed,
-                emptyList())
+                links)
         }
         val liveGuid = playing.liveFeedGuid
         val track = currentTrack
-            ?: return if (liveGuid == null) PlayInfo.NONE else PlayInfo(null, liveGuid, liveFeed, emptyList())
+            ?: return if (liveGuid == null) PlayInfo.NONE else PlayInfo(null, liveGuid, liveFeed, links)
         return PlayInfo(trackSongSelect(null, track.title, pairing.manualPayload(track, currentValueEnded)), liveGuid,
-            liveFeed, if (currentValueEnded) emptyList() else track.funding)
+            liveFeed, links)
     }
 }
