@@ -163,6 +163,7 @@ class ListRunnerTest {
         replayCases("musicindex.recentFeedsCases", { RecentFeedsBinding(RecentFeedsList(it)) }, ::recentEvent) { view ->
             JSONObject().put("rows", org.json.JSONArray(view.rows.map { row ->
                 JSONObject().put("id", row.id).put("feed_guid", row.feedGuid).put("title", row.title)
+                    .put("type_word", row.typeWord ?: JSONObject.NULL)
                     .put("image_url", row.imageUrl ?: JSONObject.NULL).put("release_date", row.releaseDate ?: JSONObject.NULL)
                     .put("subtitle", row.subtitle ?: JSONObject.NULL).put("subtitle_is_fallback", row.subtitleIsFallback)
                     .put("confirmed_publisher", publisher(row.confirmedPublisher))

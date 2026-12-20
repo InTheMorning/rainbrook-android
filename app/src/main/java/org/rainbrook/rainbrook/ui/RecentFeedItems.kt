@@ -88,15 +88,17 @@ internal fun BrowseListEnd(state: ListState, retry: () -> Unit) {
 internal fun LazyListScope.recentFeedRows(rows: List<RecentFeedRow>, onPage: (Page) -> Unit,
     prefix: String = "release", podcast: Boolean = false) {
     items(rows, key = { "$prefix:${it.id}" }) { row ->
-        RecentFeedRowContent(row.feedGuid, row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, onPage, podcast)
+        RecentFeedRowContent(row.feedGuid, row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, onPage, podcast,
+            row.typeWord)
     }
 }
 
 @Composable
 internal fun RecentFeedRowContent(feedGuid: String, title: String, subtitle: String?, subtitleIsFallback: Boolean,
-    imageUrl: String?, onPage: (Page) -> Unit, podcast: Boolean = false) {
+    imageUrl: String?, onPage: (Page) -> Unit, podcast: Boolean = false, typeWord: String? = null) {
     // A show opens its page and adds to the Library in the group podcast (musicindex ADR 0149 open point 4).
-    EntityRow(title, subtitle, subtitleIsFallback, imageUrl, null, null, null, RowDotColor.FEED,
+    // The crate gives the type word, for example "Album" or "Show" (musicindex ADR 0122 R-CLIENT-2).
+    EntityRow(title, subtitle, subtitleIsFallback, imageUrl, null, typeWord, null, RowDotColor.FEED,
         item = LibraryItem.Release(feedGuid, if (podcast) MediumGroup.PODCAST else null)) {
         onPage(if (podcast) Page.Podcast(feedGuid, null, title) else Page.Release(feedGuid, title))
     }
