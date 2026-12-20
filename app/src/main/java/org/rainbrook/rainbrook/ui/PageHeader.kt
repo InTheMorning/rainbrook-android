@@ -278,19 +278,34 @@ internal fun ReleaseStateButton(contains: Boolean, canAdd: Boolean, add: () -> U
     library?.views?.collectAsState()?.value
     val state = if (item != null && library != null) library.itemState(item)
         else uniffi.musicindex_ffi.trackItemState(contains, false, null, null)
-    val label = libraryStateLabel(state)
-    Box {
-        FilledTonalIconButton(onClick = {
-            org.rainbrook.rainbrook.library.performLibraryItemTap(state, add, { expanded = true },
-                { if (item != null) library?.stopDownload(item) }, { if (item != null) library?.downloadStored(item) })
-        }, enabled = contains || canAdd,
-            modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
-            LibraryStateSymbol(state, Modifier.size(24.dp).alpha(if (contains || canAdd) 1f else .38f))
-        }
+    ReleaseStateControl(state, enabled = contains || canAdd, onClick = {
+        org.rainbrook.rainbrook.library.performLibraryItemTap(state, add, { expanded = true },
+            { if (item != null) library?.stopDownload(item) }, { if (item != null) library?.downloadStored(item) })
+    }) {
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             if (item != null) DownloadMenuItems(item) { expanded = false }
             DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) },
                 onClick = { expanded = false; remove() })
+        }
+    }
+}
+
+@Composable
+internal fun ReleaseStateControl(
+    state: LibraryItemState,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    menu: @Composable () -> Unit = {},
+) {
+    val label = libraryStateLabel(state)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LibraryPartlyCount(state)
+        Box {
+            FilledTonalIconButton(onClick = onClick, enabled = enabled,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
+                LibraryStateSymbol(state, Modifier.size(24.dp).alpha(if (enabled) 1f else .38f))
+            }
+            menu()
         }
     }
 }

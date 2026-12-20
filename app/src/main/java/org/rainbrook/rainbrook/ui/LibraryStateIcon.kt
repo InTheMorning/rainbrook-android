@@ -45,9 +45,7 @@ fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?) {
     val description = libraryStateLabel(state)
     val onClickLabel = libraryTapLabel(state)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (state is LibraryItemState.Partly) Text(stringResource(R.string.library_partly_count, state.downloaded.toInt(), state.of.toInt()),
-            style = MaterialTheme.typography.labelSmall, maxLines = 1,
-            modifier = Modifier.clearAndSetSemantics {})
+        LibraryPartlyCount(state)
         Box(Modifier.size(48.dp).testTag("library-state-frame")
             .then(if (onClick == null) Modifier else Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick))
             .semantics(mergeDescendants = true) {}
@@ -60,6 +58,18 @@ fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?) {
             }), contentAlignment = Alignment.Center) {
             LibraryStateSymbol(state, Modifier.size(24.dp).testTag("library-state-symbol"))
         }
+    }
+}
+
+@Composable
+internal fun LibraryPartlyCount(state: LibraryItemState) {
+    if (state is LibraryItemState.Partly) {
+        Text(
+            stringResource(R.string.library_partly_count, state.downloaded.toInt(), state.of.toInt()),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 
