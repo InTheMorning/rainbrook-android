@@ -187,8 +187,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   to Queue** show the short pill (musicindex ADR 0139 R-NOTICE-4).
 - The player row has route, **Info**, Library state and Boost heart, in that sequence (Rainbrook ADR 0048 item 39).
   The lib call `infoMenuState` gives the groups and entries of the menu, and the app only draws them and does the
-  actions (ADR 0048 items 49 to 51, musicindex ADR 0117 R-CORE-1). The Library state control uses the song of the
-  menu. The route control opens the output switcher of the system through AndroidX MediaRouter, and shows only on
+  actions (ADR 0048 items 49 to 51, musicindex ADR 0117 R-CORE-1). A queue play and a live item give the menu the
+  same feed read, in the group of the item (musicindex ADR 0149 R-PODSEARCH-5 item 4). The Library state control uses
+  the song of the menu. The route control opens the output switcher of the system through AndroidX MediaRouter, and shows only on
   Android 11 and up.
 - The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**

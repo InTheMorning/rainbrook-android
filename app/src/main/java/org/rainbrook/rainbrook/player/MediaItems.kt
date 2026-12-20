@@ -38,6 +38,8 @@ const val STATION_ITEM = "org.rainbrook.rainbrook.STATION_ITEM"
 const val STATION_NAME = "org.rainbrook.rainbrook.STATION_NAME"
 const val TRACK_INFO = "org.rainbrook.rainbrook.TRACK_INFO"
 const val LIVE_FEED_TITLE = "org.rainbrook.rainbrook.LIVE_FEED_TITLE"
+const val LIVE_FEED_GUID = "org.rainbrook.rainbrook.LIVE_FEED_GUID"
+const val LIVE_GROUP = "org.rainbrook.rainbrook.LIVE_GROUP"
 
 const val LIVE_VALUE_URIS = "org.rainbrook.rainbrook.LIVE_VALUE_URIS"
 const val LIVE_VALUE_PROTOCOLS = "org.rainbrook.rainbrook.LIVE_VALUE_PROTOCOLS"
@@ -86,7 +88,10 @@ fun playingShowSource(item: MediaItem?): PlayingShowSource {
     val extras = item?.takeIf(::isStationItem)?.mediaMetadata?.extras
         ?: return PlayingShowSource()
     return if (item.mediaId.startsWith("live:")) {
-        PlayingShowSource(liveItemTitle = extras.getString(LIVE_FEED_TITLE))
+        PlayingShowSource(liveItemTitle = extras.getString(LIVE_FEED_TITLE),
+            liveFeedGuid = extras.getString(LIVE_FEED_GUID)?.takeIf { it.isNotEmpty() },
+            liveGroup = extras.getString(LIVE_GROUP)?.let { name ->
+                uniffi.musicindex_ffi.MediumGroup.entries.firstOrNull { it.name == name } })
     } else {
         PlayingShowSource(stationId = item.mediaId, stationName = extras.getString(STATION_NAME))
     }
@@ -108,6 +113,8 @@ fun liveRowMediaItem(row: uniffi.musicindex_ffi.LiveTabRow): MediaItem {
             putBoolean(STATION_ITEM, true)
             putString(STATION_NAME, row.title)
             putString(LIVE_FEED_TITLE, row.feedTitle)
+            putString(LIVE_FEED_GUID, row.feedGuid)
+            putString(LIVE_GROUP, row.group.name)
             putLiveValues(row.liveValues)
             putCandidates(row.candidates)
         }).build())

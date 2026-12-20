@@ -57,6 +57,18 @@ class StationMediaItemTest {
         assertFalse(item.mediaMetadata.extras!!.containsKey(LIVE_VALUE_URIS))
     }
 
+    @Test fun liveRowGivesItsFeedGuidAndGroupToTheShowSource() {
+        val row = LiveTabRow(MediumGroup.PODCAST, "live", false, "item", LiveTabSection.LIVE_NOW,
+            "feed", "Live show", "Feed", null, null, null,
+            "https://stream.example/live", streams("https://stream.example/live"), emptyList(), true, true)
+        val source = playingShowSource(liveRowMediaItem(row))
+        assertEquals("feed", source.liveFeedGuid)
+        assertEquals(MediumGroup.PODCAST, source.liveGroup)
+        assertEquals("Feed", source.liveItemTitle)
+        val station = stationMediaItem(StationPlay("station", streams("https://stream.example/live"), emptyList(), null), "Radio")
+        assertNull(playingShowSource(station).liveFeedGuid)
+    }
+
     @Test fun stationAndLiveRowKeepLiveValuesInFeedSequence() {
         val values = listOf(
             LiveValueTag("https://relay.example.org/event?event_id=abc", "socket.io"),

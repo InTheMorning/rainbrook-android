@@ -24,13 +24,17 @@ Station. No iPhone code sets their values (api task 059 decision 2).
 - Change for the player row: `gradle/libs.versions.toml` and `app/build.gradle.kts`.
 - New for the player row: `app/src/main/java/org/rainbrook/rainbrook/ui/PlayerRowControls.kt` and
   `app/src/main/res/drawable/media_output_default.xml`.
+- Change for the feed of a live item: `app/src/main/java/org/rainbrook/rainbrook/player/MediaItems.kt`,
+  `app/src/main/java/org/rainbrook/rainbrook/boost/BoostShowSource.kt` and
+  `app/src/test/java/org/rainbrook/rainbrook/player/StationMediaItemTest.kt`.
 
 ## Base components
 
 | Component | Status | Location | Reason |
 | --- | --- | --- | --- |
 | Menu groups, entries and song | reuse | build/musicindex-ffi/gen/uniffi/musicindex_ffi/musicindex_ffi.kt | `infoMenuState` and `trackSongSelect` of the lib give all menu rules. |
-| Feed read of a play | extend | app/src/main/java/org/rainbrook/rainbrook/boost/AutoBoostModel.kt | The auto-boost read of the play keeps its `PlayFeed` for the menu, so the app makes no second read. |
+| Feed read of a play | extend | app/src/main/java/org/rainbrook/rainbrook/boost/AutoBoostModel.kt | The auto-boost read of the play keeps its `PlayFeed` for the menu, so the app makes no second read. A live item uses the same `playFeed` function. |
+| Show source of the play | extend | app/src/main/java/org/rainbrook/rainbrook/boost/BoostShowSource.kt | `PlayingShowSource` gets the feed GUID and the group of the lib Live row from the media item. |
 | Feed page of a song | reuse | app/src/main/java/org/rainbrook/rainbrook/ui/SearchRow.kt | `libraryReleasePage` gives the page of a feed GUID in its group. |
 | First stream source | reuse | app/src/main/java/org/rainbrook/rainbrook/player/SourceOrder.kt | `firstSource` gives the first source of the station candidates. |
 | Copy and open link | reuse | app/src/main/java/org/rainbrook/rainbrook/ui/BoostRoutes.kt | The same `LocalClipboard` and `ClipEntry` call, and `LocalUriHandler` as in `PageHeader.kt`. |
@@ -54,6 +58,9 @@ Station. No iPhone code sets their values (api task 059 decision 2).
    `PlayInfo.libraryItem` gives the Library item of the song of the menu (item 51).
 6. The route control calls `SystemOutputSwitcherDialogController.showDialog`, the output switcher of the system. On
    Android 10 and older, that call opens nothing on a phone, so the route control does not show there.
+7. A live item gives the feed GUID and the group of the lib Live row (musicindex ADR 0149 R-PODSEARCH-5 item 4) to
+   `PlayingShowSource`. The model reads its feed with the same `playFeed` function as a queue play. `PlayInfo` gets
+   that feed GUID and that feed, as the iPhone `TrackInfoModel.updateInfoFeed` does.
 
 ## Acceptance Criteria
 
@@ -68,7 +75,12 @@ Mechanical:
    and its funding links. An ended value gives no links.
 4. `libraryStateControlUsesTheSongOfTheMenu`: a queue play and a station track give the Library item of
    `PlayInfo.song`, with its feed GUID, item GUID and group. No play gives no item.
-5. `scripts/check.sh` passes.
+5. `liveItemInfoReadsTheFeedOfTheLiveRowGroupAsAQueuePlay`: a live item reads the feed URL of its group one time.
+   `playInfo` gets the feed GUID and the website of a 200 answer, and no feed for a 404 answer. A station gives
+   `PlayInfo.NONE`.
+6. `liveRowGivesItsFeedGuidAndGroupToTheShowSource`: the media item of a Live row gives its feed GUID and its group
+   to `playingShowSource`. A station gives no feed GUID.
+7. `scripts/check.sh` passes.
 
 Visual, for the last walk series:
 
@@ -81,8 +93,7 @@ Visual, for the last walk series:
 
 ## Open Points
 
-1. A live item gets no feed read. The iPhone app reads the feed of a live item for the group Now playing. The media
-   item of a live row has no feed GUID and no group now.
+1. Closed: a live item gets the feed read of a queue play (Design item 7).
 2. Two rules of the iPhone `TrackActions` stay in the app: a queue play gives no support links, and an ended value
    gives no support links. They are inputs of the menu, not menu rules. A lib call can own them later.
 3. Closed: the player row has the route control and the Library state control (Design items 5 and 6).

@@ -93,6 +93,8 @@ class AutoBoostModel(
     val autoBoostLine = mutableAutoBoostLine.asStateFlow()
 
     private var playing = PlayingShowSource()
+    private var liveFeed: PlayFeed? = null
+    private var liveFeedRead: Job? = null
     private var keptShowTitle: String? = null
     private val songFeedTitles = SongFeedTitles(readFeedTitle, scope)
     private val heartMark = AutoBoostHeartMark()
@@ -327,8 +329,29 @@ class AutoBoostModel(
      */
     fun playingSource(source: PlayingShowSource) {
         if (source != playing) keptShowTitle = null
+        val liveChanged = source.liveFeedGuid != playing.liveFeedGuid || source.liveGroup != playing.liveGroup
         playing = source
+        if (!liveChanged) return
+        liveFeedRead?.cancel()
+        liveFeed = null
+        val guid = source.liveFeedGuid
+        val group = source.liveGroup
+        // The iPhone TrackInfoModel.updateInfoFeed reads the feed of a live item as for a queue play.
+        if (guid != null && group != null) liveFeedRead = scope.launch {
+            val read = playFeed(guid, group)
+            if (playing.liveFeedGuid == guid && playing.liveGroup == group) {
+                liveFeed = read
+                refresh()
+            }
+        }
+        refresh()
     }
+
+    // musicindex ADR 0149 R-PODSEARCH-5 item 4: the lib gives the feed URL in the group of the item.
+    private suspend fun playFeed(feedGuid: String, group: MediumGroup): PlayFeed? =
+        // musicindex ADR 0117 R-CORE-1: only an answer with the status 200 goes to the lib decode.
+        playFeedUrl(NODE_BASE_URL, feedGuid, group)?.let { fetchPlayFeed(it) }
+            ?.takeIf { it.status == 200 }?.let { readPlayFeed(it.body) }
 
     /** The show comes from the source that plays, never from the selected station (musicindex ADR 0146 R-BOOSTSONG-2). */
     private fun context(
@@ -378,12 +401,7 @@ class AutoBoostModel(
                 boostTrackValueUrl(NODE_BASE_URL, item.feedGuid, item.trackGuid, item.group)
                     ?.let { readTrackValue(it, playId) }
             }
-            // musicindex ADR 0149 R-PODSEARCH-5 item 4: the lib gives the feed URL in the group of the item.
-            val feed = async {
-                // musicindex ADR 0117 R-CORE-1: only an answer with the status 200 goes to the lib decode.
-                playFeedUrl(NODE_BASE_URL, item.feedGuid, item.group)?.let { fetchPlayFeed(it) }
-                    ?.takeIf { it.status == 200 }?.let { readPlayFeed(it.body) }
-            }
+            val feed = async { playFeed(item.feedGuid, item.group) }
             val read = feed.await()
             info.feed = read
             val payload = track.await()?.payload
@@ -563,8 +581,10 @@ class AutoBoostModel(
             return PlayInfo(trackSongSelect(source.item, source.item.title, null), source.item.feedGuid, source.feed,
                 emptyList())
         }
-        val track = currentTrack ?: return PlayInfo.NONE
-        return PlayInfo(trackSongSelect(null, track.title, pairing.manualPayload(track, currentValueEnded)), null, null,
-            if (currentValueEnded) emptyList() else track.funding)
+        val liveGuid = playing.liveFeedGuid
+        val track = currentTrack
+            ?: return if (liveGuid == null) PlayInfo.NONE else PlayInfo(null, liveGuid, liveFeed, emptyList())
+        return PlayInfo(trackSongSelect(null, track.title, pairing.manualPayload(track, currentValueEnded)), liveGuid,
+            liveFeed, if (currentValueEnded) emptyList() else track.funding)
     }
 }

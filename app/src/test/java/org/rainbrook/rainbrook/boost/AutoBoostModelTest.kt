@@ -332,6 +332,29 @@ class AutoBoostModelTest {
         assertEquals(emptyList<RelaySupportLink>(), model.playInfo.value.supportLinks)
     }
 
+    @Test fun liveItemInfoReadsTheFeedOfTheLiveRowGroupAsAQueuePlay() = runTest {
+        val feedReads = mutableListOf<String>()
+        val body = """{"data":{"title":"Live show","source_links":[{"link_type":"website","url":"https://example.org/show","position":0}]}}"""
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            fetchPlayFeed = { url -> feedReads += url; if ("L404" in url) feedAnswer(status = 404) else feedAnswer(body) })
+        model.playingSource(PlayingShowSource(liveItemTitle = "Show", liveFeedGuid = "L", liveGroup = MediumGroup.PODCAST))
+        testScheduler.runCurrent()
+        val include = "?include=tracks%2Cremote_items%2Cpublisher%2Csource_links%2Csource_ids"
+        assertEquals(listOf("https://api.musicindex.org/podcast/v1/feeds/L$include"), feedReads)
+        val live = model.playInfo.value
+        assertEquals("L", live.feedGuid)
+        assertEquals("https://example.org/show", live.feed?.websiteUrl)
+        assertNull(live.song)
+        model.playingSource(PlayingShowSource(liveItemTitle = "Show", liveFeedGuid = "L", liveGroup = MediumGroup.PODCAST))
+        testScheduler.runCurrent()
+        assertEquals(1, feedReads.size)
+        model.playingSource(PlayingShowSource(liveFeedGuid = "L404", liveGroup = MediumGroup.MUSIC))
+        testScheduler.runCurrent()
+        assertEquals(PlayInfo(null, "L404", null, emptyList()), model.playInfo.value)
+        model.playingSource(PlayingShowSource(stationName = "Test Radio"))
+        assertEquals(PlayInfo.NONE, model.playInfo.value)
+    }
+
     @Test fun libraryStateControlUsesTheSongOfTheMenu() = runTest {
         assertEquals(null, PlayInfo.NONE.libraryItem)
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
