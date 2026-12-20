@@ -73,6 +73,7 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.BuildValues
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.navigation.SettingsRows
+import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.search.SavedFilterEditor
 import org.rainbrook.rainbrook.search.savedFilterRowValue
 
@@ -82,6 +83,8 @@ fun SettingsRoot(
     savedFilterText: String,
     walletState: org.rainbrook.rainbrook.wallet.WalletState,
     autoBoostEnabled: Boolean,
+    downloadWhatYouAdd: Boolean,
+    onLibrary: () -> Unit,
     onBoosts: () -> Unit,
     onPlayback: () -> Unit,
     onWallet: () -> Unit,
@@ -93,6 +96,16 @@ fun SettingsRoot(
         RootBar(R.string.settings)
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             items(SettingsRows.rows) { row ->
+                if (row == Page.LibrarySettings) ListItem(
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(if (downloadWhatYouAdd) R.string.boost_on else R.string.boost_off),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(painterResource(R.drawable.chevron_right_default), null)
+                        }
+                    },
+                    modifier = Modifier.clickable(onClick = onLibrary),
+                ) { Text(stringResource(R.string.destination_library)) }
                 if (row == Page.Playback) ListItem(
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -260,14 +273,45 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun LibrarySettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val settings = remember(context) { QueueSettingsStore(context) }
+    var automatic by remember(settings) { mutableStateOf(settings.downloadWhatYouAdd()) }
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(title = { Text(stringResource(R.string.destination_library)) }, navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
+                }
+            })
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(automatic, role = Role.Switch, onValueChange = {
+                            automatic = it
+                            settings.setDownloadWhatYouAdd(it)
+                        }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.download_what_you_add))
+                        Text(stringResource(R.string.download_what_you_add_help), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(modifier = Modifier.clearAndSetSemantics {}, checked = automatic, onCheckedChange = null)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun PlaybackSettingsScreen(onBack: () -> Unit) {
     val selected by PlaybackCenter.endAction.collectAsState()
     val context = LocalContext.current
-    val settings = remember(context) { org.rainbrook.rainbrook.player.QueueSettingsStore(context) }
-    var automatic by remember { mutableStateOf(settings.downloadWhatYouAdd()) }
+    val settings = remember(context) { QueueSettingsStore(context) }
     var chime by remember { mutableStateOf(settings.chimeWhileConnecting()) }
     val chimeLabel = stringResource(R.string.chime_while_connecting)
-    val downloadLabel = stringResource(R.string.download_what_you_add)
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(title = { Text(stringResource(R.string.playback)) }, navigationIcon = {
@@ -285,12 +329,6 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
                         Text(stringResource(R.string.chime_while_connecting_help), style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(modifier = Modifier.clearAndSetSemantics {}, checked = chime, onCheckedChange = null)
-                }
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(automatic, role = Role.Switch, onValueChange = { automatic = it; settings.setDownloadWhatYouAdd(it) }),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(downloadLabel, Modifier.weight(1f))
-                    Switch(modifier = Modifier.clearAndSetSemantics {}, checked = automatic, onCheckedChange = null)
                 }
                 Text(stringResource(R.string.queue_end_action), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                 Column(Modifier.selectableGroup()) {

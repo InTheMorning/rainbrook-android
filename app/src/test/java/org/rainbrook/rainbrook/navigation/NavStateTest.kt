@@ -167,8 +167,21 @@ class NavStateTest {
         assertEquals(root, NavState.decode(state.encode()).back().state)
     }
 
-    @Test fun settingsRootEndsWithAboutAfterDiagnostics() {
-        assertEquals(listOf(Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics, Page.About), SettingsRows.rows)
+    @Test fun settingsRootStartsWithLibraryAndEndsWithAbout() {
+        assertEquals(
+            listOf(Page.LibrarySettings, Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics, Page.About),
+            SettingsRows.rows,
+        )
+    }
+
+    @Test fun librarySettingsRestoresWithItsRouteKey() {
+        val root = NavState().select(Destination.Settings).state
+        val state = root.push(Page.LibrarySettings)
+        val saved = state.encode()
+        assertTrue("librarySettings" in saved)
+        val restored = NavState.decode(saved)
+        assertEquals(state, restored)
+        assertEquals(root, restored.back().state)
     }
     @Test fun playbackPagesRestoreAndBackReturnsThroughDiagnostics() {
         val root = NavState().select(Destination.Settings).state

@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -128,6 +129,7 @@ class TalkBackSemanticsTest {
     @Test fun playbackRowIncludesMediumQuality() {
         withContent({
             SettingsRoot(rememberLazyListState(), "", WalletState(), false,
+                downloadWhatYouAdd = false, onLibrary = {},
                 onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {}, onDiagnostics = {}, onAbout = {})
         }) { nodes ->
             val playback = requireNotNull(nodes().withText(string(R.string.playback)))
@@ -136,19 +138,57 @@ class TalkBackSemanticsTest {
         }
     }
 
-    // Criterion 3: each switch row is one node with the state and the label. A click on the row changes the setting.
-    @Test fun playbackSwitchRowsAreToggleableAndClickChangesTheSetting() {
+    @Test fun settingsRootShowsLibraryBeforePlaybackWithTheDownloadSetting() {
+        val downloadWhatYouAdd = mutableStateOf(false)
+        var openedLibrary = false
+        withContent({
+            SettingsRoot(rememberLazyListState(), "", WalletState(), false,
+                downloadWhatYouAdd = downloadWhatYouAdd.value, onLibrary = { openedLibrary = true },
+                onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {}, onDiagnostics = {}, onAbout = {})
+        }) { nodes ->
+            val initial = nodes()
+            val library = requireNotNull(initial.withText("Library"))
+            val playback = requireNotNull(initial.withText("Playback"))
+            assertTrue(library.boundsInRoot.top < playback.boundsInRoot.top)
+            assertEquals(listOf("Library", "Off"), library.texts())
+            assertTrue(library.config[SemanticsActions.OnClick].action!!.invoke())
+            assertTrue(openedLibrary)
+
+            downloadWhatYouAdd.value = true
+            val updated = requireNotNull(nodes().withText("Library"))
+            assertEquals(listOf("Library", "On"), updated.texts())
+        }
+    }
+
+    @Test fun librarySettingsSwitchChangesTheStoredDownloadSetting() {
+        val settings = QueueSettingsStore(RuntimeEnvironment.getApplication())
+        settings.setDownloadWhatYouAdd(false)
+        val label = string(R.string.download_what_you_add)
+        withContent({ LibrarySettingsScreen {} }) { nodes ->
+            assertNotNull(nodes().withText("Library"))
+            val row = nodes().single { it.config.contains(SemanticsProperties.ToggleableState) }
+            assertEquals(Role.Switch, row.config[SemanticsProperties.Role])
+            assertEquals(ToggleableState.Off, row.config[SemanticsProperties.ToggleableState])
+            assertEquals(listOf(label, string(R.string.download_what_you_add_help)), row.texts())
+            assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())
+            assertTrue(settings.downloadWhatYouAdd())
+            assertEquals(ToggleableState.On, nodes().withText(label)?.config?.getOrNull(SemanticsProperties.ToggleableState))
+        }
+    }
+
+    // Criterion 3: TalkBack reads one switch node with its label and value.
+    @Test fun playbackHasOnlyTheChimeSwitchAndClickChangesTheSetting() {
         val settings = QueueSettingsStore(RuntimeEnvironment.getApplication())
         val label = string(R.string.chime_while_connecting)
         val before = settings.chimeWhileConnecting()
         withContent({ PlaybackSettingsScreen {} }) { nodes ->
-            val rows = nodes().filter { it.config.contains(SemanticsProperties.ToggleableState) }
-            assertEquals(2, rows.size)
-            rows.forEach { assertEquals(Role.Switch, it.config[SemanticsProperties.Role]) }
-            val chime = requireNotNull(rows.withText(label))
+            val initial = nodes()
+            val chime = initial.single { it.config.contains(SemanticsProperties.ToggleableState) }
+            assertEquals(Role.Switch, chime.config[SemanticsProperties.Role])
+            assertTrue(label in chime.texts())
+            assertNull(initial.withText(string(R.string.download_what_you_add)))
             assertEquals(if (before) ToggleableState.On else ToggleableState.Off, chime.config[SemanticsProperties.ToggleableState])
             assertTrue(chime.texts().contains(string(R.string.chime_while_connecting_help)))
-            assertTrue(rows.withText(string(R.string.download_what_you_add)) != null)
             assertTrue(chime.config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(!before, settings.chimeWhileConnecting())
             val after = nodes().filter { it.config.contains(SemanticsProperties.ToggleableState) }.withText(label)!!

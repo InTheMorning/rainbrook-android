@@ -52,6 +52,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
 import uniffi.musicindex_ffi.PlayerScreenView
@@ -121,6 +122,10 @@ fun AppFrame(
     val lists = Destination.entries.associateWith { rememberLazyListState() }
     val browseLists = org.rainbrook.rainbrook.search.BrowseTab.entries.associateWith { rememberLazyListState() }
     val context = LocalContext.current.applicationContext
+    val queueSettings = remember(context) { QueueSettingsStore(context) }
+    val settingsRootVisible = nav.selected == Destination.Settings &&
+        nav.stacks.getValue(Destination.Settings).last() == Page.Root(Destination.Settings)
+    val downloadWhatYouAdd = remember(queueSettings, settingsRootVisible) { queueSettings.downloadWhatYouAdd() }
     val wallet = walletModel { org.rainbrook.rainbrook.wallet.WalletModel.create(context) }
     val walletState by wallet.state.collectAsState()
     val boosts = boostSettingsModel {
@@ -216,6 +221,8 @@ fun AppFrame(
                             Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search)
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText, walletState, boostState.isEnabled,
+                                downloadWhatYouAdd = downloadWhatYouAdd,
+                                onLibrary = { nav = nav.push(Page.LibrarySettings) },
                                 onBoosts = { boosts.openBoosts(); nav = nav.push(Page.Boosts) },
                                 onPlayback = { nav = nav.push(Page.Playback) },
                                 onWallet = { nav = nav.push(Page.Wallet) },
@@ -261,6 +268,7 @@ fun AppFrame(
                         Page.BoostHistory -> BoostHistoryScreen(PlaybackCenter.autoBoost, onBack)
                         Page.AutoBoost -> AutoBoostScreen(boosts, walletState.summary != null, onBack)
                         Page.Wallet -> WalletScreen(wallet, onBack)
+                        Page.LibrarySettings -> LibrarySettingsScreen(onBack)
                         Page.Playback -> PlaybackSettingsScreen(onBack)
                         Page.PlaybackLog -> PlaybackLogScreen(onBack)
                         else -> PageScreen(page, onBack, libraryContent)

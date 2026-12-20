@@ -17,6 +17,7 @@ sealed interface Page {
     data object BoostHistory : Page
     data object AutoBoost : Page
     data object Wallet : Page
+    data object LibrarySettings : Page
     data object Playback : Page
     data object PlaybackLog : Page
     data object SavedFilter : Page
@@ -41,7 +42,9 @@ sealed interface Page {
 }
 
 object SettingsRows {
-    val rows: List<Page> = listOf(Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics, Page.About)
+    val rows: List<Page> = listOf(
+        Page.LibrarySettings, Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics, Page.About,
+    )
 }
 
 sealed interface NavEffect {
@@ -119,6 +122,7 @@ data class NavState(
                     Page.BoostHistory -> add("boostHistory")
                     Page.AutoBoost -> add("autoBoost")
                     Page.Wallet -> add("wallet")
+                    Page.LibrarySettings -> add("librarySettings")
                     Page.Playback -> add("playback")
                     Page.PlaybackLog -> add("playbackLog")
                     is Page.StationEditor -> { add("stationEditor"); add(page.id.orEmpty()) }
@@ -159,6 +163,7 @@ data class NavState(
                         "boostHistory" -> Page.BoostHistory
                         "autoBoost" -> Page.AutoBoost
                         "wallet" -> Page.Wallet
+                        "librarySettings" -> Page.LibrarySettings
                         "playback" -> Page.Playback
                         "playbackLog" -> Page.PlaybackLog
                         "stationEditor" -> Page.StationEditor(iterator.next().ifEmpty { null })

@@ -177,11 +177,15 @@ class AccessibilityAuditTest {
 
     /** The Settings root of the version line (musicindex ADR 0083 R-VERSION-4). WalletModelRecreateTest shows no screen. */
     @Test fun settingsRoot() {
-        content { SettingsRoot(rememberLazyListState(), "", WalletState(), false, {}, {}, {}, {}, {}, {}) }
+        content {
+            SettingsRoot(rememberLazyListState(), "", WalletState(), false,
+                downloadWhatYouAdd = false, onLibrary = {},
+                onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {}, onDiagnostics = {}, onAbout = {})
+        }
         audit("SettingsRoot")
     }
 
-    /** Playback: the two switch rows and the queue end action (talkback-task-001 step 2). */
+    /** Playback shows the chime switch and the end-of-queue controls (talkback-task-001 step 2). */
     @Test fun playbackScreen() {
         content { PlaybackSettingsScreen {} }
         audit("PlaybackSettings")
