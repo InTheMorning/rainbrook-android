@@ -124,30 +124,30 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
             val secondary = if (unavailable) muted.copy(alpha = .6f) else muted
             val titleColor = if (unavailable || row.titleIsFallback) secondary else SuiteColors.value("text", dark)
             val track = row.item
-            val item = track?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, rowGroup) }
+            val item = track?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
             val playing = playsNow(track?.feedGuid, track?.trackGuid)
-            val more: @Composable () -> Unit = {
-                if (track != null) {
-                    val containsTrack by remember(library, track.trackGuid) { library.containsTrack(track.trackGuid) }.collectAsState(false)
-                    LibraryTrackMenu(LibraryItem.Track(track.feedGuid, track.trackGuid, rowGroup), track.title, containsTrack, state.canAddTrack,
-                        feedGuid != null,
-                        { place -> onUpNext(listOf(track), place) },
-                        { state.source?.let { library.add(LibraryAddTarget.Track(track.feedGuid, track.trackGuid, track.group), it) } },
-                        { library.removeTrack(track.trackGuid) }, {
-                            onPlaylist(listOf(track), state.source)
-                        })
-                }
-            }
             val play = { state.queueFrom(row)?.let(onPlay); Unit }
             PageSelectionRow(selection, selectable, row.id.toString(),
                 if (manyReleases) listOfNotNull(row.title, row.artist).joinToString(", ") else row.title) {
-                if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs),
-                    row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
-                    enabled = track != null, more = more, onClick = play)
-                else ReleaseTrackRow(TrackRowText.release(index + 1, row.title, row.durationSecs), columnText, playing,
-                    { edge -> PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, edge.value.toInt(), entity) },
-                    item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, more = more,
-                    onClick = play)
+                val controls = if (track != null && item != null) trackRowControls(item, playable = true,
+                    upNext = { onUpNext(listOf(track), it) },
+                    playlist = { onPlaylist(listOf(track), state.source) },
+                    add = {
+                        val added = state.source?.let { library.add(item.addTarget, it) } == true
+                        if (!added) rowModel?.add(item)
+                    }) else null
+                val more: @Composable () -> Unit = {
+                    if (controls != null) LibraryTrackMenu(row.title, controls.actions, controls.run)
+                }
+                TrackRowSlide(controls?.actions, { controls?.run?.invoke(it) }) { modifier ->
+                    if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs),
+                        row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
+                        enabled = track != null, more = more, modifier = modifier, onClick = play)
+                    else ReleaseTrackRow(TrackRowText.release(index + 1, row.title, row.durationSecs), columnText, playing,
+                        { edge -> PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, edge.value.toInt(), entity) },
+                        item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, more = more,
+                        modifier = modifier, onClick = play)
+                }
             }
         }
         // musicindex ADR 0142 R-PAGEHEADER-4: the date and the total time under the last row.
@@ -163,20 +163,25 @@ private fun PageArtwork(cover: Cover?, edge: Int, entity: Color) {
 }
 
 @Composable
-internal fun LibraryTrackMenu(item: LibraryItem, title: String, contains: Boolean, canAdd: Boolean, showsLibrary: Boolean,
-    upNext: (UpNextPlace) -> Unit, add: () -> Unit, remove: () -> Unit, playlist: () -> Unit) {
+internal fun LibraryTrackMenu(
+    title: String,
+    actions: TrackRowActions,
+    onAction: (TrackRowAction) -> Unit,
+    extraItems: @Composable (close: () -> Unit) -> Unit = {},
+) {
+    if (actions.menu.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title))
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            UpNextMenuItems(true) { expanded = false; upNext(it) }
-            DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) }, onClick = { expanded = false; playlist() })
-            if (showsLibrary) DownloadMenuItems(item) { expanded = false }
-            if (showsLibrary) DropdownMenuItem(text = { Text(stringResource(if (contains) R.string.library_remove else R.string.library_add)) },
-                enabled = contains || canAdd,
-                onClick = { expanded = false; if (contains) remove() else add() })
+            actions.menu.forEach { item ->
+                DropdownMenuItem(text = { Text(item.label,
+                    color = if (item.destructive) MaterialTheme.colorScheme.error else Color.Unspecified) },
+                    onClick = { expanded = false; onAction(item.action) })
+            }
+            extraItems { expanded = false }
         }
     }
 }

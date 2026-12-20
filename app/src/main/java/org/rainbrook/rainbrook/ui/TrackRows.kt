@@ -1,5 +1,17 @@
 package org.rainbrook.rainbrook.ui
 
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import uniffi.musicindex_ffi.TrackRowAction
+import uniffi.musicindex_ffi.TrackRowActions
+import uniffi.musicindex_ffi.TrackRowInput
+import uniffi.musicindex_ffi.TrackRowPlace
+import uniffi.musicindex_ffi.UpNextPlace
+import uniffi.musicindex_ffi.trackRowActions
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -124,6 +136,7 @@ internal fun ReleaseTrackRow(
     item: LibraryItem?,
     titleColor: Color,
     secondaryColor: Color,
+    modifier: Modifier = Modifier,
     loading: Boolean = false,
     enabled: Boolean = true,
     more: @Composable () -> Unit,
@@ -132,7 +145,7 @@ internal fun ReleaseTrackRow(
     val wraps = wrapsRowText()
     val selecting = LocalSelecting.current
     Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+        Row(modifier.fillMaxWidth().heightIn(min = 64.dp)
             .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick))
             .padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -166,6 +179,7 @@ internal fun PlaylistTrackRow(
     placeholder: Color,
     playing: Boolean,
     item: LibraryItem?,
+    modifier: Modifier = Modifier,
     privateMark: String? = null,
     secondaryColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     titleColor: Color = Color.Unspecified,
@@ -179,7 +193,7 @@ internal fun PlaylistTrackRow(
     val resources = LocalResources.current
     val selecting = LocalSelecting.current
     Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+        Row(modifier.fillMaxWidth().heightIn(min = 64.dp)
             .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick))
             .padding(start = 16.dp, end = if (selecting) 16.dp else 0.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -216,5 +230,44 @@ internal fun PlaylistTrackRow(
             }
         }
         RowFailureText(item, 80.dp)
+    }
+}
+
+internal class TrackRowControls(val actions: TrackRowActions, val run: (TrackRowAction) -> Unit)
+
+@Composable
+internal fun trackRowControls(
+    item: LibraryItem.Track,
+    playable: Boolean,
+    place: TrackRowPlace = TrackRowPlace.LIST,
+    control: RowStateControl = rememberRowState(item),
+    upNext: (UpNextPlace) -> Unit = { control.model?.upNext(item, it) },
+    playlist: () -> Unit = { control.model?.playlist(item) },
+    add: () -> Unit = { control.model?.add(item) },
+    download: () -> Unit = { control.model?.download(item) },
+    removeFromPlace: () -> Unit = {},
+): TrackRowControls {
+    val privateFeed = keyCoverSource(item.feedGuid) == CoverSource.PrivateFeed
+    val actions = trackRowActions(TrackRowInput(place, requireNotNull(control.state), LocalSelecting.current,
+        playable, privateFeed))
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    return TrackRowControls(actions) { action ->
+        when (action) {
+            TrackRowAction.PLAY_NEXT -> upNext(UpNextPlace.NEXT)
+            TrackRowAction.ADD_TO_QUEUE -> upNext(UpNextPlace.END)
+            TrackRowAction.ADD_TO_PLAYLIST -> playlist()
+            TrackRowAction.COPY_RSS_URL -> {
+                val url = control.model?.views?.value?.privateFeeds?.firstOrNull { it.feedGuid == item.feedGuid }?.source?.url
+                if (url != null) scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(url, url)))
+                }
+            }
+            TrackRowAction.ADD_TO_LIBRARY -> add()
+            TrackRowAction.REMOVE_FROM_LIBRARY -> control.model?.remove(item)
+            TrackRowAction.DOWNLOAD -> download()
+            TrackRowAction.REMOVE_DOWNLOAD -> control.model?.removeDownload(item)
+            TrackRowAction.REMOVE_FROM_PLAYLIST, TrackRowAction.REMOVE_FROM_UP_NEXT -> removeFromPlace()
+        }
     }
 }

@@ -13,7 +13,9 @@ import uniffi.musicindex_ffi.FeedPageItem
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.FeedPageView
+import uniffi.musicindex_ffi.LibraryAddItems
 import uniffi.musicindex_ffi.LibraryAddTarget
+import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.LibraryAddException
 import uniffi.musicindex_ffi.libraryAddTracks
@@ -49,14 +51,36 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     val playlistFailure = MutableStateFlow(false)
     val playlistLoading = MutableStateFlow(false)
     fun playlist(items: List<FeedPageItem>, source: FeedPageView?) {
-        if (playlistLoading.value || items.isEmpty()) return
+        if (items.isNotEmpty()) openPlaylist { libraryAddTracks(items, releasePages(items, source)) }
+    }
+
+    fun playlist(item: LibraryItem.Track) {
+        clearFailure()
+        openPlaylist(onFailure = { mutableFailure.value = RowFailure(item, null) }) {
+            val stored = library.tracks(item).filter { it.feedGuid == item.feedGuid }
+            if (stored.isNotEmpty()) stored
+            else {
+                val open = libraryAddPageOpen(item.addTarget) as? FeedPageEvent.Open
+                    ?: throw LibraryAddException.UnresolvedTrack()
+                val page = pages.read(open) { it.canAdd(item) || loaded(it) }
+                when (val added = libraryAddItems(item.addTarget, page)) {
+                    is LibraryAddItems.Tracks -> added.tracks
+                    is LibraryAddItems.Release -> throw LibraryAddException.UnresolvedTrack()
+                }
+            }
+        }
+    }
+
+    private fun openPlaylist(onFailure: () -> Unit = {}, read: suspend () -> List<LibraryTrack>) {
+        if (playlistLoading.value) return
         playlistFailure.value = false
         playlistLoading.value = true
         viewModelScope.launch {
             try {
-                library.playlistSelection.value = libraryAddTracks(items, releasePages(items, source))
+                library.playlistSelection.value = read()
             } catch (_: LibraryAddException) {
                 playlistFailure.value = true
+                onFailure()
             } finally {
                 playlistLoading.value = false
             }
@@ -140,9 +164,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                 enqueue(stored.map { FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds) }, place)
                 return@launch
             }
-            val page = pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC) {
-                it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
-            }
+            val page = pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC, ::loaded)
             val tracks = when (item) {
                 is LibraryItem.Release -> page.queue()
                 is LibraryItem.Track -> page.queue().filter {

@@ -198,19 +198,40 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
             val shown = reorder.keys.mapNotNull { byId[it] }
             items(shown, key = { entry -> entry.id }) { entry ->
                 val index = playlist.entries.indexOf(entry)
-                var menuOpen by remember { mutableStateOf(false) }
                 val track = entry.track
                 val lifted = reorder.dragged == entry.id
                 // The lifted row follows the finger with elevation, and the other rows move aside with an animation.
                 Surface(Modifier.then(if (lifted) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.translation }
                     else Modifier.animateItem()), shadowElevation = if (lifted) 8.dp else 0.dp) {
-                // musicindex ADR 0141 R-TRACKROW-4: a personal playlist shows tracks from many releases.
-                PageSelectionRow(selection, selectable, entry.id, listOf(track.title, track.artist).joinToString(", ")) {
-                    PlaylistTrackRow(TrackRowText.playlist(track.title, track.artist, track.durationSeconds), track.artworkUrl,
-                        keyCoverSource(track.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
-                        playsNow(track.feedGuid, track.trackGuid), LibraryItem.Track(track.feedGuid, track.trackGuid, track.group),
-                        end = {
-                            PlaylistReorderHandle(index, playlist.entries.size, lifted,
+                    PageSelectionRow(selection, selectable, entry.id, listOf(track.title, track.artist).joinToString(", ")) {
+                        val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
+                        val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
+                            place = TrackRowPlace.PLAYLIST,
+                            upNext = { onUpNext(listOf(items[index]), it) },
+                            playlist = { library.playlistSelection.value = listOf(track) },
+                            download = {
+                                if (library.tracks(item).isEmpty()) {
+                                    library.add(LibraryAddTarget.Tracks(listOf(track)), download = true)
+                                } else library.downloadStored(item)
+                            },
+                            removeFromPlace = { library.removePlaylistEntry(page.id, entry) })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TrackRowSlide(controls.actions, controls.run, Modifier.weight(1f)) { modifier ->
+                                PlaylistTrackRow(TrackRowText.playlist(track.title, track.artist, track.durationSeconds),
+                                    track.artworkUrl, keyCoverSource(track.feedGuid),
+                                    EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
+                                    playsNow(track.feedGuid, track.trackGuid), item,
+                                    more = { LibraryTrackMenu(track.title, controls.actions, controls.run) { close ->
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) },
+                                            onClick = { close(); play(index) })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.move_up)) }, enabled = index > 0,
+                                            onClick = { close(); library.movePlaylist(page.id, index, index - 1) })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.move_down)) },
+                                            enabled = index + 1 < playlist.entries.size,
+                                            onClick = { close(); library.movePlaylist(page.id, index, index + 2) })
+                                    } }, modifier = modifier) { play(index) }
+                            }
+                            if (!LocalSelecting.current) PlaylistReorderHandle(index, playlist.entries.size, lifted,
                                 { from, to -> library.movePlaylist(page.id, from, to) },
                                 Modifier.pointerInput(entry.id) {
                                     fun slots() = list.layoutInfo.visibleItemsInfo.map { ReorderSlot(it.key, it.offset, it.size) }
@@ -223,25 +244,8 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                                         reorder.dragBy(amount.y, slots())
                                     }
                                 })
-                        }, more = {
-                        Box {
-                            IconButton(onClick = { menuOpen = true }) {
-                                Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, track.title))
-                            }
-                            DropdownMenu(menuOpen, { menuOpen = false }) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) }, onClick = { menuOpen = false; play(index) })
-                                UpNextMenuItems(true) { menuOpen = false; onUpNext(listOf(entry.track.playItem()), it) }
-                                DropdownMenuItem(text = { Text(stringResource(R.string.move_up)) }, enabled = index > 0,
-                                    onClick = { menuOpen = false; library.movePlaylist(page.id, index, index - 1) })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.move_down)) }, enabled = index + 1 < playlist.entries.size,
-                                    onClick = { menuOpen = false; library.movePlaylist(page.id, index, index + 2) })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.remove_from_playlist)) }, onClick = {
-                                    menuOpen = false; library.removePlaylistEntry(page.id, entry)
-                                })
-                            }
                         }
-                    }) { play(index) }
-                }
+                    }
                 }
             }
             // musicindex ADR 0142 R-PAGEHEADER-4: the count and the total time under the last row.

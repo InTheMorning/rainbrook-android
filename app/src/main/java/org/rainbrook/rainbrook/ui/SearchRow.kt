@@ -72,14 +72,20 @@ fun EntityRow(
     privateMark: String? = null,
     linkState: uniffi.musicindex_ffi.LinkState? = null,
     hasStateWord: Boolean = typeWord != null,
+    playable: Boolean = true,
     onClick: () -> Unit,
 ) {
     val control = rememberRowState(item)
-    Column {
-        EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs, entity, control.state,
-            stateClick = control.click,
-            stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource, privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord, onClick = onClick)
-        RowFailureText(item, 80.dp)
+    val controls = (item as? LibraryItem.Track)?.let { trackRowControls(it, playable, control = control) }
+    TrackRowSlide(controls?.actions, { controls?.run?.invoke(it) }) { modifier ->
+        Column {
+            EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs,
+                modifier = modifier, entity = entity, state = control.state,
+                stateClick = control.click, stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource,
+                privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord,
+                more = controls?.let { { LibraryTrackMenu(title, it.actions, it.run) } }, onClick = onClick)
+            RowFailureText(item, 80.dp)
+        }
     }
 }
 
@@ -162,6 +168,7 @@ internal fun EntityRowContent(
     dot: Pair<RowDotColor, Boolean>?,
     typeWord: String?,
     durationSecs: Long?,
+    modifier: Modifier = Modifier,
     entity: RowDotColor? = dot?.first,
     state: LibraryItemState? = null,
     stateClick: (() -> Unit)? = null,
@@ -170,10 +177,12 @@ internal fun EntityRowContent(
     privateMark: String? = null,
     linkState: uniffi.musicindex_ffi.LinkState? = null,
     hasStateWord: Boolean = typeWord != null,
+    more: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val selecting = LocalSelecting.current
     val state = state.takeUnless { selecting }
+    val rowMore = more.takeUnless { selecting }
     val shownTypeWord = typeWord ?: linkMarkerPresentation(linkState, dot?.second, hasStateWord).word
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
     val wraps = wrapsRowText()
@@ -185,7 +194,7 @@ internal fun EntityRowContent(
     val measurer = rememberTextMeasurer()
     val columnWidth = columnText?.let { with(LocalDensity.current) { measurer.measure(it, style).size.width.toDp() } }
     ListItem(
-        modifier = if (selecting) Modifier else Modifier.clickable(onClick = onClick),
+        modifier = modifier.then(if (selecting) Modifier else Modifier.clickable(onClick = onClick)),
         leadingContent = {
             TrackArtwork(imageUrl?.let { Cover(it, coverSource) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
                 if (color != null) MarkPlaceholder(color)
@@ -221,7 +230,7 @@ internal fun EntityRowContent(
                 }
             }
         },
-        trailingContent = if (state != null || (!wraps && columnWidth != null)) { {
+        trailingContent = if (state != null || rowMore != null || (!wraps && columnWidth != null)) { {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state != null) Box {
                     LibraryStateIcon(state, stateClick)
@@ -230,6 +239,7 @@ internal fun EntityRowContent(
                 if (!wraps && columnWidth != null) Box(Modifier.width(columnWidth), contentAlignment = Alignment.CenterEnd) {
                     duration?.invoke()
                 }
+                rowMore?.invoke()
             }
         } } else duration.takeUnless { wraps },
     ) { Text(title, maxLines = lines, overflow = TextOverflow.Ellipsis) }
@@ -279,7 +289,8 @@ fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit
     val text = privateTrackText(row)
     EntityRow(text?.title ?: row.title, text?.secondLine ?: listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
         RowDotColor.TRACK to false, if (text == null) row.typeWord else null, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group),
-        coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark, onClick = onClick)
+        coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark,
+        playable = row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), onClick = onClick)
 }
 
 /** The artist of a track in the Tracks segment. The crate gives the credit of a private track. */
@@ -308,10 +319,16 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ()
     val text = privateTrackText(row)
     val artist = segmentArtist(row, text)
     val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
-    PlaylistTrackRow(TrackRowText.playlist(text?.title ?: row.title, artist, row.durationSeconds), row.artworkUrl,
-        keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
-        playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
-        more = { LibraryItemMore(item, text?.title ?: row.title, null) }, onClick = onClick)
+    val title = text?.title ?: row.title
+    val playlists = LocalPlaylistContent.current
+    val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(),
+        playlist = { playlists?.playlistSelection?.value = listOf(row) })
+    TrackRowSlide(controls.actions, controls.run) { modifier ->
+        PlaylistTrackRow(TrackRowText.playlist(title, artist, row.durationSeconds), row.artworkUrl,
+            keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
+            playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
+            more = { LibraryTrackMenu(title, controls.actions, controls.run) }, modifier = modifier, onClick = onClick)
+    }
 }
 
 @Composable

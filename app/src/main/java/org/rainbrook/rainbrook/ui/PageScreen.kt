@@ -144,12 +144,20 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
             val track = tracks[index]
             val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
             PageSelectionRow(selection, selectable, track.trackGuid, track.title) {
-                ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
-                    playsNow(track.feedGuid, track.trackGuid),
-                    { edge -> TrackArtwork(track.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) },
-                        org.rainbrook.rainbrook.cover.CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
-                    item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
-                    more = { LibraryItemMore(item, track.title) { play(index) } }) { play(index) }
+                val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
+                    upNext = { onUpNext(listOf(items[index]), it) },
+                    playlist = { library.playlistSelection.value = listOf(track) })
+                TrackRowSlide(controls.actions, controls.run) { modifier ->
+                    ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
+                        playsNow(track.feedGuid, track.trackGuid),
+                        { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) },
+                            CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
+                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
+                        more = { LibraryTrackMenu(track.title, controls.actions, controls.run) { close ->
+                            DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) },
+                                onClick = { close(); play(index) })
+                        } }, modifier = modifier) { play(index) }
+                }
             }
         }
         // musicindex ADR 0142 R-PAGEHEADER-4: the date, the count and the total time under the last row.
@@ -211,15 +219,18 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
         itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
             val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
             PageSelectionRow(selection, selectable, track.trackGuid, track.title) {
-                ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
-                    playsNow(track.feedGuid, track.trackGuid),
-                    { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.Index) },
-                        CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
-                    item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
-                    more = { LibraryTrackMenu(item, track.title, contains = true, canAdd = false, showsLibrary = true,
-                        upNext = { place -> onUpNext(listOf(items[index]), place) },
-                        add = {}, remove = { library.removeTrack(track.trackGuid) },
-                        playlist = { library.playlistSelection.value = listOf(track) }) }) { play(index) }
+                val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
+                    upNext = { onUpNext(listOf(items[index]), it) },
+                    playlist = { library.playlistSelection.value = listOf(track) })
+                TrackRowSlide(controls.actions, controls.run) { modifier ->
+                    ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
+                        playsNow(track.feedGuid, track.trackGuid),
+                        { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.Index) },
+                            CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
+                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
+                        more = { LibraryTrackMenu(track.title, controls.actions, controls.run) },
+                        modifier = modifier) { play(index) }
+                }
             }
         }
         if (tracks.isNotEmpty()) pageFooter(null, pageTotalText(tracks.map { it.durationSeconds }))

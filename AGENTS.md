@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `bdee52543c481a5f0b0e1f9c0cd1970143016f3e`.
+  The binding is at musicindex-lib `48e2c66d87ddfa213db74fd41f8fe74847a2c18c`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -200,6 +200,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.
+- Each track row, each **Up Next** row and each personal playlist row shows the slide actions and the ⋯ menu that
+  `trackRowActions` of the binding gives (musicindex ADR 0152). `TrackRowSlide` draws the slides, and each slide
+  action is also a TalkBack custom action of the row. The drag of a row stays on its handle.
+  `TrackActionsCasesTest` runs `track-actions-cases.json` of the binding revision.
 - A tap on an artist name with no feed in the Library opens the page of that name (Rainbrook ADR 0050 item 19). The page
   reads `RecentFeedsList` with the artist key. Without the node capability `artist_newest`, it sends no request and
   shows "musicindex is not available".

@@ -1,6 +1,5 @@
 package org.rainbrook.rainbrook.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -34,6 +33,7 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.CoverUse
+import org.rainbrook.rainbrook.library.LibraryItem
 import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,38 +124,31 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                         }
                         val moveUp = stringResource(R.string.move_up)
                         val moveDown = stringResource(R.string.move_down)
-                        val remove = stringResource(R.string.remove)
                         val reorder = stringResource(R.string.reorder)
-                        val dismiss = rememberSwipeToDismissBoxState()
-                        LaunchedEffect(dismiss.currentValue) {
-                            if (dismiss.currentValue == SwipeToDismissBoxValue.EndToStart)
-                                onEvent(QueueEvent.RemoveUpNext(listOf(index.toUInt())))
+                        val controls = trackRowControls(LibraryItem.Track(item.feedGuid, item.trackGuid, item.group),
+                            playable = item.audioUrl.isNotBlank() || item.candidates.isNotEmpty(), place = TrackRowPlace.UP_NEXT,
+                            removeFromPlace = { onEvent(QueueEvent.RemoveUpNext(listOf(index.toUInt()))) })
+                        val moves = buildList {
+                            if (index > 0) add(CustomAccessibilityAction(moveUp) {
+                                onEvent(QueueEvent.MoveUpNext(listOf(index.toUInt()), (index - 1).toUInt()))
+                                true
+                            })
+                            if (index + 1 < queue.upNext.size) add(CustomAccessibilityAction(moveDown) {
+                                onEvent(QueueEvent.MoveUpNext(listOf(index.toUInt()), (index + 2).toUInt()))
+                                true
+                            })
                         }
                         Box(Modifier.onGloballyPositioned { rows[item.id] = it.boundsInRoot() }) {
-                            SwipeToDismissBox(state = dismiss, enableDismissFromStartToEnd = false,
-                                backgroundContent = {
-                                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer)
-                                        .padding(16.dp), contentAlignment = Alignment.CenterEnd) { Text(remove) }
-                                }) {
-                                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
-                                    .semantics(mergeDescendants = true) {
-                                        customActions = buildList {
-                                            if (index > 0) add(CustomAccessibilityAction(moveUp) {
-                                                onEvent(QueueEvent.MoveUpNext(listOf(index.toUInt()), (index - 1).toUInt())); true
-                                            })
-                                            if (index + 1 < queue.upNext.size) add(CustomAccessibilityAction(moveDown) {
-                                                onEvent(QueueEvent.MoveUpNext(listOf(index.toUInt()), (index + 2).toUInt())); true
-                                            })
-                                            add(CustomAccessibilityAction(remove) {
-                                                onEvent(QueueEvent.RemoveUpNext(listOf(index.toUInt()))); true
-                                            })
-                                        }
-                                    }, verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(48.dp).onGloballyPositioned { handles[item.id] = it.boundsInRoot() }
-                                        .semantics { contentDescription = reorder }, contentAlignment = Alignment.Center) {
-                                        Icon(painterResource(R.drawable.drag_handle_default), null)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(48.dp).onGloballyPositioned { handles[item.id] = it.boundsInRoot() }
+                                    .semantics { contentDescription = reorder }, contentAlignment = Alignment.Center) {
+                                    Icon(painterResource(R.drawable.drag_handle_default), null)
+                                }
+                                TrackRowSlide(controls.actions, controls.run, Modifier.weight(1f), moves) { modifier ->
+                                    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        QueueItemRow(item, Modifier.weight(1f), mergeDescendants = false)
+                                        LibraryTrackMenu(item.title, controls.actions, controls.run)
                                     }
-                                    QueueItemRow(item, Modifier.weight(1f))
                                 }
                             }
                             if (dragged != null && insertion == index) HorizontalDivider(
@@ -183,10 +176,10 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
 }
 
 @Composable
-internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier) {
+internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, mergeDescendants: Boolean = true) {
     val wraps = wrapsRowText()
     // The title, the artist and the duration are one focus stop for TalkBack.
-    Row(modifier.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+    Row(modifier.semantics(mergeDescendants = mergeDescendants) {}.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         TrackArtwork(item.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 44.dp,
             shape = MaterialTheme.shapes.small)
