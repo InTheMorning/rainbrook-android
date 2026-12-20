@@ -189,3 +189,8 @@ These items need a person. They stay open for the last walk series of the operat
 - Pin musicindex-lib `2070a656056cf4ee2d1008b2cc0aacb4010a84af`: `boostReadTrackValueFeed(bytes)` decodes the feed
   answer. The model gives it the body only when the status is 200. A null result gives no payload. The title comes
   from the result. The app decoder of `data.title` is deleted. Test: `feedAnswerGivesThePayloadOnlyWithStatus200AndADataObject`.
+- Pin musicindex-lib `432806d32359448fa5c8321c0adfa64f5ed2d4e3`: the feed read of a play uses `playFeedUrl` and
+  `readPlayFeed(body)`. The gate stays the same: the status is 200 and the result is not null. The model member that
+  reads the feed has the name `fetchPlayFeed`, because the binding now has the name `readPlayFeed`. The title comes
+  from `PlayFeed.title`. The model does not keep `websiteUrl`, `npub` or `feedUrl`, because the Android player has no
+  info menu (ADR 0048 items 49 to 51).

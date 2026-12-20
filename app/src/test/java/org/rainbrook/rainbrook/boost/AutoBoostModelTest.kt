@@ -265,7 +265,7 @@ class AutoBoostModelTest {
     /** Starts a play with a payable value and the feed answer, and gives the manual target and the override rows. */
     private fun TestScope.playWithFeed(answer: HttpResult): Pair<ManualBoostTarget?, List<Pair<BoostOverrideTarget, String>>> {
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
-            readTrackValue = { _, id -> trackValue(id) }, readPlayFeed = { answer })
+            readTrackValue = { _, id -> trackValue(id) }, fetchPlayFeed = { answer })
         model.startOnDemandPlay("play", queueTrack())
         model.currentPlay(play())
         testScheduler.runCurrent()
@@ -289,7 +289,7 @@ class AutoBoostModelTest {
         val feedReads = mutableListOf<String>()
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
             readTrackValue = { url, id -> valueReads += url to id; trackValue(id) },
-            readPlayFeed = { url -> feedReads += url; feedAnswer() })
+            fetchPlayFeed = { url -> feedReads += url; feedAnswer() })
         model.startOnDemandPlay("podcast", queueTrack(MediumGroup.PODCAST))
         model.startOnDemandPlay("music", queueTrack())
         model.startOnDemandPlay("music", queueTrack())
@@ -314,7 +314,7 @@ class AutoBoostModelTest {
         val item = queueTrack(track.group).copy(feedGuid = track.feedGuid, trackGuid = track.trackGuid)
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
             readTrackValue = { _, _ -> error("Unexpected value request.") },
-            readPlayFeed = { error("Unexpected feed request.") },
+            fetchPlayFeed = { error("Unexpected feed request.") },
             libraryTrack = { feedGuid, trackGuid -> track.takeIf { it.feedGuid == feedGuid && it.trackGuid == trackGuid } })
         model.startOnDemandPlay("play", item)
         model.currentPlay(play(item))
@@ -326,7 +326,7 @@ class AutoBoostModelTest {
 
     @Test fun missingFeedTitleDiscardsTheTrackPayload() = runTest {
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
-            readTrackValue = { _, id -> trackValue(id) }, readPlayFeed = { null })
+            readTrackValue = { _, id -> trackValue(id) }, fetchPlayFeed = { null })
         model.startOnDemandPlay("play", queueTrack())
         model.currentPlay(play())
         testScheduler.runCurrent()
@@ -346,7 +346,7 @@ class AutoBoostModelTest {
         var calls = 0
         overrides.write(listOf(BoostOverride(boostOnDemandTarget("F"), "Release", BoostOverrideChoice.Amount(321))))
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
-            readTrackValue = { _, _ -> value.await() }, readPlayFeed = { feedAnswer() },
+            readTrackValue = { _, _ -> value.await() }, fetchPlayFeed = { feedAnswer() },
             history = history, walletText = { "wallet" }, pay = { payer, _ ->
                 calls++
                 val effect = payer.start() as BoostPayerEffect.Pay
@@ -378,7 +378,7 @@ class AutoBoostModelTest {
 
     @Test fun shortQueuePlayShowsTheSkipLine() = runTest {
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
-            readTrackValue = { _, id -> trackValue(id) }, readPlayFeed = { feedAnswer() },
+            readTrackValue = { _, id -> trackValue(id) }, fetchPlayFeed = { feedAnswer() },
             pay = { _, _ -> error("Unexpected payment.") })
         val item = queueTrack()
         model.startOnDemandPlay("play", item)
@@ -391,7 +391,7 @@ class AutoBoostModelTest {
 
     @Test fun queueMomentWithoutAWalletShowsTheResultAndMark() = runTest {
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
-            readTrackValue = { _, id -> trackValue(id) }, readPlayFeed = { feedAnswer() },
+            readTrackValue = { _, id -> trackValue(id) }, fetchPlayFeed = { feedAnswer() },
             pay = { _, _ -> error("Unexpected payment.") })
         val item = queueTrack()
         model.startOnDemandPlay("play", item)
@@ -409,7 +409,7 @@ class AutoBoostModelTest {
         var valueRead = false
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
             readTrackValue = { _, id -> valueRead = true; trackValue(id, payable = id == "play") },
-            readPlayFeed = { feed.await() })
+            fetchPlayFeed = { feed.await() })
         playStation(model)
         val item = queueTrack()
         model.startOnDemandPlay("play", item)

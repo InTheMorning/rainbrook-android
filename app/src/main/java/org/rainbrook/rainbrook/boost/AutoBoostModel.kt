@@ -28,7 +28,7 @@ class AutoBoostModel(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     readFeedTitle: suspend (String) -> String? = { null },
     /** Gets the answer of the feed read of a queue play at the URL from the lib. Null means that the request failed. */
-    private val readPlayFeed: suspend (url: String) -> HttpResult? = { null },
+    private val fetchPlayFeed: suspend (url: String) -> HttpResult? = { null },
     private val readTrackValue: suspend (url: String, playId: String) -> BoostTrackValue? = { _, _ -> null },
     private val libraryTrack: (feedGuid: String, trackGuid: String) -> LibraryTrack? = { _, _ -> null },
     history: BoostHistoryStorage = object : BoostHistoryStorage {
@@ -345,8 +345,8 @@ class AutoBoostModel(
             // musicindex ADR 0149 R-PODSEARCH-5 item 4: the lib gives the feed URL in the group of the item.
             val feed = async {
                 // musicindex ADR 0117 R-CORE-1: only an answer with the status 200 goes to the lib decode.
-                boostTrackValueFeedUrl(NODE_BASE_URL, item.feedGuid, item.group)?.let { readPlayFeed(it) }
-                    ?.takeIf { it.status == 200 }?.let { boostReadTrackValueFeed(it.body) }
+                playFeedUrl(NODE_BASE_URL, item.feedGuid, item.group)?.let { fetchPlayFeed(it) }
+                    ?.takeIf { it.status == 200 }?.let { readPlayFeed(it.body) }
             }
             val read = feed.await()
             val payload = track.await()?.payload

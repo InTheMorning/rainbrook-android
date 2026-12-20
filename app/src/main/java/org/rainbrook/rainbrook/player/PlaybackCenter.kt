@@ -63,7 +63,7 @@ object PlaybackCenter {
             walletText = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallet.read().uri } },
             pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name },
             readFeedTitle = feedTitleReader(),
-            readPlayFeed = ::readPlayFeed,
+            fetchPlayFeed = ::fetchPlayFeed,
             readTrackValue = ::readTrackValue,
             libraryTrack = { feedGuid, trackGuid ->
                 libraryTracks().firstOrNull { it.feedGuid == feedGuid && it.trackGuid == trackGuid }
@@ -130,7 +130,7 @@ object PlaybackCenter {
     }
 
     /** Gets the answer of the feed read of a queue play. The model gives the body to the lib decode. */
-    private suspend fun readPlayFeed(url: String): HttpResult? = withContext(Dispatchers.IO) {
+    private suspend fun fetchPlayFeed(url: String): HttpResult? = withContext(Dispatchers.IO) {
         try {
             HttpUrlConnectionTransport().get(url, "application/json", 30.0, Abort())
         } catch (_: IOException) {
