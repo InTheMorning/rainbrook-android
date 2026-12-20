@@ -109,7 +109,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     library.downloads?.revision?.collectAsState()?.value
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = release != null)
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, tracks.size.toUInt(), downloads)
+    val trackCount = tracks.size.toUInt()
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = release?.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) }
@@ -125,7 +126,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
             PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
                 onDownload = rowModel?.let { { it.download(org.rainbrook.rainbrook.library.LibraryItem.Release(page.feedGuid)) } },
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
-                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title) },
+                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
                 onSelect = { selection.value = selection.value.start() },
                 reverse = pageReverseItem(PageKind.RELEASE, tracks.size.toUInt(), reversed), onReverse = { reversed = !reversed })
         },
@@ -192,7 +193,8 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     library.downloads?.revision?.collectAsState()?.value
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = episodes != null)
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, tracks.size.toUInt(), downloads)
+    val trackCount = tracks.size.toUInt()
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads)
     val menu = PageMenu.shown(actions.menu)
     val cover = show?.artworkUrl?.let { Cover(it, CoverSource.Index) }
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
@@ -211,7 +213,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
             PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
                 onDownload = if (tracks.isNotEmpty()) { { library.downloadTracks(tracks) } } else null,
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
-                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title) },
+                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
                 onAutoBoost = { boosts.openOverride(target, title) },
                 autoBoostLabel = overrideLabel, onSelect = { selection.value = selection.value.start() })
         },
@@ -285,10 +287,31 @@ fun PublisherPageScreen(
             finally { reading = false }
         }
     }
-    val menu = PageMenu.shown(header?.actions?.menu.orEmpty())
-    PageScaffold(header?.title ?: follow.name, cover, onBack,
+    val rowModel = LocalLibraryRows.current
+    val listed = works?.listed.orEmpty()
+    val downloads = if (page is Page.ArtistPublisher && header != null) {
+        artistPageDownloads(library, listed.map { it.feedGuid }, complete = works != null && view.state == ListState.Idle)
+    } else null
+    val actions = if (downloads != null) {
+        pageActions(PageKind.ARTIST, listed.isNotEmpty(), !header?.fundingLinks.isNullOrEmpty(),
+            downloads.trackCount, downloads.states)
+    } else header?.actions
+    val menu = PageMenu.shown(actions?.menu.orEmpty())
+    val title = header?.title ?: follow.name
+    PageScaffold(title, cover, onBack,
         menu = if (menu.isEmpty()) null else { close ->
-            PageMenuItems(menu, close, { place -> withItems { onUpNext(it, place) } }, {}, header?.fundingLinks.orEmpty())
+            PageMenuItems(menu, close, { place -> withItems { onUpNext(it, place) } }, {}, header?.fundingLinks.orEmpty(),
+                onDownload = if (downloads != null && rowModel != null) {
+                    {
+                        withItems { items ->
+                            items.forEach { rowModel.download(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
+                        }
+                    }
+                } else null,
+                downloadWord = actions?.downloadWord, removeDownloadsWord = actions?.removeDownloadsWord,
+                onRemoveDownloads = downloads?.let {
+                    { library.removePageDownloads(it.trackGuids, title, all = it.trackCount != 1u) }
+                })
         },
         header = { titlePlaced ->
             if (header != null) PageHeaderContent(titlePlaced,

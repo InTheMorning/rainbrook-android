@@ -68,6 +68,17 @@ class TalkBackSemanticsTest {
 
     private fun List<SemanticsNode>.withDescription(text: String) = firstOrNull { text in it.description() }
 
+    @Test fun undoPillShowsTheButtonWordWithNoEmptyText() {
+        var undo: ULong? = null
+        withContent({ UndoPill(Pill(1u, "", 1u, "Undo remove all", null)) { undo = it } }) { nodes ->
+            val tree = nodes()
+            assertEquals(listOf("Undo remove all"), tree.flatMap { it.texts() })
+            val button = requireNotNull(tree.withText("Undo remove all"))
+            assertTrue(button.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(1uL, undo)
+        }
+    }
+
     private class Owner : LifecycleOwner {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
     }

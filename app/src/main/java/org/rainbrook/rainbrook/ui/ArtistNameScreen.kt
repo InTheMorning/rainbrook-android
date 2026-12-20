@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.EntityArtworkInput
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.ArtistNamePageModel
 import org.rainbrook.rainbrook.page.PageDates
@@ -42,10 +43,13 @@ fun ArtistNameScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var reading by remember { mutableStateOf(false) }
-    val canPlay = view.rows.isNotEmpty() && !reading
-    val actions = pageActions(PageKind.ARTIST, view.rows.isNotEmpty(), false, view.rows.size.toUInt())
+    val canPlay = view.rows.isNotEmpty()
+    val rowModel = LocalLibraryRows.current
+    val complete = !view.hasMore && view.state == ListState.Idle
+    val downloads = artistPageDownloads(library, view.rows.map { it.feedGuid }, complete)
+    val actions = pageActions(PageKind.ARTIST, canPlay, false, downloads.trackCount, downloads.states)
     // The node gives no release count. The page knows the count only after the last page of the list.
-    val count = view.rows.size.toLong().takeIf { !view.hasMore && view.state == ListState.Idle }
+    val count = view.rows.size.toLong().takeIf { complete }
     val metadata = PageDates.metadataText(artistMetadataLine(count))
     val artwork = remember(view.rows) {
         EntityArtworkInput.namedArtist(view.rows.map { it.imageUrl }).resolve()
@@ -61,14 +65,25 @@ fun ArtistNameScreen(
     NeedAtEnd(listState, view.rows.lastOrNull()?.id, model::needRows, model::releaseRows)
     PageScaffold(page.name, null, onBack,
         menu = if (menu.isEmpty()) null else { close ->
-            PageMenuItems(menu, close, { place -> withItems { onUpNext(it, place) } }, {})
+            PageMenuItems(menu, close, { place -> withItems { onUpNext(it, place) } }, {},
+                onDownload = rowModel?.let { rows ->
+                    {
+                        withItems { items ->
+                            items.forEach { rows.download(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
+                        }
+                    }
+                },
+                downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
+                onRemoveDownloads = {
+                    library.removePageDownloads(downloads.trackGuids, page.name, all = downloads.trackCount != 1u)
+                })
         },
         header = { titlePlaced ->
             PageHeaderContent(titlePlaced,
                 artwork = { PageHeaderArtwork(artwork, EntityColors.color(RowDotColor.ARTIST, isSystemInDarkTheme()), circle = true) },
                 title = page.name,
                 metadata = metadata,
-                play = if (canPlay) actions.play else PagePlay.NOT_AVAILABLE,
+                play = if (reading) PagePlay.NOT_AVAILABLE else actions.play,
                 onPlay = { withItems { onPlay(PageQueue(it, 0, CoverSource.Index, page.name)) } },
                 onShuffle = { withItems { onPlay(PageQueue(it.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, page.name)) } },
                 right = { FollowCircleButton(Follow(FollowKind.ARTIST_NAME, page.key, page.name), library) },
@@ -76,4 +91,23 @@ fun ArtistNameScreen(
         }, list = listState) {
         recentFeedItems(view, onPage, model::retry, supported, page.name, heading = true)
     }
+}
+
+internal data class ArtistPageDownloads(val trackGuids: List<String>, val states: PageDownloads) {
+    val trackCount get() = trackGuids.size.toUInt()
+}
+
+@Composable
+internal fun artistPageDownloads(
+    library: LibraryContent, feedGuids: List<String>, complete: Boolean,
+): ArtistPageDownloads {
+    val view by library.views.collectAsState()
+    library.downloads?.revision?.collectAsState()?.value
+    val releases = feedGuids.mapNotNull { guid -> view.releases.find { it.feedGuid == guid } }
+    val tracks = releases.flatMap { release ->
+        release.tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
+    }
+    val hasAllTracks = complete && releases.size == feedGuids.size &&
+        releases.all { it.trackCount == it.tracks.size.toLong() }
+    return ArtistPageDownloads(tracks.map { it.trackGuid }, library.pageDownloads(tracks, hasAllTracks))
 }

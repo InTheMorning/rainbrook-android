@@ -12,10 +12,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.rainbrook.rainbrook.R
 import uniffi.musicindex_ffi.Pill
 
 @Composable
@@ -27,15 +25,19 @@ fun UndoPill(pill: Pill, onUndo: (ULong) -> Unit) {
         shadowElevation = 6.dp,
     ) {
         Row(
-            Modifier.padding(start = 20.dp, end = 8.dp),
+            Modifier.padding(start = if (pill.text.isEmpty()) 8.dp else 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(pill.text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp).politeLiveRegion(),
-                maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
-            pill.undo?.let { number ->
+            if (pill.text.isNotEmpty()) {
+                Text(pill.text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp).politeLiveRegion(),
+                    maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+            }
+            val number = pill.undo
+            val word = pill.undoWord
+            if (number != null && word != null) {
                 TextButton(onClick = { onUndo(number) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.undo), color = MaterialTheme.colorScheme.primary)
+                    Text(word, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }

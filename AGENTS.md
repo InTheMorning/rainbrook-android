@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `7f472632cde64e646e97eda00cd716664398e055`.
+  The binding is at musicindex-lib `dcc82481f000e7cfd7dee7025642e36ce0a15bba`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -194,6 +194,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   Each page with tracks gives the download state of each track to `pageActions`. ⋯ shows the Download entry and the
   Remove Downloads entry with the crate words. Remove Downloads removes the downloads of the page tracks with one undo
   pill and no confirmation (musicindex ADR 0153).
+  The artist page and the name-only artist page give `pageActions` the download states of the tracks of the listed
+  releases in the Library. Their ⋯ has **Download All** and **Remove All Downloads** (R-GROUPDL-1 item 7). Remove All
+  Downloads sends `RemovedItem.ALL_DOWNLOADS`, and its pill shows only the button. The button of each pill shows
+  `Pill.undoWord` of the binding (R-GROUPDL-3 item 3).
   Play on the artist page reads each release that the page has loaded.
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
   musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps

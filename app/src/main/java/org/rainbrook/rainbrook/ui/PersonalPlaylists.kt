@@ -166,7 +166,8 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     library.downloads?.revision?.collectAsState()?.value
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = playlist != null)
-    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, entries.size.toUInt(), downloads)
+    val trackCount = entries.size.toUInt()
+    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, trackCount, downloads)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     val artwork = remember(playlist) {
@@ -190,7 +191,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 { library.playlistSelection.value = tracks },
                 onDownload = { library.add(LibraryAddTarget.Tracks(tracks), download = true) },
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
-                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title) },
+                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
                 onSelect = { selection.value = selection.value.start() })
             DropdownMenuItem(text = { Text(stringResource(R.string.delete_playlist)) }, onClick = {
                 close(); library.deletePlaylist(playlist)

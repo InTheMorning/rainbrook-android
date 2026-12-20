@@ -424,19 +424,21 @@ class LibraryContent(
             if (guids.isNotEmpty()) removeDownloads(guids, titles.firstOrNull().orEmpty(), titles.size)
         }
     }
-    fun removePageDownloads(trackGuids: List<String>, title: String) {
+    fun removePageDownloads(trackGuids: List<String>, title: String, all: Boolean) {
         viewModelScope.launch {
             loaded.await()
             downloads?.ready?.await()
-            removeDownloads(trackGuids.distinct(), title, onlyAvailable = true)
+            val item = if (all) RemovedItem.ALL_DOWNLOADS else RemovedItem.DOWNLOAD
+            removeDownloads(trackGuids.distinct(), title, onlyAvailable = true, item = item)
         }
     }
-    private fun removeDownloads(guids: List<String>, title: String, count: Int = guids.size, onlyAvailable: Boolean = false) {
+    private fun removeDownloads(guids: List<String>, title: String, count: Int = guids.size,
+        onlyAvailable: Boolean = false, item: RemovedItem = RemovedItem.DOWNLOAD) {
         runner.send({ emptyList() }) { _, after ->
             val removed = if (onlyAvailable) guids.filter { downloads?.hasDownload(it) == true } else guids
             if (onlyAvailable && removed.isEmpty()) return@send
             val removedCount = if (onlyAvailable) removed.size else count
-            updatePill(PillEvent.Removed(++removalNumber, Removal(RemovedItem.DOWNLOAD, title, removedCount.toUInt()),
+            updatePill(PillEvent.Removed(++removalNumber, Removal(item, title, removedCount.toUInt()),
                 undoTime(), clock().toULong()), after)
             pendingDownloads = removed
             downloads?.send(DownloadEvent.MarkForDeletion(pendingDownloads))

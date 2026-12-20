@@ -174,7 +174,9 @@ fun AppFrame(
     val view = LocalView.current
     LaunchedEffect(pill?.number) {
         @Suppress("DEPRECATION")
-        pill?.takeIf { libraryContent.firstShow(it.number) }?.let { view.announceForAccessibility(it.text) }
+        pill?.takeIf { libraryContent.firstShow(it.number) }?.let {
+            view.announceForAccessibility(it.text.ifEmpty { it.undoWord.orEmpty() })
+        }
     }
     val mainAction: () -> Unit = { libraryContent.action(); onMainAction() }
     val selectStation: (StationRow) -> Unit = {

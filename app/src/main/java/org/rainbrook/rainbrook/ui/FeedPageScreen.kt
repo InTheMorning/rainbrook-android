@@ -92,7 +92,9 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                     else -> null
                 },
                 downloadWord = actions?.downloadWord, removeDownloadsWord = actions?.removeDownloadsWord,
-                onRemoveDownloads = { library.removePageDownloads(tracks.mapNotNull { it?.trackGuid }, header?.title.orEmpty()) },
+                onRemoveDownloads = {
+                    library.removePageDownloads(tracks.mapNotNull { it?.trackGuid }, header?.title.orEmpty(), all = trackCount != 1u)
+                },
                 onAutoBoost = if (target != null && header?.kind == PageKind.RELEASE) {
                     { boosts.openOverride(target, header.title) }
                 } else null,

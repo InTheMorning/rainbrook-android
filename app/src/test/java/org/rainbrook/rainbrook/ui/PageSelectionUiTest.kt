@@ -27,6 +27,8 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import java.io.File
 import java.io.IOException
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -57,6 +59,7 @@ import androidx.activity.compose.setContent
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.*
@@ -65,6 +68,7 @@ import org.rainbrook.rainbrook.boost.*
 import org.rainbrook.rainbrook.download.DownloadCenter
 import org.rainbrook.rainbrook.download.DownloadFiles
 import org.rainbrook.rainbrook.download.DownloadTasks
+import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.*
 
 /** Page selection controls and one undo pill (Rainbrook ADR 0044 items 17 to 24). */
@@ -224,7 +228,8 @@ class PageSelectionUiTest {
             compose.onNodeWithText("Remove All Downloads").performClick()
             await { library.pill.value != null }
             val pill = requireNotNull(library.pill.value)
-            assertEquals("Removed 2 downloads", pill.text)
+            assertEquals("", pill.text)
+            assertEquals("Undo remove all", pill.undoWord)
             assertTrue(release.tracks.none { downloads.center.hasDownload(it.trackGuid) })
             assertTrue(release.tracks.all { downloads.center.files.file(it.trackGuid) != null })
             assertTrue(downloads.center.hasDownload(unrelated.trackGuid))
@@ -245,6 +250,86 @@ class PageSelectionUiTest {
         }.use {
             compose.onNodeWithText("Download").assertDoesNotExist()
             compose.onNodeWithText("Remove Download").assertExists()
+            compose.onNodeWithText("Remove Download").performClick()
+            await { library.pill.value != null }
+            val pill = requireNotNull(library.pill.value)
+            assertEquals("Removed the download of \"${release.title}\"", pill.text)
+            assertEquals("Undo", pill.undoWord)
+        }
+    }
+
+    @Test fun artistDownloadMenuUpdatesAfterBothListedReleasesDownload() {
+        val downloads = downloads()
+        val library = library(downloads = downloads.center)
+        await { library.views.value.releases.size == 3 }
+        val releases = library.views.value.releases.filter { it.tracks.isNotEmpty() }
+        releases.first().tracks.forEach(downloads::finish)
+        val second = releases.last()
+        val playItems = feedState(PageKind.RELEASE, releases.flatMap { it.tracks }).queue()
+        showArtistMenu(library, releases.map { it.feedGuid }) { rows ->
+            assertEquals(releases.map { it.feedGuid }, rows.map { it.feedGuid })
+            playItems
+        }.use {
+            compose.onNodeWithText("Download All").assertExists()
+            compose.onNodeWithText("Remove All Downloads").assertExists()
+            compose.onNodeWithText("Download All").performClick()
+            second.tracks.forEach { track ->
+                await { downloads.jobs.any { it.trackGuid == track.trackGuid } }
+                downloads.finish(track)
+            }
+            openMenu()
+            compose.onNodeWithText("Download All").assertDoesNotExist()
+            compose.onNodeWithText("Remove All Downloads").assertExists()
+            compose.onNodeWithText("Remove All Downloads").performClick()
+            await { library.pill.value != null }
+            assertEquals("Undo remove all", library.pill.value?.undoWord)
+            assertTrue(releases.flatMap { it.tracks }.none { downloads.center.hasDownload(it.trackGuid) })
+        }
+    }
+
+    @Test fun artistDownloadMenuShowsBothEntriesWithAReleaseOutsideTheLibrary() {
+        val downloads = downloads()
+        val library = library(downloads = downloads.center)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example Album" }
+        release.tracks.forEach(downloads::finish)
+        showArtistMenu(library, listOf(release.feedGuid, "unsaved-release")) { emptyList() }.use {
+            compose.onNodeWithText("Download All").assertExists()
+            compose.onNodeWithText("Remove All Downloads").assertExists()
+        }
+    }
+
+    private fun showArtistMenu(
+        library: LibraryContent,
+        feedGuids: List<String>,
+        playItems: suspend (List<RecentFeedRow>) -> List<FeedPageItem>,
+    ): AutoCloseable {
+        val rows = JSONArray(feedGuids.map { guid -> JSONObject()
+            .put("feed_guid", guid)
+            .put("title", guid)
+            .put("feed_url", "https://feed.example/$guid")
+            .put("copy_count", 0)
+            .put("created_at", 0)
+            .put("updated_at", 0)
+            .put("explicit", false)
+        })
+        val body = """{"meta":{"api_version":"v1","node_pubkey":"node"},"data":$rows,
+            "pagination":{"has_more":false}}""".toByteArray()
+        val options = nodeOptions(200u, """{"capabilities":["artist_newest"]}""".toByteArray())
+        val scope = CoroutineScope(Dispatchers.Main)
+        val page = Page.ArtistName("name:ada", "Ada")
+        val model = ArtistNamePageModel(page.key, { _, _, _ -> HttpResult(200, body) }, MutableStateFlow(options),
+            MutableStateFlow(""), { true }, { 0L }, scope, Dispatchers.Main, Dispatchers.Main)
+        try {
+            await { model.views.value.rows.size == feedGuids.size }
+            val menu = showMenu(library) {
+                ArtistNameScreen(page, model, {}, {}, library, {}, { _, _ -> }, playItems)
+            }
+            return AutoCloseable { try { menu.close() } finally { model.close(); scope.cancel() } }
+        } catch (error: Throwable) {
+            model.close()
+            scope.cancel()
+            throw error
         }
     }
 

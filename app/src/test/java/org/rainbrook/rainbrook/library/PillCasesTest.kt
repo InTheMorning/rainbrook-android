@@ -56,6 +56,7 @@ class PillCasesTest {
                     val pill = view.optJSONObject("pill")
                     assertEquals(label, pill?.let { Pill(it.getLong("number").toULong(), it.getString("text"),
                         if (it.isNull("undo")) null else it.getLong("undo").toULong(),
+                        if (it.isNull("undo_word")) null else it.getString("undo_word"),
                         if (it.isNull("ends_at_ms")) null else it.getLong("ends_at_ms").toULong()) }, model.view().pill)
                     assertEquals(label, if (view.isNull("undo")) null else view.getLong("undo").toULong(), model.view().undo)
                 }
