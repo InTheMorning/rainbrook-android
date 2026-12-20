@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `71aa083242a2cd7848caca1347b3a28e396df9e9`.
+  The binding is at musicindex-lib `826cf1bac5f8d9e8a49446426bd59d5db0b24fa9`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -61,7 +61,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   with a retryable part gets automatic retries after 60 and 600 seconds, and an open entry has **Retry** (Rainbrook ADR
   0047 §The retry and §The history). The Boosts screen has **Boost history**. The boost sheet has a closed
   **Boost history** row, and after **Send** it opens the new entry (ADR 0048 items 54, 57 and 58).
-  The on-demand value read is slice 4 part 4.
+  The on-demand value read is slice 4 part 4. The lib object `BoostPlayValues` keeps the value of each on-demand play
+  from its start to its boost moment. The model keeps only the queue item and the read job of a play (musicindex api
+  task 061, `docs/tasks/boost-task-002.md`).
 
   The heart and the mini player **Boost** button open the station boost sheet with a wallet and a manual target.
   The sheet keeps its target and shows the payment result (Rainbrook ADR 0048 items 2 and 52 to 56).

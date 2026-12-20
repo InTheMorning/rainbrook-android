@@ -250,12 +250,12 @@ class AutoBoostModelTest {
     private fun moment(play: CurrentPlay = play()) =
         PlayMoment(play.playId, play.itemId, play.playedSeconds, play.durationSeconds)
 
-    private fun trackValue(playId: String, payable: Boolean = true): BoostTrackValue {
+    private fun trackValue(playId: String, payable: Boolean = true, title: String = "Queue track"): BoostTrackValue {
         val route = if (payable) {
             """{"route_type":"node","address":"${"02" + "11".repeat(32)}","recipient_name":"Artist","split":100}"""
         } else ""
         return requireNotNull(boostReadTrackValue(
-            """{"data":{"title":"Queue track","feed_guid":"F","track_guid":"T","payment_routes":[$route]}}""".toByteArray(),
+            """{"data":{"title":"$title","feed_guid":"F","track_guid":"T","payment_routes":[$route]}}""".toByteArray(),
             playId,
         ))
     }
@@ -273,6 +273,21 @@ class AutoBoostModelTest {
         val target = model.manualTarget.value
         val rows = model.manualOverrideTargets(target ?: ManualBoostTarget.OnDemand("", "", requireNotNull(trackValue("play").payload)))
         return target to rows
+    }
+
+    @Test fun payloadWithNoPayableDestinationGivesNoManualTarget() = runTest {
+        // The lib placeholder title gives a payload with a destination that is not payable.
+        val placeholder = "No V4V track playing"
+        val unpayable = requireNotNull(trackValue("play", title = placeholder).payload)
+        assertFalse(unpayable.isPayable)
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrackValue = { _, id -> trackValue(id, title = placeholder) }, fetchPlayFeed = { feedAnswer() })
+        model.startOnDemandPlay("play", queueTrack())
+        model.currentPlay(play())
+        testScheduler.runCurrent()
+        assertNull(model.manualTarget.value)
+        assertEquals(emptyList<Pair<BoostOverrideTarget, String>>(),
+            model.manualOverrideTargets(ManualBoostTarget.OnDemand("Queue track", "Queue artist", unpayable)))
     }
 
     @Test fun feedAnswerGivesThePayloadOnlyWithStatus200AndADataObject() = runTest {
