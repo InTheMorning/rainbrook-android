@@ -2,12 +2,29 @@ package org.rainbrook.rainbrook.library
 
 import org.junit.Assert.*
 import org.junit.Test
+import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.ListSort
 import uniffi.musicindex_ffi.libraryListSorts
 
 class LibraryModelTest {
     @Test fun defaultsToReleases() {
         assertEquals(LibrarySegment.Releases, LibraryState().segment)
+    }
+
+    @Test fun showFiltersKeepMatchingRowsInOrder() {
+        val rows = linkedMapOf(
+            "partly downloaded" to LibraryItemState.Partly(1u, 2u),
+            "private with no download" to LibraryItemState.InLibrary,
+            "downloaded" to LibraryItemState.Downloaded,
+            "no download" to LibraryItemState.InLibrary,
+            "private and downloaded" to LibraryItemState.Downloaded,
+        )
+        val privateRows = setOf("private with no download", "private and downloaded")
+        fun filtered(show: LibraryShow) = show.filterRows(rows.keys.toList(), rows::getValue, privateRows::contains)
+
+        assertEquals(rows.keys.toList(), filtered(LibraryShow.AllReleases))
+        assertEquals(listOf("partly downloaded", "downloaded", "private and downloaded"), filtered(LibraryShow.DownloadedOnly))
+        assertEquals(listOf("private with no download", "private and downloaded"), filtered(LibraryShow.PrivateFeedsOnly))
     }
 
     @Test fun eachMenuUsesBindingSortsAndCurrentSelection() {

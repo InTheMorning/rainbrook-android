@@ -39,6 +39,7 @@ import org.rainbrook.rainbrook.relay.ShownTrack
 import org.rainbrook.rainbrook.search.BrowseTab
 import org.rainbrook.rainbrook.search.PodcastSearchCase
 import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.wallet.WalletState
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -121,6 +122,17 @@ class TalkBackSemanticsTest {
             assertTrue(row.texts().toString(), row.texts().any { it.startsWith("Some artist") })
             assertTrue(row.description().toString(), row.description().isEmpty())
             assertNull(row.config.getOrNull(SemanticsProperties.ContentDescription))
+        }
+    }
+
+    @Test fun playbackRowIncludesMediumQuality() {
+        withContent({
+            SettingsRoot(rememberLazyListState(), "", WalletState(), false,
+                onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {}, onDiagnostics = {}, onAbout = {})
+        }) { nodes ->
+            val playback = requireNotNull(nodes().withText(string(R.string.playback)))
+            assertTrue(playback.config.contains(SemanticsActions.OnClick))
+            assertTrue("Medium" in playback.texts())
         }
     }
 

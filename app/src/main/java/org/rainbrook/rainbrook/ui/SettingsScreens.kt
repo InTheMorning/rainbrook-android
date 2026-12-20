@@ -94,7 +94,13 @@ fun SettingsRoot(
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             items(SettingsRows.rows) { row ->
                 if (row == Page.Playback) ListItem(
-                    trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.playback_quality_medium), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(painterResource(R.drawable.chevron_right_default), null)
+                        }
+                    },
                     modifier = Modifier.clickable(onClick = onPlayback),
                 ) { Text(stringResource(R.string.playback)) }
                 if (row == Page.Wallet) ListItem(

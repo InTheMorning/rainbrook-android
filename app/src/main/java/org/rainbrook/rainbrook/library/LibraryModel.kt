@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.library
 
+import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.LibraryList
 import uniffi.musicindex_ffi.LibrarySegment as BindingSegment
 import uniffi.musicindex_ffi.ListSort
@@ -19,6 +20,22 @@ enum class LibrarySegment(val binding: BindingSegment, val list: LibraryList?) {
 }
 
 enum class LibraryShow { AllReleases, DownloadedOnly, PrivateFeedsOnly }
+
+internal fun <T> LibraryShow.filterRows(
+    rows: List<T>,
+    itemState: (T) -> LibraryItemState,
+    isPrivate: (T) -> Boolean,
+): List<T> = when (this) {
+    LibraryShow.AllReleases -> rows
+    LibraryShow.DownloadedOnly -> rows.filter {
+        when (itemState(it)) {
+            LibraryItemState.Downloaded, is LibraryItemState.Partly -> true
+            else -> false
+        }
+    }
+    LibraryShow.PrivateFeedsOnly -> rows.filter(isPrivate)
+}
+
 enum class LibraryLayout { Rows, Tiles }
 enum class MenuGroup { Sort, Show, View }
 

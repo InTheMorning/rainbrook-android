@@ -35,12 +35,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryShow
 import uniffi.musicindex_ffi.ListSort
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.filterRows
 import org.rainbrook.rainbrook.library.listIndex
 import uniffi.musicindex_ffi.LibraryArtistRoute
 import uniffi.musicindex_ffi.FollowKind
@@ -71,6 +74,19 @@ fun LibraryRoot(
 ) {
     val view by content.views.collectAsState()
     val rows = view.lists
+    val downloadRevision = content.downloads?.revision?.collectAsState()?.value
+    val releases = remember(view, content, state.show, state.segment, downloadRevision) {
+        if (state.segment == LibrarySegment.Releases) state.show.filterRows(rows.releases,
+            itemState = { content.itemState(LibraryItem.Release(it.feedGuid, it.group)) },
+            isPrivate = { keyCoverSource(it.feedGuid) == CoverSource.PrivateFeed })
+        else rows.releases
+    }
+    val tracks = remember(view, content, state.show, state.segment, downloadRevision) {
+        if (state.segment == LibrarySegment.Tracks) state.show.filterRows(rows.tracks,
+            itemState = { content.itemState(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) },
+            isPrivate = { keyCoverSource(it.feedGuid) == CoverSource.PrivateFeed })
+        else rows.tracks
+    }
     val snapshot by content.playlistSnapshot.collectAsState()
     val podcasts = rows.podcasts
     val sort = rows.sorts[LibrarySegment.Playlists.listIndex]
@@ -82,9 +98,9 @@ fun LibraryRoot(
     var selection by rememberPageSelection(state.segment, state.show)
     BackHandler(enabled = selection.isActive) { selection = selection.end() }
     val selectable: Set<String> = when (state.segment) {
-        LibrarySegment.Releases -> rows.releases.filter { it.tracks.isNotEmpty() }.map { it.feedGuid }.toSet()
+        LibrarySegment.Releases -> releases.filter { it.tracks.isNotEmpty() }.map { it.feedGuid }.toSet()
         LibrarySegment.Artists -> rows.artists.filter { it.feedGuids.isNotEmpty() }.map { it.id }.toSet()
-        LibrarySegment.Tracks -> rows.tracks.map { it.trackGuid }.toSet()
+        LibrarySegment.Tracks -> tracks.map { it.trackGuid }.toSet()
         LibrarySegment.Playlists, LibrarySegment.Podcasts -> emptySet()
     }
     fun select(id: String, label: String) =
@@ -93,9 +109,9 @@ fun LibraryRoot(
         RootBar(R.string.destination_library, actions = {
             // R-NAV-13 item 3: Select shows while the segment has rows. Playlists has no selection, as on the iPhone.
             val hasRows = when (state.segment) {
-                LibrarySegment.Releases -> rows.releases.isNotEmpty()
+                LibrarySegment.Releases -> releases.isNotEmpty()
                 LibrarySegment.Artists -> rows.artists.isNotEmpty()
-                LibrarySegment.Tracks -> rows.tracks.isNotEmpty()
+                LibrarySegment.Tracks -> tracks.isNotEmpty()
                 LibrarySegment.Playlists, LibrarySegment.Podcasts -> false
             }
             if (selection.isActive) TextButton(onClick = { selection = selection.toggleAll(selectable) }) {
@@ -150,8 +166,6 @@ fun LibraryRoot(
                 }, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
         }
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-            fun letter(id: String): String = rows.sections.getOrNull(state.segment.listIndex)
-                ?.firstOrNull { it.ids.firstOrNull() == id }?.letter.orEmpty()
             fun androidx.compose.foundation.lazy.LazyListScope.heading(text: String) {
                 if (text.isNotEmpty()) item { Text(text, Modifier.padding(16.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium) }
@@ -159,6 +173,11 @@ fun LibraryRoot(
             // ADR 0013 R-NAV-13 item 4: the View menu selects rows or a grid of two tiles on each line.
             fun <T> androidx.compose.foundation.lazy.LazyListScope.entries(list: List<T>, id: (T) -> String,
                 label: (T) -> String, row: @Composable (T) -> Unit, tile: @Composable (T) -> Unit) {
+                val visibleIds = list.map(id).toSet()
+                val headings = rows.sections.getOrNull(state.segment.listIndex).orEmpty().mapNotNull { section ->
+                    section.ids.firstOrNull { it in visibleIds }?.let { it to section.letter }
+                }.toMap()
+                fun letter(id: String) = headings[id].orEmpty()
                 if (state.view == LibraryLayout.Rows) list.forEach { entry ->
                     heading(letter(id(entry)))
                     item(key = id(entry)) {
@@ -186,22 +205,36 @@ fun LibraryRoot(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            fun androidx.compose.foundation.lazy.LazyListScope.showNote(empty: Boolean, defaultText: Int, filterText: Int) {
+                if (!empty) return
+                if (state.show == LibraryShow.AllReleases) {
+                    note(true, defaultText)
+                } else {
+                    note(true, filterText)
+                    item {
+                        TextButton(
+                            onClick = { onState(state.choose(MenuEntry.Show(LibraryShow.AllReleases))) },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        ) { Text(stringResource(R.string.show_all_releases_action)) }
+                    }
+                }
+            }
             when (state.segment) {
                 LibrarySegment.Releases -> {
-                    entries(rows.releases, { it.feedGuid }, ::releaseLabel,
+                    entries(releases, { it.feedGuid }, ::releaseLabel,
                         { row -> LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } },
                         { row -> LibraryReleaseTile(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } })
                     // R-NAV-13 item 6: Add Private Feed… is the last row of Releases. It does not show in the selection.
                     if (!selection.isActive) item { ListItem(modifier = Modifier.clickable(role = Role.Button) { onPage(Page.AddPrivateFeed) }) {
                         Text(stringResource(R.string.add_private_feed_row), color = MaterialTheme.colorScheme.primary)
                     } }
-                    note(rows.releases.isEmpty(), R.string.note_releases)
+                    showNote(releases.isEmpty(), R.string.note_releases, R.string.no_release_matches_filter)
                 }
                 LibrarySegment.Tracks -> {
-                    entries(rows.tracks, { it.trackGuid }, ::trackLabel,
+                    entries(tracks, { it.trackGuid }, ::trackLabel,
                         { row -> LibraryTracksSegmentRow(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)) } },
                         { row -> LibraryTrackTile(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)) } })
-                    note(rows.tracks.isEmpty(), R.string.note_tracks)
+                    showNote(tracks.isEmpty(), R.string.note_tracks, R.string.no_track_matches_filter)
                 }
                 LibrarySegment.Artists -> {
                     entries(rows.artists, { it.id }, { it.title }, { row ->
@@ -265,17 +298,18 @@ fun LibraryRoot(
                 }
             }
         }
-        if (selection.isActive) LibrarySelectionFooter(state.segment, rows, selection, content) { selection = selection.end() }
+        if (selection.isActive) LibrarySelectionFooter(state.segment, rows, selection.selected intersect selectable, content) {
+            selection = selection.end()
+        }
     }
 }
 
 /** The selection bar with the actions of the iPhone Library (Rainbrook ADR 0044 items 19 to 24). */
 @Composable
 private fun LibrarySelectionFooter(segment: LibrarySegment, rows: uniffi.musicindex_ffi.LibraryListsView,
-    selection: LibrarySelection, content: LibraryContent, end: () -> Unit) {
+    chosen: Set<String>, content: LibraryContent, end: () -> Unit) {
     content.downloads?.revision?.collectAsState()?.value
     val all by content.views.collectAsState()
-    val chosen = selection.selected
     val artists = rows.artists.filter { it.id in chosen }
     val releases = rows.releases.filter { it.feedGuid in chosen }
     val trackRows = rows.tracks.filter { it.trackGuid in chosen }

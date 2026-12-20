@@ -81,6 +81,9 @@
     <string name="note_releases">The releases that you added. A release streams. The icon shows a release that you downloaded for offline play.</string>
     <string name="note_artists">The artists of the items in your Library and the artists that you follow.</string>
     <string name="note_tracks">The tracks that you added, alone or with their release. A tap plays the track. A gray track cannot play.</string>
+    <string name="no_release_matches_filter">No release matches this filter.</string>
+    <string name="no_track_matches_filter">No track matches this filter.</string>
+    <string name="show_all_releases_action">Show All Releases</string>
     <string name="support_links">Support links</string>
     <string name="try_again">Try Again</string>
     <string name="library_add">Add to Library</string>
@@ -130,6 +133,7 @@
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="playback">Playback</string>
+    <string name="playback_quality_medium">Medium</string>
     <string name="queue_end_action">At end of queue</string>
     <string name="queue_end_help">What plays after the last track of the queue.</string>
     <string name="playback_log">Playback log</string>
