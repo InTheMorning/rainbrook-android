@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Density
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.R
 import uniffi.musicindex_ffi.LibraryItemState
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -34,6 +35,16 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EntityRowLayoutTest {
     private data class Case(val state: LibraryItemState, val duration: Long?, val click: Boolean, val scale: Float, val dark: Boolean)
+
+    @Test fun stateSymbolsUsePlainGlyphsAndRings() {
+        assertEquals(R.drawable.add_default, libraryStateDrawable(LibraryItemState.NotInLibrary))
+        assertEquals(R.drawable.check_default, libraryStateDrawable(LibraryItemState.InLibrary))
+        assertEquals(R.drawable.arrow_downward_default, libraryStateDrawable(LibraryItemState.Downloaded))
+        assertEquals(R.drawable.priority_high_default, libraryStateDrawable(LibraryItemState.Failed))
+        assertNull(libraryStateDrawable(LibraryItemState.Queued))
+        assertNull(libraryStateDrawable(LibraryItemState.Downloading(.4)))
+        assertNull(libraryStateDrawable(LibraryItemState.Partly(2u, 3u)))
+    }
 
     @Test fun symbolKeepsItsColumnForEveryStateDurationAndTap() {
         val states = listOf(LibraryItemState.NotInLibrary, LibraryItemState.InLibrary, LibraryItemState.Queued,

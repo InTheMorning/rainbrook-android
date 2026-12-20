@@ -110,11 +110,11 @@ internal fun LibrarySelectionBar(
             TextButton(onClick = onDone) { Text(stringResource(R.string.done)) }
             Text(count, Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            canAdd?.let { SelectionAction(R.drawable.add_circle_default, R.string.library_add, it, onAdd) }
+            canAdd?.let { SelectionAction(R.drawable.add_default, R.string.library_add, it, onAdd) }
             SelectionAction(R.drawable.download_default, R.string.download, canDownload, onDownload)
             SelectionAction(R.drawable.file_download_off_default, R.string.remove_download, canRemoveDownload, onRemoveDownload)
             Spacer(Modifier.width(4.dp))
-            SelectionAction(if (removesFromPlaylist) R.drawable.do_not_disturb_on_default else R.drawable.delete_default,
+            SelectionAction(if (removesFromPlaylist) R.drawable.remove_default else R.drawable.delete_default,
                 if (removesFromPlaylist) R.string.remove_from_playlist else R.string.library_remove, canRemove, onRemove, danger = true)
         }
     }

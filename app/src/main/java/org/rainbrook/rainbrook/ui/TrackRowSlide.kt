@@ -13,22 +13,24 @@ import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.gestures.snapTo
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.R
 import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.TrackRowActions
 import uniffi.musicindex_ffi.TrackRowItem
@@ -130,8 +132,23 @@ internal fun List<TrackRowItem>.accessibilityActions(onAction: (TrackRowAction) 
     }
 }
 
+internal data class TrackActionGlyph(val drawable: Int, val color: Color)
+
+internal fun TrackRowAction.glyph(): TrackActionGlyph = when (this) {
+    TrackRowAction.PLAY_NEXT -> TrackActionGlyph(R.drawable.playlist_play_default, Color(0xFFBF5AF2))
+    TrackRowAction.ADD_TO_QUEUE -> TrackActionGlyph(R.drawable.queue_music_default, Color(0xFFC45F00))
+    TrackRowAction.DOWNLOAD -> TrackActionGlyph(R.drawable.download_default, Color(0xFF0A84FF))
+    TrackRowAction.ADD_TO_LIBRARY -> TrackActionGlyph(R.drawable.add_default, Color(0xFF248A3D))
+    TrackRowAction.REMOVE_DOWNLOAD -> TrackActionGlyph(R.drawable.file_download_off_default, Color(0xFF636366))
+    TrackRowAction.REMOVE_FROM_LIBRARY -> TrackActionGlyph(R.drawable.remove_default, Color(0xFF636366))
+    TrackRowAction.REMOVE_FROM_PLAYLIST, TrackRowAction.REMOVE_FROM_UP_NEXT ->
+        TrackActionGlyph(R.drawable.delete_default, Color(0xFFFF453A))
+    TrackRowAction.ADD_TO_PLAYLIST -> TrackActionGlyph(R.drawable.playlist_add_default, Color(0xFF0A84FF))
+    TrackRowAction.COPY_RSS_URL -> TrackActionGlyph(R.drawable.link_default, Color(0xFF636366))
+}
+
 @Composable
-private fun SlideButtons(
+internal fun SlideButtons(
     items: List<TrackRowItem>,
     width: Dp,
     modifier: Modifier,
@@ -141,14 +158,12 @@ private fun SlideButtons(
 ) {
     Row(modifier, horizontalArrangement = arrangement) {
         items.forEach { item ->
-            val colors = MaterialTheme.colorScheme
+            val glyph = item.action.glyph()
             Box(Modifier.width(width).fillMaxHeight()
-                .background(if (item.destructive) colors.error else colors.primary)
+                .background(glyph.color)
                 .then(if (open) Modifier.clickable { onAction(item.action) } else Modifier.clearAndSetSemantics {}),
                 contentAlignment = Alignment.Center) {
-                Text(item.label, Modifier.padding(horizontal = 4.dp), textAlign = TextAlign.Center,
-                    color = if (item.destructive) colors.onError else colors.onPrimary,
-                    style = MaterialTheme.typography.labelMedium)
+                Icon(painterResource(glyph.drawable), item.label, Modifier.size(24.dp), tint = Color.White)
             }
         }
     }

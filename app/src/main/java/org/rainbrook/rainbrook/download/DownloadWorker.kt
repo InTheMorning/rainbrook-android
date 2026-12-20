@@ -97,7 +97,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         manager.createNotificationChannel(NotificationChannel("downloads", applicationContext.getString(R.string.download),
             NotificationManager.IMPORTANCE_LOW))
         val notification = NotificationCompat.Builder(applicationContext, "downloads")
-            .setSmallIcon(R.drawable.arrow_circle_down_fill1).setContentTitle(applicationContext.getString(R.string.download))
+            .setSmallIcon(R.drawable.download_default).setContentTitle(applicationContext.getString(R.string.download))
             .setContentText(libraryItemWord(LibraryItemState.Downloading(fraction ?: 0.0)))
             .setOngoing(true).setProgress(100, ((fraction ?: 0.0) * 100).toInt(), fraction == null).build()
         return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(id.hashCode(), notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)

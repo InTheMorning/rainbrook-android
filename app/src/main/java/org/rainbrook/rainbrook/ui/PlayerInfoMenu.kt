@@ -60,7 +60,7 @@ fun PlayerInfoMenu(state: InfoMenuState, onAction: (InfoMenuAction) -> Unit,
     Box(contentAlignment = Alignment.BottomCenter) {
         IconButton(onClick = { open = true }, enabled = state.active,
             modifier = Modifier.size(48.dp).testTag("infoButton").semantics { if (copied) stateDescription = copiedText }) {
-            Icon(painterResource(R.drawable.info_default), stringResource(R.string.info))
+            Icon(painterResource(R.drawable.info_i_default), stringResource(R.string.info))
         }
         // The button state gives the copy result to TalkBack, so the text has no semantics of its own.
         if (copied && inAppCopyFeedback) Text(copiedText, Modifier.offset(y = 18.dp).clearAndSetSemantics { testTag = "copiedLabel" },

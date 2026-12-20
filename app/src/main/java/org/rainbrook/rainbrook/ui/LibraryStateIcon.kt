@@ -73,7 +73,15 @@ internal fun LibraryPartlyCount(state: LibraryItemState) {
     }
 }
 
-/** The symbol of a state (musicindex ADR 0126 R-LIBRARY-2), with no label. */
+internal fun libraryStateDrawable(state: LibraryItemState): Int? = when (state) {
+    LibraryItemState.NotInLibrary -> R.drawable.add_default
+    LibraryItemState.InLibrary -> R.drawable.check_default
+    LibraryItemState.Downloaded -> R.drawable.arrow_downward_default
+    LibraryItemState.Failed -> R.drawable.priority_high_default
+    LibraryItemState.Queued, is LibraryItemState.Downloading, is LibraryItemState.Partly -> null
+}
+
+/** The symbol of a state (musicindex ADR 0154 R-GLYPH-2), with no label. */
 @Composable
 internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier) {
     val color = when (uniffi.musicindex_ffi.libraryItemColorRole(state)) {
@@ -81,13 +89,7 @@ internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier) {
         uniffi.musicindex_ffi.ItemColorRole.WARNING -> SuiteColors.warning(isSystemInDarkTheme())
         uniffi.musicindex_ffi.ItemColorRole.ACCENT -> MaterialTheme.colorScheme.primary
     }
-    val drawable = when (state) {
-        LibraryItemState.NotInLibrary -> R.drawable.add_circle_default
-        LibraryItemState.InLibrary -> R.drawable.check_circle_default
-        LibraryItemState.Downloaded -> R.drawable.arrow_circle_down_fill1
-        LibraryItemState.Failed -> R.drawable.error_default
-        else -> null
-    }
+    val drawable = libraryStateDrawable(state)
     if (drawable != null) Icon(painterResource(drawable), null, modifier = modifier, tint = color)
     else Canvas(modifier) {
         val stroke = 2.dp.toPx()

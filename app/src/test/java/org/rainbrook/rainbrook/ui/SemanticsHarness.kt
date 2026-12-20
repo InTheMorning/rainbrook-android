@@ -21,10 +21,13 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Shows [content] in a Robolectric activity and gives [check] a function that returns the merged semantics nodes after
- * the pending changes. The semantics tests of the ui package use it.
+ * Shows [content] in a [ComponentActivity]. The function given to [check] returns the semantics nodes after pending changes.
  */
-internal fun withContent(content: @Composable () -> Unit, check: (() -> List<SemanticsNode>) -> Unit) {
+internal fun withContent(
+    content: @Composable () -> Unit,
+    useUnmergedTree: Boolean = false,
+    check: (() -> List<SemanticsNode>) -> Unit,
+) {
     val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible().windowFocusChanged(true)
     val activity = controller.get()
     val frameClock = BroadcastFrameClock()
@@ -49,7 +52,7 @@ internal fun withContent(content: @Composable () -> Unit, check: (() -> List<Sem
             root.layout(0, 0, 600, 2000)
             frameClock.sendFrame(System.nanoTime())
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(64))
-            owner.getAllSemanticsNodes(mergingEnabled = true).sortedBy { it.boundsInRoot.top }
+            owner.getAllSemanticsNodes(mergingEnabled = !useUnmergedTree).sortedBy { it.boundsInRoot.top }
         }
     } finally { controller.closeComposeActivity(); recomposer.close(); scope.cancel() }
 }

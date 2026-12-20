@@ -213,6 +213,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `trackRowActions` of the binding gives (musicindex ADR 0152). `TrackRowSlide` draws the slides, and each slide
   action is also a TalkBack custom action of the row. The drag of a row stays on its handle.
   `TrackActionsCasesTest` runs `track-actions-cases.json` of the binding revision.
+  A slide button shows only the glyph on the color of musicindex ADR 0154 R-SLIDEICON-1, and ⋯ shows the same glyph
+  beside each word. Each icon is a plain glyph with no circle (R-GLYPH-1), and `scripts/check.sh` finds a circle icon
+  name. The selection mark of a row is the one exception (operator choice in `docs/tasks/glyph-task-001.md`).
 - A tap on an artist name with no feed in the Library opens the page of that name (Rainbrook ADR 0050 item 19). The page
   reads `RecentFeedsList` with the artist key. Without the node capability `artist_newest`, it sends no request and
   shows "musicindex is not available".

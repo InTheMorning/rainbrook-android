@@ -211,10 +211,11 @@ internal fun TrackActionMenu(
     extraItems: @Composable (close: () -> Unit) -> Unit = {},
 ) {
     DropdownMenu(expanded, onDismissRequest = close) {
+        val textColor = MenuDefaults.itemColors().textColor
         actions.menu.forEach { item ->
             DropdownMenuItem(
-                text = { Text(item.label,
-                    color = if (item.destructive) MaterialTheme.colorScheme.error else Color.Unspecified) },
+                text = { Text(item.label) },
+                leadingIcon = { Icon(painterResource(item.action.glyph().drawable), null, tint = textColor) },
                 onClick = {
                     close()
                     onAction(item.action)
