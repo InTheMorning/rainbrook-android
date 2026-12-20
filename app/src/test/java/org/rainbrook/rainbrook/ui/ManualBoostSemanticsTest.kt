@@ -39,6 +39,8 @@ class ManualBoostSemanticsTest {
                 buttons.forEach {
                     assertEquals(!(wallet && target), it.config.contains(SemanticsProperties.Disabled))
                     assertTrue(it.config.contains(SemanticsActions.OnClick))
+                    // The emulator walk heard "Boost. Boost." The button reads its name one time.
+                    assertTrue(it.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
                 }
             }
         }

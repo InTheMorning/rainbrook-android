@@ -8,6 +8,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onRoot
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -69,7 +72,11 @@ class SearchPodcastUiTest {
         }
     }
 
-    private fun shows(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    /** A tray segment reads only its spoken label, so a segment has a content description and no text. */
+    private fun shows(text: String) = compose.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true))
+        .fetchSemanticsNodes().isNotEmpty()
+
+    private val podcastsScope = "Podcasts, 2 or more results"
 
     /** Shows the search for "homegrown". The podcast request gets [podcast]. Each other request gets no rows. */
     private fun search(podcast: HttpResult, check: (opened: MutableList<Page>) -> Unit) {
@@ -100,7 +107,7 @@ class SearchPodcastUiTest {
         compose.onNode(hasText("Podcasts")).assertExists()
         compose.onNodeWithText("Ho-Ho-Homegrown Hits", substring = true).assertExists()
         // R-PODSEARCH-1 items 1 and 4: the tab Podcasts with its count. The crate gives two rows and more.
-        compose.onNodeWithText("Podcasts 2+").performClick()
+        compose.onNodeWithContentDescription(podcastsScope).performClick()
         await("the tab Podcasts") { shows("Show") && shows("Episode") }
         // R-PODSEARCH-1 item 5: a tap opens the show page and the episode page in the group podcast.
         compose.onNodeWithText(PodcastSearchCase.SHOW).performClick()
@@ -116,27 +123,27 @@ class SearchPodcastUiTest {
      */
     @Config(qualifiers = "w320dp-h800dp")
     @Test fun theScopeRowMovesPodcastsIntoView() = search(HttpResult(200, PodcastSearchCase.body)) { _ ->
-        await("the tab Podcasts") { shows("Podcasts 2+") }
+        await("the tab Podcasts") { shows(podcastsScope) }
         val width = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
         // The bounds before the clip of the row.
-        fun podcasts() = compose.onNodeWithText("Podcasts 2+").fetchSemanticsNode().let { Rect(it.positionInRoot, it.size.toSize()) }
+        fun podcasts() = compose.onNodeWithContentDescription(podcastsScope).fetchSemanticsNode().let { Rect(it.positionInRoot, it.size.toSize()) }
         check(podcasts().right > width) { "Podcasts is in view before the selection: ${podcasts()} in $width" }
         // R-PODSEARCH-1 item 8: at the row start, only the end edge has a fade.
         compose.onNodeWithTag("tray-fade-end").assertExists()
         compose.onNodeWithTag("tray-fade-start").assertDoesNotExist()
-        compose.onNodeWithText("All").assertExists()
-        check(compose.onNodeWithText("All").fetchSemanticsNode().boundsInRoot.left >= 0f) { "The row does not start at All" }
-        compose.onNodeWithText("Podcasts 2+").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("All").assertExists()
+        check(compose.onNodeWithContentDescription("All").fetchSemanticsNode().boundsInRoot.left >= 0f) { "The row does not start at All" }
+        compose.onNodeWithContentDescription(podcastsScope).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         val bounds = podcasts()
         check(bounds.left >= 0f && bounds.right <= width) { "Podcasts is not in view: $bounds in $width" }
-        val text = compose.onNodeWithText("Podcasts 2+", useUnmergedTree = true).fetchSemanticsNode()
+        val text = compose.onNodeWithTag("tray-label:Podcasts 2+", useUnmergedTree = true).fetchSemanticsNode()
         val textBounds = Rect(text.positionInRoot, text.size.toSize())
         check(textBounds.left >= bounds.left && textBounds.right <= bounds.right) { "The label is outside its segment" }
         val layouts = mutableListOf<TextLayoutResult>()
         text.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         check(layouts.single().let { !it.hasVisualOverflow && it.lineCount == 1 }) { "The label of Podcasts is cut" }
-        compose.onNodeWithText("Podcasts 2+").assertIsSelected()
+        compose.onNodeWithContentDescription(podcastsScope).assertIsSelected()
         // Podcasts is the last segment, so the end edge has no fade after the scroll.
         compose.onNodeWithTag("tray-fade-end").assertDoesNotExist()
         compose.onNodeWithTag("tray-fade-start").assertExists()
@@ -144,7 +151,7 @@ class SearchPodcastUiTest {
 
     @Config(qualifiers = "w900dp-h800dp")
     @Test fun aRowThatFitsShowsNoFade() = search(HttpResult(200, PodcastSearchCase.body)) { _ ->
-        await("the tab Podcasts") { shows("Podcasts 2+") }
+        await("the tab Podcasts") { shows(podcastsScope) }
         compose.waitForIdle()
         compose.onNodeWithTag("tray-fade-start").assertDoesNotExist()
         compose.onNodeWithTag("tray-fade-end").assertDoesNotExist()
@@ -154,9 +161,10 @@ class SearchPodcastUiTest {
     @Test fun a404KeepsThePodcastScopeWithTheNote() = search(HttpResult(404, ByteArray(0))) { _ ->
         await("the music tabs") { shows("Labels") }
         compose.waitForIdle()
-        compose.onAllNodesWithText("Podcasts", substring = true).assertCountEquals(1)
+        compose.onAllNodesWithContentDescription("Podcasts", substring = true).assertCountEquals(1)
+        compose.onAllNodesWithText("Podcasts", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("This index has no podcasts.").assertCountEquals(0)
-        compose.onNodeWithText("Podcasts", substring = true).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("Podcasts", substring = true).performSemanticsAction(SemanticsActions.OnClick)
         await("the note") { shows("This index has no podcasts.") }
         compose.onAllNodesWithText("Try again").assertCountEquals(0)
     }

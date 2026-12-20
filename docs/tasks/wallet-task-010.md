@@ -17,7 +17,7 @@ Musicindex ADR 0117 R-CORE-1 puts each rule in musicindex-lib. This task writes 
 gives the history entry, the capacity, the file form and the result of an entry. It also gives the retryable parts,
 the retry payer, the spent sats of a retry and the result texts. The app keeps the history file, the timers and the screens.
 
-Status: done on 2026-12-19. The emulator items stay open for the walk at the end of task talkback-001. The pin is musicindex-lib `6e9c8398fe86789c1a18778d6ea2e2abd2b5d81e`. It contains lib `abb531e`,
+Status: done on 2026-12-19. The walk of 2026-12-19 met visual items 1 to 3. The pin is musicindex-lib `6e9c8398fe86789c1a18778d6ea2e2abd2b5d81e`. It contains lib `abb531e`,
 `e390b1f` and `91002a4`, so the pin does not change.
 
 ## Goal
@@ -212,3 +212,14 @@ MUSICINDEX_LIB=$HOME/build/musicindex-lib MUSICINDEX_ASSETS=$HOME/build/musicind
 ChatGPT (gpt-6.2-sol, medium effort) did steps 1 to 7. The main session read the diff and ran the gate.
 The new tests are `BoostHistoryStoreTest`, four tests in `AutoBoostModelTest`, one test in `NavStateTest` and three
 tests in `ManualBoostSemanticsTest`. The visual criteria are open.
+
+## Walk
+
+The main session did the walk on 2026-12-19 on the emulator with the test wallet. The shots are in
+`~/build/musicindex-research/check-apks/rainbrook-android-walk-2026-12-19-shots/`.
+
+- Visual 1: met. The history page shows the entry with **Manual**, the amount and one result line.
+- Visual 2: met. After **Send**, the history of the sheet and the new entry are open.
+- Visual 3: met. An entry row reads as one item with "Closed" or "Open". **Retry** reads "Retry. Button". Each
+  payment line of an open entry is a separate stop. The criterion does not cover that. Shots 81 and 82.
+- The audit gives the results of the Boost amount field only. The baseline does not change.

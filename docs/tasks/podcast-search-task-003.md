@@ -10,7 +10,7 @@
     `FeedPageLibraryTrack` have the field `group: MediumGroup`. It is not optional. It is the first argument of a
     Kotlin constructor call by position.
 
-Status: done. The visual items are open until the walk.
+Status: done. The walk of 2026-12-19 met visual items 1 and 2.
 
 ## Files
 
@@ -115,3 +115,16 @@ GRADLE_USER_HOME=$PWD/build/gradle-home ./gradlew --stop
   `PrivateLibraryRowsTest.libraryPodcastReleaseOpensThePodcastPage` and `PrivateReleaseTypeWordTest`.
 - Open: `addTracks` reads a page that is not in the Library in the group of the source page. A track target of the
   crate has no group. A selection with tracks of two groups can read a podcast page in the group music.
+  Orchestrator decision of 2026-12-19: the fix goes into the crate, and the app adds no lookup. The new pin needs
+  tests and no new walk.
+
+## Walk
+
+The main session did the walk on 2026-12-19 on the emulator. The shots are in
+`~/build/musicindex-research/check-apks/rainbrook-android-walk-2026-12-19-shots/`.
+
+- Visual 1: met after a fix. A row with no credit showed "Show ·". `EntityRow` in `SearchRow.kt` now shows the
+  separator only when the credit is not empty. Test: an assertion in `PrivateReleaseTypeWordTest`.
+- Visual 2: met. The Library page of a podcast show is the podcast page with episodes.
+- Crate defect, sent to the orchestrator: after a restart of the app, a podcast show that the Library stored with
+  "Show" reads "Album". The cause is in `musicindex-lib/api/src/library/mod.rs` at lines 736 and 773.

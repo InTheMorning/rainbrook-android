@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -75,6 +76,7 @@ fun controlIcon(control: MainControl): Int = when (control) {
 fun MiniBoostButton(enabled: Boolean, onBoost: () -> Unit) {
     val label = stringResource(R.string.boost)
     TextButton(onClick = onBoost, enabled = enabled, modifier = Modifier.semantics { contentDescription = label }) {
-        Text(label)
+        // The button has the name, so TalkBack does not read the text a second time.
+        Text(label, Modifier.clearAndSetSemantics {})
     }
 }

@@ -195,8 +195,8 @@ internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier) {
             item.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis) }
-            if (wraps) item.durationSeconds?.let { RowDuration(it.toLong(), MaterialTheme.typography.bodySmall) }
+            if (wraps) item.durationSeconds?.let { RowDuration(it.toLong(), MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        if (!wraps) item.durationSeconds?.let { RowDuration(it.toLong(), MaterialTheme.typography.bodySmall) }
+        if (!wraps) item.durationSeconds?.let { RowDuration(it.toLong(), MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

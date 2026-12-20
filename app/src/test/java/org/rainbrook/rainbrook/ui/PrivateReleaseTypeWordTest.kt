@@ -37,6 +37,8 @@ class PrivateReleaseTypeWordTest {
             withContent(content) { nodes ->
                 val texts = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
                 assertEquals(texts.toString(), 1, texts.sumOf { text -> Regex(Regex.escape(release.typeWord)).findAll(text).count() })
+                // The fixture has an empty credit. The row shows no separator with no text after it.
+                assertFalse(texts.toString(), texts.any { it.trim().endsWith("·") })
             }
         }
     }

@@ -204,16 +204,17 @@ internal fun EntityRowContent(
                         // The dot stays at the middle of the first line.
                         val rise = with(LocalDensity.current) { DOT_RISE.roundToPx() }
                         rowDot(Modifier.alignBy { it.measuredHeight / 2 + rise })
-                        if (shownTypeWord != null || subtitle != null) Text(buildAnnotatedString {
+                        if (shownTypeWord != null || !subtitle.isNullOrEmpty()) Text(buildAnnotatedString {
                             shownTypeWord?.let { if (typeWord == null) withStyle(SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant)) { append(it) } else append(it) }
-                            subtitle?.let { withStyle(SpanStyle(subtitleColor)) { append((if (shownTypeWord != null) " · " else "") + it) } }
+                            subtitle?.takeIf { it.isNotEmpty() }?.let { withStyle(SpanStyle(subtitleColor)) { append((if (shownTypeWord != null) " · " else "") + it) } }
                         }, Modifier.alignByBaseline())
                     }
                     duration?.invoke()
                 } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     rowDot(Modifier)
                     shownTypeWord?.let { Text(it, maxLines = 1, color = if (typeWord == null) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified) }
-                    subtitle?.let {
+                    // An empty credit, for example of a private feed with no author, shows no separator.
+                    subtitle?.takeIf { it.isNotEmpty() }?.let {
                         Text((if (shownTypeWord != null) "· " else "") + it, color = subtitleColor,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

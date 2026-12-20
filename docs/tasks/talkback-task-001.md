@@ -10,8 +10,8 @@ The owners are these rules. This task states no new rule.
 - musicindex ADR 0026 R-FIELD-1 (a text field has a label), R-LOADING-1 (loading) and R-NOTICE-1 (notices).
 - The global `CLAUDE.md` puts accessibility in the durable rules.
 
-Status: the mechanical part is done on 2026-12-19. The visual items stay open for the walk on the emulator at the
-end, with the walk of task wallet-010. The source is the orchestrator message of 2026-12-19.
+Status: done on 2026-12-19. The walk of 2026-12-19 met visual items 1 to 5 and 8 to 12. The walk met item 6 for two
+sheets of five, and the scan result of item 7 is open. Refer to §Walk.
 
 ## Screens
 
@@ -169,3 +169,51 @@ MUSICINDEX_LIB=$HOME/build/musicindex-lib MUSICINDEX_ASSETS=$HOME/build/musicind
 - `AccessibilityAuditTest` renders Playback, the player screen, the mini player, the Up Next rows, a personal
   playlist row and the Library root. Criterion 10 is met by the gate. The run on the emulator is visual item 11.
 - `ui/AccessibilitySemantics.kt` holds `politeLiveRegion()` and `loadingLabel()`, which steps 3 and 4 use.
+
+## Walk
+
+The main session did the walk on 2026-12-19 on the emulator with TalkBack 17. The device has 160 dpi and a screen of
+320 x 640 dp. The shots are in `~/build/musicindex-research/check-apks/rainbrook-android-walk-2026-12-19-shots/`.
+
+- Visual 1: met. The rail reads "L. Letter. Slider". A long swipe up or down moves one letter, TalkBack reads the
+  letter, and the list goes to it. Shots 60 and 61.
+- Visual 2: met. The seek bar reads "38 seconds behind live. Slider. Position". A swipe moves the position by about
+  6 seconds, which is 5 % of the window, because the slider has no steps. Shot 75.
+- Visual 3: met. TalkBack reads the text of the pill one time. **Undo** reads "Undo. Button" and restores the show.
+  Shot 80.
+- Visual 4: met. On an artist page, the back button is the first stop, and the mini player comes after the content.
+  Shot 59.
+- Visual 5: met after fix 1. TalkBack reads "Tab. N of 4". The four segments fit on 320 dp, so the walk did not try
+  a segment out of view.
+- Visual 6: met for Up Next and the description sheet. Shots 79 and 84. Open: the playlist picker, the override
+  sheet and the boost sheet.
+- Visual 7: TalkBack reads the help text "Scan the connection QR code of your wallet.". Shot 83. Open: the result
+  of a scan, because the camera of the emulator has no QR code.
+- Visual 8: met. A row that plays reads "Now playing", the title and the duration. Shot 78. A station row reads
+  "Selected" and does not read "Now playing". That row is not in the scope of `TrackRows`.
+- Visual 9: met. Each row of Up Next is one stop, with no "Remove" stop.
+- Visual 10: met. The durations, "behind live", "In Library" and the boost texts read in English. Minor points: a
+  second period follows the description of the link icon ("release.."), and **Follow** reads "Double-tap to toggle"
+  with no state word.
+- Visual 11: met. `RAINBROOK_A11Y_NO_BUILD=1 scripts/a11y-audit.sh` gives 50 screen states and 2 results, and each
+  result is in the baseline. The audit ran at 420 dpi on 1080 x 2160 px with `wm density` and `wm size`. At 160 dpi,
+  ATF reads small text from few pixels, so it gives three more contrast results: the duration "3:05" of Up Next and
+  the text node "100" of the Boost amount field on two screens. The check method causes these results, so the
+  baseline does not change.
+- Visual 12: met after fix 3. "Live now" is a heading, and the live dot reads it. **More** and **Add** read the row
+  title. "Stations" is a heading. Shots 64 and 66.
+
+Fixes from the walk:
+
+1. `Tray.kt`: each segment read its label two times, because the merged segment has a description and a child
+   `Text`. The `Text` now has `clearAndSetSemantics` with the tag `tray-label:LABEL` and the text layout.
+   Test: `TalkBackSemanticsTest.traySegmentReadsItsSpokenLabelOneTime`.
+2. `MiniPlayer.kt`: **Boost** read "Boost. Boost.". The `Text` of the button has no semantics now. Test: an
+   assertion in `ManualBoostSemanticsTest`.
+3. `LiveRoot.kt`: **Add** read "Add, title. Add. Button". The `Text` has no semantics while the row is not added.
+   Test: `PodcastsFirstViewUiTest.aLiveAddButtonReadsItsNameOneTime`.
+4. `UpNextSheet.kt`: the duration of a queue row uses `onSurfaceVariant`, as the durations of `TrackRows` and
+   `LibraryTiles` do.
+
+`SearchPodcastUiTest` and `PodcastsFirstViewUiTest` find a segment by its description now, because the segment
+text has no semantics.

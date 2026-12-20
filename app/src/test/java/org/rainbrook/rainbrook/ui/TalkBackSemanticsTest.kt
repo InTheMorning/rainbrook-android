@@ -203,6 +203,15 @@ class TalkBackSemanticsTest {
         }
     }
 
+    // Criterion 5: a segment of the tray reads its spoken label one time. The emulator walk heard "Podcasts. Podcasts."
+    @Test fun traySegmentReadsItsSpokenLabelOneTime() {
+        withContent({ Tray(listOf("A", "B"), "A", label = { "Shown $it" }, onSelect = {}, accessibilityLabel = { "Spoken $it" }) }) { nodes ->
+            val segments = nodes().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
+            assertEquals(listOf(listOf("Spoken A"), listOf("Spoken B")), segments.map { it.description() })
+            segments.forEach { assertTrue(it.texts().toString(), it.texts().isEmpty()) }
+        }
+    }
+
     // Criterion 8: the More button of a row has the title of the row in its name.
     @Test fun moreButtonNameHasTheRowTitle() {
         withContent({ LibraryItemMore(LibraryItem.Track("feed", "track"), "Song title", null) }) { nodes ->

@@ -13,6 +13,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,9 +32,13 @@ import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -118,7 +126,13 @@ fun <T> Tray(
                             contentDescription = spoken[index]
                             collectionItemInfo = CollectionItemInfo(0, 1, index, 1)
                         }.padding(horizontal = if (widths === own) SuiteShapes.labelSpace else padding), contentAlignment = Alignment.Center) {
-                        Text(labels[index], maxLines = 1, style = style,
+                        // The segment reads only its spoken label, so the text of the label is not merged a second time.
+                        // The tag and the text layout stay for the test of a cut label.
+                        var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                        Text(labels[index], Modifier.clearAndSetSemantics {
+                            testTag = "tray-label:${labels[index]}"
+                            getTextLayoutResult { results -> layout?.let { results += it } != null }
+                        }, maxLines = 1, style = style, onTextLayout = { layout = it },
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                     }

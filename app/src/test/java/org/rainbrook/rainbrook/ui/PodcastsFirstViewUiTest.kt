@@ -7,10 +7,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -96,7 +103,9 @@ class PodcastsFirstViewUiTest {
         }
     }
 
-    private fun shows(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    /** A tray segment reads only its spoken label, so a segment has a content description and no text. */
+    private fun shows(text: String) = compose.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true))
+        .fetchSemanticsNodes().isNotEmpty()
 
     private fun shot(name: String) {
         val folder = File("build/shots/podcasts-first-view").apply { mkdirs() }
@@ -145,7 +154,7 @@ class PodcastsFirstViewUiTest {
             live({ _, _, _ -> answer.await(); HttpResult(200, empty) }) {
                 compose.waitForIdle()
                 for (segment in listOf("My Stations", "Music", "Podcasts")) {
-                    compose.onAllNodesWithText(segment).assertCountEquals(1)
+                    compose.onAllNodesWithContentDescription(segment).assertCountEquals(1)
                 }
                 shot("live-first-frame")
             }
@@ -156,11 +165,21 @@ class PodcastsFirstViewUiTest {
     @Test fun aLivePodcast404ShowsTheNote() = live({ url, _, _ ->
         if ("/podcast/" in url) HttpResult(404, ByteArray(0)) else HttpResult(200, liveBody(url))
     }) {
-        compose.onNodeWithText("Podcasts").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("Podcasts").performSemanticsAction(SemanticsActions.OnClick)
         await("the note") { shows(note) }
         compose.onAllNodesWithText("Try again").assertCountEquals(0)
         compose.onAllNodesWithText("Nothing is live or starting soon.").assertCountEquals(0)
-        compose.onAllNodesWithText("Podcasts").assertCountEquals(1)
+        compose.onAllNodes(hasText("Podcasts") or hasContentDescription("Podcasts")).assertCountEquals(1)
+    }
+
+    /** The emulator walk heard "Add, title. Add. Button". The Add button of a live row reads its name one time. */
+    @Test fun aLiveAddButtonReadsItsNameOneTime() = live({ url, _, _ -> HttpResult(200, liveBody(url)) }) {
+        compose.onNodeWithContentDescription("Music").performSemanticsAction(SemanticsActions.OnClick)
+        val add = hasContentDescription("Add, ", substring = true)
+        await("an Add button") { compose.onAllNodes(add).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(add).fetchSemanticsNodes().forEach { node ->
+            assertTrue(node.config.toString(), node.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        }
     }
 
     /** Shows Search with no query on the browse tab Podcasts. The recent shows request gets [podcasts]. */
@@ -178,7 +197,7 @@ class PodcastsFirstViewUiTest {
                     { opened.add(it) }, {})
             } }
             await("the browse tabs") { shows("Podcasts") }
-            compose.onNodeWithText("Podcasts").performSemanticsAction(SemanticsActions.OnClick)
+            compose.onNodeWithContentDescription("Podcasts").performSemanticsAction(SemanticsActions.OnClick)
             check(opened)
         } finally { controller.closeComposeActivity() }
     }

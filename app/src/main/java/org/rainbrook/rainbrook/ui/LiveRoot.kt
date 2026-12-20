@@ -9,6 +9,7 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.shownNote
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -221,7 +222,11 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
                     adding = true
                     error = null
                     live.add(row, stations, onError = { error = it }) { adding = false }
-                }) { Text(stringResource(if (row.added) R.string.live_added else R.string.live_add)) }
+                }) {
+                    // Add has the name with the row title, so TalkBack does not read the text "Add" a second time.
+                    Text(stringResource(if (row.added) R.string.live_added else R.string.live_add),
+                        if (row.added) Modifier else Modifier.clearAndSetSemantics {})
+                }
             }
             error?.let { Text(it, Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.error) }
