@@ -9,6 +9,7 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.shownNote
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -60,7 +61,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
         }, onSelect = live::select, modifier = Modifier.padding(horizontal = 16.dp))
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             if (view.segment == LiveSegment.MY_STATIONS) {
-                item { Text(stringResource(R.string.stations), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium) }
+                item { Text(stringResource(R.string.stations), Modifier.padding(16.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium) }
                 items(stations.rows, key = { it.id }) { item ->
                     var menu by remember { mutableStateOf(false) }
                     val selected = item.id == stations.selected
@@ -82,7 +83,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                                 RadioButton(selected = selected, onClick = null)
                                 Box {
                                     IconButton(onClick = { menu = true }) {
-                                        Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more))
+                                        Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, item.name))
                                     }
                                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                         if (item.kind == StationKind.Typed) DropdownMenuItem(
@@ -102,7 +103,10 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                             role = Role.RadioButton, onClick = { onStation(item) }),
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (item.showsLiveDot) LiveDot(Modifier.padding(top = 6.dp))
+                            if (item.showsLiveDot) {
+                                val liveLabel = stringResource(R.string.live_now)
+                                LiveDot(Modifier.padding(top = 6.dp).semantics { contentDescription = liveLabel })
+                            }
                             Text(item.name)
                         }
                     }
@@ -209,7 +213,10 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
                 LiveItemLabel(row, Modifier.weight(1f)) {
                     if (row.canPlay) onPlay(row) else onPage(Page.Release(row.feedGuid, row.feedTitle ?: row.title))
                 }
-                if (showsAdd) TextButton(enabled = !row.added && !adding, modifier = Modifier.padding(end = 8.dp).widthIn(min = 88.dp), onClick = {
+                val addName = stringResource(R.string.live_add_named, row.title)
+                if (showsAdd) TextButton(enabled = !row.added && !adding,
+                    modifier = Modifier.padding(end = 8.dp).widthIn(min = 88.dp)
+                        .semantics { if (!row.added) contentDescription = addName }, onClick = {
                     adding = true
                     error = null
                     live.add(row, stations, onError = { error = it }) { adding = false }

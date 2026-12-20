@@ -31,7 +31,7 @@ fun UndoPill(pill: Pill, onUndo: (ULong) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(pill.text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp),
+            Text(pill.text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp).politeLiveRegion(),
                 maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
             pill.undo?.let { number ->
                 TextButton(onClick = { onUndo(number) }, modifier = Modifier.heightIn(min = 48.dp)) {

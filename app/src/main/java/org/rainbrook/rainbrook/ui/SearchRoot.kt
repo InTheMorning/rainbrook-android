@@ -50,6 +50,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
@@ -195,6 +197,8 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             }
         })
         val fieldFill = SuiteColors.value("button-fill", isSystemInDarkTheme())
+        // The name stays when the field has text, because the placeholder is then not in the tree.
+        val fieldLabel = stringResource(R.string.search_field)
         TextField(value = field, onValueChange = {
             field = it
             model.onText(it.text, it.selection.end)
@@ -206,8 +210,9 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 disabledIndicatorColor = Color.Transparent, errorIndicatorColor = Color.Transparent,
             ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).onFocusChanged { focused = it.isFocused },
-            placeholder = { Text(stringResource(R.string.search_field)) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).onFocusChanged { focused = it.isFocused }
+                .semantics { contentDescription = fieldLabel },
+            placeholder = { Text(fieldLabel) },
             leadingIcon = { Icon(painterResource(R.drawable.search_default), null) },
             trailingIcon = if (text.isNotEmpty()) { {
                 IconButton(onClick = { model.onText("") }) {
@@ -225,7 +230,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 if (field.text.isEmpty()) {
-                    item { Text(stringResource(R.string.examples), Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall) }
+                    item { Text(stringResource(R.string.examples), Modifier.padding(16.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall) }
                     items(examples, key = { "example:$it" }) { example ->
                         TextButton(onClick = {
                             model.submit(example)
@@ -249,7 +254,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                         }
                     }
                     fields.error?.let { error -> item {
-                        Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(error, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } }
                 }
             }
@@ -301,18 +306,18 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     } }
                     note?.let { value -> item(key = "note") {
                         Column(Modifier.padding(16.dp)) {
-                            Text(value.title, style = MaterialTheme.typography.titleMedium)
+                            Text(value.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                             Text(value.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } }
                     failed?.let { value -> item(key = "failure") {
-                        Text(value, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(value, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } }
                     groups.forEach { section ->
                         when (section) {
                             is AllSection.Library -> {
                                 item(key = "heading:library") {
-                                    Text(stringResource(R.string.search_in_library), Modifier.padding(16.dp),
+                                    Text(stringResource(R.string.search_in_library), Modifier.padding(16.dp).semantics { heading() },
                                         style = MaterialTheme.typography.titleMedium)
                                 }
                                 items(section.rows, key = { row -> when (row) {
@@ -325,7 +330,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                                 val rows = section.rows
                                 if (rows.isNotEmpty()) {
                                     if (selected == null) item(key = "heading:$title") {
-                                        Text(stringResource(title), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                                        Text(stringResource(title), Modifier.padding(16.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                                     }
                                     items(rows, key = { "$title:${it.id}" }) { row ->
                                         SearchRow(row) { row.target.open(onPage, onSearch) }
@@ -339,7 +344,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     // A scope with no rows yet can have rows on the next page, because Artists and Labels share one request.
                     selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, null, 0) } }
                     if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
-                        item(key = "empty") { Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp)) }
+                        item(key = "empty") { Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp).politeLiveRegion()) }
                         items(examples, key = { "example:$it" }) { example ->
                             TextButton(onClick = { model.submit(example) }) { Text(example) }
                         }
@@ -364,7 +369,7 @@ internal fun <T> SortMenu(currentTitle: Int, values: List<T>, title: (T) -> Int,
                 DropdownMenuItem(text = { Text(stringResource(valueTitle)) }, onClick = {
                     expanded = false
                     onSelect(value)
-                }, leadingIcon = if (valueTitle == currentTitle) { {
+                }, modifier = Modifier.semantics { selected = valueTitle == currentTitle }, leadingIcon = if (valueTitle == currentTitle) { {
                     Icon(painterResource(R.drawable.check_default), null)
                 } } else null)
             }

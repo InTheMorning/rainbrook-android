@@ -64,10 +64,10 @@ internal fun LazyListScope.recentFeedItems(
     recentFeedRows(view.rows, onPage, if (podcast) "podcast" else "release", podcast)
     item(key = endKey(view.rows.isEmpty())) {
         when {
-            supported == false -> Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp))
-            supported == null -> CircularProgressIndicator(Modifier.padding(16.dp))
+            supported == false -> Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp).politeLiveRegion())
+            supported == null -> CircularProgressIndicator(Modifier.padding(16.dp).loadingLabel())
             emptyName != null && view.state == ListState.Idle && view.rows.isEmpty() && !view.canLoadMore ->
-                Text(stringResource(R.string.no_results, emptyName), Modifier.padding(16.dp))
+                Text(stringResource(R.string.no_results, emptyName), Modifier.padding(16.dp).politeLiveRegion())
             else -> BrowseListEnd(view.state, retry)
         }
     }
@@ -76,7 +76,7 @@ internal fun LazyListScope.recentFeedItems(
 @Composable
 internal fun BrowseListEnd(state: ListState, retry: () -> Unit) {
     when (state) {
-        ListState.Loading -> CircularProgressIndicator(Modifier.padding(16.dp))
+        ListState.Loading -> CircularProgressIndicator(Modifier.padding(16.dp).loadingLabel())
         is ListState.Failed -> Column(Modifier.padding(16.dp)) {
             Text(state.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = retry) { Text(stringResource(R.string.try_again)) }

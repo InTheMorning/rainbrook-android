@@ -99,7 +99,7 @@ fun BoostHistoryList(
 
 @Composable
 private fun HistoryDisclosure(open: Boolean, onClick: () -> Unit, label: @Composable ColumnScope.() -> Unit) {
-    val state = stringResource(if (open) R.string.boost_history_open else R.string.boost_history_closed)
+    val state = stringResource(if (open) R.string.state_open else R.string.state_closed)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { stateDescription = state }.padding(vertical = 8.dp),

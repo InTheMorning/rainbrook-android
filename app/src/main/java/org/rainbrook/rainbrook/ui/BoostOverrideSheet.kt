@@ -12,6 +12,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.*
@@ -39,7 +41,7 @@ fun BoostOverrideSheet(model: BoostSettingsModel) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .imePadding().padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.auto_boost), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.auto_boost), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             Text(sheet.name)
             Column(Modifier.selectableGroup()) {
                 OverrideSelection.entries.forEach { choice ->
@@ -57,7 +59,7 @@ fun BoostOverrideSheet(model: BoostSettingsModel) {
             }
             if (sheet.selection == OverrideSelection.Amount)
                 BoostFieldRow(R.string.boost_amount, sheet.amount, true, model::editOverrideAmount, R.string.boost_sats)
-            if (sheet.saveError) Text(stringResource(R.string.boost_override_save_error), color = MaterialTheme.colorScheme.error)
+            if (sheet.saveError) Text(stringResource(R.string.boost_override_save_error), Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.error)
             Button(onClick = model::saveOverride, enabled = sheet.canSave, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.boost_override_save))
             }

@@ -71,7 +71,7 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
             }
         }
         BrowseTab.Artists -> artists?.let { ArtistBrowseRows(model.artists, it, artistsState, filter, onPage, onSearch) }
-            ?: CircularProgressIndicator(Modifier.padding(16.dp))
+            ?: CircularProgressIndicator(Modifier.padding(16.dp).loadingLabel())
     }
 }
 
@@ -138,7 +138,7 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
             } }
             earlierFailure?.let { item(key = "earlier-failure") {
                 Column(Modifier.padding(16.dp)) {
-                    Text(it.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(it.text, Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = model::retry) { Text(stringResource(R.string.try_again)) }
                 }
             } }

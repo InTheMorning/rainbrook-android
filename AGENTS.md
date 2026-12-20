@@ -255,6 +255,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   ADR 0148 R-UICHECK-5 item 2). ATF does not read Compose content in Robolectric. The script fails on a result that is
   not in `scripts/a11y-baseline.tsv` and on a line with no result (R-UICHECK-4, `docs/tasks/a11y-audit-task-002.md`).
   A fix removes its line in the same commit. `scripts/check.sh` does not run the audit.
+- A status, error or result text uses `politeLiveRegion()`, and a progress indicator uses `loadingLabel()`, from
+  `ui/AccessibilitySemantics.kt` (musicindex ADR 0026 R-NOTICE-1 and R-LOADING-1). The Robolectric tests of the
+  TalkBack semantics are in `TalkBackSemanticsTest` and use the harness `ui/SemanticsHarness.kt` of the unit tests.
 - When the "Rainbrook isn't responding" dialog shows, run `scripts/capture-anr.sh` before the emulator stops. This line
   is advice, not a rule. `docs/tasks/not-responding-task-001.md` gives the steps.
 - The gate runs `scripts/check.py compare` of musicindex-assets on `app/src/test/resources/musicindex-assets`

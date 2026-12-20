@@ -16,7 +16,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
@@ -38,7 +41,8 @@ val LocalPlaylistContent = compositionLocalOf<LibraryContent?> { null }
 @Composable
 internal fun PlaylistError(library: LibraryContent) {
     val failed by library.playlistError.collectAsState()
-    if (failed) Text(stringResource(R.string.playlists_save_error), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+    if (failed) Text(stringResource(R.string.playlists_save_error),
+        Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.error)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,7 +77,8 @@ fun PlaylistPicker(library: LibraryContent, onPage: (Page) -> Unit) {
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = { library.playlistSelection.value = null }) {
-        Text(stringResource(R.string.add_to_playlist), Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.add_to_playlist), Modifier.padding(16.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge)
         PlaylistError(library)
         LazyColumn {
             item { ListItem(modifier = Modifier.clickable(enabled = !saving) {
@@ -112,6 +117,28 @@ fun PersonalPlaylistRow(playlist: PersonalPlaylist, onClick: () -> Unit) {
                 }
             }
         }) { Text(playlist.name) }
+}
+
+/**
+ * The drag handle of a personal playlist row. A drag gesture is not available to TalkBack, so the handle gives the
+ * moves of the row menu as custom actions. [move] takes the index of the row and the index of the gap to put it in.
+ * [modifier] holds the drag gesture.
+ */
+@Composable
+internal fun PlaylistReorderHandle(index: Int, count: Int, active: Boolean, move: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier) {
+    val dragLabel = stringResource(R.string.reorder)
+    val moveUp = stringResource(R.string.move_up)
+    val moveDown = stringResource(R.string.move_down)
+    Box(modifier.size(48.dp).semantics {
+        contentDescription = dragLabel
+        customActions = listOfNotNull(
+            if (index > 0) CustomAccessibilityAction(moveUp) { move(index, index - 1); true } else null,
+            if (index + 1 < count) CustomAccessibilityAction(moveDown) { move(index, index + 2); true } else null)
+    }, contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.drag_handle_default), null,
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 private fun LibraryTrack.playItem() = FeedPageItem(feedGuid, trackGuid, title, artist, artworkUrl, audioUrl, candidates, durationSeconds)
@@ -175,9 +202,9 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                         keyCoverSource(track.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
                         playsNow(track.feedGuid, track.trackGuid), LibraryItem.Track(track.feedGuid, track.trackGuid),
                         trailing = {
-                            val dragLabel = stringResource(R.string.reorder)
-                            Box(Modifier.size(48.dp).semantics { contentDescription = dragLabel }
-                                .pointerInput(entry.id, playlist.entries) {
+                            PlaylistReorderHandle(index, playlist.entries.size, dragging == entry.id,
+                                { from, to -> library.movePlaylist(page.id, from, to) },
+                                Modifier.pointerInput(entry.id, playlist.entries) {
                                     detectDragGesturesAfterLongPress(onDragStart = {
                                         dragging = entry.id; target = index
                                         dragY = list.layoutInfo.visibleItemsInfo.find { it.key == entry.id }?.let { it.offset + it.size / 2f } ?: 0f
@@ -193,13 +220,12 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                                             ?.let { item -> playlist.entries.indexOfFirst { it.id == item.key } }
                                             ?.takeIf { it >= 0 }?.let { target = it }
                                     }
-                                }, contentAlignment = Alignment.Center) {
-                                Icon(painterResource(R.drawable.drag_handle_default), null,
-                                    tint = if (dragging == entry.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                                })
                         }, more = {
                         Box {
-                            IconButton(onClick = { menuOpen = true }) { Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more)) }
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, track.title))
+                            }
                             DropdownMenu(menuOpen, { menuOpen = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) }, onClick = { menuOpen = false; play(index) })
                                 UpNextMenuItems(true) { menuOpen = false; onUpNext(listOf(entry.track.playItem()), it) }

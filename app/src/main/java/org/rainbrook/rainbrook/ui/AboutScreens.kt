@@ -84,7 +84,7 @@ private fun LicenseContent(content: @Composable (List<LicenseEntry>) -> Unit) {
     val state by licensesModel().state.collectAsState()
     val result = state
     when {
-        result == null -> CircularProgressIndicator(Modifier.padding(16.dp))
+        result == null -> CircularProgressIndicator(Modifier.padding(16.dp).loadingLabel())
         result.isFailure -> Text(stringResource(R.string.licenses_load_error), Modifier.padding(16.dp))
         else -> content(result.getOrThrow())
     }

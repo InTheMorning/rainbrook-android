@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
@@ -256,10 +255,10 @@ private fun PageActionRow(play: PagePlay, onPlay: () -> Unit, onShuffle: () -> U
 /** A circular button with an icon and no text. Its word is the accessibility label (R-PAGEHEADER-3 item 2). */
 @Composable
 internal fun CircleButton(icon: Int, label: String, enabled: Boolean = true, onClick: () -> Unit,
-    state: String? = null) {
+    toggled: Boolean? = null) {
     FilledTonalIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp).semantics {
         contentDescription = label
-        state?.let { stateDescription = it }
+        toggled?.let { toggleableState = ToggleableState(it) }
     }) {
         Icon(painterResource(icon), null)
     }
@@ -299,7 +298,7 @@ internal fun ReleaseStateButton(contains: Boolean, canAdd: Boolean, add: () -> U
 internal fun FollowCircleButton(follow: Follow, library: LibraryContent) {
     val selected by remember(library, follow) { library.isFollowed(follow) }.collectAsState(false)
     CircleButton(if (selected) R.drawable.check_default else R.drawable.add_default,
-        stringResource(if (selected) R.string.following else R.string.follow), state = follow.name,
+        stringResource(if (selected) R.string.following else R.string.follow), toggled = selected,
         onClick = { if (selected) library.unfollow(follow) else library.follow(follow) })
 }
 

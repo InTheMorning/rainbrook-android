@@ -1,0 +1,235 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryFiles
+import org.rainbrook.rainbrook.library.LibraryItem
+import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.player.QueueSettingsStore
+import org.rainbrook.rainbrook.relay.HttpResult
+import org.rainbrook.rainbrook.relay.ShownTrack
+import org.rainbrook.rainbrook.search.BrowseTab
+import org.rainbrook.rainbrook.search.PodcastSearchCase
+import org.rainbrook.rainbrook.search.SearchModel
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import uniffi.musicindex_ffi.*
+
+/**
+ * The semantics of the screens that the TalkBack audit examined (docs/tasks/talkback-task-001.md, mechanical
+ * criteria 1 to 9). Each test reads the merged semantics tree, which is the tree that TalkBack reads.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class TalkBackSemanticsTest {
+    @get:Rule val temporary = TemporaryFolder()
+    private val store = ViewModelStore()
+
+    @After fun cleanup() = store.clear()
+
+    private fun string(id: Int, vararg arguments: Any) = RuntimeEnvironment.getApplication().getString(id, *arguments)
+
+    private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+
+    private fun SemanticsNode.description() = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+
+    private fun List<SemanticsNode>.withText(text: String) = firstOrNull { text in it.texts() }
+
+    private fun List<SemanticsNode>.withDescription(text: String) = firstOrNull { text in it.description() }
+
+    private class Owner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this)
+    }
+
+    private fun library(lifecycle: Lifecycle): LibraryContent {
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> throw IOException("No network in the test") },
+            { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
+            MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") })
+        store.put("library", library)
+        return library
+    }
+
+    /** Calls [nodes] until [condition] is true. The fake network answers at once, so a few turns of the looper suffice. */
+    private fun await(what: String, nodes: () -> List<SemanticsNode>, condition: (List<SemanticsNode>) -> Boolean): List<SemanticsNode> {
+        var last = nodes()
+        repeat(100) {
+            if (condition(last)) return last
+            last = nodes()
+        }
+        throw AssertionError("The screen did not reach the state: $what")
+    }
+
+    // Criterion 1: a drag gesture is not available to TalkBack, so the handle has the moves of the row menu.
+    @Test fun dragHandleHasMoveActionsThatMoveTheRow() {
+        val moves = mutableListOf<Pair<Int, Int>>()
+        withContent({ PlaylistReorderHandle(1, 3, false, { from, to -> moves += from to to }, Modifier) }) { nodes ->
+            val handle = requireNotNull(nodes().withDescription(string(R.string.reorder)))
+            val actions = handle.config[SemanticsActions.CustomActions]
+            assertEquals(listOf(string(R.string.move_up), string(R.string.move_down)), actions.map { it.label })
+            assertTrue(actions.all { it.action() })
+            assertEquals(listOf(1 to 0, 1 to 3), moves)
+        }
+    }
+
+    @Test fun dragHandleOfTheEdgeRowsHasOnlyTheMovesThatExist() {
+        withContent({ PlaylistReorderHandle(0, 2, false, { _, _ -> }, Modifier) }) { nodes ->
+            val actions = nodes().withDescription(string(R.string.reorder))!!.config[SemanticsActions.CustomActions]
+            assertEquals(listOf(string(R.string.move_down)), actions.map { it.label })
+        }
+        withContent({ PlaylistReorderHandle(1, 2, false, { _, _ -> }, Modifier) }) { nodes ->
+            val actions = nodes().withDescription(string(R.string.reorder))!!.config[SemanticsActions.CustomActions]
+            assertEquals(listOf(string(R.string.move_up)), actions.map { it.label })
+        }
+    }
+
+    // Criterion 2: the second line has its own spoken text, and the merged row keeps the title.
+    @Test fun playlistTrackRowKeepsTheTitleWithASecondLine() {
+        withContent({
+            PlaylistTrackRow(TrackRowText.playlist("Song title", "Some artist", 185L), null, CoverSource.Index,
+                androidx.compose.ui.graphics.Color.Gray, false, null, more = {}, onClick = {})
+        }) { nodes ->
+            val row = requireNotNull(nodes().withText("Song title"))
+            assertTrue(row.texts().toString(), row.texts().any { it.startsWith("Some artist") })
+            assertTrue(row.description().toString(), row.description().isEmpty())
+            assertNull(row.config.getOrNull(SemanticsProperties.ContentDescription))
+        }
+    }
+
+    // Criterion 3: each switch row is one node with the state and the label. A click on the row changes the setting.
+    @Test fun playbackSwitchRowsAreToggleableAndClickChangesTheSetting() {
+        val settings = QueueSettingsStore(RuntimeEnvironment.getApplication())
+        val label = string(R.string.chime_while_connecting)
+        val before = settings.chimeWhileConnecting()
+        withContent({ PlaybackSettingsScreen {} }) { nodes ->
+            val rows = nodes().filter { it.config.contains(SemanticsProperties.ToggleableState) }
+            assertEquals(2, rows.size)
+            rows.forEach { assertEquals(Role.Switch, it.config[SemanticsProperties.Role]) }
+            val chime = requireNotNull(rows.withText(label))
+            assertEquals(if (before) ToggleableState.On else ToggleableState.Off, chime.config[SemanticsProperties.ToggleableState])
+            assertTrue(chime.texts().contains(string(R.string.chime_while_connecting_help)))
+            assertTrue(rows.withText(string(R.string.download_what_you_add)) != null)
+            assertTrue(chime.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(!before, settings.chimeWhileConnecting())
+            val after = nodes().filter { it.config.contains(SemanticsProperties.ToggleableState) }.withText(label)!!
+            assertEquals(if (before) ToggleableState.Off else ToggleableState.On, after.config[SemanticsProperties.ToggleableState])
+        }
+    }
+
+    // Criterion 4: the state of the Follow button is the follow state. It is not the name of the artist.
+    @Test fun followButtonStateIsTheFollowState() {
+        val owner = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val library = library(owner)
+        val follow = Follow(FollowKind.ARTIST_NAME, "some-artist", "Some Artist")
+        withContent({ FollowCircleButton(follow, library) }) { nodes ->
+            val button = requireNotNull(nodes().withDescription(string(R.string.follow)))
+            assertEquals(ToggleableState.Off, button.config[SemanticsProperties.ToggleableState])
+            assertFalse(button.config.contains(SemanticsProperties.StateDescription))
+            assertTrue(button.config[SemanticsActions.OnClick].action!!.invoke())
+            val followed = await("the button follows", nodes) { list ->
+                list.withDescription(string(R.string.following))?.config?.getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.On
+            }
+            assertFalse(followed.any { "Some Artist" in it.description() })
+        }
+    }
+
+    // Criterion 5: the row that opens in place is a button with a state that changes after a click.
+    @Test fun routeRowIsAButtonWithAnOpenState() {
+        val payload = requireNotNull(decodeLiveValue("""{"title":"Song","eventGuid":"event","blockGuid":"block","value":{"destinations":[{"name":"Artist","type":"node","address":"${"02" + "11".repeat(32)}","split":80},{"name":"Producer","type":"lnaddress","address":"producer@merchant.io","split":20}]}}""".toByteArray()))
+        val preview = boostManualPreview(1000, payload.destinations)
+        val row = boostRoutes(preview.shares).groups.first().rows.first()
+        withContent({ BoostRoutes(preview, ManualBoostTarget.OnDemand("Song", "Artist", payload), 1000) }) { nodes ->
+            fun node() = requireNotNull(nodes().withText(row.name))
+            assertEquals(Role.Button, node().config[SemanticsProperties.Role])
+            assertEquals(string(R.string.state_closed), node().config[SemanticsProperties.StateDescription])
+            assertEquals(string(R.string.route_show_address), node().config[SemanticsActions.OnClick].label)
+            assertTrue(node().config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(string(R.string.state_open), node().config[SemanticsProperties.StateDescription])
+            assertEquals(string(R.string.route_hide_address), node().config[SemanticsActions.OnClick].label)
+            val headings = nodes().filter { it.config.contains(SemanticsProperties.Heading) }.flatMap { it.texts() }
+            assertTrue(headings.toString(), string(R.string.payments) in headings)
+        }
+    }
+
+    // Criterion 6: TalkBack reads the status text of the player when it changes.
+    @Test fun playerStatusTextHasALiveRegion() {
+        // The Auto-boost heart of the player reads the shared playback model.
+        PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
+        val view = PlayerScreenView("Connecting", MainControl.PLAY, true, true, null, null)
+        withContent({
+            PlayerScreen("Station", view, ShownTrack("Artist", "Song", null, CoverSource.Index), {}, {}, true,
+                TransportSource.ICECAST_STATION, null, null, {}, {}, {}, false, {})
+        }) { nodes ->
+            val status = requireNotNull(nodes().withText("Connecting"))
+            assertEquals(LiveRegionMode.Polite, status.config[SemanticsProperties.LiveRegion])
+        }
+    }
+
+    // Criterion 7: a queue row is one focus stop with the title and the artist.
+    @Test fun queueRowIsOneNodeWithTitleAndArtist() {
+        val item = QueueItem("id", "feed", "track", "Queue title", "Queue artist", null, "https://example.com/a.mp3", emptyList(), 185.0)
+        withContent({ QueueItemRow(item) }) { nodes ->
+            val rows = nodes().filter { it.texts().isNotEmpty() }
+            assertEquals(rows.toString(), 1, rows.size)
+            assertTrue(rows.single().texts().containsAll(listOf("Queue title", "Queue artist")))
+        }
+    }
+
+    // Criterion 8: the More button of a row has the title of the row in its name.
+    @Test fun moreButtonNameHasTheRowTitle() {
+        withContent({ LibraryItemMore(LibraryItem.Track("feed", "track"), "Song title", null) }) { nodes ->
+            val button = requireNotNull(nodes().withDescription(string(R.string.more_named, "Song title")))
+            assertTrue(button.config.contains(SemanticsActions.OnClick))
+        }
+    }
+
+    // Criterion 9: the search field keeps its name when it has text, and the group titles are headings.
+    @Test fun searchFieldHasANameAndGroupTitlesAreHeadings() {
+        val owner = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val empty = """{"data":[],"pagination":{"has_more":false,"cursor":null,"limit":200},"meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
+        val model = SearchModel({ url, _, _ ->
+            if (PodcastSearchCase.isPodcast(url)) HttpResult(200, PodcastSearchCase.body) else HttpResult(200, empty)
+        }, { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, owner)
+        store.put("search", model)
+        val library = library(owner)
+        withContent({
+            SearchRoot(model, library, rememberLazyListState(), BrowseTab.entries.associateWith { rememberLazyListState() }, {}, {})
+        }) { nodes ->
+            model.submit(PodcastSearchCase.TEXT)
+            val shown = await("the podcast section", nodes) { list ->
+                list.any { node -> node.config.contains(SemanticsProperties.Heading) && "Podcasts" in node.texts() }
+            }
+            val field = shown.first { it.config.contains(SemanticsProperties.EditableText) }
+            assertEquals(listOf(string(R.string.search_field)), field.description())
+            assertNotNull(shown.first { node -> node.config.contains(SemanticsProperties.Heading) && "Podcasts" in node.texts() })
+        }
+    }
+}

@@ -108,7 +108,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 }
                 @Composable
                 fun Controls() {
-                    state.status?.let { Text(it, textAlign = TextAlign.Center) }
+                    state.status?.let { Text(it, Modifier.politeLiveRegion(), textAlign = TextAlign.Center) }
                     track?.let {
                         Text(it.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
                             maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)

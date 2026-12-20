@@ -99,16 +99,16 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 },
                 description = header.description)
         }) {
-        if (playlistFailed) item { Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
-        if (playlistLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (playlistFailed) item { Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.error) }
+        if (playlistLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().loadingLabel()) }
         if (state.state == ListState.Loading && state.rows.isEmpty()) {
             item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(Modifier.loadingLabel())
             } }
         }
         (state.state as? ListState.Failed)?.let { failed ->
             item { Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(failed.text, color = muted, textAlign = TextAlign.Center)
+                Text(failed.text, Modifier.politeLiveRegion(), color = muted, textAlign = TextAlign.Center)
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
             } }
         }
@@ -128,7 +128,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
             val more: @Composable () -> Unit = {
                 if (track != null) {
                     val containsTrack by remember(library, track.trackGuid) { library.containsTrack(track.trackGuid) }.collectAsState(false)
-                    LibraryTrackMenu(LibraryItem.Track(track.feedGuid, track.trackGuid, rowGroup), containsTrack, state.canAddTrack,
+                    LibraryTrackMenu(LibraryItem.Track(track.feedGuid, track.trackGuid, rowGroup), track.title, containsTrack, state.canAddTrack,
                         feedGuid != null,
                         { place -> onUpNext(listOf(track), place) },
                         { state.source?.let { library.add(LibraryAddTarget.Track(track.feedGuid, track.trackGuid), it) } },
@@ -162,12 +162,12 @@ private fun PageArtwork(cover: Cover?, edge: Int, entity: Color) {
 }
 
 @Composable
-private fun LibraryTrackMenu(item: LibraryItem, contains: Boolean, canAdd: Boolean, showsLibrary: Boolean,
+private fun LibraryTrackMenu(item: LibraryItem, title: String, contains: Boolean, canAdd: Boolean, showsLibrary: Boolean,
     upNext: (UpNextPlace) -> Unit, add: () -> Unit, remove: () -> Unit, playlist: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
-            Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more))
+            Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title))
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             UpNextMenuItems(true) { expanded = false; upNext(it) }

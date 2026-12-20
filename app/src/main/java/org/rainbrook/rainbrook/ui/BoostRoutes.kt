@@ -19,7 +19,10 @@ import android.content.ClipData
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlin.math.sqrt
 import org.rainbrook.rainbrook.R
@@ -115,12 +118,12 @@ fun BoostRoutes(preview: ManualBoostPreview, target: ManualBoostTarget, amount: 
     if (preview.shares.isEmpty()) return
     val routes = boostRoutes(preview.shares)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.payments), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.payments), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         RouteSummaryBar(routes.segments.filter { it.fraction > 0 },
             Modifier.fillMaxWidth().semantics { contentDescription = routes.accessibilityName })
         Text(routes.namesLine, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         for (group in routes.groups) {
-            Text(group.title, style = MaterialTheme.typography.titleSmall)
+            Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             if (group.rows.isEmpty()) Text(group.emptyText)
             for (row in group.rows) RouteRow(row)
         }
@@ -133,8 +136,11 @@ private fun RouteRow(row: BoostRouteRow) {
     var expanded by remember(row) { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val toggleLabel = stringResource(if (expanded) R.string.route_hide_address else R.string.route_show_address)
+    val stateLabel = stringResource(if (expanded) R.string.state_open else R.string.state_closed)
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = toggleLabel) { expanded = !expanded }
+            .semantics { stateDescription = stateLabel }.padding(vertical = 8.dp)) {
             Row {
                 Text(row.name, Modifier.weight(1f))
                 if (row.fee) Text(stringResource(R.string.fee))

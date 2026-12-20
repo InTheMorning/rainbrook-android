@@ -141,39 +141,4 @@ class ManualBoostSemanticsTest {
 
     private fun List<SemanticsNode>.withText(text: String): SemanticsNode? =
         singleOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
-
-    private fun withContent(content: @Composable () -> Unit, check: (() -> List<SemanticsNode>) -> Unit) {
-        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible().windowFocusChanged(true)
-        val activity = controller.get()
-        val frameClock = BroadcastFrameClock()
-        val scope = CoroutineScope(Dispatchers.Unconfined + frameClock + Job())
-        val recomposer = Recomposer(scope.coroutineContext)
-        scope.launch { recomposer.runRecomposeAndApplyChanges() }
-        try {
-            activity.setContent(recomposer) { MaterialTheme { content() } }
-            val root = activity.window.decorView
-            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
-            root.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.EXACTLY))
-            root.layout(0, 0, 600, 2000)
-            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
-            val compose = descendants(root).first { it.javaClass.simpleName == "AndroidComposeView" }
-            val owner = compose.javaClass.getMethod("getSemanticsOwner").invoke(compose) as SemanticsOwner
-            check {
-                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(64))
-                root.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.EXACTLY))
-                root.layout(0, 0, 600, 2000)
-                frameClock.sendFrame(System.nanoTime())
-                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(64))
-                owner.getAllSemanticsNodes(mergingEnabled = true).sortedBy { it.boundsInRoot.top }
-            }
-        } finally { controller.closeComposeActivity(); recomposer.close(); scope.cancel() }
-    }
-
-    private fun descendants(view: View): Sequence<View> = sequence {
-        yield(view)
-        if (view is ViewGroup) for (index in 0 until view.childCount) yieldAll(descendants(view.getChildAt(index)))
-    }
 }

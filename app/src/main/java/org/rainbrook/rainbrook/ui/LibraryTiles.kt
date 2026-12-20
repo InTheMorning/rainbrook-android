@@ -128,6 +128,6 @@ internal fun LibraryTrackTile(row: uniffi.musicindex_ffi.LibraryTrack, onClick: 
         if (text == null) row.typeWord else null, onClick, privateMark = text?.mark, releaseDate = row.releaseDate,
         durationSecs = row.durationSeconds, item = item) {
         TrackStateIcon(item)
-        LibraryItemMore(item, null)
+        LibraryItemMore(item, text?.title ?: row.title, null)
     }
 }

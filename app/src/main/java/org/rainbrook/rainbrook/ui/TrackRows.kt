@@ -19,8 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -101,11 +104,11 @@ internal fun TrackStateIcon(item: LibraryItem?) {
 
 /** More with the actions of a Library item. */
 @Composable
-internal fun LibraryItemMore(item: LibraryItem, onPlay: (() -> Unit)?) {
+internal fun LibraryItemMore(item: LibraryItem, title: String, onPlay: (() -> Unit)?) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         androidx.compose.material3.IconButton(onClick = { expanded = true }) {
-            Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more))
+            Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title))
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             LibraryItemActions(item, onPlay) { expanded = false }
@@ -144,7 +147,7 @@ internal fun ReleaseTrackRow(
                 Text(text.title, style = MaterialTheme.typography.bodyLarge,
                     color = if (playing) MaterialTheme.colorScheme.primary else titleColor,
                     maxLines = if (wraps) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
-                if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp).loadingLabel(), strokeWidth = 2.dp)
                 else text.durationSeconds?.let { RowDuration(it, MaterialTheme.typography.bodySmall, secondaryColor) }
             }
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -203,7 +206,7 @@ internal fun PlaylistTrackRow(
                 text.secondLine?.let { line ->
                     val spoken = listOfNotNull(text.artist?.takeIf { it.isNotBlank() },
                         text.durationSeconds?.let { PlayTimeText.spoken(it.toDouble(), resources) }).joinToString(", ")
-                    Text(line, Modifier.semantics { contentDescription = spoken },
+                    Text(line, Modifier.clearAndSetSemantics { this.text = AnnotatedString(spoken) },
                         style = MaterialTheme.typography.bodyMedium, color = secondaryColor)
                 }
             }

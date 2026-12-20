@@ -24,6 +24,7 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityViewCheckException
 import com.google.android.apps.common.testing.accessibility.framework.uielement.ViewHierarchyElement
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -32,7 +33,17 @@ import org.rainbrook.rainbrook.boost.BoostOverrideStore
 import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.boost.BoostSettingsStore
 import org.rainbrook.rainbrook.boost.SpendingLimitStore
+import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryItem
+import org.rainbrook.rainbrook.library.LibraryState
+import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.relay.ShownTrack
 import org.rainbrook.rainbrook.wallet.WalletState
+import uniffi.musicindex_ffi.MainControl
+import uniffi.musicindex_ffi.PlayerScreenView
+import uniffi.musicindex_ffi.QueueItem
+import uniffi.musicindex_ffi.TransportSource
 import uniffi.musicindex_ffi.AutoBoostHeart
 import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.ManualBoostTarget
@@ -167,6 +178,71 @@ class AccessibilityAuditTest {
     @Test fun settingsRoot() {
         content { SettingsRoot(rememberLazyListState(), "", WalletState(), false, {}, {}, {}, {}, {}, {}) }
         audit("SettingsRoot")
+    }
+
+    /** Playback: the two switch rows and the queue end action (talkback-task-001 step 2). */
+    @Test fun playbackScreen() {
+        content { PlaybackSettingsScreen {} }
+        audit("PlaybackSettings")
+    }
+
+    /** The player screen with a status text, and with no status (talkback-task-001 step 3). */
+    @Test fun playerScreen() {
+        // The Auto-boost heart of the player reads the shared playback model.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        compose.runOnUiThread { PlaybackCenter.initialize(context) }
+        var status by mutableStateOf<String?>("Connecting")
+        content {
+            PlayerScreen("Station", PlayerScreenView(status, MainControl.PLAY, true, status != null, null, null),
+                ShownTrack("Artist", "Song", null, CoverSource.Index), {}, {}, true, TransportSource.ICECAST_STATION,
+                null, null, {}, {}, {}, false, {})
+        }
+        for (case in listOf("Connecting", null)) {
+            status = case
+            audit("PlayerScreen status=$case")
+        }
+    }
+
+    /** The mini player of a track and of a station. */
+    @Test fun miniPlayer() {
+        var station by mutableStateOf(true)
+        content {
+            MiniPlayer("Station", PlayerScreenView(null, MainControl.PAUSE, true, false, null, null),
+                ShownTrack("Artist", "Song", null, CoverSource.Index), {}, {}, station)
+        }
+        for (case in listOf(true, false)) {
+            station = case
+            audit("MiniPlayer station=$case")
+        }
+    }
+
+    /** The rows of the Up Next sheet. The sheet is a modal window, which the root view does not hold. */
+    @Test fun upNextRows() {
+        val items = listOf(QueueItem("a", "feed", "one", "First title", "First artist", null, "https://example.com/1.mp3", emptyList(), 185.0),
+            QueueItem("b", "feed", "two", "Second title", null, null, "https://example.com/2.mp3", emptyList(), null))
+        content { Column { items.forEach { QueueItemRow(it) } } }
+        audit("UpNextRows")
+    }
+
+    /** A row of a personal playlist with the drag handle and More (talkback-task-001 steps 1 and 4). */
+    @Test fun personalPlaylistRow() {
+        content {
+            PlaylistTrackRow(TrackRowText.playlist("Song title", "Some artist", 185L), null, CoverSource.Index,
+                MaterialTheme.colorScheme.outline, false, null,
+                trailing = { PlaylistReorderHandle(1, 3, false, { _, _ -> }, Modifier) },
+                more = { LibraryItemMore(LibraryItem.Track("feed", "track"), "Song title", null) }, onClick = {})
+        }
+        audit("PersonalPlaylistRow")
+    }
+
+    /** The Library root with no items. */
+    @Test fun libraryRoot() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        lateinit var library: LibraryContent
+        compose.runOnUiThread { library = LibraryContent.create(context, MutableStateFlow(""), MutableStateFlow(null), {}) }
+        var state by mutableStateOf(LibraryState())
+        content { LibraryRoot(state, library, rememberLazyListState(), { state = it }, {}) }
+        audit("LibraryRoot")
     }
 
     private companion object {

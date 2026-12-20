@@ -183,9 +183,10 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
 }
 
 @Composable
-private fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier) {
+internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier) {
     val wraps = wrapsRowText()
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+    // The title, the artist and the duration are one focus stop for TalkBack.
+    Row(modifier.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         TrackArtwork(item.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 44.dp,
             shape = MaterialTheme.shapes.small)

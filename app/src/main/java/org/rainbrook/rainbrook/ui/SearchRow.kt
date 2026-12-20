@@ -309,7 +309,7 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ()
     PlaylistTrackRow(TrackRowText.playlist(text?.title ?: row.title, artist, row.durationSeconds), row.artworkUrl,
         keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
         playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
-        more = { LibraryItemMore(item, null) }, onClick = onClick)
+        more = { LibraryItemMore(item, text?.title ?: row.title, null) }, onClick = onClick)
 }
 
 @Composable

@@ -61,7 +61,10 @@ private fun AddPrivateFeedScreen(library: LibraryContent, onBack: () -> Unit) {
         OutlinedTextField(url, { url = it }, label = { Text(stringResource(R.string.feed_url)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
             readOnly = operation != null, singleLine = true, modifier = Modifier.fillMaxWidth().padding(16.dp))
-        Button(enabled = url.trim().isNotEmpty() && operation == null, modifier = Modifier.padding(horizontal = 16.dp), onClick = {
+        val loadingLabel = stringResource(R.string.loading_state)
+        Button(enabled = url.trim().isNotEmpty() && operation == null,
+            modifier = Modifier.padding(horizontal = 16.dp).semantics { if (operation != null) stateDescription = loadingLabel },
+            onClick = {
             operation = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     val error = library.addPrivateFeed(url)
@@ -142,7 +145,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                     { edge -> TrackArtwork(track.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) },
                         org.rainbrook.rainbrook.cover.CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
                     item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
-                    more = { LibraryItemMore(item) { play(index) } }) { play(index) }
+                    more = { LibraryItemMore(item, track.title) { play(index) } }) { play(index) }
             }
         }
         // musicindex ADR 0142 R-PAGEHEADER-4: the date, the count and the total time under the last row.
@@ -199,12 +202,12 @@ fun PublisherPageScreen(
                 onShuffle = { withItems { onPlay(PageQueue(it.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, header.title)) } },
                 right = { FollowCircleButton(follow, library) },
                 description = header.description,
-                below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp)) })
+                below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel()) })
         }) {
-        if (view.state == ListState.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (view.state == ListState.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().loadingLabel()) }
         (view.state as? ListState.Failed)?.let { failed ->
             item { Column(Modifier.padding(16.dp)) {
-                Text(failed.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(failed.text, Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = model::retry) { Text(stringResource(R.string.try_again)) }
             } }
         }

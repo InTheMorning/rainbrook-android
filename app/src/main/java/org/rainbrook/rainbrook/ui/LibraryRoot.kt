@@ -32,6 +32,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
@@ -120,6 +121,7 @@ fun LibraryRoot(
                                     else onState(state.choose(entry))
                                     menuOpen = false
                                 },
+                                modifier = Modifier.semantics { selected = entry == group.selected },
                                 leadingIcon = if (entry == group.selected) {
                                     { Icon(painterResource(R.drawable.check_default), null) }
                                 } else null,

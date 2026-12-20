@@ -19,6 +19,9 @@ import android.content.ClipData
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import org.rainbrook.rainbrook.player.PlaybackCenter
@@ -191,6 +194,7 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
     val state by editor.state.collectAsState()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val example = stringResource(R.string.saved_filter_example)
     DisposableEffect(editor) { onDispose { editor.save() } }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -203,9 +207,9 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
             OutlinedTextField(
                 value = state.text,
                 onValueChange = editor::edit,
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp).semantics { contentDescription = example },
                 singleLine = true,
-                placeholder = { Text(stringResource(R.string.saved_filter_example)) },
+                placeholder = { Text(example) },
                 isError = state.errors.isNotEmpty(),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
@@ -223,7 +227,7 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
             )
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.errors.forEach { error ->
-                    Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    Text(error, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
                 // The warning color with an icon, so the color is not the only sign (musicindex ADR 0068 R-STATUS-1).
                 val warningColor = SuiteColors.warning(isSystemInDarkTheme())
@@ -235,7 +239,7 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
                             Modifier.size(20.dp),
                             tint = warningColor,
                         )
-                        Text(warning, style = MaterialTheme.typography.bodyMedium, color = warningColor)
+                        Text(warning, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = warningColor)
                     }
                 }
                 Text(
@@ -266,19 +270,23 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
                 }
             })
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The row is the switch for TalkBack. The label and the help text are the name of the row.
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(chime, role = Role.Switch, onValueChange = { chime = it; settings.setChimeWhileConnecting(it) }),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(chimeLabel)
                         Text(stringResource(R.string.chime_while_connecting_help), style = MaterialTheme.typography.bodySmall)
                     }
-                    Switch(modifier = Modifier.semantics { contentDescription = chimeLabel }, checked = chime,
-                        onCheckedChange = { chime = it; settings.setChimeWhileConnecting(it) })
+                    Switch(modifier = Modifier.clearAndSetSemantics {}, checked = chime, onCheckedChange = null)
                 }
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(automatic, role = Role.Switch, onValueChange = { automatic = it; settings.setDownloadWhatYouAdd(it) }),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Text(downloadLabel, Modifier.weight(1f))
-                    Switch(modifier = Modifier.semantics { contentDescription = downloadLabel }, checked = automatic, onCheckedChange = { automatic = it; settings.setDownloadWhatYouAdd(it) })
+                    Switch(modifier = Modifier.clearAndSetSemantics {}, checked = automatic, onCheckedChange = null)
                 }
-                Text(stringResource(R.string.queue_end_action), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.queue_end_action), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                 Column(Modifier.selectableGroup()) {
                     QueueEndAction.entries.forEach { action ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -363,7 +371,7 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
                 }
             })
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (state.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().loadingLabel())
                 val summary = state.summary
                 if (summary == null) {
                     TextButton(enabled = !state.busy, modifier = Modifier.padding(horizontal = 16.dp), onClick = {
@@ -400,22 +408,22 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
                     TextButton(enabled = !state.busy && !state.testing,
                         modifier = Modifier.padding(horizontal = 16.dp), onClick = { model.test() }) {
                         if (state.testing) androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            modifier = Modifier.size(20.dp).loadingLabel(), strokeWidth = 2.dp)
                         Text(stringResource(R.string.wallet_test), if (state.testing) Modifier.padding(start = 8.dp) else Modifier)
                     }
-                    state.testText?.let { Text(it, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium) }
+                    state.testText?.let { Text(it, Modifier.padding(16.dp).politeLiveRegion(), style = MaterialTheme.typography.bodyMedium) }
                     state.keysendWarning?.let {
                         val warningColor = SuiteColors.warning(isSystemInDarkTheme())
                         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(painterResource(R.drawable.warning_default), stringResource(R.string.warning), tint = warningColor)
-                            Text(it, style = MaterialTheme.typography.bodyMedium, color = warningColor)
+                            Text(it, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = warningColor)
                         }
                     }
                 }
                 state.error?.let {
-                    Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                    Text(it, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.error)
                 }
-                if (cameraDenied) Text(stringResource(R.string.wallet_camera_access), Modifier.padding(16.dp),
+                if (cameraDenied) Text(stringResource(R.string.wallet_camera_access), Modifier.padding(16.dp).politeLiveRegion(),
                     color = MaterialTheme.colorScheme.error)
                 Text(stringResource(when {
                     summary != null -> R.string.wallet_connected_help

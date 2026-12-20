@@ -85,6 +85,18 @@
     <!-- musicindex ADR 0143 R-LINKSTATE-4 item 2: the heading of the claim works on a publisher page. -->
     <string name="claims_heading">Claims</string>
     <string name="more">More</string>
+    <!-- TalkBack name of a More button. The argument is the title of the row. -->
+    <string name="more_named">More, %1$s</string>
+    <!-- TalkBack name of an Add button. The argument is the title of the row. -->
+    <string name="live_add_named">Add, %1$s</string>
+    <!-- TalkBack name of a progress indicator, and the state of a control that waits. -->
+    <string name="loading_state">Loading</string>
+    <!-- TalkBack action of a payment row that opens in place. -->
+    <string name="route_show_address">Show address</string>
+    <string name="route_hide_address">Hide address</string>
+    <!-- TalkBack state of a row that opens in place. -->
+    <string name="state_open">Open</string>
+    <string name="state_closed">Closed</string>
     <string name="now_playing">Now playing</string>
     <string name="shuffle">Shuffle</string>
     <string name="description_more">MORE</string>
@@ -233,8 +245,6 @@
         <item quantity="one">%1$d attempt</item>
         <item quantity="other">%1$d attempts</item>
     </plurals>
-    <string name="boost_history_open">Open</string>
-    <string name="boost_history_closed">Closed</string>
     <string name="retry">Retry</string>
     <string name="auto_boost_settings">Auto-boost settings</string>
     <string name="fee">fee</string>
