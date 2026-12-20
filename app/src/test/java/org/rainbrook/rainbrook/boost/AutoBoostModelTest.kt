@@ -146,6 +146,16 @@ class AutoBoostModelTest {
             reads)
     }
 
+    // musicindex ADR 0149 R-PODSEARCH-5 item 5: the group rule applies also to a dead block.
+    @Test fun deadBlockPayloadWithGroupPodcastGivesThePodcastGroup() {
+        val body = """{"title":"No V4V track playing","eventGuid":"event","blockGuid":"dead","group":"podcast",""" +
+            """"value":{"destinations":[{"type":"lnaddress","address":"no-v4v-track@example.invalid","split":100}]}}"""
+        val payload = requireNotNull(decodeLiveValue(body.toByteArray()))
+        assertTrue(payload.isDeadBlock)
+        assertEquals(MediumGroup.PODCAST, relayPayloadGroup(payload))
+        assertEquals(MediumGroup.MUSIC, relayPayloadGroup(payload.copy(group = null)))
+    }
+
     @Test fun manualTargetFollowsHeardPayloadAndValueEnd() {
         val model = model()
         assertNull(model.manualTarget.value)

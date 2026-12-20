@@ -51,9 +51,8 @@ musicindex-lib `4749bd9` reads the payload key "group" (musicindex ADR 0149 R-PO
 revision. **Open Release** and the Library add of a station item use the group that the lib gives, with no app change.
 
 The feed title read of a boost song (musicindex ADR 0146 R-BOOSTSONG-3 item 2) used the group music for each payload.
-`SongFeedTitles` now gives the read the group of `trackSongSelect(null, title, payload)`, and `readFeedTitle` opens
-the page in that group. Operator choice, 2026-12-20, by the orchestrator: this use of `trackSongSelect` stays until
-the lib exports a function for the group of a relay payload. The next pin replaces it.
+`SongFeedTitles` now gives the read the group of `relayPayloadGroup(payload)` (musicindex-lib `246d071`), and
+`readFeedTitle` opens the page in that group.
 
 ## Acceptance Criteria
 
@@ -68,6 +67,8 @@ Mechanical:
    contain the code name. Test: `PlaybackStateTest.aPlayerErrorAndALoadErrorGiveTheReadableTextAndNotTheCodeName`.
 4. The feed title read of a song payload uses the group podcast only for "group": "podcast". No key and each other
    value give the group music. Test: `AutoBoostModelTest.songFeedTitleReadUsesTheGroupOfThePayload`.
+5. A dead block payload with "group": "podcast" gives the group podcast. Test:
+   `AutoBoostModelTest.deadBlockPayloadWithGroupPodcastGivesThePodcastGroup`.
 
 Robolectric runs offline with the SDK 35 jar only, so a test with `@Config(sdk = [32])` cannot run. Criterion 1
 checks the API rule with its numbers.
