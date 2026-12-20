@@ -81,8 +81,12 @@ class PageModels(
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     } as FeedPageModel
 
-    suspend fun readRelease(feedGuid: String, group: MediumGroup? = null, ready: (FeedPageView) -> Boolean): FeedPageView {
-        val model = FeedPageModel(FeedPageEvent.Open(FeedPageKind.RELEASE, feedGuid, null, group), http, options, clock,
+    suspend fun readRelease(feedGuid: String, group: MediumGroup? = null, ready: (FeedPageView) -> Boolean): FeedPageView =
+        read(FeedPageEvent.Open(FeedPageKind.RELEASE, feedGuid, null, group), ready)
+
+    /** Reads the page of [open], for example an open of `libraryAddPageOpen`, until [ready]. */
+    suspend fun read(open: FeedPageEvent.Open, ready: (FeedPageView) -> Boolean): FeedPageView {
+        val model = FeedPageModel(open, http, options, clock,
             viewModelScope, events, io, initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         reads.add(model)
         return try {

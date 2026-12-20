@@ -117,6 +117,10 @@ GRADLE_USER_HOME=$PWD/build/gradle-home ./gradlew --stop
   crate has no group. A selection with tracks of two groups can read a podcast page in the group music.
   Orchestrator decision of 2026-12-19: the fix goes into the crate, and the app adds no lookup. The new pin needs
   tests and no new walk.
+- Pin `5326448e165e90d1654c12a0cc7e1b46a6d69e39` closes the open item. `LibraryAddTarget.ReleaseFeed` and
+  `LibraryAddTarget.Track` have the group of the record. The app gets each page open from `libraryAddPageOpen`
+  and `libraryAddTrackPageOpens` (musicindex ADR 0117 R-CORE-1). A Track target reads one track page: a feed
+  request and a track request. Test: `LibraryRowModelTest.podcastAddTracksItemOpensItsPageInThePodcastGroup`.
 
 ## Walk
 

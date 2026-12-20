@@ -61,7 +61,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     PageScaffold(header?.title, cover, pageSelectionBack(selection, onBack),
         selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
-            selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid) }, state.canAddTrack, state.source) } } else null,
+            selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid, it.group) }, state.canAddTrack, state.source) } } else null,
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(state.queue(), place) },
                 { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),
@@ -90,7 +90,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 right = when (header.actions.right) {
                     PageRightIcon.LIBRARY -> if (libraryGuid != null) { {
                         ReleaseStateButton(containsFeed, state.canAddRelease,
-                            { state.source?.let { library.add(LibraryAddTarget.ReleaseFeed(libraryGuid), it) } },
+                            { state.source?.let { library.add(LibraryAddTarget.ReleaseFeed(libraryGuid, state.group), it) } },
                             { library.removeRelease(libraryGuid) },
                             LibraryItem.Release(libraryGuid, rowGroup), library)
                     } } else null
@@ -131,7 +131,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                     LibraryTrackMenu(LibraryItem.Track(track.feedGuid, track.trackGuid, rowGroup), track.title, containsTrack, state.canAddTrack,
                         feedGuid != null,
                         { place -> onUpNext(listOf(track), place) },
-                        { state.source?.let { library.add(LibraryAddTarget.Track(track.feedGuid, track.trackGuid), it) } },
+                        { state.source?.let { library.add(LibraryAddTarget.Track(track.feedGuid, track.trackGuid, track.group), it) } },
                         { library.removeTrack(track.trackGuid) }, {
                             onPlaylist(listOf(track), state.source)
                         })

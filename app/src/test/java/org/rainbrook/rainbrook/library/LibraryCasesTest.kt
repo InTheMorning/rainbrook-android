@@ -355,8 +355,10 @@ private fun obj(v: LibraryAddItems): JSONObject = when(v) {
     is LibraryAddItems.Release -> JSONObject().put("type", "release").put("release", obj(v.release))
     is LibraryAddItems.Tracks -> JSONObject().put("type", "tracks").put("tracks", JSONArray(v.tracks.map(::obj)))
 }
+private fun pageOpen(script: JSONObject): FeedPageEvent =
+    FeedPageEvent.Open(FeedPageKind.RELEASE, script.getString("feed_guid"), script.optional("track_guid") as? String, group(script))
 private fun page(script: JSONObject): FeedPageView = FeedPage("https://node.example").use { page ->
-    var effects = page.update(FeedPageEvent.Open(FeedPageKind.RELEASE, script.getString("feed_guid"), script.optional("track_guid") as? String))
+    var effects = page.update(pageOpen(script))
     for (response in script.getJSONArray("responses").objects()) {
         val request = effects.single() as ListEffect.Send
         if (response.has("url")) check(request.url == response.getString("url"))
@@ -379,17 +381,25 @@ private fun queueItem(v: JSONObject) = FeedPageItem(group(v), v.getString("feed_
 private fun runAdds(cases: List<JSONObject>) {
     for (c in cases) {
         val pages = c.getJSONArray("pages").objects().map(::page)
+        // musicindex ADR 0149 R-PODSEARCH-5: the crate gives the opens of the pages that the case reads.
+        val opens = c.getJSONArray("pages").objects().map(::pageOpen)
+        val fromTarget = c.optBoolean("pages_from_target")
         val v = c.getJSONObject("target")
         try {
-            val result = if (v.getString("type") == "queue") LibraryAddItems.Tracks(libraryAddTracks(c.getJSONArray("queue").objects().map(::queueItem), pages))
+            val result = if (v.getString("type") == "queue") {
+                val items = c.getJSONArray("queue").objects().map(::queueItem)
+                if (fromTarget) check(libraryAddTrackPageOpens(items) == opens) { "Add opens: $c" }
+                LibraryAddItems.Tracks(libraryAddTracks(items, pages))
+            }
             else {
                 val target = when(v.getString("type")) {
                     "release" -> LibraryAddTarget.Release(libraryRelease(v.getJSONObject("release")))
                     "tracks" -> LibraryAddTarget.Tracks(v.getJSONArray("tracks").objects().map(::libraryTrack))
-                    "release_feed" -> LibraryAddTarget.ReleaseFeed(v.getString("feed_guid"))
-                    "track" -> LibraryAddTarget.Track(v.getString("feed_guid"), v.getString("track_guid"))
+                    "release_feed" -> LibraryAddTarget.ReleaseFeed(v.getString("feed_guid"), group(v))
+                    "track" -> LibraryAddTarget.Track(v.getString("feed_guid"), v.getString("track_guid"), group(v))
                     else -> error("Unknown add target")
                 }
+                if (fromTarget) check(listOfNotNull(libraryAddPageOpen(target)) == opens) { "Add open: $c" }
                 libraryAddItems(target, pages.firstOrNull())
             }
             check(!c.has("error"))

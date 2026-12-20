@@ -55,6 +55,19 @@ class LibraryRowModelTest {
         return steps.getJSONObject(index).getJSONObject("event").getJSONObject("body").toString().toByteArray()
     }
 
+    /**
+     * The answers of the case batch-release. A track open of the crate (`libraryAddPageOpen`) reads one track with
+     * `/tracks/GUID`, and gets the track of the batch answer.
+     */
+    private fun musicAnswer(url: String, body: String?): ByteArray {
+        if (body != null) return answer(3)
+        val trackGuid = Regex("/tracks/([^/?]+)").find(url)?.groupValues?.get(1) ?: return answer(2)
+        val answer = JSONObject(String(answer(3)))
+        val batch = answer.getJSONArray("data")
+        val entry = (0 until batch.length()).map { batch.getJSONObject(it) }.single { it.getString("track_guid") == trackGuid }
+        return answer.put("data", entry.getJSONObject("track")).toString().toByteArray()
+    }
+
     @Test fun readsAddsAndRemovesReleaseOrSingleTrackWithoutAnOpenPage() = runTest {
         for (item in listOf(LibraryItem.Release("f"), LibraryItem.Track("f", "a"))) {
             val dispatcher = StandardTestDispatcher(testScheduler)
@@ -65,7 +78,7 @@ class LibraryRowModelTest {
             val requests = mutableListOf<String>()
             val pages = PageModels({ url, body, _ ->
                 requests.add(url)
-                HttpResult(200, answer(if (body == null) 2 else 3))
+                HttpResult(200, musicAnswer(url, body))
             }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
             val files = LibraryFiles(temporary.newFolder())
             val library = LibraryContent(files, { _, _, _ -> error("Unexpected Library request") },
@@ -132,13 +145,13 @@ class LibraryRowModelTest {
             val owner = Owner()
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
             val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
-            val pages = PageModels({ _, body, _ ->
+            val pages = PageModels({ url, body, _ ->
                 if (mode == "failed") HttpResult(404, byteArrayOf())
                 else if (mode == "empty-release") {
                     val feed = JSONObject(String(answer(2)))
                     feed.getJSONObject("data").put("tracks", org.json.JSONArray())
                     HttpResult(200, feed.toString().toByteArray())
-                } else HttpResult(200, answer(if (body == null) 2 else 3))
+                } else HttpResult(200, musicAnswer(url, body))
             }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
             val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
                 { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
@@ -262,6 +275,38 @@ class LibraryRowModelTest {
      * Podcast search task 003 step 4: a stored show keeps its group. Up Next of the stored show reads the page in the
      * group podcast, and its page open is the podcast page.
      */
+    // musicindex ADR 0149 R-PODSEARCH-5: a podcast track of a selection reads its page in the group podcast, from the
+    // open of the crate, also with no source page.
+    @Test fun podcastAddTracksItemOpensItsPageInThePodcastGroup() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
+        val requests = mutableListOf<String>()
+        val pages = PageModels({ url, _, _ -> requests.add(url); podcastStep(url) }, options, MutableStateFlow(""),
+            { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), options)
+        val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+        try {
+            runCurrent()
+            row.addTracks(listOf(LibraryAddTarget.Track("s", "e", MediumGroup.PODCAST)), null, false)
+            runCurrent()
+            assertFalse(row.playlistFailure.value)
+            assertTrue(requests.toString(), requests.isNotEmpty() &&
+                requests.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+            assertEquals(listOf("e"), library.views.value.allTracks.map { it.trackGuid })
+            assertEquals(MediumGroup.PODCAST, library.views.value.allTracks.single().group)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun storedPodcastReleaseReadsItsPageInThePodcastGroup() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -319,7 +364,7 @@ class LibraryRowModelTest {
             assertEquals(PageRightIcon.LIBRARY, view.header?.actions?.right)
             assertTrue(view.canAddRelease)
             // The call of the header button in FeedPageScreen.
-            assertTrue(library.add(LibraryAddTarget.ReleaseFeed("s"), view))
+            assertTrue(library.add(LibraryAddTarget.ReleaseFeed("s", MediumGroup.PODCAST), view))
             runCurrent()
             assertEquals(listOf("s"), library.views.value.releases.map { it.feedGuid })
             assertEquals(listOf("e"), library.views.value.allTracks.map { it.trackGuid })
@@ -379,7 +424,7 @@ class LibraryRowModelTest {
         }
     }
 
-    @Test fun pageSelectionResolvesOneReleaseAndAddsBothTracks() = runTest {
+    @Test fun pageSelectionReadsOneTrackPageForEachTargetAndAddsBothTracks() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val owner = Owner()
@@ -388,7 +433,7 @@ class LibraryRowModelTest {
         val requests = mutableListOf<String>()
         val pages = PageModels({ url, body, _ ->
             requests.add(url)
-            HttpResult(200, answer(if (body == null) 2 else 3))
+            HttpResult(200, musicAnswer(url, body))
         }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
@@ -397,16 +442,17 @@ class LibraryRowModelTest {
         val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
         try {
             runCurrent()
-            val targets = listOf("a", "b").map { LibraryAddTarget.Track("f", it) }
+            val targets = listOf("a", "b").map { LibraryAddTarget.Track("f", it, MediumGroup.MUSIC) }
             row.addTracks(targets, null, false)
             runCurrent()
+            // The crate opens one track page for each Track target: a feed request and a track request.
             assertEquals(setOf("a", "b"), library.views.value.allTracks.map { it.trackGuid }.toSet())
-            assertEquals(2, requests.size)
+            assertEquals(4, requests.size)
             assertFalse(row.playlistFailure.value)
             assertFalse(row.playlistLoading.value)
             row.addTracks(targets, null, false)
             runCurrent()
-            assertEquals(2, requests.size)
+            assertEquals(4, requests.size)
         } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
     }
 

@@ -17,6 +17,10 @@ import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.LibraryAddException
 import uniffi.musicindex_ffi.libraryAddTracks
 import uniffi.musicindex_ffi.libraryAddItems
+import uniffi.musicindex_ffi.libraryAddPageOpen
+import uniffi.musicindex_ffi.libraryAddTrackPageOpens
+import uniffi.musicindex_ffi.FeedPageEvent
+import uniffi.musicindex_ffi.LibraryBindingException
 
 data class RowFailure(val item: LibraryItem, val text: String?)
 
@@ -49,12 +53,9 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         playlistLoading.value = true
         viewModelScope.launch {
             try {
-                // Each release is read in the group of its first item.
-                val releases = items.distinctBy { it.feedGuid }.map { first ->
-                    val guid = first.feedGuid
-                    source?.takeIf { it.release?.feedGuid == guid } ?: pages.readRelease(guid, first.group) {
-                        it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
-                    }
+                // The crate gives one release page for each feed and group.
+                val releases = libraryAddTrackPageOpens(items).filterIsInstance<FeedPageEvent.Open>().map { open ->
+                    source?.takeIf { it.opens(open) } ?: pages.read(open, ::loaded)
                 }
                 library.playlistSelection.value = libraryAddTracks(items, releases)
             } catch (_: LibraryAddException) {
@@ -71,17 +72,15 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
             playlistFailure.value = false
             playlistLoading.value = true
             try {
-                val releases = mutableMapOf<String, FeedPageView>()
+                val releases = mutableMapOf<FeedPageEvent.Open, FeedPageView>()
                 val resolved = targets.map { target ->
                     if (target is LibraryAddTarget.Track) {
                         val stored = library.views.value.allTracks.find { it.trackGuid == target.trackGuid }
                         if (stored != null) return@map uniffi.musicindex_ffi.LibraryAddItems.Tracks(listOf(stored))
-                        val page = releases[target.feedGuid] ?: source?.takeIf { it.release?.feedGuid == target.feedGuid }
-                            // A track target has no group. The page that holds the selection gives it.
-                            ?: pages.readRelease(target.feedGuid, source?.group) {
-                                it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
-                            }
-                        releases[target.feedGuid] = page
+                        // The crate gives the page of the target group (musicindex ADR 0149 R-PODSEARCH-5).
+                        val open = libraryAddPageOpen(target) as? FeedPageEvent.Open ?: throw LibraryAddException.UnplayableRelease()
+                        val page = releases[open] ?: source?.takeIf { it.opens(open) } ?: pages.read(open, ::loaded)
+                        releases[open] = page
                         libraryAddItems(target, page)
                     } else libraryAddItems(target, null)
                 }
@@ -90,6 +89,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                     is uniffi.musicindex_ffi.LibraryAddItems.Release -> LibraryAddTarget.Release(item.release)
                 } }, download = download)
             } catch (_: LibraryAddException) { playlistFailure.value = true }
+            catch (_: LibraryBindingException) { playlistFailure.value = true }
             finally { playlistLoading.value = false }
         }
     }
@@ -101,15 +101,11 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         if (item in adding) return
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val page = pages.readRelease(item.feedGuid, item.group) {
-                    it.canAdd(item) || it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
-                }
-                val target = when (item) {
-                    is LibraryItem.Release -> LibraryAddTarget.ReleaseFeed(item.feedGuid)
-                    is LibraryItem.Track -> LibraryAddTarget.Track(item.feedGuid, item.trackGuid)
-                }
-                if (!page.canAdd(item) || !library.add(target, page, download)) {
-                    mutableFailure.value = RowFailure(item, (page.state as? ListState.Failed)?.text)
+                val target = item.addTarget
+                val open = runCatching { libraryAddPageOpen(target) }.getOrNull() as? FeedPageEvent.Open
+                val page = open?.let { pages.read(it) { page -> page.canAdd(item) || loaded(page) } }
+                if (page == null || !page.canAdd(item) || !library.add(target, page, download)) {
+                    mutableFailure.value = RowFailure(item, (page?.state as? ListState.Failed)?.text)
                 }
             } finally {
                 if (adding[item] == coroutineContext[Job]) adding.remove(item)
@@ -163,3 +159,9 @@ private fun FeedPageView.canAdd(item: LibraryItem): Boolean = state !is ListStat
     is LibraryItem.Release -> canAddRelease
     is LibraryItem.Track -> rows.any { it.item?.let { track -> track.trackGuid == item.trackGuid && track.feedGuid == item.feedGuid } == true }
 }
+
+/** A page read ends when it fails or when it has its header. */
+private fun loaded(page: FeedPageView) = page.state is ListState.Failed || (page.state == ListState.Idle && page.header != null)
+
+/** The page that holds a selection serves an open of the same release and group. */
+private fun FeedPageView.opens(open: FeedPageEvent.Open) = release?.feedGuid == open.feedGuid && group == open.group

@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.library
 
+import uniffi.musicindex_ffi.LibraryAddTarget
 import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.trackItemState
@@ -13,6 +14,12 @@ sealed interface LibraryItem {
     val group: MediumGroup? get() = null
     data class Release(override val feedGuid: String, override val group: MediumGroup? = null) : LibraryItem
     data class Track(override val feedGuid: String, val trackGuid: String, override val group: MediumGroup? = null) : LibraryItem
+
+    /** The add target of the crate, with the group of the record (musicindex ADR 0149 R-PODSEARCH-5). */
+    val addTarget: LibraryAddTarget get() = when (this) {
+        is Release -> LibraryAddTarget.ReleaseFeed(feedGuid, group ?: MediumGroup.MUSIC)
+        is Track -> LibraryAddTarget.Track(feedGuid, trackGuid, group ?: MediumGroup.MUSIC)
+    }
 }
 
 data class SavedItems(val releases: Set<String> = emptySet(), val tracks: Set<String> = emptySet()) {
