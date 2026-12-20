@@ -174,7 +174,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        AutoBoostHeart(stationSource, onBoost)
+                        AutoBoostHeart(onBoost)
                     }
                 }
                 if (compact) {

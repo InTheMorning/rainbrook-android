@@ -37,7 +37,7 @@ import org.rainbrook.rainbrook.wallet.WalletModel
 import java.text.NumberFormat
 
 @Composable
-fun AutoBoostHeart(stationSource: Boolean, onBoost: () -> Unit = {}) {
+fun AutoBoostHeart(onBoost: () -> Unit = {}) {
     val context = LocalContext.current
     val model = PlaybackCenter.autoBoost
     val manualTarget by model.manualTarget.collectAsState()
@@ -61,12 +61,12 @@ fun AutoBoostHeart(stationSource: Boolean, onBoost: () -> Unit = {}) {
         update()
         onDispose { resolver.unregisterContentObserver(observer) }
     }
-    AutoBoostHeartView(heart, walletState.summary != null, stationSource, pulseCount, mark, status, reduceMotion, manualTarget != null, onBoost)
+    AutoBoostHeartView(heart, walletState.summary != null, pulseCount, mark, status, reduceMotion, manualTarget != null, onBoost)
 }
 
 @Composable
 fun AutoBoostHeartView(
-    heart: uniffi.musicindex_ffi.AutoBoostHeart, walletConnected: Boolean, stationSource: Boolean,
+    heart: uniffi.musicindex_ffi.AutoBoostHeart, walletConnected: Boolean,
     pulseCount: Long = 0, marked: Boolean = false, status: String? = null, reduceMotion: Boolean = false,
     hasManualTarget: Boolean = false, onBoost: () -> Unit = {},
 ) {
@@ -76,7 +76,7 @@ fun AutoBoostHeartView(
         val sent = pulseCount != previousPulse
         previousPulse = pulseCount
         pulse.snapTo(1f)
-        if (sent && !reduceMotion && stationSource) {
+        if (sent && !reduceMotion) {
             pulse.animateTo(1.15f, tween(100))
             pulse.animateTo(1f, tween(180))
         }
@@ -85,13 +85,12 @@ fun AutoBoostHeartView(
     val label = stringResource(R.string.boost)
     val color = if (!walletConnected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
     val background = MaterialTheme.colorScheme.surface
-    val fill = if (stationSource) heart.fill.toFloat() else 0f
-    val amount = if (stationSource) heart.amount else null
+    val fill = heart.fill.toFloat()
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = walletConnected && hasManualTarget, role = Role.Button, onClick = onBoost).clearAndSetSemantics {
         contentDescription = label
         role = Role.Button
         if (walletConnected && hasManualTarget) onClick { onBoost(); true } else disabled()
-        if (stationSource) listOfNotNull(heart.accessibilityValue, status).joinToString(" ")
+        listOfNotNull(heart.accessibilityValue, status).joinToString(" ")
             .takeIf { it.isNotEmpty() }?.let { stateDescription = it }
     }) {
         Canvas(Modifier.size(48.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }) {
@@ -119,12 +118,12 @@ fun AutoBoostHeartView(
                     drawPath(path, color)
                     drawPath(bolt, background)
                 }
-                if (marked && stationSource) {
+                if (marked) {
                     drawCircle(errorColor, radius = 4f, center = Offset(40f, 8f))
                 }
             }
         }
         // The amount keeps its space when the heart is empty.
-        Text(amount?.let { NumberFormat.getIntegerInstance().format(it) } ?: " ", style = MaterialTheme.typography.labelSmall, color = color)
+        Text(heart.amount?.let { NumberFormat.getIntegerInstance().format(it) } ?: " ", style = MaterialTheme.typography.labelSmall, color = color)
     }
 }

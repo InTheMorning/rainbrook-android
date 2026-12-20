@@ -72,7 +72,7 @@ class AutoBoostModelTest {
     private fun recordingModel(records: MutableList<JSONObject>, readFeedTitle: suspend (String) -> String? = { null }) =
         AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
             walletText = { "wallet" }, stationName = { "home HLS" }, scope = CoroutineScope(Dispatchers.Unconfined),
-            readFeedTitle = readFeedTitle, pay = { payer, _ ->
+            readFeedTitle = { guid, _ -> readFeedTitle(guid) }, pay = { payer, _ ->
                 val effect = payer.start() as BoostPayerEffect.Pay
                 val request = effect.payments.filterIsInstance<NwcRequest.PayKeysend>().first()
                 val record = request.tlvRecords.first { it.tlvType == 7629169UL }
@@ -234,6 +234,174 @@ class AutoBoostModelTest {
         assertEquals(0, calls)
         assertEquals(0L, limits.spent)
         assertEquals(0L, model.reservedSats)
+    }
+
+    private fun queueTrack(group: MediumGroup = MediumGroup.MUSIC) =
+        QueueItem(group, "item", "F", "T", "Queue track", "Queue artist", null,
+            "https://example.org/audio.mp3", emptyList(), 8.0)
+
+    private fun play(item: QueueItem = queueTrack(), id: String = "play", seconds: Double = 4.0) =
+        CurrentPlay(id, item.id, seconds, item.durationSeconds, false)
+
+    private fun moment(play: CurrentPlay = play()) =
+        PlayMoment(play.playId, play.itemId, play.playedSeconds, play.durationSeconds)
+
+    private fun trackValue(playId: String, payable: Boolean = true): BoostTrackValue {
+        val route = if (payable) {
+            """{"route_type":"node","address":"${"02" + "11".repeat(32)}","recipient_name":"Artist","split":100}"""
+        } else ""
+        return requireNotNull(boostReadTrackValue(
+            """{"data":{"title":"Queue track","feed_guid":"F","track_guid":"T","payment_routes":[$route]}}""".toByteArray(),
+            playId,
+        ))
+    }
+
+    @Test fun queueValueAndFeedTitleReadsUseTheItemGroup() = runTest {
+        val valueReads = mutableListOf<Pair<String, String>>()
+        val titleReads = mutableListOf<Pair<String, MediumGroup>>()
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrackValue = { url, id -> valueReads += url to id; trackValue(id) },
+            readFeedTitle = { guid, group -> titleReads += guid to group; "Release" })
+        model.startOnDemandPlay("podcast", queueTrack(MediumGroup.PODCAST))
+        model.startOnDemandPlay("music", queueTrack())
+        model.startOnDemandPlay("music", queueTrack())
+        testScheduler.runCurrent()
+        assertEquals(listOf(
+            "https://api.musicindex.org/podcast/v1/feeds/F/tracks/T?include=payment_routes" to "podcast",
+            "https://api.musicindex.org/v1/feeds/F/tracks/T?include=payment_routes" to "music",
+        ), valueReads)
+        assertEquals(listOf("F" to MediumGroup.PODCAST, "F" to MediumGroup.MUSIC), titleReads)
+    }
+
+    @Test fun privateQueueTrackUsesLibraryValueWithoutARequest() = runTest {
+        val bytes = File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes()
+        val track = LibraryModel().use { library ->
+            library.update(LibraryEvent.Load(bytes, null))
+            library.view().allTracks.single()
+        }
+        val item = queueTrack(track.group).copy(feedGuid = track.feedGuid, trackGuid = track.trackGuid)
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrackValue = { _, _ -> error("Unexpected value request.") },
+            readFeedTitle = { _, _ -> error("Unexpected feed request.") },
+            libraryTrack = { feedGuid, trackGuid -> track.takeIf { it.feedGuid == feedGuid && it.trackGuid == trackGuid } })
+        model.startOnDemandPlay("play", item)
+        model.currentPlay(play(item))
+        val expected = requireNotNull(privateValuePayload(track, "play"))
+        assertEquals(ManualBoostTarget.OnDemand(item.title, item.artist.orEmpty(), expected), model.manualTarget.value)
+        assertEquals(listOf(boostOnDemandTarget(item.feedGuid) to track.releaseTitle),
+            model.manualOverrideTargets(requireNotNull(model.manualTarget.value)))
+    }
+
+    @Test fun missingFeedTitleDiscardsTheTrackPayload() = runTest {
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrackValue = { _, id -> trackValue(id) }, readFeedTitle = { _, _ -> null })
+        model.startOnDemandPlay("play", queueTrack())
+        model.currentPlay(play())
+        testScheduler.runCurrent()
+        assertNull(model.manualTarget.value)
+        model.currentPlay(null)
+        model.onDemandMoment(moment(play(seconds = 8.0)))
+        testScheduler.runCurrent()
+        assertEquals(BoostDecision.Skip(BoostSkipReason.NoPayload), model.newestDecision)
+        assertTrue(model.history.value.isEmpty())
+    }
+
+    @Test fun queueMomentWaitsForValueAndPaysTheOverrideOnce() = runTest {
+        val value = CompletableDeferred<BoostTrackValue>()
+        val history = FakeHistory()
+        val part = retryableHistoryPart().copy(msat = 321_000, result = BoostPaymentResult.CONFIRMED,
+            failure = null, retry = null)
+        var calls = 0
+        overrides.write(listOf(BoostOverride(boostOnDemandTarget("F"), "Release", BoostOverrideChoice.Amount(321))))
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrackValue = { _, _ -> value.await() }, readFeedTitle = { _, _ -> "Release" },
+            history = history, walletText = { "wallet" }, pay = { payer, _ ->
+                calls++
+                val effect = payer.start() as BoostPayerEffect.Pay
+                assertEquals(321_000UL, effect.payments.filterIsInstance<NwcRequest.PayKeysend>().single().amountMsat)
+                listOf(part)
+            })
+        val item = queueTrack()
+        val moment = moment(play(item, seconds = 8.0))
+        model.startOnDemandPlay("play", item)
+        model.sessionEnded()
+        model.onDemandMoment(moment)
+        model.onDemandMoment(moment)
+        testScheduler.runCurrent()
+        assertEquals(0, calls)
+        value.complete(trackValue("play"))
+        testScheduler.runCurrent()
+        model.onDemandMoment(moment)
+        testScheduler.runCurrent()
+        assertEquals(1, calls)
+        assertEquals(321L, limits.spent)
+        val entry = history.entries.single()
+        assertEquals(entry.copy(kind = BoostEntryKind.AUTO, title = item.title, artist = item.artist,
+            amountSats = 321, parts = listOf(part)), entry)
+        assertEquals(autoBoostLineAfter(item.title, 321, listOf("Artist"), boostResultSummary(listOf(part))),
+            model.autoBoostLine.value)
+        model.currentPlay(play(id = "next"))
+        assertNull(model.autoBoostLine.value)
+    }
+
+    @Test fun shortQueuePlayShowsTheSkipLine() = runTest {
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrackValue = { _, id -> trackValue(id) }, readFeedTitle = { _, _ -> "Release" },
+            pay = { _, _ -> error("Unexpected payment.") })
+        val item = queueTrack()
+        model.startOnDemandPlay("play", item)
+        model.onDemandMoment(moment())
+        testScheduler.runCurrent()
+        val reason = BoostSkipReason.TooShort(8)
+        assertEquals(BoostDecision.Skip(reason), model.newestDecision)
+        assertEquals("${item.title}. ${boostSkipText(reason)}", model.autoBoostLine.value)
+    }
+
+    @Test fun queueMomentWithoutAWalletShowsTheResultAndMark() = runTest {
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrackValue = { _, id -> trackValue(id) }, readFeedTitle = { _, _ -> "Release" },
+            pay = { _, _ -> error("Unexpected payment.") })
+        val item = queueTrack()
+        model.startOnDemandPlay("play", item)
+        model.onDemandMoment(moment(play(item, seconds = 8.0)))
+        testScheduler.runCurrent()
+        assertEquals("${item.title}. ${boostNoWalletText()}", model.autoBoostLine.value)
+        assertTrue(model.mark.value)
+        assertEquals(0L, model.pulseCount.value)
+        assertEquals(0L, limits.spent)
+        assertTrue(model.history.value.isEmpty())
+    }
+
+    @Test fun queueHeartLineAndManualTargetFollowTheValueRead() = runTest {
+        val feed = CompletableDeferred<String>()
+        var valueRead = false
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrackValue = { _, id -> valueRead = true; trackValue(id, payable = id == "play") },
+            readFeedTitle = { _, _ -> feed.await() })
+        playStation(model)
+        val item = queueTrack()
+        model.startOnDemandPlay("play", item)
+        model.currentPlay(play(item))
+        testScheduler.runCurrent()
+        assertTrue(valueRead)
+        assertNull(model.manualTarget.value)
+        val amount = AutoBoostAmount.Amount(settings.amountSats)
+        assertEquals(autoBoostHeart(true, amount, null, 4.0, 8.0, false), model.heart.value)
+        assertEquals(autoBoostLineBefore(true, amount, null, 4.0, 8.0), model.autoBoostLine.value)
+        feed.complete("Release")
+        testScheduler.runCurrent()
+        val payload = requireNotNull(trackValue("play").payload)
+        val target = ManualBoostTarget.OnDemand(item.title, item.artist.orEmpty(), payload)
+        assertEquals(target, model.manualTarget.value)
+        assertEquals(listOf(boostOnDemandTarget(item.feedGuid) to "Release"), model.manualOverrideTargets(target))
+        assertEquals(autoBoostHeart(true, amount, true, 4.0, 8.0, false), model.heart.value)
+        assertEquals(autoBoostLineBefore(true, amount, true, 4.0, 8.0), model.autoBoostLine.value)
+
+        model.startOnDemandPlay("no-value", item)
+        model.currentPlay(play(item, id = "no-value"))
+        testScheduler.runCurrent()
+        assertNull(model.manualTarget.value)
+        assertEquals(autoBoostHeart(true, amount, false, 4.0, 8.0, false), model.heart.value)
     }
 
     @Test fun autoBoostAddsHistoryAfterPaymentAndSkipsAddNothing() = runTest {

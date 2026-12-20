@@ -7,6 +7,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.rainbrook.rainbrook.player.AudioClock
+import org.rainbrook.rainbrook.search.NODE_BASE_URL
 import uniffi.musicindex_ffi.*
 
 data class ManualBoostOutcome(val text: String, val entryId: String?)
@@ -24,7 +25,9 @@ class AutoBoostModel(
     /** The name of the selected station, for the override rows. A boost record never uses it (musicindex ADR 0146). */
     private val stationName: () -> String? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    readFeedTitle: suspend (String) -> String? = { null },
+    private val readFeedTitle: suspend (String, MediumGroup) -> String? = { _, _ -> null },
+    private val readTrackValue: suspend (url: String, playId: String) -> BoostTrackValue? = { _, _ -> null },
+    private val libraryTrack: (feedGuid: String, trackGuid: String) -> LibraryTrack? = { _, _ -> null },
     history: BoostHistoryStorage = object : BoostHistoryStorage {
         override fun read(): List<BoostHistoryEntry> = emptyList()
         override fun write(entries: List<BoostHistoryEntry>) = Unit
@@ -32,9 +35,29 @@ class AutoBoostModel(
     private val retryDelaysMs: List<Long> = listOf(60_000, 600_000),
     private val now: () -> Long = { Instant.now().epochSecond },
 ) {
+    private data class PlayValue(
+        val payload: RelayValuePayload?,
+        val release: BoostOverrideTarget,
+        val releaseName: String,
+    )
+
+    private class PlayRecord(val item: QueueItem) {
+        var read: Job? = null
+        var value: PlayValue? = null
+        var hasMoment = false
+    }
+
+    private val playRecords = mutableMapOf<String, PlayRecord>()
+    private val startedPlayIds = mutableSetOf<String>()
+    private var currentPlay: CurrentPlay? = null
+    private var lastDemandPlayId: String? = null
+    private var resultLine: String? = null
+    private val mutableAutoBoostLine = MutableStateFlow<String?>(null)
+    val autoBoostLine = mutableAutoBoostLine.asStateFlow()
+
     private var playing = PlayingShowSource()
     private var keptShowTitle: String? = null
-    private val songFeedTitles = SongFeedTitles(readFeedTitle, scope)
+    private val songFeedTitles = SongFeedTitles({ readFeedTitle(it, MediumGroup.MUSIC) }, scope)
     private val heartMark = AutoBoostHeartMark()
     private var shownPlayId: String? = null
     var reservedSats = 0L
@@ -70,12 +93,14 @@ class AutoBoostModel(
 
     /** The override rows of the boost sheet, each with the name that the override sheet shows. */
     fun manualOverrideTargets(target: ManualBoostTarget): List<Pair<BoostOverrideTarget, String>> {
-        val decision = boostDecideManual(settings.amountSats, target, pairing)
-        val title = when (target) {
-            is ManualBoostTarget.Station -> target.track.title
-            is ManualBoostTarget.OnDemand -> target.title
+        if (target is ManualBoostTarget.OnDemand) {
+            val value = currentPlay?.let { playRecords[it.playId]?.value } ?: return emptyList()
+            return if (target == manualTarget.value) listOf(value.release to value.releaseName) else emptyList()
         }
-        val album = (target as? ManualBoostTarget.Station)?.track?.album
+        target as ManualBoostTarget.Station
+        val decision = boostDecideManual(settings.amountSats, target, pairing)
+        val title = target.track.title
+        val album = target.track.album
         return listOfNotNull(
             (decision as? BoostDecision.Pay)?.payload?.feedGuid?.let { BoostOverrideTarget.Release(it) to (album ?: title) },
             playing.stationId?.let { BoostOverrideTarget.Station(it) to (stationName() ?: title) },
@@ -207,7 +232,7 @@ class AutoBoostModel(
                 val result = boostResultSummary(newParts)
                 mutableStatus.value = boostRetryText(result)
                 if (entry.kind == BoostEntryKind.AUTO) {
-                    heartMark.record(boostResultFailed(result), null, trigger.running()?.id)
+                    heartMark.record(boostResultFailed(result), null, shownPlayId)
                     refresh()
                 }
                 return boostEntryHasRetryableParts(updated)
@@ -219,7 +244,8 @@ class AutoBoostModel(
         }
     }
 
-    private val mutableHeart = MutableStateFlow(stationHeart(false))
+    private fun emptyHeart() = autoBoostHeart(false, AutoBoostAmount.NotPermitted, null, 0.0, 0.0, reduceMotion)
+    private val mutableHeart = MutableStateFlow(emptyHeart())
     val heart = mutableHeart.asStateFlow()
 
     fun icyText(text: String, track: RelayTrackDisplay?) {
@@ -268,9 +294,12 @@ class AutoBoostModel(
     }
 
     /** The show comes from the source that plays, never from the selected station (musicindex ADR 0146 R-BOOSTSONG-2). */
-    private fun context(action: BoostAction, payload: RelayValuePayload) = BoostContext(action,
-        UUID.randomUUID().toString(), boostShow(playing.liveItemTitle, keptShowTitle, playing.stationName),
-        songFeedTitles.title(payload.feedGuid))
+    private fun context(
+        action: BoostAction,
+        payload: RelayValuePayload,
+        show: BoostShow? = boostShow(playing.liveItemTitle, keptShowTitle, playing.stationName),
+        feedTitle: String? = songFeedTitles.title(payload.feedGuid),
+    ) = BoostContext(action, UUID.randomUUID().toString(), show, feedTitle)
 
     fun sessionEnded() {
         keptShowTitle = null
@@ -289,6 +318,66 @@ class AutoBoostModel(
         playing.stationId?.let { BoostOverrideTarget.Station(it) }, settings.amountSats,
     )
 
+    fun startOnDemandPlay(playId: String, item: QueueItem) {
+        if (!startedPlayIds.add(playId)) return
+        val record = PlayRecord(item)
+        playRecords[playId] = record
+        val release = boostOnDemandTarget(item.feedGuid)
+        if (isPrivateKey(item.feedGuid)) {
+            val track = libraryTrack(item.feedGuid, item.trackGuid)
+            val payload = try {
+                track?.let { privateValuePayload(it, playId) }
+            } catch (_: LibraryBindingException) {
+                null
+            }
+            record.value = PlayValue(payload, release, track?.releaseTitle ?: item.title)
+            refresh()
+            return
+        }
+        record.read = scope.launch {
+            val track = async {
+                boostTrackValueUrl(NODE_BASE_URL, item.feedGuid, item.trackGuid, item.group)
+                    ?.let { readTrackValue(it, playId) }
+            }
+            val feed = async { readFeedTitle(item.feedGuid, item.group) }
+            val title = feed.await()
+            val payload = track.await()?.payload
+            record.value = PlayValue(payload.takeIf { title != null }, release, title ?: item.title)
+            refresh()
+        }
+    }
+
+    fun currentPlay(play: CurrentPlay?) {
+        if (play != null && play.playId != lastDemandPlayId) {
+            resultLine = null
+        }
+        if (play != null) lastDemandPlayId = play.playId
+        currentPlay = play
+        refresh()
+    }
+
+    fun onDemandMoment(moment: PlayMoment) {
+        val record = playRecords[moment.playId] ?: return
+        if (record.hasMoment) return
+        record.hasMoment = true
+        scope.launch {
+            record.read?.join()
+            val value = record.value
+            val amount = onDemandAmount(value)
+            val day = limits.today()
+            val decision = boostDecideOnDemand(settings.isEnabled, amount, value?.payload, paidBlocks.toList(),
+                spendingLimitRecording(limits.limit(day), reservedSats, day), day, moment,
+                settings.minimumPlaySeconds, if (settings.oncePerSongEachDay) songRecord else null)
+            completeAutoBoost(decision, (amount as? AutoBoostAmount.Amount)?.sats ?: settings.amountSats,
+                day, record.item.title, record.item.artist, moment.playId, onDemand = true, feedTitle = value?.releaseName)
+            playRecords.remove(moment.playId)
+            refresh()
+        }
+    }
+
+    private fun onDemandAmount(value: PlayValue?): AutoBoostAmount =
+        boostOverrideAmount(overrides.read(), true, value?.release, null, settings.amountSats)
+
     private fun decide(completed: BoostCompleted, candidateId: String?) {
         // ADR 0047 §The limits: the disabled check comes first, so an override gives no text while auto-boost is off.
         val amount = when (val value = amount(completed.track, completed.inScope)) {
@@ -300,45 +389,66 @@ class AutoBoostModel(
         val decision = boostDecide(settings.isEnabled, amount.sats, completed.track, pairing, paidBlocks.toList(),
             spendingLimitRecording(limits.limit(day), reservedSats, day), day, completed.playedSeconds,
             settings.minimumPlaySeconds, completed.inScope, if (settings.oncePerSongEachDay) songRecord else null)
+        completeAutoBoost(decision, amount.sats, day, completed.track?.title, completed.track?.artist, candidateId)
+    }
+
+    private fun completeAutoBoost(
+        decision: BoostDecision,
+        sats: Long,
+        day: String,
+        title: String?,
+        artist: String?,
+        playId: String?,
+        onDemand: Boolean = false,
+        feedTitle: String? = null,
+    ) {
         newestDecision = decision
         when (decision) {
-            is BoostDecision.Skip -> skipped(decision.reason)
+            is BoostDecision.Skip -> {
+                skipped(decision.reason)
+                if (onDemand && title != null) boostSkipText(decision.reason)?.let { resultLine = "$title. $it" }
+            }
             is BoostDecision.Pay -> {
                 paidBlocks.add(decision.payload.blockGuid)
                 dailySongIdentity(decision.payload)?.let { songRecord.insert(it, day); recordStore.write(songRecord) }
-                reservedSats += amount.sats
-                logger("Boost started: ${amount.sats} sats, ${decision.parts.size} parts")
-                val playId = candidateId
+                reservedSats += sats
+                logger("Boost started: $sats sats, ${decision.parts.size} parts")
                 val sender = BoostSender(settings.message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
-                val context = context(BoostAction.AUTO, decision.payload)
+                val context = if (onDemand) {
+                    context(BoostAction.AUTO, decision.payload, show = null, feedTitle = feedTitle)
+                } else context(BoostAction.AUTO, decision.payload)
                 scope.launch {
                     val paidParts = try {
                         val uri = walletText()
                         if (uri == null) {
-                            mutableStatus.value = boostNoWalletText()
-                            heartMark.record(true, playId, trigger.running()?.id)
+                            val text = boostNoWalletText()
+                            mutableStatus.value = text
+                            if (onDemand) resultLine = "$title. $text"
+                            heartMark.record(true, playId, currentHeartPlayId())
                             logger("Boost not paid: no wallet")
                             null
                         } else {
                             mutablePulseCount.value += 1
-                            val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amount.sats, sender, context), uri)
+                            val parts = pay(BoostPayer.pay(decision.parts, decision.payload, sats, sender, context), uri)
                             val result = boostResultSummary(parts)
                             // ADR 0047 §The limits: the lib gives the paid and unknown sats, rounded up.
                             boostSpentSats(result).takeIf { it > 0 }?.let { limits.record(it) }
                             mutableStatus.value = boostStatusText(result)
-                            heartMark.record(boostResultFailed(result), playId, trigger.running()?.id)
+                            if (onDemand && title != null) {
+                                resultLine = autoBoostLineAfter(title, sats, decision.payload.destinations.mapNotNull { it.name }, result)
+                            }
+                            heartMark.record(boostResultFailed(result), playId, currentHeartPlayId())
                             logger("Boost done: ${result.paidParts} paid, ${result.unknownParts} unknown, ${result.totalParts} total parts")
                             val addresses = parts.filter { it.kind == BoostPartKind.LIGHTNING_ADDRESS }
                             logger("Boost lightning address paths: ${addresses.count { it.path == BoostPaymentPath.KEYSEND }} keysend, ${addresses.count { it.path == BoostPaymentPath.INVOICE }} invoice")
                             parts
                         }
                     } finally {
-                        reservedSats -= amount.sats
+                        reservedSats -= sats
                         refresh()
                     }
-                    val track = completed.track
-                    if (track != null && paidParts != null) {
-                        addHistoryEntry(BoostEntryKind.AUTO, track.title, track.artist, amount.sats, sender.message, paidParts)
+                    if (title != null && paidParts != null) {
+                        addHistoryEntry(BoostEntryKind.AUTO, title, artist, sats, sender.message, paidParts)
                     }
                 }
             }
@@ -350,21 +460,49 @@ class AutoBoostModel(
         if (settings.isEnabled) boostSkipText(reason)?.let { mutableStatus.value = it }
     }
 
-    fun stationHeart(reduceMotion: Boolean): AutoBoostHeart {
-        val running = trigger.running() ?: return autoBoostHeart(false, AutoBoostAmount.NotPermitted, null, 0.0, 0.0, reduceMotion)
-        return autoBoostHeart(settings.isEnabled, amount(running.track, running.inScope),
-            running.track?.let { pairing.payload(it) != null } ?: false,
-            boostRunningPlayedSeconds(running, clock.seconds()), settings.minimumPlaySeconds.toDouble(), reduceMotion)
-    }
+    private fun currentHeartPlayId(): String? = currentPlay?.playId ?: trigger.running()?.id
 
     fun refresh() {
-        mutableManualTarget.value = currentTrack?.takeIf { pairing.manualPayload(it, currentValueEnded) != null }
-            ?.let { ManualBoostTarget.Station(it) }
-        val id = trigger.running()?.id
-        if (id != null && id != shownPlayId) heartMark.playStarted(id)
+        val play = currentPlay
+        val record = play?.let { playRecords[it.playId] }
+        val value = record?.value
+        val running = trigger.running()
+        val enabled: Boolean
+        val amount: AutoBoostAmount
+        val hasValue: Boolean?
+        val playedSeconds: Double
+        val thresholdSeconds: Double
+        if (play != null) {
+            enabled = settings.isEnabled
+            amount = onDemandAmount(value)
+            hasValue = value?.let { it.payload != null }
+            playedSeconds = play.playedSeconds
+            thresholdSeconds = boostThresholdSeconds(play.durationSeconds, settings.minimumPlaySeconds)
+            mutableManualTarget.value = record?.value?.payload?.let {
+                ManualBoostTarget.OnDemand(record.item.title, record.item.artist.orEmpty(), it)
+            }
+        } else {
+            enabled = running != null && settings.isEnabled
+            amount = running?.let { amount(it.track, it.inScope) } ?: AutoBoostAmount.NotPermitted
+            hasValue = running?.let { it.track?.let(pairing::payload) != null }
+            playedSeconds = running?.let { boostRunningPlayedSeconds(it, clock.seconds()) } ?: 0.0
+            thresholdSeconds = settings.minimumPlaySeconds.toDouble()
+            mutableManualTarget.value = currentTrack?.takeIf { pairing.manualPayload(it, currentValueEnded) != null }
+                ?.let { ManualBoostTarget.Station(it) }
+        }
+        val id = currentHeartPlayId()
+        if (id != null && id != shownPlayId) {
+            heartMark.playStarted(id)
+            if (play == null) resultLine = null
+        }
         shownPlayId = id
         mutableMark.value = heartMark.isShown()
-        mutableHeart.value = stationHeart(reduceMotion)
+        val hasPlay = play != null || running != null
+        mutableHeart.value = if (hasPlay) {
+            autoBoostHeart(enabled, amount, hasValue, playedSeconds, thresholdSeconds, reduceMotion)
+        } else emptyHeart()
+        val before = if (hasPlay) autoBoostLineBefore(enabled, amount, hasValue, playedSeconds, thresholdSeconds) else null
+        mutableAutoBoostLine.value = if (play == null && running != null) before else resultLine ?: before
     }
     fun setReduceMotion(value: Boolean) { reduceMotion = value; refresh() }
 }

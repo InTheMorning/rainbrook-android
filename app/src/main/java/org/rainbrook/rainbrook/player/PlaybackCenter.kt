@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
@@ -13,8 +14,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import org.rainbrook.rainbrook.library.AtomicFiles
 import org.rainbrook.rainbrook.page.readFeedTitle
+import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.*
@@ -29,6 +32,7 @@ object PlaybackCenter {
         private set
     lateinit var autoBoost: AutoBoostModel
         private set
+    var libraryTracks: () -> List<LibraryTrack> = { emptyList() }
     private val serial = Executors.newSingleThreadExecutor()
     private val queueState = MutableStateFlow(QueueView(emptyList(), null, null, emptyList(), emptyList(), null, null, 0.0))
     val queue = queueState.asStateFlow()
@@ -58,6 +62,10 @@ object PlaybackCenter {
             walletText = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallet.read().uri } },
             pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name },
             readFeedTitle = feedTitleReader(),
+            readTrackValue = ::readTrackValue,
+            libraryTrack = { feedGuid, trackGuid ->
+                libraryTracks().firstOrNull { it.feedGuid == feedGuid && it.trackGuid == trackGuid }
+            },
             history = BoostHistoryStore(context.applicationContext.noBackupFilesDir))
         settings = QueueSettingsStore(context.applicationContext)
         lastSource = lastSourceRead(read("last-source.json"))
@@ -112,11 +120,20 @@ object PlaybackCenter {
     }
 
     /** Reads the index feed title of a song feed through the release page model (musicindex ADR 0146). */
-    private fun feedTitleReader(): suspend (String) -> String? {
+    private fun feedTitleReader(): suspend (String, MediumGroup) -> String? {
         val http = listHttp(HttpUrlConnectionTransport())
         val scope = CoroutineScope(SupervisorJob())
         val events = Dispatchers.Default.limitedParallelism(1)
-        return { guid -> readFeedTitle(guid, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO) }
+        return { guid, group -> readFeedTitle(guid, group, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO) }
+    }
+
+    private suspend fun readTrackValue(url: String, playId: String): BoostTrackValue? = withContext(Dispatchers.IO) {
+        val answer = try {
+            HttpUrlConnectionTransport().get(url, "application/json", 30.0, Abort())
+        } catch (_: IOException) {
+            return@withContext null
+        }
+        if (answer.status == 200) boostReadTrackValue(answer.body, playId) else null
     }
 
     private fun read(name: String): ByteArray? = runCatching { files.read(name) }.getOrNull()

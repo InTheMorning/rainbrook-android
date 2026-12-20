@@ -103,6 +103,7 @@ fun AppFrame(
     onLiveRow: (LiveTabRow) -> Unit,
     onMainAction: () -> Unit,
     onPlayQueue: (PageQueue) -> Unit,
+    onLibraryContent: (LibraryContent) -> Unit,
 ) {
     var library by rememberSaveable(stateSaver = librarySaver) { mutableStateOf(LibraryState()) }
     var nav by rememberSaveable(stateSaver = navSaver) { mutableStateOf(NavState()) }
@@ -147,6 +148,7 @@ fun AppFrame(
     } })
     val liveModel = org.rainbrook.rainbrook.live.LiveModel.shared
     DisposableEffect(liveModel, libraryContent, searchModel, savedFilter) {
+        onLibraryContent(libraryContent)
         val observation = liveModel.observe(libraryContent.views, StationsModel.shared.views, searchModel.options, savedFilter.text)
         onDispose { observation.cancel() }
     }

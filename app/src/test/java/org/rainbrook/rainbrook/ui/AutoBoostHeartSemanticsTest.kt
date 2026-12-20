@@ -22,31 +22,27 @@ import uniffi.musicindex_ffi.AutoBoostHeart
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AutoBoostHeartSemanticsTest {
-    @Test fun stationHeartHasBoostLabelAndValue() {
-        checkHeart("Auto-boost 100 sats at 1:00", stationSource = true,
+    @Test fun heartHasBoostLabelAndValue() {
+        checkHeart("Auto-boost 100 sats at 1:00",
             expectedValue = "Auto-boost 100 sats at 1:00")
     }
 
     @Test fun heartWithoutValueHasOnlyBoostLabel() {
-        checkHeart(null, stationSource = true, expectedValue = null)
-    }
-
-    @Test fun nonStationHeartHasOnlyBoostLabel() {
-        checkHeart("Auto-boost 100 sats at 1:00", stationSource = false, expectedValue = null)
+        checkHeart(null, expectedValue = null)
     }
 
     @Test fun failedHeartAddsStatusToTalkBackValue() {
-        checkHeart("Auto-boost", true, "Auto-boost Payment failed", "Payment failed")
+        checkHeart("Auto-boost", "Auto-boost Payment failed", "Payment failed")
     }
 
-    private fun checkHeart(value: String?, stationSource: Boolean, expectedValue: String?, status: String? = null) {
+    private fun checkHeart(value: String?, expectedValue: String?, status: String? = null) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         try {
             activity.setContent {
                 MaterialTheme {
                     AutoBoostHeartView(AutoBoostHeart(1.0, 100L, value), walletConnected = true,
-                        stationSource = stationSource, status = status, marked = status != null)
+                        status = status, marked = status != null)
                 }
             }
             val root = activity.window.decorView

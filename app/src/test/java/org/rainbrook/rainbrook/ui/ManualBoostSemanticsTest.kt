@@ -30,7 +30,7 @@ class ManualBoostSemanticsTest {
         for (wallet in listOf(false, true)) for (target in listOf(false, true)) {
             withContent({
                 Column {
-                    AutoBoostHeartView(AutoBoostHeart(0.0, null, "Auto-boost"), wallet, true, hasManualTarget = target)
+                    AutoBoostHeartView(AutoBoostHeart(0.0, null, "Auto-boost"), wallet, hasManualTarget = target)
                     MiniBoostButton(wallet && target) {}
                 }
             }) { nodes ->

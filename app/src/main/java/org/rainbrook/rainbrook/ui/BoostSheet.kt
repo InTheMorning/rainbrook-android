@@ -71,6 +71,7 @@ fun BoostSheet(
     onSend: () -> Unit,
 ) {
     val settingsState by settings.state.collectAsState()
+    val autoBoostLine by model.autoBoostLine.collectAsState()
     val history by model.history.collectAsState()
     val retrying by model.retrying.collectAsState()
     val preview = model.manualPreview(state.payTarget, state.amount ?: 0)
@@ -100,6 +101,7 @@ fun BoostSheet(
                 }
             }
             Text(stringResource(R.string.auto_boost), style = MaterialTheme.typography.titleMedium)
+            autoBoostLine?.let { Text(it, Modifier.politeLiveRegion()) }
             for ((target, name) in state.overrideTargets) {
                 val choice = settingsState.overrides.firstOrNull { it.target == target }
                 TextButton(onClick = { settings.openOverride(target, name) }) {

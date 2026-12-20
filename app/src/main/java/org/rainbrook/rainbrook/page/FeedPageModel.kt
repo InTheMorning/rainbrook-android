@@ -61,6 +61,7 @@ class FeedPageModel(
  */
 suspend fun readFeedTitle(
     feedGuid: String,
+    group: MediumGroup,
     http: ListHttp,
     clock: () -> Long,
     scope: CoroutineScope,
@@ -68,7 +69,8 @@ suspend fun readFeedTitle(
     io: CoroutineDispatcher,
     timeoutMs: Long = 30_000,
 ): String? {
-    val model = FeedPageModel(FeedPageKind.RELEASE, feedGuid, http, MutableStateFlow(null), clock, scope, events, io)
+    val open = FeedPageEvent.Open(FeedPageKind.RELEASE, feedGuid, null, group)
+    val model = FeedPageModel(open, http, MutableStateFlow(null), clock, scope, events, io)
     return try {
         withTimeoutOrNull(timeoutMs) {
             model.views.first { it.state is ListState.Failed || it.header != null }.header?.title

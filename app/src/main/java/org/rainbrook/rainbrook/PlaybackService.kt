@@ -112,8 +112,7 @@ class PlaybackService : MediaSessionService() {
         tick = {
             if (engine.currentMediaItem?.mediaId?.startsWith("queue:") == true) {
                 demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
-            }
-            boost.refresh()
+            } else boost.refresh()
             armBoostWait()
         },
     )
@@ -267,9 +266,14 @@ class PlaybackService : MediaSessionService() {
             val nextId = mediaItem?.mediaId?.takeIf { it.startsWith("queue:") }
             if (nextId != null) boost.selectedTrack(null, false)
             if (nextId != loadedQueueId) {
-                demand(OnDemandEvent.Leave(false))
                 loadedQueueId = nextId
-                if (engine.isPlaying) startDemand()
+                if (nextId == null) {
+                    demand(OnDemandEvent.Pause)
+                } else {
+                    val current = PlaybackCenter.plays.view().current
+                    if (current != null && nextId != "queue:" + current.itemId) demand(OnDemandEvent.Leave(false))
+                    if (engine.isPlaying) startDemand()
+                }
             }
             boost.playingSource(playingShowSource(mediaItem))
             PlaybackCenter.log("New item: ${mediaItem?.mediaId.orEmpty()}")
@@ -391,7 +395,9 @@ class PlaybackService : MediaSessionService() {
         boost.refresh()
         armBoostWait()
         if (isPlaying) startDemand() else {
-            if (loadedQueueId != null) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
+            if (engine.currentMediaItem?.mediaId?.startsWith("queue:") == true) {
+                demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
+            }
             demand(OnDemandEvent.Pause)
             saveResume()
         }
@@ -456,7 +462,10 @@ class PlaybackService : MediaSessionService() {
 
     private fun demand(event: OnDemandEvent) {
         val result = PlaybackCenter.plays.update(event)
+        val current = PlaybackCenter.plays.view().current
+        boost.currentPlay(current?.takeIf { engine.currentMediaItem?.mediaId == "queue:" + it.itemId })
         if (result is OnDemandResult.Left) {
+            boost.onDemandMoment(result.moment)
             PlaybackCenter.log(String.format(Locale.US, "Play end: played %.1f s of %.1f s",
                 result.moment.playedSeconds, result.moment.durationSeconds ?: 0.0))
         }
@@ -468,6 +477,7 @@ class PlaybackService : MediaSessionService() {
         demand(OnDemandEvent.Start(item.id, UUID.randomUUID().toString(),
             engine.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0) ?: item.durationSeconds,
             engine.currentPosition / 1000.0))
+        PlaybackCenter.plays.view().current?.let { boost.startOnDemandPlay(it.playId, item) }
     }
 
     private fun nextQueue() {
@@ -494,7 +504,7 @@ class PlaybackService : MediaSessionService() {
             QueueResult.Restart -> engine.seekTo(0)
             QueueResult.PlayStation -> {
                 saveResume()
-                demand(OnDemandEvent.Leave(false))
+                demand(OnDemandEvent.Pause)
                 playStation()
             }
             QueueResult.EndOfQueue -> {
@@ -1009,7 +1019,8 @@ class PlaybackService : MediaSessionService() {
         playTick.playingChanged(false)
         playTick.stop()
         saveResume()
-        demand(OnDemandEvent.Leave(false))
+        demand(OnDemandEvent.Pause)
+        boost.currentPlay(null)
         boost.clock.playing(false)
         engine.removeListener(listener)
         stopRelay()

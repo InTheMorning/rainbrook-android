@@ -22,12 +22,15 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.relay.ShownTrack
 import org.rainbrook.rainbrook.ui.AppFrame
 import org.rainbrook.rainbrook.ui.RainbrookTheme
 
 /** The activity controls the player of [PlaybackService] through a Media3 controller. */
 class MainActivity : ComponentActivity() {
+    private var libraryContent: LibraryContent? = null
+    private val libraryTracks: () -> List<LibraryTrack> = { libraryContent?.views?.value?.allTracks.orEmpty() }
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var state: PlaybackState by mutableStateOf(PlaybackState.Stopped)
@@ -63,6 +66,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PlaybackCenter.initialize(this)
+        PlaybackCenter.libraryTracks = libraryTracks
         StationsModel.initialize(this)
         org.rainbrook.rainbrook.live.LiveModel.initialize(this)
         station = StationsModel.shared.selected?.name.orEmpty()
@@ -89,9 +93,16 @@ class MainActivity : ComponentActivity() {
                     onLiveRow = ::playLiveRow,
                     onMainAction = ::onMainAction,
                     onPlayQueue = ::playQueue,
+                    onLibraryContent = { libraryContent = it },
                 )
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (PlaybackCenter.libraryTracks === libraryTracks) PlaybackCenter.libraryTracks = { emptyList() }
+        libraryContent = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
