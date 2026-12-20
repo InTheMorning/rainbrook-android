@@ -32,9 +32,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.navigation.NavState
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.wallet.WalletModel
 import java.text.NumberFormat
+
+/**
+ * A boost control is active with no wallet, and then opens the wallet screen. With a wallet, it is active only with a
+ * manual target, and opens the boost sheet (operator request of 2026-12-20, task boost-wallet-001).
+ */
+internal fun boostTapActive(walletConnected: Boolean, hasManualTarget: Boolean) = !walletConnected || hasManualTarget
+
+/** The navigation after a boost tap. With no wallet, the wallet screen opens. With a wallet, [openSheet] opens the sheet. */
+internal fun NavState.afterBoostTap(walletConnected: Boolean, openSheet: () -> Unit): NavState =
+    if (!walletConnected) openWallet() else { openSheet(); this }
 
 @Composable
 fun AutoBoostHeart(onBoost: () -> Unit = {}) {
@@ -86,11 +97,13 @@ fun AutoBoostHeartView(
     val color = if (!walletConnected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
     val background = MaterialTheme.colorScheme.surface
     val fill = heart.fill.toFloat()
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = walletConnected && hasManualTarget, role = Role.Button, onClick = onBoost).clearAndSetSemantics {
+    val active = boostTapActive(walletConnected, hasManualTarget)
+    val setUp = stringResource(R.string.boost_set_up_wallet).takeIf { !walletConnected }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = active, role = Role.Button, onClick = onBoost).clearAndSetSemantics {
         contentDescription = label
         role = Role.Button
-        if (walletConnected && hasManualTarget) onClick { onBoost(); true } else disabled()
-        listOfNotNull(heart.accessibilityValue, status).joinToString(" ")
+        if (active) onClick { onBoost(); true } else disabled()
+        listOfNotNull(heart.accessibilityValue, status, setUp).joinToString(" ")
             .takeIf { it.isNotEmpty() }?.let { stateDescription = it }
     }) {
         Canvas(Modifier.size(48.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }) {

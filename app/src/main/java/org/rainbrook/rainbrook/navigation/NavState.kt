@@ -74,6 +74,15 @@ data class NavState(
 
     fun push(page: Page) = copy(stacks = stacks + (selected to (stacks.getValue(selected) + page)))
     fun openPlayer() = copy(playerOpen = true)
+    /**
+     * Opens the wallet screen in Settings, at the place where the Settings root opens it. A boost tap with no
+     * wallet uses it (operator request of 2026-12-20, task boost-wallet-001).
+     */
+    fun openWallet(): NavState {
+        val stack = stacks.getValue(Destination.Settings)
+        val settings = if (stack.last() == Page.Wallet) stack else stack + Page.Wallet
+        return copy(selected = Destination.Settings, stacks = stacks + (Destination.Settings to settings), playerOpen = false)
+    }
     fun closePlayer() = copy(playerOpen = false)
     fun back(): NavResult = when {
         playerOpen -> NavResult(closePlayer())

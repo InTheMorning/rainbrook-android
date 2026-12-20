@@ -134,10 +134,12 @@ fun AppFrame(
     val manualTarget by PlaybackCenter.autoBoost.manualTarget.collectAsState()
     val manualSheet: ManualBoostSheetModel = viewModel()
     val openBoost: () -> Unit = {
-        manualTarget?.takeIf { walletState.summary != null }?.let {
-            boosts.openBoosts()
-            manualSheet.open(it, boosts.state.value.amountSats.text, PlaybackCenter.autoBoost.manualOverrideTargets(it),
-                PlaybackCenter.autoBoost.pinnedManualTarget(it))
+        nav = nav.afterBoostTap(walletState.summary != null) {
+            manualTarget?.let {
+                boosts.openBoosts()
+                manualSheet.open(it, boosts.state.value.amountSats.text, PlaybackCenter.autoBoost.manualOverrideTargets(it),
+                    PlaybackCenter.autoBoost.pinnedManualTarget(it))
+            }
         }
     }
     val savedFilter = remember(context) { SavedFilterStore.create(context) }
@@ -322,7 +324,7 @@ fun AppFrame(
                                 NavDisplay(entries = entries, onBack = onBack, modifier = Modifier.fillMaxSize())
                                 undoPill(Modifier.align(Alignment.BottomCenter))
                             }
-                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, mainAction, stationSource, walletState.summary != null && manualTarget != null, openBoost)
+                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, mainAction, stationSource, walletState.summary != null, manualTarget != null, openBoost)
                         }
                     }
                     Layer.Player -> Box(Modifier.fillMaxSize()) {

@@ -46,6 +46,17 @@ class NavStateTest {
         assertEquals(state.stacks.getValue(Destination.Live) + state.stacks.getValue(Destination.Search), state.visibleEntries())
     }
 
+    @Test fun openWalletClosesThePlayerAndPushesTheWalletOneTimeOnTheSettingsStack() {
+        val start = NavState().select(Destination.Settings).state.push(Page.Diagnostics)
+            .select(Destination.Library).state.openPlayer()
+        val opened = start.openWallet()
+        assertEquals(Destination.Settings, opened.selected)
+        assertEquals(false, opened.playerOpen)
+        assertEquals(listOf(Page.Root(Destination.Settings), Page.Diagnostics, Page.Wallet), opened.stacks.getValue(Destination.Settings))
+        assertEquals(start.stacks - Destination.Settings, opened.stacks - Destination.Settings)
+        assertEquals(opened, opened.openPlayer().openWallet())
+    }
+
     @Test fun reselectClosesPagesThenScrollsToTop() {
         Destination.entries.forEach { destination ->
             val first = if (destination == Destination.Settings) Page.Diagnostics else Page.Release("f", "Release")

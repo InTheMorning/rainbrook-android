@@ -26,18 +26,22 @@ import uniffi.musicindex_ffi.*
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ManualBoostSemanticsTest {
-    @Test fun buttonsRequireWalletAndManualTarget() {
+    // With no wallet, the buttons are active and open the wallet screen. With a wallet and no manual target, they are
+    // not active (operator request of 2026-12-20, task boost-wallet-001).
+    @Test fun buttonsAreActiveWithNoWalletOrWithAManualTarget() {
         for (wallet in listOf(false, true)) for (target in listOf(false, true)) {
             withContent({
                 Column {
                     AutoBoostHeartView(AutoBoostHeart(0.0, null, "Auto-boost"), wallet, hasManualTarget = target)
-                    MiniBoostButton(wallet && target) {}
+                    MiniBoostButton(wallet, target) {}
                 }
             }) { nodes ->
                 val buttons = nodes().filter { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Boost") }
                 assertEquals(2, buttons.size)
                 buttons.forEach {
-                    assertEquals(!(wallet && target), it.config.contains(SemanticsProperties.Disabled))
+                    assertEquals(wallet && !target, it.config.contains(SemanticsProperties.Disabled))
+                    assertEquals(!wallet, it.config.getOrNull(SemanticsProperties.StateDescription).orEmpty()
+                        .endsWith("Set up a wallet to boost"))
                     assertTrue(it.config.contains(SemanticsActions.OnClick))
                     // The emulator walk heard "Boost. Boost." The button reads its name one time.
                     assertTrue(it.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())

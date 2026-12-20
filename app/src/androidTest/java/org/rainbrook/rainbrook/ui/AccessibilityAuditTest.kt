@@ -140,13 +140,13 @@ class AccessibilityAuditTest {
         }
     }
 
-    /** The cases of ManualBoostSemanticsTest.buttonsRequireWalletAndManualTarget. */
+    /** The cases of ManualBoostSemanticsTest.buttonsAreActiveWithNoWalletOrWithAManualTarget. */
     @Test fun boostButtons() {
         var pair by mutableStateOf(false to false)
         content {
             Column {
                 AutoBoostHeartView(AutoBoostHeart(0.0, null, "Auto-boost"), pair.first, true, hasManualTarget = pair.second)
-                MiniBoostButton(pair.first && pair.second) {}
+                MiniBoostButton(pair.first, pair.second) {}
             }
         }
         for (wallet in listOf(false, true)) for (target in listOf(false, true)) {

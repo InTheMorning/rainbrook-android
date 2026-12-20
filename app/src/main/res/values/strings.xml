@@ -195,6 +195,7 @@
     <string name="boost_on">On</string>
     <string name="boost_off">Off</string>
     <string name="boost_wallet_notice">Boosts need a wallet.</string>
+    <string name="boost_set_up_wallet">Set up a wallet to boost</string>
     <string name="connect_a_wallet">Connect a Wallet</string>
     <string name="each_boost">Each boost</string>
     <string name="boost_amount">Boost amount</string>

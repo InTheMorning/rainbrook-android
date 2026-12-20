@@ -67,6 +67,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   The heart and the mini player **Boost** button open the station boost sheet with a wallet and a manual target.
   The sheet keeps its target and shows the payment result (Rainbrook ADR 0048 items 2 and 52 to 56).
+  With no wallet, the two controls are gray, and a tap opens the wallet screen of Settings. With a wallet and no
+  manual target, they are gray and not active (operator choice in `docs/tasks/boost-wallet-task-001.md`).
   A manual boost counts against the daily limit, but the limit does not stop it (Rainbrook ADR 0047 §The limits).
   The unit tests read `song-record-cases.json` and `live-value-cases.json` from the same binding revision.
 

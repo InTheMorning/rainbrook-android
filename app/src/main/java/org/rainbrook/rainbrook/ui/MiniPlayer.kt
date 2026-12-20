@@ -16,6 +16,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +41,7 @@ fun MainControl(state: PlayerScreenView, onMainAction: () -> Unit) {
 }
 
 @Composable
-fun MiniPlayer(station: String, state: PlayerScreenView, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true, boostEnabled: Boolean = false, onBoost: () -> Unit = {}) {
+fun MiniPlayer(station: String, state: PlayerScreenView, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true, walletConnected: Boolean = false, hasManualTarget: Boolean = false, onBoost: () -> Unit = {}) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -53,7 +55,7 @@ fun MiniPlayer(station: String, state: PlayerScreenView, track: ShownTrack?, onO
                     track?.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
-            MiniBoostButton(boostEnabled, onBoost)
+            MiniBoostButton(walletConnected, hasManualTarget, onBoost)
             MainControl(state, onMainAction)
         }
     }
@@ -73,10 +75,15 @@ fun controlIcon(control: MainControl): Int = when (control) {
 }
 
 @Composable
-fun MiniBoostButton(enabled: Boolean, onBoost: () -> Unit) {
+fun MiniBoostButton(walletConnected: Boolean, hasManualTarget: Boolean, onBoost: () -> Unit) {
     val label = stringResource(R.string.boost)
-    TextButton(onClick = onBoost, enabled = enabled, modifier = Modifier.semantics { contentDescription = label }) {
+    val setUp = stringResource(R.string.boost_set_up_wallet)
+    TextButton(onClick = onBoost, enabled = boostTapActive(walletConnected, hasManualTarget), modifier = Modifier.semantics {
+        contentDescription = label
+        if (!walletConnected) stateDescription = setUp
+    }) {
         // The button has the name, so TalkBack does not read the text a second time.
-        Text(label, Modifier.clearAndSetSemantics {})
+        // With no wallet, the button is active but gray, as the heart.
+        Text(label, Modifier.clearAndSetSemantics {}, color = if (walletConnected) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
