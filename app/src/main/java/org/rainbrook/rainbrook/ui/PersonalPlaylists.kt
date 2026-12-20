@@ -102,11 +102,12 @@ fun PlaylistPicker(library: LibraryContent, onPage: (Page) -> Unit) {
 
 @Composable
 fun PersonalPlaylistRow(playlist: PersonalPlaylist, onClick: () -> Unit) {
+    val artwork = remember(playlist) { EntityArtworkInput.personalPlaylist(playlist).resolve() }
+    val color = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     ListItem(modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
-            TrackArtwork(playlist.entries.firstOrNull()?.track?.artworkUrl?.let { Cover(it, keyCoverSource(playlist.entries.firstOrNull()?.track?.feedGuid)) },
-                CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
-                MarkPlaceholder(EntityColors.color(RowDotColor.PLAYLIST, androidx.compose.foundation.isSystemInDarkTheme()))
+            EntityArtworkView(artwork, 48.dp, MaterialTheme.shapes.small, color) {
+                MarkPlaceholder(color)
             }
         }, supportingContent = {
             Column {
@@ -168,8 +169,14 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, entries.size.toUInt(), downloads)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
-    val first = entries.firstOrNull()?.track
-    val cover = first?.artworkUrl?.let { Cover(it, keyCoverSource(first.feedGuid)) }
+    val artwork = remember(playlist) {
+        playlist?.let { EntityArtworkInput.personalPlaylist(it).resolve() } ?: EntityCoverArt.Placeholder
+    }
+    val cover = when (artwork) {
+        is EntityCoverArt.Image -> artwork.cover
+        is EntityCoverArt.Mosaic -> artwork.cells.firstOrNull()
+        EntityCoverArt.Placeholder -> null
+    }
     val selection = rememberPageSelection(page.id)
     val selectable = entries.map { it.id }.toSet()
     val selected = entries.filter { it.id in selection.value.selected }
@@ -191,7 +198,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
         },
         header = { titlePlaced ->
             PageHeaderContent(titlePlaced,
-                artwork = { PageHeaderArtwork(cover, placeholder) },
+                artwork = { PageHeaderArtwork(artwork, placeholder) },
                 title = title,
                 metadata = PageDates.metadataText(playlistMetadataLine(null)),
                 play = actions.play,

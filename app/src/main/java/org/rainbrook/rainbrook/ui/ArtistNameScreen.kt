@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.EntityArtworkInput
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.ArtistNamePageModel
@@ -46,6 +47,9 @@ fun ArtistNameScreen(
     // The node gives no release count. The page knows the count only after the last page of the list.
     val count = view.rows.size.toLong().takeIf { !view.hasMore && view.state == ListState.Idle }
     val metadata = PageDates.metadataText(artistMetadataLine(count))
+    val artwork = remember(view.rows) {
+        EntityArtworkInput.namedArtist(view.rows.map { it.imageUrl }).resolve()
+    }
     fun withItems(use: (List<FeedPageItem>) -> Unit) {
         if (reading) return
         reading = true
@@ -61,7 +65,7 @@ fun ArtistNameScreen(
         },
         header = { titlePlaced ->
             PageHeaderContent(titlePlaced,
-                artwork = { PageHeaderArtwork(null, EntityColors.color(RowDotColor.ARTIST, isSystemInDarkTheme()), circle = true) },
+                artwork = { PageHeaderArtwork(artwork, EntityColors.color(RowDotColor.ARTIST, isSystemInDarkTheme()), circle = true) },
                 title = page.name,
                 metadata = metadata,
                 play = if (canPlay) actions.play else PagePlay.NOT_AVAILABLE,

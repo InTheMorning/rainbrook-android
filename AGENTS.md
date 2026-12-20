@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `c6a4f62e050ae2f11887a17bf1c6038d63f83f95`.
+  The binding is at musicindex-lib `14cc4a21853c0976fbe5f1cb79e0393777cb9edb`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -139,6 +139,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   covers through it. It has a memory cache and a disk cache in `cacheDir/covers`.
 - Each `Cover` has its source: index, private feed or relay. An unknown source is a private feed.
   `coverAddress` is the one function that selects the address of a cover.
+  An artist page, a name-only artist page, a Library artist row and tile, and a personal playlist page and row show
+  the art of `entityArtwork` of the binding through `EntityArtworkInput`: the own image, a mosaic of four release
+  covers, or the placeholder (musicindex ADR 0021 R-ART-3 item 2 and ADR 0040).
 - The app icon is the iPhone icon, concept A, "Rainfall", as an adaptive icon (ADR 0001 §What This Record Leaves Open).
 - ADR 0013 gives the navigation of design B: the destinations **Live**, **Library**, **Settings** and **Search**,
   the mini player, the player screen and the back behavior. Each destination has its own saved stack. Diagnostics

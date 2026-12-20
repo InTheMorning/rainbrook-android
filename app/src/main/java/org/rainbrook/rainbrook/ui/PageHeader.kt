@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverUse
+import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.library.LibraryContent
 import uniffi.musicindex_ffi.LibraryItemState
 import org.rainbrook.rainbrook.page.pageBarTitle
@@ -370,9 +371,15 @@ internal fun LazyListScope.pageFooter(date: String?, total: String?) {
 /** The artwork of a page header, centered. An artist page has a circular image (R-PAGEHEADER-2 item 1.1). */
 @Composable
 internal fun PageHeaderArtwork(cover: Cover?, placeholder: Color, circle: Boolean = false) {
+    PageHeaderArtwork(cover?.let { EntityCoverArt.Image(it) } ?: EntityCoverArt.Placeholder, placeholder, circle)
+}
+
+@Composable
+internal fun PageHeaderArtwork(artwork: EntityCoverArt, placeholder: Color, circle: Boolean = false) {
     val edge = 200.dp
-    TrackArtwork(cover, CoverUse.Page, size = edge,
-        shape = if (circle) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(edge * .06f)) {
+    EntityArtworkView(artwork, edge,
+        shape = if (circle) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(edge * .06f),
+        color = placeholder) {
         MarkPlaceholder(placeholder)
     }
 }

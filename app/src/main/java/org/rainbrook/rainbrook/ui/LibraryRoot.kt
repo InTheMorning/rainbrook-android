@@ -36,6 +36,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.EntityArtworkInput
+import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryShow
@@ -46,6 +48,7 @@ import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.filterRows
 import org.rainbrook.rainbrook.library.listIndex
 import uniffi.musicindex_ffi.LibraryArtistRoute
+import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.FollowKind
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -74,6 +77,9 @@ fun LibraryRoot(
 ) {
     val view by content.views.collectAsState()
     val rows = view.lists
+    val releasesById = if (state.segment == LibrarySegment.Artists) remember(view.releases) {
+        view.releases.filter { it.group == MediumGroup.MUSIC }.associateBy { it.feedGuid }
+    } else emptyMap()
     val downloadRevision = content.downloads?.revision?.collectAsState()?.value
     val releases = remember(view, content, state.show, state.segment, downloadRevision) {
         if (state.segment == LibrarySegment.Releases) state.show.filterRows(rows.releases,
@@ -232,13 +238,15 @@ fun LibraryRoot(
                 }
                 LibrarySegment.Artists -> {
                     entries(rows.artists, { it.id }, { it.title }, { row ->
-                        EntityRow(row.title, null, false, row.artworkUrl, row.linkState?.let { uniffi.musicindex_ffi.RowDotColor.ARTIST to row.hollow }, row.typeWord, null, linkState = row.linkState) {
+                        val artwork = remember(row, releasesById) { EntityArtworkInput.libraryArtist(row, releasesById).resolve() }
+                        EntityRow(row.title, null, false, null, row.linkState?.let { RowDotColor.ARTIST to row.hollow },
+                            row.typeWord, null, linkState = row.linkState, artwork = artwork) {
                             openArtist(row.route, onPage)
                         }
                     }, { row ->
-                        LibraryTile(row.title, null, row.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, org.rainbrook.rainbrook.cover.CoverSource.Index) },
-                            row.linkState?.let { uniffi.musicindex_ffi.RowDotColor.ARTIST }, row.hollow, row.typeWord,
-                            { openArtist(row.route, onPage) }, linkState = row.linkState)
+                        val artwork = remember(row, releasesById) { EntityArtworkInput.libraryArtist(row, releasesById).resolve() }
+                        LibraryTile(row.title, null, null, row.linkState?.let { RowDotColor.ARTIST }, row.hollow, row.typeWord,
+                            { openArtist(row.route, onPage) }, linkState = row.linkState, artwork = artwork)
                     })
                     note(rows.artists.isEmpty(), R.string.note_artists)
                 }

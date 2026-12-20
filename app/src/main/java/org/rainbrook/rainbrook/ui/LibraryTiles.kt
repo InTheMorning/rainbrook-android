@@ -22,7 +22,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.cover.Cover
-import org.rainbrook.rainbrook.cover.CoverUse
+import org.rainbrook.rainbrook.cover.EntityCoverArt
+import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.page.PageDates
 import uniffi.musicindex_ffi.LinkState
@@ -65,6 +66,7 @@ internal fun LibraryTile(
     releaseDate: Long? = null,
     durationSecs: Long? = null,
     item: LibraryItem? = null,
+    artwork: EntityCoverArt? = null,
     stateIcon: @Composable () -> Unit = {},
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
@@ -77,8 +79,9 @@ internal fun LibraryTile(
     Column(Modifier.fillMaxWidth().testTag("library-tile").then(if (selecting) Modifier else Modifier.clickable(onClick = onClick)),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            TrackArtwork(cover, CoverUse.Page, Modifier.testTag("library-tile-cover"), size = maxWidth,
-                shape = MaterialTheme.shapes.medium) {
+            val coverArt = artwork ?: cover?.let { EntityCoverArt.Image(it) } ?: EntityCoverArt.Placeholder
+            EntityArtworkView(coverArt, maxWidth, MaterialTheme.shapes.medium,
+                color ?: EntityColors.color(RowDotColor.ARTIST, isSystemInDarkTheme()), Modifier.testTag("library-tile-cover")) {
                 Box(Modifier.fillMaxSize().testTag("library-tile-placeholder")) {
                     if (color != null) MarkPlaceholder(color)
                     else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))

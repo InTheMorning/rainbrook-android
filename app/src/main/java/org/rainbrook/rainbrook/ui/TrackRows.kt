@@ -42,6 +42,7 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.CoverUse
+import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import uniffi.musicindex_ffi.LibraryItemState
 

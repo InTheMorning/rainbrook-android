@@ -73,6 +73,7 @@ fun EntityRow(
     linkState: uniffi.musicindex_ffi.LinkState? = null,
     hasStateWord: Boolean = typeWord != null,
     playable: Boolean = true,
+    artwork: EntityCoverArt? = null,
     onClick: () -> Unit,
 ) {
     val control = rememberRowState(item)
@@ -83,7 +84,8 @@ fun EntityRow(
                 modifier = modifier, entity = entity, state = control.state,
                 stateClick = control.click, stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource,
                 privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord,
-                more = controls?.let { { LibraryTrackMenu(title, it.actions, it.run) } }, onClick = onClick)
+                more = controls?.let { { LibraryTrackMenu(title, it.actions, it.run) } },
+                artwork = artwork, onClick = onClick)
             RowFailureText(item, 80.dp)
         }
     }
@@ -178,6 +180,7 @@ internal fun EntityRowContent(
     linkState: uniffi.musicindex_ffi.LinkState? = null,
     hasStateWord: Boolean = typeWord != null,
     more: (@Composable () -> Unit)? = null,
+    artwork: EntityCoverArt? = null,
     onClick: () -> Unit,
 ) {
     val selecting = LocalSelecting.current
@@ -196,7 +199,9 @@ internal fun EntityRowContent(
     ListItem(
         modifier = modifier.then(if (selecting) Modifier else Modifier.clickable(onClick = onClick)),
         leadingContent = {
-            TrackArtwork(imageUrl?.let { Cover(it, coverSource) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
+            val coverArt = artwork ?: imageUrl?.let { EntityCoverArt.Image(Cover(it, coverSource)) } ?: EntityCoverArt.Placeholder
+            EntityArtworkView(coverArt, 48.dp, MaterialTheme.shapes.small,
+                color ?: EntityColors.color(RowDotColor.ARTIST, isSystemInDarkTheme())) {
                 if (color != null) MarkPlaceholder(color)
                 else Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant))
             }
@@ -244,10 +249,6 @@ internal fun EntityRowContent(
         } } else duration.takeUnless { wraps },
     ) { Text(title, maxLines = lines, overflow = TextOverflow.Ellipsis) }
 }
-
-/** The crate tells if a feed key is the key of a private feed (Rainbrook ADR 0045). */
-internal fun keyCoverSource(feedGuid: String?): CoverSource =
-    if (feedGuid != null && uniffi.musicindex_ffi.isPrivateKey(feedGuid)) CoverSource.PrivateFeed else CoverSource.Index
 
 /** The page of a Library record. A show of the group podcast opens the podcast page (musicindex ADR 0149 R-PODSEARCH-1). */
 internal fun libraryReleasePage(feedGuid: String, title: String, group: uniffi.musicindex_ffi.MediumGroup): org.rainbrook.rainbrook.navigation.Page =

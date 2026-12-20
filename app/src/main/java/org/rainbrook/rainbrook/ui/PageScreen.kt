@@ -29,6 +29,7 @@ import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.CoverUse
+import org.rainbrook.rainbrook.cover.EntityArtworkInput
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
@@ -271,6 +272,9 @@ fun PublisherPageScreen(
     val dot = if (page is Page.ArtistPublisher) RowDotColor.ARTIST else RowDotColor.CURATOR
     val color = EntityColors.color(dot, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = header?.imageUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.Index) }
+    val artistArtwork = remember(page, header?.imageUrl, works) {
+        if (page is Page.ArtistPublisher) EntityArtworkInput.publisherArtist(header?.imageUrl, works).resolve() else null
+    }
     val scope = rememberCoroutineScope()
     var reading by remember { mutableStateOf(false) }
     fun withItems(use: (List<FeedPageItem>) -> Unit) {
@@ -288,7 +292,10 @@ fun PublisherPageScreen(
         },
         header = { titlePlaced ->
             if (header != null) PageHeaderContent(titlePlaced,
-                artwork = { PageHeaderArtwork(cover, color, circle = page is Page.ArtistPublisher) },
+                artwork = {
+                    if (artistArtwork != null) PageHeaderArtwork(artistArtwork, color, circle = true)
+                    else PageHeaderArtwork(cover, color)
+                },
                 title = header.title,
                 metadata = header.metadataLine?.let { PageDates.metadataText(it) },
                 play = if (reading) PagePlay.NOT_AVAILABLE else header.actions.play,

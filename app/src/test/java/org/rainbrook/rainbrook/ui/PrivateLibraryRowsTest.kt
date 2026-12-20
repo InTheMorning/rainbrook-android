@@ -4,6 +4,7 @@ import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.navigation.Page
 import uniffi.musicindex_ffi.*
 
