@@ -153,8 +153,7 @@ These items need a person. They stay open for the last walk series of the operat
 
 ## Open points
 
-1. The orchestrator sends a lib pin with a feed read function with a group. Then step 1 uses that function.
-2. ADR 0047 §The value of an on-demand item item 6: the route of an episode song is not selected. An episode song
+1. ADR 0047 §The value of an on-demand item item 6: the route of an episode song is not selected. An episode song
    uses the item value only.
 
 ## Rules for the implementer
@@ -182,3 +181,8 @@ These items need a person. They stay open for the last walk series of the operat
 - The auto-boost line is the first row of **Auto-boost** on the boost sheet, for a station and for a queue play.
 - Main session review choices: a skip line comes only from `boostSkipText`, as in the iPhone app. The empty heart
   comes from `autoBoostHeart`. The line on the sheet is text, not a button.
+- Pin musicindex-lib `9f562dcbac9d91b516f4a6c402763ec64de6b9ee` (orchestrator message of 2026-12-19). The feed read
+  of a queue play uses `boostTrackValueFeedUrl(NODE_BASE_URL, feedGuid, group)` and no longer uses the page read. No
+  URL means a private key, and the app makes no read. The app decodes the title from `data.title` of the answer, as
+  the iPhone app decodes `FeedResponse`. A failed read gives no payload. `readFeedTitle` of the station song path
+  opens the release page in the group MUSIC, as before this task. This closes the former open point 1.

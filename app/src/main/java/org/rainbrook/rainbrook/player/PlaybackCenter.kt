@@ -62,6 +62,7 @@ object PlaybackCenter {
             walletText = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallet.read().uri } },
             pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name },
             readFeedTitle = feedTitleReader(),
+            readPlayFeed = ::readPlayFeed,
             readTrackValue = ::readTrackValue,
             libraryTrack = { feedGuid, trackGuid ->
                 libraryTracks().firstOrNull { it.feedGuid == feedGuid && it.trackGuid == trackGuid }
@@ -120,11 +121,24 @@ object PlaybackCenter {
     }
 
     /** Reads the index feed title of a song feed through the release page model (musicindex ADR 0146). */
-    private fun feedTitleReader(): suspend (String, MediumGroup) -> String? {
+    private fun feedTitleReader(): suspend (String) -> String? {
         val http = listHttp(HttpUrlConnectionTransport())
         val scope = CoroutineScope(SupervisorJob())
         val events = Dispatchers.Default.limitedParallelism(1)
-        return { guid, group -> readFeedTitle(guid, group, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO) }
+        return { guid -> readFeedTitle(guid, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO) }
+    }
+
+    /** Reads the feed of a queue play. The answer is `{"data": feed}`, as in the iPhone `FeedResponse` read. */
+    private suspend fun readPlayFeed(url: String): PlayFeed? = withContext(Dispatchers.IO) {
+        val answer = try {
+            HttpUrlConnectionTransport().get(url, "application/json", 30.0, Abort())
+        } catch (_: IOException) {
+            return@withContext null
+        }
+        if (answer.status != 200) return@withContext null
+        val feed = runCatching { org.json.JSONObject(answer.body.toString(Charsets.UTF_8)).getJSONObject("data") }
+            .getOrNull() ?: return@withContext null
+        PlayFeed(feed.optString("title").takeIf { it.isNotEmpty() })
     }
 
     private suspend fun readTrackValue(url: String, playId: String): BoostTrackValue? = withContext(Dispatchers.IO) {

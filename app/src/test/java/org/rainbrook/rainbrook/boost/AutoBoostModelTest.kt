@@ -72,7 +72,7 @@ class AutoBoostModelTest {
     private fun recordingModel(records: MutableList<JSONObject>, readFeedTitle: suspend (String) -> String? = { null }) =
         AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
             walletText = { "wallet" }, stationName = { "home HLS" }, scope = CoroutineScope(Dispatchers.Unconfined),
-            readFeedTitle = { guid, _ -> readFeedTitle(guid) }, pay = { payer, _ ->
+            readFeedTitle = readFeedTitle, pay = { payer, _ ->
                 val effect = payer.start() as BoostPayerEffect.Pay
                 val request = effect.payments.filterIsInstance<NwcRequest.PayKeysend>().first()
                 val record = request.tlvRecords.first { it.tlvType == 7629169UL }
@@ -256,12 +256,12 @@ class AutoBoostModelTest {
         ))
     }
 
-    @Test fun queueValueAndFeedTitleReadsUseTheItemGroup() = runTest {
+    @Test fun queueValueAndFeedReadsUseTheLibUrlsOfTheItemGroup() = runTest {
         val valueReads = mutableListOf<Pair<String, String>>()
-        val titleReads = mutableListOf<Pair<String, MediumGroup>>()
+        val feedReads = mutableListOf<String>()
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
             readTrackValue = { url, id -> valueReads += url to id; trackValue(id) },
-            readFeedTitle = { guid, group -> titleReads += guid to group; "Release" })
+            readPlayFeed = { url -> feedReads += url; PlayFeed("Release") })
         model.startOnDemandPlay("podcast", queueTrack(MediumGroup.PODCAST))
         model.startOnDemandPlay("music", queueTrack())
         model.startOnDemandPlay("music", queueTrack())
@@ -270,7 +270,11 @@ class AutoBoostModelTest {
             "https://api.musicindex.org/podcast/v1/feeds/F/tracks/T?include=payment_routes" to "podcast",
             "https://api.musicindex.org/v1/feeds/F/tracks/T?include=payment_routes" to "music",
         ), valueReads)
-        assertEquals(listOf("F" to MediumGroup.PODCAST, "F" to MediumGroup.MUSIC), titleReads)
+        val include = "?include=tracks%2Cremote_items%2Cpublisher%2Csource_links%2Csource_ids"
+        assertEquals(listOf(
+            "https://api.musicindex.org/podcast/v1/feeds/F$include",
+            "https://api.musicindex.org/v1/feeds/F$include",
+        ), feedReads)
     }
 
     @Test fun privateQueueTrackUsesLibraryValueWithoutARequest() = runTest {
@@ -282,7 +286,7 @@ class AutoBoostModelTest {
         val item = queueTrack(track.group).copy(feedGuid = track.feedGuid, trackGuid = track.trackGuid)
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
             readTrackValue = { _, _ -> error("Unexpected value request.") },
-            readFeedTitle = { _, _ -> error("Unexpected feed request.") },
+            readPlayFeed = { error("Unexpected feed request.") },
             libraryTrack = { feedGuid, trackGuid -> track.takeIf { it.feedGuid == feedGuid && it.trackGuid == trackGuid } })
         model.startOnDemandPlay("play", item)
         model.currentPlay(play(item))
@@ -294,7 +298,7 @@ class AutoBoostModelTest {
 
     @Test fun missingFeedTitleDiscardsTheTrackPayload() = runTest {
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
-            readTrackValue = { _, id -> trackValue(id) }, readFeedTitle = { _, _ -> null })
+            readTrackValue = { _, id -> trackValue(id) }, readPlayFeed = { null })
         model.startOnDemandPlay("play", queueTrack())
         model.currentPlay(play())
         testScheduler.runCurrent()
@@ -314,7 +318,7 @@ class AutoBoostModelTest {
         var calls = 0
         overrides.write(listOf(BoostOverride(boostOnDemandTarget("F"), "Release", BoostOverrideChoice.Amount(321))))
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
-            readTrackValue = { _, _ -> value.await() }, readFeedTitle = { _, _ -> "Release" },
+            readTrackValue = { _, _ -> value.await() }, readPlayFeed = { PlayFeed("Release") },
             history = history, walletText = { "wallet" }, pay = { payer, _ ->
                 calls++
                 val effect = payer.start() as BoostPayerEffect.Pay
@@ -346,7 +350,7 @@ class AutoBoostModelTest {
 
     @Test fun shortQueuePlayShowsTheSkipLine() = runTest {
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
-            readTrackValue = { _, id -> trackValue(id) }, readFeedTitle = { _, _ -> "Release" },
+            readTrackValue = { _, id -> trackValue(id) }, readPlayFeed = { PlayFeed("Release") },
             pay = { _, _ -> error("Unexpected payment.") })
         val item = queueTrack()
         model.startOnDemandPlay("play", item)
@@ -359,7 +363,7 @@ class AutoBoostModelTest {
 
     @Test fun queueMomentWithoutAWalletShowsTheResultAndMark() = runTest {
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
-            readTrackValue = { _, id -> trackValue(id) }, readFeedTitle = { _, _ -> "Release" },
+            readTrackValue = { _, id -> trackValue(id) }, readPlayFeed = { PlayFeed("Release") },
             pay = { _, _ -> error("Unexpected payment.") })
         val item = queueTrack()
         model.startOnDemandPlay("play", item)
@@ -373,11 +377,11 @@ class AutoBoostModelTest {
     }
 
     @Test fun queueHeartLineAndManualTargetFollowTheValueRead() = runTest {
-        val feed = CompletableDeferred<String>()
+        val feed = CompletableDeferred<PlayFeed>()
         var valueRead = false
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
             readTrackValue = { _, id -> valueRead = true; trackValue(id, payable = id == "play") },
-            readFeedTitle = { _, _ -> feed.await() })
+            readPlayFeed = { feed.await() })
         playStation(model)
         val item = queueTrack()
         model.startOnDemandPlay("play", item)
@@ -388,7 +392,7 @@ class AutoBoostModelTest {
         val amount = AutoBoostAmount.Amount(settings.amountSats)
         assertEquals(autoBoostHeart(true, amount, null, 4.0, 8.0, false), model.heart.value)
         assertEquals(autoBoostLineBefore(true, amount, null, 4.0, 8.0), model.autoBoostLine.value)
-        feed.complete("Release")
+        feed.complete(PlayFeed("Release"))
         testScheduler.runCurrent()
         val payload = requireNotNull(trackValue("play").payload)
         val target = ManualBoostTarget.OnDemand(item.title, item.artist.orEmpty(), payload)

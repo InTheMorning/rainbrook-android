@@ -12,6 +12,9 @@ import uniffi.musicindex_ffi.*
 
 data class ManualBoostOutcome(val text: String, val entryId: String?)
 
+/** The feed of a queue play. [title] is null when the feed has no title. */
+data class PlayFeed(val title: String?)
+
 /** The activity and the service use this model on the main thread. */
 class AutoBoostModel(
     val clock: AudioClock,
@@ -25,7 +28,9 @@ class AutoBoostModel(
     /** The name of the selected station, for the override rows. A boost record never uses it (musicindex ADR 0146). */
     private val stationName: () -> String? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    private val readFeedTitle: suspend (String, MediumGroup) -> String? = { _, _ -> null },
+    readFeedTitle: suspend (String) -> String? = { null },
+    /** Reads the feed of a queue play at the URL from the lib. Null means that the read failed. */
+    private val readPlayFeed: suspend (url: String) -> PlayFeed? = { null },
     private val readTrackValue: suspend (url: String, playId: String) -> BoostTrackValue? = { _, _ -> null },
     private val libraryTrack: (feedGuid: String, trackGuid: String) -> LibraryTrack? = { _, _ -> null },
     history: BoostHistoryStorage = object : BoostHistoryStorage {
@@ -57,7 +62,7 @@ class AutoBoostModel(
 
     private var playing = PlayingShowSource()
     private var keptShowTitle: String? = null
-    private val songFeedTitles = SongFeedTitles({ readFeedTitle(it, MediumGroup.MUSIC) }, scope)
+    private val songFeedTitles = SongFeedTitles(readFeedTitle, scope)
     private val heartMark = AutoBoostHeartMark()
     private var shownPlayId: String? = null
     var reservedSats = 0L
@@ -339,10 +344,11 @@ class AutoBoostModel(
                 boostTrackValueUrl(NODE_BASE_URL, item.feedGuid, item.trackGuid, item.group)
                     ?.let { readTrackValue(it, playId) }
             }
-            val feed = async { readFeedTitle(item.feedGuid, item.group) }
-            val title = feed.await()
+            // musicindex ADR 0149 R-PODSEARCH-5 item 4: the lib gives the feed URL in the group of the item.
+            val feed = async { boostTrackValueFeedUrl(NODE_BASE_URL, item.feedGuid, item.group)?.let { readPlayFeed(it) } }
+            val read = feed.await()
             val payload = track.await()?.payload
-            record.value = PlayValue(payload.takeIf { title != null }, release, title ?: item.title)
+            record.value = PlayValue(payload.takeIf { read != null }, release, read?.title ?: item.title)
             refresh()
         }
     }
