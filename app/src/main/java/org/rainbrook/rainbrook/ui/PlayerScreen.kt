@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import uniffi.musicindex_ffi.InfoMenuAction
+import uniffi.musicindex_ffi.InfoMenuState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +62,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     source: TransportSource, duration: Double?, mediaId: String?, onSeek: (Double) -> Unit,
     onPrevious: () -> Unit, onNext: () -> Unit,
     hasCurrent: Boolean, onUpNext: () -> Unit, onBoost: () -> Unit = {},
+    infoMenu: InfoMenuState = InfoMenuState(emptyList(), false), onInfoAction: (InfoMenuAction) -> Unit = {},
 ) {
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
@@ -173,7 +176,10 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    // ADR 0048 item 39: Info comes before the Boost heart.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        PlayerInfoMenu(infoMenu, onInfoAction)
                         AutoBoostHeart(onBoost)
                     }
                 }

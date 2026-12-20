@@ -284,6 +284,62 @@ class AutoBoostModelTest {
         assertNull(playWithFeed(feedAnswer(status = 404)).first)
     }
 
+    /** Starts a queue play with the feed answer and gives the info menu inputs of the play. */
+    private fun TestScope.playInfoWithFeed(answer: HttpResult): PlayInfo {
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrackValue = { _, id -> trackValue(id) }, fetchPlayFeed = { answer })
+        model.startOnDemandPlay("play", queueTrack())
+        model.currentPlay(play())
+        testScheduler.runCurrent()
+        return model.playInfo.value
+    }
+
+    @Test fun infoMenuInputGivesTheFeedLinksOfA200AnswerAndNoneOfA404() = runTest {
+        val body = """{"data":{"title":"Release","feed_url":"https://example.org/feed.xml",
+            "source_links":[{"link_type":"website","url":"https://example.org/band","position":0}],
+            "source_ids":[{"scheme":"nostr_npub","value":"npub1test","position":0}]}}"""
+        val found = playInfoWithFeed(feedAnswer(body))
+        assertEquals(TrackSong("F", "T", "Queue track", MediumGroup.MUSIC), found.song)
+        assertEquals("F", found.feedGuid)
+        assertEquals(emptyList<RelaySupportLink>(), found.supportLinks)
+        val feed = requireNotNull(found.feed)
+        assertEquals(Triple("https://example.org/band", "npub1test", "https://example.org/feed.xml"),
+            Triple(feed.websiteUrl, feed.npub, feed.feedUrl))
+        val menu = found.menu("Queue track", null)
+        assertTrue(menu.active)
+        assertEquals(listOf("Song: Queue track", "Now playing: Queue track"), menu.groups.map { it.title })
+        assertEquals(listOf("Listing on musicindex.org", "Website: example.org", "Nostr", "RSS feed", "Copy RSS URL"),
+            menu.groups[1].entries.map { it.label })
+
+        val missing = playInfoWithFeed(feedAnswer(status = 404))
+        assertNull(missing.feed)
+        assertEquals(listOf("Listing on musicindex.org"), missing.menu("Queue track", null).groups[1].entries.map { it.label })
+    }
+
+    @Test fun stationInfoGivesTheSongOfThePayloadAndTheLinksUntilTheValueEnds() {
+        val model = model()
+        model.selectedTrack(null, false)
+        model.payload(payload(), 20.0, 100.0)
+        model.hearPayloads(20.0)
+        val link = RelaySupportLink("https://example.org/support", "Support", "Support")
+        val track = track().copy(funding = listOf(link))
+        model.selectedTrack(track, false)
+        val playing = model.playInfo.value
+        assertEquals(PlayInfo(TrackSong("feed", "item", "Song", MediumGroup.MUSIC), null, null, listOf(link)), playing)
+        assertEquals(listOf("Song: Song", "Support links"), playing.menu("Song", null).groups.map { it.title })
+        model.selectedTrack(track, true)
+        assertEquals(emptyList<RelaySupportLink>(), model.playInfo.value.supportLinks)
+    }
+
+    @Test fun infoMenuStationGroupComesLastAndNoPlayGivesNoInfo() = runTest {
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this)
+        assertEquals(PlayInfo.NONE, model.playInfo.value)
+        val station = InfoMenuStation("Test Radio", StationKind.Typed, "https://example.org/stream")
+        val menu = playInfoWithFeed(feedAnswer()).menu("Queue track", station)
+        assertEquals(listOf("Song: Queue track", "Now playing: Queue track", "Station: Test Radio"), menu.groups.map { it.title })
+        assertEquals(listOf("Copy Stream URL", "Edit Station"), menu.groups[2].entries.map { it.label })
+    }
+
     @Test fun queueValueAndFeedReadsUseTheLibUrlsOfTheItemGroup() = runTest {
         val valueReads = mutableListOf<Pair<String, String>>()
         val feedReads = mutableListOf<String>()

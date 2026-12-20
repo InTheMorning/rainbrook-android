@@ -33,6 +33,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.ClipEntry
+import android.content.ClipData
+import org.rainbrook.rainbrook.boost.infoMenuStation
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -321,7 +326,29 @@ fun AppFrame(
                         }
                     }
                     Layer.Player -> Box(Modifier.fillMaxSize()) {
-                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost)
+                        val playInfo by PlaybackCenter.autoBoost.playInfo.collectAsState()
+                        val stationView by StationsModel.shared.views.collectAsState()
+                        val playingStation = mediaId?.takeIf { stationSource && !it.startsWith("live:") }
+                            ?.let { id -> stationView.rows.find { it.id == id } }
+                        val infoMenu = remember(playInfo, playingStation, track?.title, station) {
+                            playInfo.menu(track?.title ?: station, playingStation?.let(::infoMenuStation))
+                        }
+                        val uriHandler = LocalUriHandler.current
+                        val clipboard = LocalClipboard.current
+                        val scope = rememberCoroutineScope()
+                        val onInfoAction: (InfoMenuAction) -> Unit = { action ->
+                            when (action) {
+                                is InfoMenuAction.OpenUrl -> runCatching { uriHandler.openUri(action.url) }
+                                is InfoMenuAction.CopyText -> scope.launch {
+                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(action.text, action.text)))
+                                }
+                                is InfoMenuAction.OpenRelease ->
+                                    nav = nav.closePlayer().push(libraryReleasePage(action.feedGuid, action.title, action.group))
+                                InfoMenuAction.EditStation ->
+                                    playingStation?.let { nav = nav.closePlayer().push(Page.StationEditor(it.id)) }
+                            }
+                        }
+                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction)
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }

@@ -7,11 +7,33 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.rainbrook.rainbrook.player.AudioClock
+import org.rainbrook.rainbrook.player.firstSource
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.search.NODE_BASE_URL
 import uniffi.musicindex_ffi.*
 
 data class ManualBoostOutcome(val text: String, val entryId: String?)
+
+/**
+ * The inputs of the player info menu that the play gives (Rainbrook ADR 0048 items 49 to 51). The lib selects the
+ * groups and the entries from them (musicindex ADR 0117 R-CORE-1).
+ */
+data class PlayInfo(
+    val song: TrackSong?,
+    val feedGuid: String?,
+    val feed: PlayFeed?,
+    val supportLinks: List<RelaySupportLink>,
+) {
+    fun menu(trackTitle: String, station: InfoMenuStation?): InfoMenuState =
+        infoMenuState(InfoMenuInput(song, trackTitle, feedGuid, feed, supportLinks, station))
+
+    companion object {
+        val NONE = PlayInfo(null, null, null, emptyList())
+    }
+}
+
+/** The station of the info menu, with the first stream source of the row as the lib reads it. */
+fun infoMenuStation(row: StationRow) = InfoMenuStation(row.name, row.kind, firstSource(row.candidates))
 
 /** The activity and the service use this model on the main thread. */
 class AutoBoostModel(
@@ -51,6 +73,13 @@ class AutoBoostModel(
     }
 
     private val playRecords = mutableMapOf<String, PlayRecord>()
+    /** The queue item and the feed read of each play. They stay after the boost decision, until the play ends. */
+    private class PlayInfoSource(val item: QueueItem) {
+        var feed: PlayFeed? = null
+    }
+    private val playInfoSources = mutableMapOf<String, PlayInfoSource>()
+    private val mutablePlayInfo = MutableStateFlow(PlayInfo.NONE)
+    val playInfo = mutablePlayInfo.asStateFlow()
     private val startedPlayIds = mutableSetOf<String>()
     private var currentPlay: CurrentPlay? = null
     private var lastDemandPlayId: String? = null
@@ -325,6 +354,8 @@ class AutoBoostModel(
         if (!startedPlayIds.add(playId)) return
         val record = PlayRecord(item)
         playRecords[playId] = record
+        val info = PlayInfoSource(item)
+        playInfoSources[playId] = info
         val release = boostOnDemandTarget(item.feedGuid)
         if (isPrivateKey(item.feedGuid)) {
             val track = libraryTrack(item.feedGuid, item.trackGuid)
@@ -349,6 +380,7 @@ class AutoBoostModel(
                     ?.takeIf { it.status == 200 }?.let { readPlayFeed(it.body) }
             }
             val read = feed.await()
+            info.feed = read
             val payload = track.await()?.payload
             record.value = PlayValue(payload.takeIf { read != null }, release, read?.title ?: item.title)
             refresh()
@@ -361,6 +393,7 @@ class AutoBoostModel(
         }
         if (play != null) lastDemandPlayId = play.playId
         currentPlay = play
+        playInfoSources.keys.retainAll { it == play?.playId || it in playRecords }
         refresh()
     }
 
@@ -498,6 +531,7 @@ class AutoBoostModel(
             mutableManualTarget.value = currentTrack?.takeIf { pairing.manualPayload(it, currentValueEnded) != null }
                 ?.let { ManualBoostTarget.Station(it) }
         }
+        mutablePlayInfo.value = playInfo(play)
         val id = currentHeartPlayId()
         if (id != null && id != shownPlayId) {
             heartMark.playStarted(id)
@@ -513,4 +547,19 @@ class AutoBoostModel(
         mutableAutoBoostLine.value = if (play == null && running != null) before else resultLine ?: before
     }
     fun setReduceMotion(value: Boolean) { reduceMotion = value; refresh() }
+
+    /**
+     * A queue play gives its item and its feed read. A station gives the relay track that plays, with the payload of
+     * a manual boost and the funding links, as the iPhone `TrackActions` does. An ended value gives no links.
+     */
+    private fun playInfo(play: CurrentPlay?): PlayInfo {
+        if (play != null) {
+            val source = playInfoSources[play.playId] ?: return PlayInfo.NONE
+            return PlayInfo(trackSongSelect(source.item, source.item.title, null), source.item.feedGuid, source.feed,
+                emptyList())
+        }
+        val track = currentTrack ?: return PlayInfo.NONE
+        return PlayInfo(trackSongSelect(null, track.title, pairing.manualPayload(track, currentValueEnded)), null, null,
+            if (currentValueEnded) emptyList() else track.funding)
+    }
 }

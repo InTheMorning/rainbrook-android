@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `432806d32359448fa5c8321c0adfa64f5ed2d4e3`.
+  The binding is at musicindex-lib `1a47079cf30ff74266c4848422f1b790f67158ef`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -185,6 +185,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the timer and the view before the removal, and `restoreEvents` gives the events that put it back. A removal from
   **Up Next** also shows the undo pill, and `RestoreUpNext` of the queue puts the items back. **Play Next** and **Add
   to Queue** show the short pill (musicindex ADR 0139 R-NOTICE-4).
+- The player row has the **Info** button before the Boost heart. The lib call `infoMenuState` gives its groups and
+  entries, and the app only draws them and does the actions (Rainbrook ADR 0048 items 39 and 49 to 51, musicindex
+  ADR 0117 R-CORE-1).
 - The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.
