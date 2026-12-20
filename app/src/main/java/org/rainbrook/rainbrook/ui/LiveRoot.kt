@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.*
@@ -39,7 +40,8 @@ import uniffi.musicindex_ffi.*
 @Composable
 fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (StationRow) -> Unit,
     onEditor: (String?) -> Unit, onDeleted: (StationDeletion) -> Unit,
-    live: LiveModel, library: LibraryContent, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit) {
+    live: LiveModel, library: LibraryContent, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit,
+    stationPlays: Boolean = false) {
     val stations by model.views.collectAsState()
     val view by live.views.collectAsState()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -66,6 +68,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                 items(stations.rows, key = { it.id }) { item ->
                     var menu by remember { mutableStateOf(false) }
                     val selected = item.id == stations.selected
+                    val nowPlaying = stringResource(R.string.now_playing)
                     ListItem(
                         supportingContent = {
                             when (val state = item.state) {
@@ -101,7 +104,9 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                             }
                         },
                         modifier = Modifier.selectable(selected = selected, enabled = item.canPlay,
-                            role = Role.RadioButton, onClick = { onStation(item) }),
+                            role = Role.RadioButton, onClick = { onStation(item) })
+                            // The selected station of the player reads "Now playing", as a track row does.
+                            .semantics { if (selected && stationPlays) stateDescription = nowPlaying },
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (item.showsLiveDot) {

@@ -202,7 +202,8 @@ fun AppFrame(
                         is Page.Root -> when (page.destination) {
                             Destination.Live -> LiveRoot(StationsModel.shared, lists.getValue(Destination.Live), selectStation,
                                 { nav = nav.push(Page.StationEditor(it)) }, libraryContent::removedStation,
-                                liveModel, libraryContent, { libraryContent.action(); onLiveRow(it) }, { nav = nav.push(it) })
+                                liveModel, libraryContent, { libraryContent.action(); onLiveRow(it) }, { nav = nav.push(it) },
+                                sourceLoaded && stationSource)
                             Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search)
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText, walletState, boostState.isEnabled,

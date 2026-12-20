@@ -37,7 +37,8 @@ internal fun linkMarkerPresentation(state: LinkState?, hollow: Boolean?, hasType
 internal fun LinkStateMarker(view: LinkMarkerPresentation, color: Color, modifier: Modifier = Modifier) {
     if (view.marker == LinkMarker.NONE) return
     Canvas(modifier.size(EntityColors.dotSize.dp).semantics {
-        view.helpText?.let { contentDescription = it }
+        // TalkBack adds a period after the description, so the description has no period of its own.
+        view.helpText?.let { contentDescription = it.trimEnd().trimEnd('.') }
     }) {
         when (view.marker) {
             LinkMarker.FILLED -> drawCircle(color)

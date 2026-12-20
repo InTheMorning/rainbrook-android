@@ -144,7 +144,8 @@ class TalkBackSemanticsTest {
         }
     }
 
-    // Criterion 4: the state of the Follow button is the follow state. It is not the name of the artist.
+    // Criterion 4: the state of the Follow button is the follow state. It is not the name of the artist. TalkBack reads
+    // the state word "Followed" or "Not followed".
     @Test fun followButtonStateIsTheFollowState() {
         val owner = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val library = library(owner)
@@ -152,12 +153,23 @@ class TalkBackSemanticsTest {
         withContent({ FollowCircleButton(follow, library) }) { nodes ->
             val button = requireNotNull(nodes().withDescription(string(R.string.follow)))
             assertEquals(ToggleableState.Off, button.config[SemanticsProperties.ToggleableState])
-            assertFalse(button.config.contains(SemanticsProperties.StateDescription))
+            assertEquals(string(R.string.not_followed), button.config[SemanticsProperties.StateDescription])
             assertTrue(button.config[SemanticsActions.OnClick].action!!.invoke())
             val followed = await("the button follows", nodes) { list ->
-                list.withDescription(string(R.string.following))?.config?.getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.On
+                list.withDescription(string(R.string.follow))?.config?.getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.On
             }
+            assertEquals(string(R.string.followed),
+                followed.withDescription(string(R.string.follow))!!.config[SemanticsProperties.StateDescription])
             assertFalse(followed.any { "Some Artist" in it.description() })
+        }
+    }
+
+    // The link marker: TalkBack adds a period after the description, so the description has no period at its end.
+    @Test fun linkMarkerDescriptionHasNoPeriodAtItsEnd() {
+        val marker = LinkMarkerPresentation(LinkMarker.FILLED, null, "The credit is linked to the release.")
+        withContent({ LinkStateMarker(marker, androidx.compose.ui.graphics.Color.Red) }) { nodes ->
+            val descriptions = nodes().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+            assertEquals(listOf("The credit is linked to the release"), descriptions)
         }
     }
 

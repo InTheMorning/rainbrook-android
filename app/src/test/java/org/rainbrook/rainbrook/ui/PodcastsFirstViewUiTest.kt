@@ -6,11 +6,13 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -40,6 +42,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.live.LiveModel
@@ -60,6 +64,8 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import uniffi.musicindex_ffi.LiveSegment
 import uniffi.musicindex_ffi.LiveTabList
+import uniffi.musicindex_ffi.StationEvent
+import uniffi.musicindex_ffi.StationList
 
 /**
  * Podcasts from the first view with fixed data: the three Live segments before an answer, the note after a 404, and
@@ -125,10 +131,10 @@ class PodcastsFirstViewUiTest {
     } + ".json")!!.use { it.readBytes() }
 
     /** Shows the Live tab. Each request of the tab goes to [http]. */
-    private fun live(http: ListHttp, check: () -> Unit) {
+    private fun live(http: ListHttp, stationPlays: Boolean = false, prepare: (StationList) -> Unit = {}, check: () -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val stationStore = StationStore(MemoryStationValues())
-        val stations = StationsModel(stationStore.load("https://node.example"), stationStore,
+        val stations = StationsModel(stationStore.load("https://node.example").also(prepare), stationStore,
             { _, _, _ -> throw IOException("No network in the test") }, { System.currentTimeMillis() }, scope,
             Dispatchers.Main, Dispatchers.IO)
         val unixSeconds = { System.currentTimeMillis() / 1000 }
@@ -138,7 +144,7 @@ class PodcastsFirstViewUiTest {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
             controller.get().setContent { MaterialTheme {
-                LiveRoot(stations, rememberLazyListState(), {}, {}, {}, live, library, {}, {})
+                LiveRoot(stations, rememberLazyListState(), {}, {}, {}, live, library, {}, {}, stationPlays)
             } }
             check()
         } finally {
@@ -179,6 +185,28 @@ class PodcastsFirstViewUiTest {
         await("an Add button") { compose.onAllNodes(add).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(add).fetchSemanticsNodes().forEach { node ->
             assertTrue(node.config.toString(), node.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        }
+    }
+
+    /** The selected station of the player reads "Now playing", as a track row does (task talkback-001 visual 8). */
+    @Test fun thePlayingStationReadsNowPlaying() = live({ url, _, _ -> HttpResult(200, liveBody(url)) }, stationPlays = true,
+        prepare = { list ->
+            list.update(StationEvent.AddTyped("first", "First", "https://first.example/live", "", ""))
+            list.update(StationEvent.AddTyped("second", "Second", "https://second.example/live", "", ""))
+            list.update(StationEvent.Select("first"))
+        }) {
+        val myStations = RuntimeEnvironment.getApplication().getString(R.string.live_my_stations)
+        compose.onNodeWithContentDescription(myStations).performSemanticsAction(SemanticsActions.OnClick)
+        val station = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        val selected = station and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)
+        await("a selected station") { compose.onAllNodes(selected).fetchSemanticsNodes().isNotEmpty() }
+        val nowPlaying = RuntimeEnvironment.getApplication().getString(R.string.now_playing)
+        compose.onAllNodes(selected).fetchSemanticsNodes().forEach { node ->
+            assertEquals(nowPlaying, node.config.getOrNull(SemanticsProperties.StateDescription))
+        }
+        val other = station and SemanticsMatcher.expectValue(SemanticsProperties.Selected, false)
+        compose.onAllNodes(other).fetchSemanticsNodes().forEach { node ->
+            assertTrue(node.config.getOrNull(SemanticsProperties.StateDescription) != nowPlaying)
         }
     }
 

@@ -189,12 +189,12 @@ The main session did the walk on 2026-12-19 on the emulator with TalkBack 17. Th
   sheet and the boost sheet.
 - Visual 7: TalkBack reads the help text "Scan the connection QR code of your wallet.". Shot 83. Open: the result
   of a scan, because the camera of the emulator has no QR code.
-- Visual 8: met. A row that plays reads "Now playing", the title and the duration. Shot 78. A station row reads
-  "Selected" and does not read "Now playing". That row is not in the scope of `TrackRows`.
+- Visual 8: met. A row that plays reads "Now playing", the title and the duration. Shot 78. The selected station row
+  read "Selected". Fix 5 corrects that.
 - Visual 9: met. Each row of Up Next is one stop, with no "Remove" stop.
-- Visual 10: met. The durations, "behind live", "In Library" and the boost texts read in English. Minor points: a
-  second period follows the description of the link icon ("release.."), and **Follow** reads "Double-tap to toggle"
-  with no state word.
+- Visual 10: met. The durations, "behind live", "In Library" and the boost texts read in English. A second period
+  followed the description of the link icon ("release.."), and **Follow** read "Double-tap to toggle" with no state
+  word. Fixes 6 and 7 correct these points.
 - Visual 11: met. `RAINBROOK_A11Y_NO_BUILD=1 scripts/a11y-audit.sh` gives 50 screen states and 2 results, and each
   result is in the baseline. The audit ran at 420 dpi on 1080 x 2160 px with `wm density` and `wm size`. At 160 dpi,
   ATF reads small text from few pixels, so it gives three more contrast results: the duration "3:05" of Up Next and
@@ -214,6 +214,15 @@ Fixes from the walk:
    Test: `PodcastsFirstViewUiTest.aLiveAddButtonReadsItsNameOneTime`.
 4. `UpNextSheet.kt`: the duration of a queue row uses `onSurfaceVariant`, as the durations of `TrackRows` and
    `LibraryTiles` do.
+
+The orchestrator sent these three points as defects on 2026-12-19. No walk examines fixes 5 to 7:
+
+5. `LiveRoot.kt`: the selected station row has the state "Now playing" while the player source is a station.
+   `AppFrame` gives `sourceLoaded && stationSource`. Test: `PodcastsFirstViewUiTest.thePlayingStationReadsNowPlaying`.
+6. `LinkMarker.kt`: the description of the link marker has no period at its end, because TalkBack adds one. Test:
+   `TalkBackSemanticsTest.linkMarkerDescriptionHasNoPeriodAtItsEnd`.
+7. `PageHeader.kt`: the label of **Follow** is always "Follow", and the state is "Followed" or "Not followed". The
+   string "Following" is deleted. Test: `TalkBackSemanticsTest.followButtonStateIsTheFollowState`.
 
 `SearchPodcastUiTest` and `PodcastsFirstViewUiTest` find a segment by its description now, because the segment
 text has no semantics.
