@@ -16,7 +16,9 @@ class ArtistBrowseModel(
     private val events: CoroutineDispatcher,
     private val io: CoroutineDispatcher,
     initiallyPaused: Boolean = false,
-    private val createList: (String, Boolean) -> ArtistBrowseList = ::ArtistBrowseList,
+    private val createList: (String, NodeOptions) -> ArtistBrowseList = { url, options ->
+        ArtistBrowseList(url, options.artistNewest)
+    },
 ) {
     private var runner: ListRunner<ArtistBrowseEvent, ArtistBrowseView>? = null
     private val state = MutableStateFlow<ArtistBrowseView?>(null)
@@ -31,7 +33,7 @@ class ArtistBrowseModel(
 
     fun configure(options: NodeOptions) {
         if (runner != null) return
-        val current = ListRunner(ArtistBrowseBinding(createList(base, options.artistNewest)),
+        val current = ListRunner(ArtistBrowseBinding(createList(base, options)),
             http, clock, scope, events, io)
         runner = current
         if (paused) current.pause()

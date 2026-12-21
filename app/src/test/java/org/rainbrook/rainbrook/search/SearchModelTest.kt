@@ -71,22 +71,24 @@ class SearchModelTest {
         val urls = mutableListOf<String>()
         val publishers = """
             {"data":[
-                {"kind":"publisher","key":"artist","feed_guid":"artist","name":"Artist","sort_name":"artist",
+                {"feed_guid":"artist","title":"Artist","sort_name":"artist","feed_url":"https://feeds.example/artist",
+                 "raw_medium":"publisher","copy_count":0,"created_at":0,"updated_at":0,"explicit":false,
                  "agreed_roles":["artist"],"two_way_link_count":1},
-                {"kind":"publisher","key":"studio","feed_guid":"studio","name":"Studio One","sort_name":"studio one",
+                {"feed_guid":"studio","title":"Studio One","sort_name":"studio one","feed_url":"https://feeds.example/studio",
+                 "raw_medium":"publisher","copy_count":0,"created_at":0,"updated_at":0,"explicit":false,
                  "agreed_roles":["studio"],"two_way_link_count":1}
             ],"pagination":{"has_more":false,"limit":200},"meta":{"api_version":"1","node_pubkey":"node"}}
         """.trimIndent().toByteArray()
         withModel(get = { url ->
             urls.add(url)
-            HttpResult(200, if (url.contains("/artist-names")) publishers else empty)
+            HttpResult(200, if (url.contains("/feeds/by-name")) publishers else empty)
         }) { model, _ ->
             runCurrent()
-            assertTrue(urls.none { it.contains("/artist-names") })
+            assertTrue(urls.none { it.contains("/feeds/by-name") })
             model.selectBrowse(BrowseTab.BACKSTAGE)
             runCurrent()
-            val request = urls.single { it.contains("/artist-names") }
-            assertEquals("$base/v1/artist-names", request.substringBefore('?'))
+            val request = urls.single { it.contains("/feeds/by-name") }
+            assertEquals("$base/v1/feeds/by-name", request.substringBefore('?'))
             assertTrue("include=link_facts" in request.substringAfter('?').split('&'))
             val backstage = requireNotNull(model.artistBrowser(BrowseTab.BACKSTAGE))
             val row = backstage.views.value!!.rows.single()
@@ -95,9 +97,50 @@ class SearchModelTest {
             model.selectBrowse(BrowseTab.RELEASES)
             model.selectBrowse(BrowseTab.BACKSTAGE)
             runCurrent()
-            assertEquals(1, urls.count { it.contains("/artist-names") })
+            assertEquals(1, urls.count { it.contains("/feeds/by-name") })
         }
     }
+
+    @Test fun backstageBrowseUsesTheNodeFilterOnlyWhenListed() = runTest {
+        for (supportsFilter in listOf(false, true)) {
+            val urls = mutableListOf<String>()
+            val options = if (supportsFilter) backstageBrowseOptions else "{}".toByteArray()
+            withModel(get = { url ->
+                urls.add(url)
+                HttpResult(200, if (url == nodeOptionsUrl(base)) options else empty)
+            }) { model, _ ->
+                model.selectBrowse(BrowseTab.BACKSTAGE)
+                runCurrent()
+                val request = urls.single { it.substringBefore('?') == "$base/v1/feeds/by-name" }
+                assertEquals(supportsFilter, "agreed_role_other_than=artist" in request.substringAfter('?').split('&'))
+                assertEquals(ArtistBrowseSort.A_TO_Z, model.artistBrowser(BrowseTab.BACKSTAGE)?.views?.value?.sort)
+            }
+        }
+    }
+
+    @Test fun backstageCuratorRowOpensTheCuratorPage() = runTest {
+        val publishers = """
+            {"data":[
+                {"feed_guid":"curator","title":"Curator","sort_name":"curator","feed_url":"https://feeds.example/curator",
+                 "raw_medium":"publisher","copy_count":0,"created_at":0,"updated_at":0,"explicit":false,
+                 "agreed_roles":["curator"],"two_way_link_count":1,"two_way_playlist_link_count":1}
+            ],"pagination":{"has_more":false},"meta":{"api_version":"1","node_pubkey":"node"}}
+        """.trimIndent().toByteArray()
+        withModel(get = { url -> HttpResult(200, when (url.substringBefore('?')) {
+            nodeOptionsUrl(base) -> backstageBrowseOptions
+            "$base/v1/feeds/by-name" -> publishers
+            else -> empty
+        }) }) { model, _ ->
+            model.selectBrowse(BrowseTab.BACKSTAGE)
+            runCurrent()
+            val row = requireNotNull(model.artistBrowser(BrowseTab.BACKSTAGE)?.views?.value).rows.single()
+            assertEquals(RowDotColor.CURATOR, row.dot)
+            assertEquals(Page.Curator("curator", row.name), row.target.page())
+        }
+    }
+
+    private val backstageBrowseOptions =
+        """{"list_filters":{"feeds/by-name":{"publisher":["agreed_role_other_than"]}}}""".toByteArray()
 
     @Test fun browseAndSearchRequestsKeepTheIndexPath() = runTest {
         val index = "https://example.org/mi"
@@ -106,11 +149,11 @@ class SearchModelTest {
             runCurrent()
             assertEquals("$index/v1/feeds/recent", urls.single { it.endsWith("/feeds/recent") })
 
-            for (tab in listOf(BrowseTab.ARTISTS, BrowseTab.BACKSTAGE)) {
+            for ((tab, path) in listOf(BrowseTab.ARTISTS to "artist-names", BrowseTab.BACKSTAGE to "feeds/by-name")) {
                 urls.clear()
                 model.selectBrowse(tab)
                 runCurrent()
-                assertEquals("$index/v1/artist-names", urls.single().substringBefore('?'))
+                assertEquals("$index/v1/$path", urls.single().substringBefore('?'))
             }
 
             urls.clear()

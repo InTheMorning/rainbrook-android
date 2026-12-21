@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `1350e0febd6e0af0d9e0e93baee2c6b8af83a19e`.
+  The binding is at musicindex-lib `670df5f5a0078dee00509be05b195354c4514386`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -270,6 +270,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   states the capability `recent_tracks` (item 17). **Backstage** reads `ArtistBrowseList.backstage` and shows the rows
   and the letter rail of **Artists**. The crate selects each publisher feed with an agreed role that is not artist
   (R-AGREED-3 items 1 and 4). A row with only other roles has the dot `NEUTRAL`, in the muted text color.
+  `SearchModel` gives the flag `browseAgreedRoleOtherThan` of the node options to the list, and the search list gets
+  `searchAgreedRoleOtherThan` in the list options. The crate sends the node filter only with a flag (Stophammer
+  ADR 0133). A curator row opens the curator page (Rainbrook ADR 0050 item 19).
 - The search scopes are **All**, **Releases**, **Tracks**, **Artists**, **Backstage** and **Podcasts**.
   `searchScopeTitle` of the binding gives each title (musicindex ADR 0158 R-AGREED-3 items 6 and 7).
   From a font scale of 1.8, the text of a list row wraps and the duration is below the second line (Rainbrook ADR 0044

@@ -24,11 +24,13 @@ class NodeOptionsCasesTest {
                 assertEquals(list.getBoolean("send_exclusions_only"), options.list.plan.sendExclusionsOnly)
                 assertEquals(list.getBoolean("search_medium"), options.list.plan.searchMedium)
                 assertEquals(list.getBoolean("search_role_filter"), options.list.plan.searchRoleFilter)
+                assertEquals(list.optBoolean("search_agreed_role_other_than"), options.list.searchAgreedRoleOtherThan)
                 assertEquals(list.getBoolean("playlist_links"), options.list.playlistLinks)
                 assertEquals(view.getBoolean("link_facts"), options.linkFacts)
                 assertEquals(view.getBoolean("track_batch"), options.trackBatch)
                 assertEquals(view.getBoolean("artist_newest"), options.artistNewest)
                 assertEquals(view.getBoolean("recent_tracks"), options.recentTracks)
+                assertEquals(view.optBoolean("browse_agreed_role_other_than"), options.browseAgreedRoleOtherThan)
             }
         }
     }

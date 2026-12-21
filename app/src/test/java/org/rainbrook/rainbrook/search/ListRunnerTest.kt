@@ -6,6 +6,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -14,7 +15,7 @@ import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListRunnerTest {
-    private fun list() = SearchList("https://node.example", SearchListOptions(SearchPlanOptions(false, false, false), false, podcasts = false))
+    private fun list() = SearchList("https://node.example", nodeOptions(0u, byteArrayOf()).list.copy(podcasts = false))
     private val empty = """{"data":[],"pagination":{"has_more":false},"meta":{"api_version":"v1","node_pubkey":"node"}}""".toByteArray()
 
     @Test fun sendsEffectUrlsAndPublishesTheCaseRows() = runTest {
@@ -207,9 +208,13 @@ class ListRunnerTest {
     @Test fun artistBrowseCasesRunThroughTheTransport() = runTest {
         replayCases("musicindex.artistBrowseCases", { ArtistBrowseBinding(ArtistBrowseList(it, false)) }, ::browseEvent,
             caseBinding = { base, case ->
+                case.checkKeys("name", "owner", "source", "steps", "group", "artist_newest", "browse_agreed_role_other_than")
                 val newest = case.getBoolean("artist_newest")
-                val list = if (case.optString("group") == "backstage") ArtistBrowseList.backstage(base, newest)
-                    else ArtistBrowseList(base, newest)
+                val list = when (case.optString("group", "artists")) {
+                    "backstage" -> ArtistBrowseList.backstage(base, newest, case.optBoolean("browse_agreed_role_other_than"))
+                    "artists" -> ArtistBrowseList(base, newest)
+                    else -> error("Unknown browse group.")
+                }
                 ArtistBrowseBinding(list)
             }) { view ->
             JSONObject().put("filter", when (view.filter) {
@@ -219,12 +224,15 @@ class ListRunnerTest {
             }).put("sort", view.sort.name.lowercase()).put("sorts", org.json.JSONArray(view.sorts.map { it.name.lowercase() }))
                 .put("rows", org.json.JSONArray(view.rows.map { row ->
                     JSONObject().put("id", row.id).put("name", row.name).put("image_url", row.imageUrl ?: JSONObject.NULL)
+                        .put("cover_image_urls", JSONArray(row.coverImageUrls))
                         .put("dot", row.dot.name.lowercase()).put("hollow", row.hollow).put("subtitle", row.subtitle)
                         .put("link_state", row.linkState?.name?.lowercase() ?: JSONObject.NULL)
                         .put("heading", row.heading ?: JSONObject.NULL).put("target", when (val target = row.target) {
                             is SearchListRowTarget.ArtistName -> JSONObject().put("kind", "artist_name")
                                 .put("artist_key", target.artistKey).put("name", target.name)
                             is SearchListRowTarget.ArtistPublisher -> JSONObject().put("kind", "artist_publisher")
+                                .put("feed_guid", target.feedGuid).put("name", target.name)
+                            is SearchListRowTarget.Curator -> JSONObject().put("kind", "curator")
                                 .put("feed_guid", target.feedGuid).put("name", target.name)
                             else -> error("Unexpected artist target")
                         })
@@ -240,7 +248,9 @@ class ListRunnerTest {
         }
     }
 
-    private fun browseEvent(event: JSONObject): ArtistBrowseEvent = when (event.getString("type")) {
+    private fun browseEvent(event: JSONObject): ArtistBrowseEvent = when (event.checkKeys(
+        "type", "text", "capabilities", "sort", "letter", "request", "status", "retry_after", "body", "body_text", "now_ms",
+    ).getString("type")) {
         "open" -> ArtistBrowseEvent.Open
         "filter" -> ArtistBrowseEvent.Filter(if (event.isNull("text")) null else catalogFilter(event.getString("text"),
             nodeOptions(200u, event.getJSONObject("capabilities").toString().toByteArray())))
@@ -334,6 +344,10 @@ class ListRunnerTest {
         val checks = step.optJSONArray("needs") ?: return
         for (index in 0 until checks.length()) {
             val check = checks.getJSONObject(index)
+            when (binding) {
+                is SearchListBinding -> check.checkKeys("edge", "scope", "row", "rows", "expected")
+                is ArtistBrowseBinding -> check.checkKeys("edge", "row", "expected")
+            }
             val edge = ListEdge(check.nullableString("row"))
             val scope = check.optString("scope").takeIf { it.isNotEmpty() }?.let {
                 SearchListScope.valueOf(it.uppercase())
@@ -359,27 +373,129 @@ class ListRunnerTest {
             .single { it.getString("name") == name }.getJSONArray("steps")
     }
 
-    @Test fun searchNeedsCasesUseTheBinding() {
+    @Test fun searchCasesUseTheBinding() {
         val data = JSONObject(File(requireNotNull(System.getProperty("musicindex.searchCases"))).readText())
         val cases = data.getJSONArray("cases")
         for (index in 0 until cases.length()) {
-            val case = cases.getJSONObject(index)
-            val given = case.optJSONObject("options") ?: JSONObject()
-            val options = SearchListOptions(SearchPlanOptions(given.optBoolean("send_exclusions_only"),
-                given.optBoolean("search_medium"), given.optBoolean("search_role_filter")), given.optBoolean("playlist_links"), given.optBoolean("podcasts"))
+            val case = cases.getJSONObject(index).checkKeys("name", "owner", "source", "base_url", "options", "steps", "expected_rows")
+            val given = (case.optJSONObject("options") ?: JSONObject()).checkKeys(
+                "send_exclusions_only", "search_medium", "search_role_filter", "playlist_links", "podcasts",
+                "search_agreed_role_other_than",
+            )
+            val defaults = SearchListOptions(
+                SearchPlanOptions(given.optBoolean("send_exclusions_only"), given.optBoolean("search_medium"),
+                    given.optBoolean("search_role_filter")),
+                given.optBoolean("playlist_links"),
+                searchAgreedRoleOtherThan = given.optBoolean("search_agreed_role_other_than"),
+            )
+            val options = if (given.has("podcasts")) defaults.copy(podcasts = given.getBoolean("podcasts")) else defaults
+            val expectedRows = case.optJSONObject("expected_rows") ?: JSONObject()
+            val seen = mutableSetOf<String>()
             SearchList(case.optString("base_url", data.getString("base_url")), options).use { list ->
                 val binding = SearchListBinding(list)
                 val steps = case.getJSONArray("steps")
                 for (stepIndex in 0 until steps.length()) {
-                    val step = steps.getJSONObject(stepIndex)
-                    binding.update(searchEvent(step.getJSONObject("event")))
-                    checkNeeds(binding, step, "${case.getString("name")} step $stepIndex")
+                    val step = steps.getJSONObject(stepIndex).checkKeys("event", "effects", "view", "needs", "publishers", "all", "sort")
+                    val context = "${case.getString("name")} step $stepIndex"
+                    val effects = binding.update(searchEvent(step.getJSONObject("event")))
+                    assertEquals(context, jsonValue(step.getJSONArray("effects")), jsonValue(JSONArray(effects.map(::searchEffect))))
+                    checkNeeds(binding, step, context)
+                    val view = list.view()
+                    checkSearchView(view, step, options.podcasts, context)
+                    val rows = view.scopes.flatMap { it.rows } + view.publishers +
+                        view.all.releases + view.all.tracks + view.all.publishers + view.all.podcasts.orEmpty()
+                    for (row in rows) {
+                        val expected = expectedRows.optJSONObject(row.id) ?: continue
+                        if (!expected.has("cover_image_urls")) expected.put("cover_image_urls", JSONArray())
+                        assertEquals("$context row ${row.id}", jsonValue(expected), jsonValue(searchRow(row)))
+                        seen.add(row.id)
+                    }
                 }
             }
+            assertEquals(case.getString("name"), expectedRows.keys().asSequence().toSet(), seen)
         }
     }
 
-    private fun searchEvent(event: JSONObject): SearchListEvent = when (event.getString("type")) {
+    private fun checkSearchView(view: SearchListView, step: JSONObject, podcasts: Boolean, context: String) {
+        val scopes = step.getJSONObject("view").checkKeys(*SearchListScope.entries.map { it.name.lowercase() }.toTypedArray())
+        val showsPodcasts = podcasts && !(scopes.has("podcasts") && scopes.isNull("podcasts"))
+        assertEquals(context, SearchListScope.entries.filter { showsPodcasts || it != SearchListScope.PODCASTS },
+            view.scopes.map { it.scope })
+        for (scope in view.scopes) {
+            val expected = scopes.optJSONObject(scope.scope.name.lowercase()) ?: JSONObject()
+            expected.checkKeys("rows", "state", "has_more", "can_load_more", "note")
+            assertRows(context, expected.optJSONArray("rows"), scope.rows)
+            assertEquals(context, expected.optString("state", "idle"), stateText(scope.state))
+            assertEquals(context, expected.optBoolean("has_more"), scope.hasMore)
+            assertEquals(context, expected.optBoolean("can_load_more"), scope.canLoadMore)
+            assertEquals(context, jsonValue(expected.optJSONObject("note")), jsonValue(scope.note?.let {
+                caseObject("title" to it.title, "text" to it.text)
+            }))
+        }
+        val all = (step.optJSONObject("all") ?: JSONObject()).checkKeys("releases", "tracks", "publishers", "podcasts", "note")
+        assertRows(context, all.optJSONArray("releases"), view.all.releases)
+        assertRows(context, all.optJSONArray("tracks"), view.all.tracks)
+        assertRows(context, all.optJSONArray("publishers"), view.all.publishers)
+        val podcastsRows = when {
+            all.has("podcasts") -> all.optJSONArray("podcasts")
+            showsPodcasts -> JSONArray()
+            else -> null
+        }
+        assertEquals(context, jsonValue(podcastsRows), view.all.podcasts?.map { it.id })
+        assertEquals(context, jsonValue(all.optJSONObject("note")), jsonValue(view.all.note?.let {
+            caseObject("title" to it.title, "text" to it.text)
+        }))
+        assertRows(context, step.optJSONArray("publishers"), view.publishers)
+        assertEquals(context, step.optString("sort", "relevance"), view.sort.name.lowercase())
+    }
+
+    private fun assertRows(context: String, expected: JSONArray?, rows: List<SearchListRow>) {
+        assertEquals(context, jsonValue(expected ?: JSONArray()), rows.map { it.id })
+    }
+
+    private fun searchEffect(effect: ListEffect): JSONObject = when (effect) {
+        is ListEffect.Send -> caseObject("type" to "send", "request" to effect.request.toLong(), "url" to effect.url)
+            .apply { effect.body?.let { put("body", JSONObject(it)) } }
+        is ListEffect.WakeAt -> caseObject("type" to "wake_at", "at_ms" to effect.atMs.toLong())
+    }
+
+    private fun searchRow(row: SearchListRow): JSONObject {
+        val target = when (val value = row.target) {
+            is SearchListRowTarget.Release -> caseObject("kind" to "release", "feed_guid" to value.feedGuid, "title" to value.title)
+            is SearchListRowTarget.Playlist -> caseObject("kind" to "playlist", "feed_guid" to value.feedGuid, "title" to value.title)
+            is SearchListRowTarget.Curator -> caseObject("kind" to "curator", "feed_guid" to value.feedGuid, "name" to value.name)
+            is SearchListRowTarget.ArtistPublisher ->
+                caseObject("kind" to "artist_publisher", "feed_guid" to value.feedGuid, "name" to value.name)
+            is SearchListRowTarget.ArtistName ->
+                caseObject("kind" to "artist_name", "artist_key" to value.artistKey, "name" to value.name)
+            is SearchListRowTarget.Show -> caseObject("kind" to "show", "feed_guid" to value.feedGuid, "title" to value.title)
+            is SearchListRowTarget.Episode -> caseObject("kind" to "episode", "feed_guid" to value.feedGuid,
+                "track_guid" to value.trackGuid, "title" to value.title)
+            is SearchListRowTarget.Search -> error("Unexpected search target.")
+        }
+        return caseObject(
+            "entity" to row.entity.name.lowercase(), "entity_id" to row.entityId, "feed_guid" to row.feedGuid,
+            "feed_title" to row.feedTitle, "title" to row.title, "type_word" to row.typeWord, "dot" to row.dot.name.lowercase(),
+            "hollow" to row.hollow, "subtitle" to row.subtitle, "subtitle_is_fallback" to row.subtitleIsFallback,
+            "image_url" to row.imageUrl, "pub_date" to row.pubDate, "duration_secs" to row.durationSecs, "target" to target,
+            "cover_image_urls" to JSONArray(row.coverImageUrls), "link_state" to row.linkState?.name?.lowercase(),
+        )
+    }
+
+    private fun caseObject(vararg fields: Pair<String, Any?>) = JSONObject().apply {
+        fields.forEach { (key, value) -> put(key, value ?: JSONObject.NULL) }
+    }
+
+    private fun JSONObject.checkKeys(vararg keys: String): JSONObject = apply {
+        val unknown = this.keys().asSequence().toSet() - keys.toSet()
+        check(unknown.isEmpty()) { "Unknown case fields $unknown." }
+    }
+
+    private fun searchEvent(event: JSONObject): SearchListEvent = when (event.checkKeys(
+        "type", "text", "scope", "request", "status", "retry_after", "body", "body_text", "now_ms", "sort", "capabilities",
+    ).getString("type")) {
+        "filter" -> SearchListEvent.Filter(if (event.isNull("text")) null else ListFilter(event.getString("text"),
+            nodeOptions(200u, event.getJSONObject("capabilities").toString().toByteArray()).filterFields))
         "open" -> SearchListEvent.Open(event.getString("text"))
         "load_more" -> SearchListEvent.LoadMore(SearchListScope.valueOf(event.getString("scope").uppercase()))
         "sort" -> SearchListEvent.Sort(SearchListSort.valueOf(event.getString("sort").uppercase()))
@@ -510,6 +626,7 @@ class ListRunnerTest {
                 val steps = case.getJSONArray("steps")
                 for (index in 0 until steps.length()) {
                     val step = steps.getJSONObject(index)
+                    if (original is ArtistBrowseBinding) step.checkKeys("event", "effects", "view", "needs")
                     val event = step.getJSONObject("event")
                     val context = "${case.getString("name")} step $index"
                     if (event.has("now_ms")) now = event.getLong("now_ms")
@@ -538,6 +655,13 @@ class ListRunnerTest {
                     assertEquals(context, expectedUrls, sends.map { it.url })
                     assertEquals(context, expectedUrls.sorted(), urls.toList().sorted())
                     val expected = step.getJSONObject("view").let { view ->
+                        if (original is ArtistBrowseBinding) {
+                            val rows = view.getJSONArray("rows")
+                            for (rowIndex in 0 until rows.length()) {
+                                val row = rows.getJSONObject(rowIndex)
+                                if (!row.has("cover_image_urls")) row.put("cover_image_urls", JSONArray())
+                            }
+                        }
                         if (property != "musicindex.feedPageCases") view else {
                             JSONObject().put("state", view.getString("state")).put("can_play", view.getBoolean("can_play"))
                                 .put("can_add_release", view.getBoolean("can_add_release"))
