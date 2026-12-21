@@ -44,9 +44,10 @@ class PageHeaderTextTest {
     }
 
     @Test fun theMenuHasOnlyTheItemsOfTheApp() {
-        assertEquals(listOf(PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER), PageMenu.shown(listOf(PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.SHARE)))
+        assertEquals(listOf(PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.FOLLOW),
+            PageMenu.shown(listOf(PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.SHARE, PageMenuItem.FOLLOW)))
         assertEquals(listOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.DOWNLOAD,
-            PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.ADD_TO_PLAYLIST,
+            PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.ADD_TO_PLAYLIST, PageMenuItem.FOLLOW,
             PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS, PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER),
             PageMenu.shown(pageActions(PageKind.RELEASE, true, true, 8u).menu))
     }

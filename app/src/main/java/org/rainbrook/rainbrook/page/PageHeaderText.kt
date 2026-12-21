@@ -52,7 +52,7 @@ fun pageBarTitle(title: String?, firstItem: Int, firstItemOffset: Int, titleBott
 object PageMenu {
     val supported = setOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.ADD_TO_PLAYLIST,
         PageMenuItem.SUPPORT_LINKS, PageMenuItem.DOWNLOAD, PageMenuItem.AUTO_BOOST, PageMenuItem.SELECT,
-        PageMenuItem.REVERSE_ORDER, PageMenuItem.REMOVE_DOWNLOADS)
+        PageMenuItem.REVERSE_ORDER, PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.FOLLOW)
 
     /** The crate gives Reverse order only to a page that has it (musicindex ADR 0054 R-LIST-14). */
     fun shown(menu: List<PageMenuItem>): List<PageMenuItem> = menu.filter { it in supported }

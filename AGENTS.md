@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `1113e47c6a86ba6c2a082ec49cd2c7e6ac9d9577`.
+  The binding is at musicindex-lib `042211b62b9a763410bb8704ed58c7061e656aa7`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -168,9 +168,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   **Mark as Heard** sends `MarkHeard` and shows the undo pill of `RemovedItem.HEARD`.
   The app process holds one `LibraryContent` (`RainbrookApplication.libraryContent`), so `PlaybackService` gives the
   play time of each queue track as `LibraryEvent.Played` (`LibraryPlayTime`). The app sends `ReadFollowedFeeds` at the
-  start and at each open of the Library tab, and the crate keeps the 15-minute limit.
-  The release page ⋯ has **Follow** after **Add to Playlist** from the app, because `pageActions` does not give it
-  yet. This item goes when the crate gives it (orchestrator choice in `docs/tasks/new-segment-task-001.md`).
+  start and at each open of the Library tab, and the crate keeps the 15-minute limit. `AppPaused` at `ON_STOP` gives
+  `SaveFollows` when the follows changed, so the play sum stays in the file.
+  The release page ⋯ shows the item `FOLLOW` of `pageActions` with the word of `pageFollowWord` (R-NEW-2 item 3).
 - The download center holds one binding `DownloadModel` and runs its effects through WorkManager (ADR 0010).
   `DownloadFiles` keeps the files in `noBackupFilesDir/downloads`. The player uses the binding source to select a file or a stream.
   Library removals keep the files until the undo ends. The **Library** page of Settings has **Download what you add**

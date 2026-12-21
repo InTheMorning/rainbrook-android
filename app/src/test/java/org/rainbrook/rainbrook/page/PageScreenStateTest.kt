@@ -54,6 +54,6 @@ class PageScreenStateTest {
         assertEquals(view.state, screen.state)
         assertEquals(view.canPlay, screen.canPlay)
         // musicindex ADR 0142 R-PAGEHEADER-1 item 3: the app shows only the items of ⋯ that it has.
-        assertEquals(listOf(PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS), screen.menu)
+        assertEquals(listOf(PageMenuItem.FOLLOW, PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS), screen.menu)
     }
 }

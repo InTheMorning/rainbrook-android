@@ -66,7 +66,6 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         pageActions(it.kind, state.canPlay, it.fundingLinks.isNotEmpty(), trackCount, downloads)
     }
     val menu = PageMenu.shown(actions?.menu.orEmpty())
-    // musicindex ADR 0155 R-NEW-2 item 3. Remove this item when pageActions gives it.
     val releaseFollow = if (!podcast && feedGuid != null && header?.kind == PageKind.RELEASE)
         Follow(FollowKind.RELEASE, feedGuid, header.title) else null
     val selection = rememberPageSelection(feedGuid ?: header?.title.orEmpty())
@@ -79,7 +78,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid, it.group) }, state.canAddTrack, state.source,
             items = selected) } } else null,
-        menu = if (menu.isEmpty() && releaseFollow == null) null else { close ->
+        menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(state.queue(), place) },
                 { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),
                 onDownload = when {
@@ -103,7 +102,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 } else null,
                 autoBoostLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice),
                 onSelect = { selection.value = selection.value.start() },
-                releaseFollow = releaseFollow?.let { follow -> { ReleaseFollowMenuItem(follow, library, close) } },
+                follow = releaseFollow, library = library,
                 reverse = pageReverseItem(kind, state.rows.size.toUInt(), reversed), onReverse = { reversed = !reversed })
         },
         header = { titlePlaced ->

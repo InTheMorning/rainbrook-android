@@ -136,7 +136,7 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
     onAutoBoost: (() -> Unit)? = null, autoBoostLabel: String = stringResource(R.string.auto_boost), onSelect: (() -> Unit)? = null,
     reverse: PageReverseItem? = null, onReverse: (() -> Unit)? = null,
     downloadWord: String? = null, removeDownloadsWord: String? = null, onRemoveDownloads: (() -> Unit)? = null,
-    releaseFollow: (@Composable () -> Unit)? = null) {
+    follow: Follow? = null, library: LibraryContent? = null) {
     var showLinks by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     if (showLinks) {
@@ -175,8 +175,8 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
             PageMenuItem.ADD_TO_PLAYLIST -> {
                 DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) },
                     onClick = { close(); onPlaylist() })
-                releaseFollow?.invoke()
             }
+            PageMenuItem.FOLLOW -> if (follow != null && library != null) ReleaseFollowMenuItem(follow, library, close)
             PageMenuItem.SUPPORT_LINKS -> if (links.isNotEmpty()) DropdownMenuItem(
                 text = { Text(stringResource(R.string.support_links)) },
                 leadingIcon = { Icon(painterResource(R.drawable.link_default), null) },
@@ -184,14 +184,13 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
             else -> Unit
         }
     }
-    if (PageMenuItem.ADD_TO_PLAYLIST !in items) releaseFollow?.invoke()
 }
 
 @Composable
 internal fun ReleaseFollowMenuItem(follow: Follow, library: LibraryContent, close: () -> Unit) {
     val selected by remember(library, follow) { library.isFollowed(follow) }.collectAsState(false)
     DropdownMenuItem(
-        text = { Text(stringResource(if (selected) R.string.following else R.string.follow)) },
+        text = { Text(pageFollowWord(selected)) },
         trailingIcon = if (selected) { { Icon(painterResource(R.drawable.check_default), null) } } else null,
         onClick = {
             close()

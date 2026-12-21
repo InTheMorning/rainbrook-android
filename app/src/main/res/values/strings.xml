@@ -92,7 +92,6 @@
     <string name="library_add">Add to Library</string>
     <string name="library_remove">Remove from Library</string>
     <string name="follow">Follow</string>
-    <string name="following">Following</string>
     <string name="followed">Followed</string>
     <string name="not_followed">Not followed</string>
     <!-- musicindex ADR 0143 R-LINKSTATE-4 item 2: the heading of the claim works on a publisher page. -->
