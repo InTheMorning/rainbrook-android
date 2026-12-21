@@ -1,6 +1,8 @@
 package org.rainbrook.rainbrook.library
 
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +44,16 @@ class LibraryFilesTest {
                 }
         } }
         assertEquals(setOf("library.json", "follows.json"), folder.list()!!.toSet())
+    }
+
+    @Test fun clockUsesTheLocalStartOfDayAcrossTheDaylightSavingChange() {
+        val noon = Instant.parse("2024-03-10T18:00:00Z").epochSecond
+        val midnight = Instant.parse("2024-03-10T05:00:00Z").epochSecond
+        LibraryModel().use { model ->
+            val binding = LibraryBinding(model, LibraryFiles(temporary.root), { noon },
+                { ZoneId.of("America/Montreal") })
+            assertEquals(LibraryEvent.Clock(123uL, noon, midnight), binding.clock(123uL))
+        }
     }
 
     @Test fun constructorUsesSuppliedFileNames() {

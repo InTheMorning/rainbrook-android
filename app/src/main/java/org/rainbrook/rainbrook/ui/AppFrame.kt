@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -45,7 +46,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import org.rainbrook.rainbrook.search.SearchModel
 import org.rainbrook.rainbrook.search.SavedFilterEditor
-import org.rainbrook.rainbrook.search.SavedFilterStore
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -59,7 +59,11 @@ import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.TransportSource
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.LibraryState
-import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.RainbrookApplication
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import org.rainbrook.rainbrook.library.LibraryRowModel
 import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.navigation.NavEffect
@@ -109,7 +113,6 @@ fun AppFrame(
     onLiveRow: (LiveTabRow) -> Unit,
     onMainAction: () -> Unit,
     onPlayQueue: (PageQueue) -> Unit,
-    onLibraryContent: (LibraryContent) -> Unit,
 ) {
     var library by rememberSaveable(stateSaver = librarySaver) { mutableStateOf(LibraryState()) }
     var nav by rememberSaveable(stateSaver = navSaver) { mutableStateOf(NavState()) }
@@ -147,28 +150,24 @@ fun AppFrame(
             }
         }
     }
-    val savedFilter = remember(context) { SavedFilterStore.create(context) }
+    val app = context as RainbrookApplication
+    val savedFilter = app.savedFilter
     val savedFilterText by savedFilter.text.collectAsState()
-    lateinit var libraryContent: LibraryContent
+    val libraryContent = app.libraryContent
     val searchModel: SearchModel = viewModel(factory = viewModelFactory { initializer {
         SearchModel.create(savedFilter.text) { libraryContent.search(it) }
     } })
-    libraryContent = viewModel(factory = viewModelFactory { initializer {
-        LibraryContent.create(context, savedFilter.text, searchModel.options,
-            restoreUpNext = { PlaybackCenter.queue(QueueEvent.RestoreUpNext(it)) },
-            restoreStation = { StationsModel.shared.send(StationEvent.Restore(it)) })
-    } })
+    LaunchedEffect(app, searchModel) {
+        searchModel.options.collect { app.libraryOptions.value = it }
+    }
     val liveModel = org.rainbrook.rainbrook.live.LiveModel.shared
     DisposableEffect(liveModel, libraryContent, searchModel, savedFilter) {
-        onLibraryContent(libraryContent)
         val observation = liveModel.observe(libraryContent.views, StationsModel.shared.views, searchModel.options, savedFilter.text)
         onDispose { observation.cancel() }
     }
     val libraryView by libraryContent.views.collectAsState()
-    var readFollows by remember(libraryContent) { mutableStateOf(false) }
-    LaunchedEffect(libraryContent, libraryView.follows, savedFilterText) {
-        libraryContent.readFollowedFeeds(refresh = readFollows)
-        readFollows = true
+    LaunchedEffect(nav.selected) {
+        if (nav.selected == Destination.Library) libraryContent.readFollowedFeeds()
     }
     val pill by libraryContent.pill.collectAsState()
     val view = LocalView.current
@@ -304,7 +303,9 @@ fun AppFrame(
                 when (layer) {
                     Layer.Frame -> NavigationSuiteScaffold(navigationSuiteItems = {
                         Destination.entries.forEach { destination ->
+                            val newItems = libraryView.lists.new.takeIf { destination == Destination.Library }
                             item(
+                                modifier = Modifier.libraryBadgeDescription(newItems),
                                 selected = nav.selected == destination,
                                 onClick = {
                                     val result = nav.select(destination)
@@ -325,6 +326,7 @@ fun AppFrame(
                                     }
                                 },
                                 icon = { Icon(painterResource(destination.icon(nav.selected == destination)), null) },
+                                badge = newItems?.takeIf { it.count > 0u }?.let { { LibraryTabBadge(it) } },
                                 label = { Text(stringResource(destination.title)) },
                                 alwaysShowLabel = true,
                             )
@@ -385,5 +387,18 @@ fun AppFrame(
             val result = PlaybackCenter.queue(event)
             if (result is QueueResult.Removed) libraryContent.removedFromUpNext(result.items)
         }, undoPill)
+    }
+}
+
+// The navigation item hides the icon semantics when it shows a label.
+internal fun Modifier.libraryBadgeDescription(view: NewView?): Modifier {
+    val label = view?.badgeLabel ?: return this
+    return semantics { stateDescription = label }
+}
+
+@Composable
+internal fun LibraryTabBadge(view: NewView) {
+    Badge(Modifier.clearAndSetSemantics { view.badgeLabel?.let { contentDescription = it } }) {
+        Text(view.count.toString())
     }
 }

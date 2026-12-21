@@ -99,6 +99,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
     val view by library.views.collectAsState()
     val rowModel = LocalLibraryRows.current
+    val newTracks = view.lists.new.trackGuids()
     val release = view.releases.find { it.feedGuid == page.feedGuid }
     val tracks = release?.tracks.orEmpty()
     val items = tracks.map {
@@ -150,7 +151,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         items(rowOrder(PageKind.RELEASE, tracks.size, reversed), key = { tracks[it].trackGuid }) { index ->
             val track = tracks[index]
             val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
-            PageSelectionRow(selection, selectable, track.trackGuid, track.title) {
+            val isNew = track.trackGuid in newTracks
+            PageSelectionRow(selection, selectable, track.trackGuid, track.title.withNewTrackLabel(isNew)) {
                 val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.playlistSelection.value = listOf(track) })
@@ -159,7 +161,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) },
                             CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
-                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
+                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, isNew = isNew,
                         more = { LibraryTrackMenu(track.title, controls.actions, controls.run) { close ->
                             DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) },
                                 onClick = { close(); play(index) })

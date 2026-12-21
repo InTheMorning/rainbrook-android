@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,8 +84,8 @@ class LibraryContent(
     }
 
     private val model = LibraryModel.withBaseUrl(NODE_BASE_URL)
-    private val runner = ListRunner(LibraryBinding(model,
-        files, unixSeconds), http, clock, viewModelScope, events, io)
+    private val binding = LibraryBinding(model, files, unixSeconds)
+    private val runner = ListRunner(binding, http, clock, viewModelScope, events, io)
     private val playlistsModel = PlaylistsModel()
     private val playlistState = MutableStateFlow(playlistsModel.view())
     val playlists = playlistState.asStateFlow()
@@ -98,6 +100,7 @@ class LibraryContent(
     val pill: StateFlow<Pill?> = pillState.asStateFlow()
     private sealed interface Kept {
         data class Library(val view: LibraryView) : Kept
+        data class Heard(val rowId: String) : Kept
         data class Playlists(val snapshot: PlaylistsSnapshot) : Kept
         data class UpNext(val items: List<IndexedQueueItem>) : Kept
         data class Station(val deletion: StationDeletion) : Kept
@@ -127,9 +130,15 @@ class LibraryContent(
         viewModelScope.launch {
             val bytes = withContext(io) { Triple(files.readLibrary(), files.readFollows(), files.readPlaylists()) }
             withContext(events) { playlistsModel.update(PlaylistsEvent.Load(bytes.third)); publishPlaylists() }
-            runner.send(LibraryEvent.Load(bytes.first, bytes.second))
+            runner.dispatch { listOf(binding.clock(clock().toULong()), LibraryEvent.Load(bytes.first, bytes.second)) }
             loaded.complete(Unit)
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) runner.pause()
+            launch {
+                configured.await()
+                readFollowedFeeds()
+                combine(views.map { it.follows }.distinctUntilChanged(), savedFilter) { follows, text -> follows to text }
+                    .drop(1).collect { readFollowedFeeds(refresh = true) }
+            }
             combine(savedFilter, options) { text, node -> text to node }.collect { (text, node) ->
                 runner.send(LibraryEvent.SavedFilter(text))
                 if (node != null) {
@@ -260,7 +269,28 @@ class LibraryContent(
         viewModelScope.launch {
             loaded.await()
             configured.await()
-            runner.send(LibraryEvent.ReadFollowedFeeds(clock().toULong(), unixSeconds(), refresh))
+            runner.send(build = {
+                val now = binding.clock(clock().toULong())
+                listOf(now, LibraryEvent.ReadFollowedFeeds(now.nowMs, now.unixSecs, refresh))
+            })
+        }
+    }
+
+    fun played(event: LibraryEvent.Played) = send(event)
+    fun markHeard(rowId: String) {
+        viewModelScope.launch {
+            loaded.await()
+            runner.send({ view ->
+                if (view.lists.new.sections.any { section -> section.rows.any { it.id == rowId } })
+                    listOf(LibraryEvent.MarkHeard(rowId))
+                else emptyList()
+            }) { before, after ->
+                if (before.lists.new != after.lists.new) {
+                    updatePill(PillEvent.Removed(++removalNumber, Removal(RemovedItem.HEARD, "", 1u),
+                        undoTime(), clock().toULong()), after)
+                    kept = Kept.Heard(rowId)
+                }
+            }
         }
     }
 
@@ -306,6 +336,7 @@ class LibraryContent(
         val end = pillModel.update(event)
         val restore = if (end is UndoEnd.PutBack) when (val value = kept) {
             is Kept.Library -> restoreEvents(value.view, now)
+            is Kept.Heard -> listOf(LibraryEvent.UndoMarkHeard(value.rowId))
             is Kept.Playlists -> {
                 savePlaylistChange { playlistsModel.restore(value.snapshot) }
                 emptyList()

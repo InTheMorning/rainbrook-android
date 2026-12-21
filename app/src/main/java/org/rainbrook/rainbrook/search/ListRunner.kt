@@ -1,6 +1,8 @@
 package org.rainbrook.rainbrook.search
 
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -235,6 +237,7 @@ class LibraryBinding(
     private val model: LibraryModel,
     private val files: org.rainbrook.rainbrook.library.LibraryFiles,
     private val unixSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
+    private val timeZone: () -> ZoneId = ZoneId::systemDefault,
 ) : ListBinding<LibraryEvent, LibraryView> {
     override fun update(event: LibraryEvent) = update(listOf(event))
     override fun update(batch: List<LibraryEvent>): List<ListEffect> = buildList {
@@ -258,7 +261,13 @@ class LibraryBinding(
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         LibraryEvent.Response(request, status, retryAfter, body, nowMs)
     override fun networkFailed(request: ULong) = LibraryEvent.NetworkFailed(request)
-    override fun clock(nowMs: ULong) = LibraryEvent.Clock(nowMs, unixSeconds())
+    override fun clock(nowMs: ULong): LibraryEvent.Clock {
+        val now = unixSeconds()
+        val zone = timeZone()
+        val dayStart = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+            .atStartOfDay(zone).toEpochSecond()
+        return LibraryEvent.Clock(nowMs, now, dayStart)
+    }
     override fun paused() = LibraryEvent.AppPaused
     override fun resumed(nowMs: ULong) = LibraryEvent.AppResumed
     override fun isClosed(event: LibraryEvent) = event == LibraryEvent.Closed

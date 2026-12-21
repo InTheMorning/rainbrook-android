@@ -107,12 +107,14 @@ class PlaybackService : MediaSessionService() {
     private var sourceOrder: SourceOrder? = null
     private var noAudioWait: Runnable? = null
     private var loadError: String? = null
+    private val libraryPlayTime = LibraryPlayTime { (application as RainbrookApplication).libraryContent.played(it) }
     private val playTick = PlayTickGate(
         isPlaying = { engine.isPlaying },
         post = { handler.postDelayed(it, 1000) },
         remove = { handler.removeCallbacks(it) },
         changed = ::playingChanged,
         tick = {
+            libraryPlayTime.update(engine.currentMediaItem, engine.isPlaying, engine.duration)
             if (engine.currentMediaItem?.mediaId?.startsWith("queue:") == true) {
                 demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
             } else boost.refresh()
@@ -290,6 +292,8 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
+            libraryPlayTime.update(player.currentMediaItem, player.isPlaying, player.duration,
+                itemChanged = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
             // Player.stop() keeps the play request and the media item, and sets STATE_IDLE.
             // Rainbrook ADR 0011 and ADR 0035: a pause keeps the player state, so it also keeps the ICY session.
             updateChime()
@@ -1048,6 +1052,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
+        libraryPlayTime.stop()
         preferences.unregisterOnSharedPreferenceChangeListener(settingsListener)
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         stopChime()

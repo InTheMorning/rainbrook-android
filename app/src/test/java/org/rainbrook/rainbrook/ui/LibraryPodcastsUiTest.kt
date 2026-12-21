@@ -1,17 +1,35 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -42,7 +60,9 @@ import org.rainbrook.rainbrook.boost.BoostOverrideStore
 import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.boost.BoostSettingsStore
 import org.rainbrook.rainbrook.boost.SpendingLimitStore
+import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.page.PageScreenState
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
@@ -53,7 +73,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import uniffi.musicindex_ffi.FeedPageHeader
+import uniffi.musicindex_ffi.FeedPageItem
+import uniffi.musicindex_ffi.FeedPageRow
+import uniffi.musicindex_ffi.FollowKind
 import uniffi.musicindex_ffi.LibraryEvent
+import uniffi.musicindex_ffi.ListState
+import uniffi.musicindex_ffi.PageKind
+import uniffi.musicindex_ffi.UndoPillTime
+import uniffi.musicindex_ffi.pageActions
 import uniffi.musicindex_ffi.LibraryModel
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.PersonalPlaylistEntry
@@ -79,13 +107,71 @@ class LibraryPodcastsUiTest {
 
     @After fun cleanup() = store.clear()
 
-    @Test fun podcastsIsTheFifthSegment() {
+    @Test fun newIsTheFirstSegmentAndPodcastsIsTheSixth() {
         openLibrary()
-        val labels = listOf("Artists", "Releases", "Tracks", "Playlists", "Podcasts")
+        val labels = listOf("New", "Artists", "Releases", "Tracks", "Playlists", "Podcasts")
         labels.forEachIndexed { index, label ->
             assertEquals(index, tab(label).fetchSemanticsNode().config[SemanticsProperties.CollectionItemInfo].columnIndex)
         }
         tab("Releases").assertIsSelected()
+        tab("New").performClick()
+        compose.onNodeWithText("No New Items").assertExists()
+        compose.onNodeWithText("New releases and tracks from what you follow show here.").assertExists()
+        compose.onNodeWithContentDescription("Sort and View").assertDoesNotExist()
+        compose.onNodeWithText("Select").assertDoesNotExist()
+    }
+
+    @Test fun newTrackOpensItsReleaseAndBothRowsShowTheDot() {
+        openLibrary(seedNew = true)
+        assertEquals(0, tab("New 1").fetchSemanticsNode().config[SemanticsProperties.CollectionItemInfo].columnIndex)
+        tab("New 1").performClick()
+        compose.onNodeWithText("Today").assertExists()
+        libraryTab().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "1 new item"))
+        val row = compose.onNodeWithContentDescription("A Song, Ada · New track in Night Songs, New")
+        assertBlueDot(row.captureToImage().toPixelMap())
+        row.performClick()
+        assertEquals(Page.Release("mr", "Night Songs", "mt1"), nav.stacks.getValue(Destination.Library).last())
+        assertEquals(nav, NavState.decode(nav.encode()))
+        val pageRow = compose.onNodeWithContentDescription(", New", substring = true)
+        assertBlueDot(pageRow.captureToImage().toPixelMap())
+    }
+
+    @Test fun leftSlideMarksTheNewRowAsHeardAndUndoRestoresIt() {
+        val library = openLibrary(seedNew = true)
+        tab("New 1").performClick()
+        val row = compose.onNodeWithContentDescription("A Song, Ada · New track in Night Songs, New")
+        assertTrue(row.fetchSemanticsNode().config[SemanticsActions.CustomActions].any { it.label == "Mark as Heard" })
+        row.performTouchInput { swipeLeft(endX = width * .6f) }
+        compose.onNodeWithContentDescription("Mark as Heard").performClick()
+        await { library.views.value.lists.new.count == 0u && library.pill.value != null }
+        row.assertDoesNotExist()
+        libraryTab().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        compose.onNodeWithText("Marked as heard").assertExists()
+        compose.onNodeWithText("Undo").performClick()
+        await { library.views.value.lists.new.count == 1u }
+        row.assertExists()
+        libraryTab().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "1 new item"))
+    }
+
+    @Test fun releaseMenuCanFollowAndUnfollow() {
+        val library = openLibrary()
+        compose.onNodeWithText("Night Songs").performClick()
+        val more = compose.onAllNodesWithContentDescription("More")[0]
+        more.performClick()
+        val playlist = compose.onNodeWithText("Add to Playlist…").getUnclippedBoundsInRoot()
+        val follow = compose.onNodeWithText("Follow")
+        assertTrue(playlist.top < follow.getUnclippedBoundsInRoot().top)
+        follow.performClick()
+        await { library.views.value.follows.any { it.kind == FollowKind.RELEASE && it.key == "mr" } }
+        more.performClick()
+        compose.onNodeWithText("Following").performClick()
+        await { library.views.value.follows.none { it.kind == FollowKind.RELEASE } }
+    }
+
+    private fun assertBlueDot(pixels: androidx.compose.ui.graphics.PixelMap) {
+        assertTrue((pixels.width * 9 / 10 until pixels.width).any { x ->
+            (0 until pixels.height).any { y -> pixels[x, y] == Color(0xFF0A84FF) }
+        })
     }
 
     @Test fun musicSegmentsShowOnlyMusic() {
@@ -161,6 +247,8 @@ class LibraryPodcastsUiTest {
         compose.onNodeWithTag("tray-fade-end").assertDoesNotExist()
     }
 
+    private fun libraryTab() = compose.onNode(hasText("Library") and hasClickAction())
+
     private fun tab(label: String) = compose.onNodeWithContentDescription(label)
 
     private fun assertRowOrder(vararg titles: String) {
@@ -187,13 +275,19 @@ class LibraryPodcastsUiTest {
         }
     }
 
-    private fun openLibrary(): LibraryContent {
+    private fun openLibrary(seedNew: Boolean = false): LibraryContent {
         val files = LibraryFiles(temporary.newFolder())
         val cases = File(requireNotNull(System.getProperty("musicindex.libraryPodcastCases"))).readText()
         val event = JSONObject(cases).getJSONArray("cases").getJSONObject(0)
             .getJSONArray("steps").getJSONObject(0).getJSONObject("event")
         val stored = event.getJSONObject("library").toString().toByteArray()
         files.saveLibrary(stored)
+        if (seedNew) files.saveFollows("""
+            {"follows":[{"kind":"artistName","key":"ada","name":"Ada"}],
+             "newItems":{"tracks":[{"trackGuid":"mt1","feedGuid":"mr","foundAt":1800000000,
+               "title":"A Song","sources":[{"kind":"artistName","key":"ada"}],"added":true}],
+               "releases":[{"feedGuid":"mr","title":"Night Songs","artist":"Ada","trackCount":1}]}}
+        """.trimIndent().toByteArray())
         LibraryModel().use { model ->
             model.update(LibraryEvent.Load(stored, null))
             val episode = model.view().lists.podcasts.episodes.first()
@@ -206,7 +300,7 @@ class LibraryPodcastsUiTest {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val library = LibraryContent(files, { _, _, _ -> throw IOException("The test has no network.") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null))
+            MutableStateFlow(""), MutableStateFlow(null), undoTime = { UndoPillTime.UntilNextAction })
         store.put("library", library)
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
@@ -214,10 +308,36 @@ class LibraryPodcastsUiTest {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 MaterialTheme {
                     val back = { nav = nav.back().state }
-                    when (val page = nav.stacks.getValue(Destination.Library).last()) {
-                        is Page.LibraryShow -> LibraryShowScreen(page, library, boosts, back, {}, { _, _ -> })
-                        is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, library, back, {}, { _, _ -> })
-                        else -> LibraryRoot(state, library, rememberLazyListState(), { state = it }, { nav = nav.push(it) })
+                    Box(Modifier.fillMaxSize()) {
+                        when (val page = nav.stacks.getValue(Destination.Library).last()) {
+                            is Page.LibraryShow -> LibraryShowScreen(page, library, boosts, back, {}, { _, _ -> })
+                            is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, library, back, {}, { _, _ -> })
+                            is Page.Release -> {
+                                val track = FeedPageItem(MediumGroup.MUSIC, page.feedGuid, "mt1", "A Song", "Ada",
+                                    null, "https://audio.example/one", emptyList(), 30)
+                                val header = FeedPageHeader(PageKind.RELEASE, page.title, null, null, null, null, null,
+                                    emptyList(), pageActions(PageKind.RELEASE, true, false, 1u))
+                                val pageState = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
+                                    FeedPageRow(0u, track.title, false, "Ada", false, 30, null, false, track, 0u)),
+                                    ListState.Idle, true, false)
+                                FeedPageScreen(pageState, back, {}, {}, {}, library, page.feedGuid, { _, _ -> },
+                                    { _, _ -> }, onSearch = {}, boosts = boosts)
+                            }
+                            else -> LibraryRoot(state, library, rememberLazyListState(), { state = it }, { nav = nav.push(it) })
+                        }
+                        if (seedNew) {
+                            val newItems = library.views.collectAsState().value.lists.new
+                            NavigationBar(Modifier.align(Alignment.BottomCenter)) {
+                                NavigationBarItem(true, {}, icon = {
+                                    androidx.compose.material3.BadgedBox(badge = {
+                                        if (newItems.count > 0u) LibraryTabBadge(newItems)
+                                    }) { Text("L") }
+                                }, modifier = Modifier.libraryBadgeDescription(newItems), label = { Text("Library") })
+                            }
+                        }
+                        library.pill.collectAsState().value?.let {
+                            Box(Modifier.align(Alignment.BottomCenter)) { UndoPill(it, library::undo) }
+                        }
                     }
                 }
             }

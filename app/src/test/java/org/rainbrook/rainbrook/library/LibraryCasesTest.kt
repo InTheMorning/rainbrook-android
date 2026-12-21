@@ -12,6 +12,7 @@ import uniffi.musicindex_ffi.*
 private fun JSONObject.optional(key: String): Any? = if (isNull(key)) null else get(key)
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 private fun kind(value: String): FollowKind = when (value) {
+    "release" -> FollowKind.RELEASE
     "artistName" -> FollowKind.ARTIST_NAME
     "artistPublisher" -> FollowKind.ARTIST_PUBLISHER
     "playlist" -> FollowKind.PLAYLIST
@@ -19,6 +20,7 @@ private fun kind(value: String): FollowKind = when (value) {
     else -> error("Unknown follow kind: $value")
 }
 private fun kindText(value: FollowKind): String = when (value) {
+    FollowKind.RELEASE -> "release"
     FollowKind.ARTIST_NAME -> "artistName"
     FollowKind.ARTIST_PUBLISHER -> "artistPublisher"
     FollowKind.PLAYLIST -> "playlist"
@@ -192,7 +194,11 @@ private fun event(v: JSONObject, root: File): LibraryEvent = when (v.getString("
     "read_followed_feeds" -> LibraryEvent.ReadFollowedFeeds(v.getLong("now_ms").toULong(), v.getLong("unix_secs"), v.getBoolean("refresh"))
     "response" -> LibraryEvent.Response(v.getLong("request").toULong(), v.getInt("status").toUShort(), v.optional("retry_after") as? String, v.getJSONObject("body").toString().toByteArray(), v.getLong("now_ms").toULong())
     "network_failed" -> LibraryEvent.NetworkFailed(v.getLong("request").toULong())
-    "clock" -> LibraryEvent.Clock(v.getLong("now_ms").toULong(), v.getLong("unix_secs"))
+    "clock" -> {
+        val unixSecs = v.getLong("unix_secs")
+        LibraryEvent.Clock(v.getLong("now_ms").toULong(), unixSecs,
+            v.optLong("day_start_secs", Math.floorDiv(unixSecs, 86400L) * 86400L))
+    }
     "add" -> LibraryEvent.Add(addItems(v.getJSONObject("items")))
     "load" -> LibraryEvent.Load(bytes(v, "library", root), bytes(v, "follows", root))
     "add_release" -> LibraryEvent.AddRelease(libraryRelease(v.getJSONObject("release")))

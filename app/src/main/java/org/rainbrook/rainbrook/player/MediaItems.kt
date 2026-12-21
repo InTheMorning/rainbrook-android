@@ -31,8 +31,16 @@ fun queueMediaItem(item: QueueItem, source: ItemSource = streamSource(item.candi
     .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(source.uri.toUri()).build())
     .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setArtist(item.artist.orEmpty())
         .setArtworkUri(item.imageUrl?.toUri())
-        .setExtras(coverExtras(CoverSource.Index).apply { putCandidates(source.candidates) }).build())
+        .setExtras(coverExtras(CoverSource.Index).apply {
+        putString(QUEUE_TRACK_GUID, item.trackGuid)
+        putCandidates(source.candidates)
+    }).build())
     .build()
+
+private const val QUEUE_TRACK_GUID = "org.rainbrook.rainbrook.QUEUE_TRACK_GUID"
+
+internal fun MediaItem.queueTrackGuid(): String? =
+    mediaMetadata.extras?.getString(QUEUE_TRACK_GUID)?.takeIf { mediaId.startsWith("queue:") && it.isNotBlank() }
 
 const val STATION_ITEM = "org.rainbrook.rainbrook.STATION_ITEM"
 const val STATION_NAME = "org.rainbrook.rainbrook.STATION_NAME"

@@ -54,7 +54,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     val target = feedGuid?.let { BoostOverrideTarget.Release(it) }
     val choice = boostState.overrides.firstOrNull { it.target == target }?.choice
     val tracks = state.rows.map { it.item }
-    library.views.collectAsState().value
+    val newTracks = library.views.collectAsState().value.lists.new.trackGuids()
     library.downloads?.revision?.collectAsState()?.value
     val trackCount = state.rows.size.toUInt()
     val complete = state.state == ListState.Idle && tracks.all { it != null } &&
@@ -66,6 +66,9 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         pageActions(it.kind, state.canPlay, it.fundingLinks.isNotEmpty(), trackCount, downloads)
     }
     val menu = PageMenu.shown(actions?.menu.orEmpty())
+    // musicindex ADR 0155 R-NEW-2 item 3. Remove this item when pageActions gives it.
+    val releaseFollow = if (!podcast && feedGuid != null && header?.kind == PageKind.RELEASE)
+        Follow(FollowKind.RELEASE, feedGuid, header.title) else null
     val selection = rememberPageSelection(feedGuid ?: header?.title.orEmpty())
     var reversed by rememberSaveable(feedGuid ?: header?.title.orEmpty()) { mutableStateOf(false) }
     val kind = header?.kind ?: PageKind.RELEASE
@@ -76,7 +79,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid, it.group) }, state.canAddTrack, state.source,
             items = selected) } } else null,
-        menu = if (menu.isEmpty()) null else { close ->
+        menu = if (menu.isEmpty() && releaseFollow == null) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(state.queue(), place) },
                 { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),
                 onDownload = when {
@@ -100,6 +103,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 } else null,
                 autoBoostLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice),
                 onSelect = { selection.value = selection.value.start() },
+                releaseFollow = releaseFollow?.let { follow -> { ReleaseFollowMenuItem(follow, library, close) } },
                 reverse = pageReverseItem(kind, state.rows.size.toUInt(), reversed), onReverse = { reversed = !reversed })
         },
         header = { titlePlaced ->
@@ -150,10 +154,11 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
             val titleColor = if (unavailable || row.titleIsFallback) secondary else SuiteColors.value("text", dark)
             val track = row.item
             val item = track?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
+            val isNew = track?.trackGuid in newTracks
             val playing = playsNow(track?.feedGuid, track?.trackGuid)
             val play = { state.queueFrom(row)?.let(onPlay); Unit }
-            PageSelectionRow(selection, selectable, row.id.toString(),
-                if (manyReleases) listOfNotNull(row.title, row.artist).joinToString(", ") else row.title) {
+            val label = if (manyReleases) listOfNotNull(row.title, row.artist).joinToString(", ") else row.title
+            PageSelectionRow(selection, selectable, row.id.toString(), label.withNewTrackLabel(isNew)) {
                 val controls = if (track != null && item != null) trackRowControls(item, playable = true,
                     upNext = { onUpNext(listOf(track), it) },
                     playlist = { onPlaylist(listOf(track), state.source) },
@@ -167,10 +172,10 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 TrackRowSlide(controls?.actions, { controls?.run?.invoke(it) }) { modifier ->
                     if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs),
                         row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
-                        enabled = track != null, more = more, modifier = modifier, onClick = play)
+                        enabled = track != null, isNew = isNew, more = more, modifier = modifier, onClick = play)
                     else ReleaseTrackRow(TrackRowText.release(index + 1, row.title, row.durationSecs), columnText, playing,
                         { edge -> PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, edge.value.toInt(), entity) },
-                        item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, more = more,
+                        item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, isNew = isNew, more = more,
                         modifier = modifier, onClick = play)
                 }
             }

@@ -55,8 +55,8 @@ class LiveModelTest {
 
     @Test fun storedSegmentPrecedesOpenAndOpenRunsOnlyOnce() = runTest {
         withModel(LiveSegment.MY_STATIONS) { model, store, binding, _ ->
-            model.open(listOf("f"), emptyList())
-            model.open(listOf("f"), emptyList())
+            model.open(listOf("f"))
+            model.open(listOf("f"))
             runCurrent()
             val opening = binding.events.filter { it is LiveTabEvent.Segment || it is LiveTabEvent.Open }
             assertTrue(opening[0] is LiveTabEvent.Segment)
@@ -72,13 +72,13 @@ class LiveModelTest {
 
     @Test fun hideClosesTabAndNextOpenOpensItAgain() = runTest {
         withModel(null) { model, _, binding, _ ->
-            model.open(emptyList(), emptyList())
+            model.open(emptyList())
             runCurrent()
             model.hide()
             runCurrent()
             assertTrue(binding.events.last() is LiveTabEvent.Closed)
             assertFalse(binding.closed)
-            model.open(listOf("new-feed"), emptyList())
+            model.open(listOf("new-feed"))
             runCurrent()
             val events = binding.events.filter { it is LiveTabEvent.Open || it is LiveTabEvent.Closed }
             assertEquals(3, events.size)
@@ -90,7 +90,7 @@ class LiveModelTest {
 
     @Test fun noStoredSegmentLeavesSelectionToCrateAndSelectionIsSaved() = runTest {
         withModel(null) { model, store, binding, _ ->
-            model.open(listOf("f"), emptyList())
+            model.open(listOf("f"))
             runCurrent()
             assertEquals(1, binding.events.count { it is LiveTabEvent.Open })
             assertFalse(binding.events.any { it is LiveTabEvent.Segment })
@@ -103,7 +103,7 @@ class LiveModelTest {
     @Test fun crateKeepsMyStationsAndLoadsFollowedSections() {
         LiveTabList("https://node.example").use { list ->
             list.update(LiveTabEvent.Segment(LiveSegment.MY_STATIONS, 0u, 1000000))
-            val pending = ArrayDeque(list.update(LiveTabEvent.Open(listOf("f"), emptyList(), 0u, 1000000)))
+            val pending = ArrayDeque(list.update(LiveTabEvent.Open(listOf("f"), 0u, 1000000)))
             while (pending.isNotEmpty()) {
                 val effect = pending.removeFirst()
                 if (effect is ListEffect.Send) pending.addAll(list.update(
@@ -133,7 +133,7 @@ class LiveModelTest {
             try {
                 model.observe(MutableStateFlow(library.view()), stations.views,
                     MutableStateFlow(null), MutableStateFlow(""))
-                model.open(emptyList(), emptyList())
+                model.open(emptyList())
                 runCurrent()
                 val row = model.views.value.music.liveNow.first { it.id == "a" }
                 assertFalse(row.added)
@@ -157,13 +157,13 @@ class LiveModelTest {
         }
     }
 
-    @Test fun libraryChangesSendFollowsWithArtistKeysAndIgnoreOtherViewChanges() = runTest {
+    @Test fun libraryChangesSendOnlyFollowedFeedGuids() = runTest {
         withModel(LiveSegment.MY_STATIONS) { model, _, binding, _ ->
             LibraryModel.withBaseUrl("https://node.example").use { library ->
                 StationList("https://node.example").use { stations ->
                     val content = MutableStateFlow(library.view())
                     model.observe(content, MutableStateFlow(stations.view()), MutableStateFlow(null), MutableStateFlow(""))
-                    model.open(emptyList(), emptyList())
+                    model.open(emptyList())
                     runCurrent()
                     content.value = content.value.copy(followedFeeds = listOf("f"), follows = listOf(
                         Follow(FollowKind.ARTIST_NAME, "artist", "Artist"),
@@ -171,10 +171,9 @@ class LiveModelTest {
                     runCurrent()
                     val follows = binding.events.filterIsInstance<LiveTabEvent.Follows>().last()
                     assertEquals(listOf("f"), follows.feeds)
-                    assertEquals(listOf("artist"), follows.artistKeys)
                     assertEquals(1000000L, follows.unixSecs)
                     val count = binding.events.count { it is LiveTabEvent.Follows }
-                    content.value = content.value.copy(followedFeedsState = ListState.Loading)
+                    content.value = content.value.copy(followedFeedsState = ListState.Loading, follows = emptyList())
                     runCurrent()
                     assertEquals(count, binding.events.count { it is LiveTabEvent.Follows })
                 }
@@ -184,7 +183,7 @@ class LiveModelTest {
 
     @Test fun lifecycleAndRunnerTimerUseBothClocksAndCloseStopsEvents() = runTest {
         withModel(LiveSegment.MUSIC) { model, _, binding, owner ->
-            model.open(emptyList(), emptyList())
+            model.open(emptyList())
             runCurrent()
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
             runCurrent()

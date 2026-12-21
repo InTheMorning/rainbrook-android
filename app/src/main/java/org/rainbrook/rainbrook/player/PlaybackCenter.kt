@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import androidx.media3.common.MediaItem
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -154,4 +155,44 @@ object PlaybackCenter {
         }
     }
     private fun checkMainThread() = check(Looper.myLooper() == Looper.getMainLooper())
+}
+
+
+internal class LibraryPlayTime(
+    private val clock: AudioClock = AudioClock(),
+    private val send: (LibraryEvent.Played) -> Unit,
+) {
+    private var mediaId: String? = null
+    private var trackGuid: String? = null
+    private var durationMs: Long? = null
+    private var sentMs = 0L
+
+    fun update(item: MediaItem?, playing: Boolean, duration: Long, itemChanged: Boolean = false) {
+        if (itemChanged || item?.mediaId != mediaId) {
+            stop()
+            mediaId = item?.mediaId
+            trackGuid = item?.queueTrackGuid()
+        }
+        if (trackGuid == null) return
+        if (duration > 0) durationMs = duration
+        clock.playing(playing)
+        val now = clock.milliseconds()
+        if (!playing || now - sentMs >= 10_000L) sendTime(now)
+    }
+
+    fun stop() {
+        clock.playing(false)
+        sendTime(clock.milliseconds())
+        mediaId = null
+        trackGuid = null
+        durationMs = null
+    }
+
+    private fun sendTime(now: Long) {
+        val guid = trackGuid ?: return
+        val elapsed = now - sentMs
+        if (elapsed <= 0) return
+        sentMs = now
+        send(LibraryEvent.Played(guid, elapsed.toULong(), durationMs?.toULong()))
+    }
 }

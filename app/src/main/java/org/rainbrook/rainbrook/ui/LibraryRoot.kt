@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,11 +32,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.EntityArtworkInput
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
@@ -65,6 +70,13 @@ import uniffi.musicindex_ffi.PodcastView
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.boostCountText
+import uniffi.musicindex_ffi.FeedPageEvent
+import uniffi.musicindex_ffi.FeedPageKind
+import uniffi.musicindex_ffi.NewRow
+import uniffi.musicindex_ffi.NewRowKind
+import uniffi.musicindex_ffi.TrackRowAction
+import uniffi.musicindex_ffi.TrackRowActions
+import uniffi.musicindex_ffi.TrackRowPlace
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,6 +89,9 @@ fun LibraryRoot(
 ) {
     val view by content.views.collectAsState()
     val rows = view.lists
+    val tracksByGuid = if (state.segment == LibrarySegment.New && rows.new.count > 0u)
+        remember(view.allTracks) { view.allTracks.associateBy { it.trackGuid } }
+    else emptyMap()
     val releasesById = if (state.segment == LibrarySegment.Artists) remember(view.releases) {
         view.releases.filter { it.group == MediumGroup.MUSIC }.associateBy { it.feedGuid }
     } else emptyMap()
@@ -101,7 +116,7 @@ fun LibraryRoot(
         LibrarySegment.Releases -> releases.filter { it.tracks.isNotEmpty() }.map { it.feedGuid }.toSet()
         LibrarySegment.Artists -> rows.artists.filter { it.feedGuids.isNotEmpty() }.map { it.id }.toSet()
         LibrarySegment.Tracks -> rows.tracks.map { it.trackGuid }.toSet()
-        LibrarySegment.Playlists, LibrarySegment.Podcasts -> emptySet()
+        LibrarySegment.New, LibrarySegment.Playlists, LibrarySegment.Podcasts -> emptySet()
     }
     fun select(id: String, label: String) =
         ItemSelect(id in selection.selected, id in selectable, label) { selection = selection.toggle(id, selectable) }
@@ -112,7 +127,7 @@ fun LibraryRoot(
                 LibrarySegment.Releases -> releases.isNotEmpty()
                 LibrarySegment.Artists -> rows.artists.isNotEmpty()
                 LibrarySegment.Tracks -> rows.tracks.isNotEmpty()
-                LibrarySegment.Playlists, LibrarySegment.Podcasts -> false
+                LibrarySegment.New, LibrarySegment.Playlists, LibrarySegment.Podcasts -> false
             }
             if (selection.isActive) TextButton(onClick = { selection = selection.toggleAll(selectable) }) {
                 Text(stringResource(if (selection.allSelected(selectable)) R.string.clear else R.string.select_all))
@@ -149,9 +164,11 @@ fun LibraryRoot(
                 }
             }
         })
-        Tray(rows.segments.map(LibrarySegment::fromBinding), state.segment, label = { stringResource(it.title) },
-            onSelect = {
-                if (it != state.segment && (it == LibrarySegment.Podcasts || state.segment == LibrarySegment.Podcasts)) {
+        Tray(rows.segments.map(LibrarySegment::fromBinding), state.segment, label = {
+            if (it == LibrarySegment.New && rows.new.count > 0u) stringResource(R.string.library_new_count, rows.new.count.toLong())
+            else stringResource(it.title)
+        }, onSelect = {
+                if (it != state.segment && (it.list == null || state.segment.list == null)) {
                     listState.requestScrollToItem(0)
                 }
                 onState(state.select(it))
@@ -220,6 +237,26 @@ fun LibraryRoot(
                 }
             }
             when (state.segment) {
+                LibrarySegment.New -> {
+                    if (rows.new.count == 0u) item {
+                        Column(Modifier.padding(16.dp).politeLiveRegion()) {
+                            Text(stringResource(R.string.library_new_empty_title), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.library_new_empty_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    rows.new.sections.forEach { section ->
+                        heading(section.headingText)
+                        items(section.rows, key = { it.id }) { row ->
+                            val open = row.pageOpen as FeedPageEvent.Open
+                            val track = open.trackGuid?.let(tracksByGuid::get)
+                            val title = track?.releaseTitle?.takeIf { it.isNotBlank() } ?: row.title
+                            LibraryNewRow(row, open, track, content::markHeard) {
+                                onPage(if (open.kind == FeedPageKind.PUBLIC_PLAYLIST) Page.Playlist(open.feedGuid, title)
+                                    else libraryReleasePage(open.feedGuid, title, open.group, open.trackGuid))
+                            }
+                        }
+                    }
+                }
                 LibrarySegment.Releases -> {
                     entries(releases, { it.feedGuid }, ::releaseLabel,
                         { row -> LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } },
@@ -350,6 +387,7 @@ private fun openArtist(route: LibraryArtistRoute?, onPage: (Page) -> Unit) = whe
 }
 
 private val LibrarySegment.title: Int get() = when (this) {
+    LibrarySegment.New -> R.string.library_new
     LibrarySegment.Releases -> R.string.scope_releases
     LibrarySegment.Artists -> R.string.scope_artists
     LibrarySegment.Tracks -> R.string.scope_tracks
@@ -383,5 +421,50 @@ private val MenuEntry.title: Int get() = when (this) {
     is MenuEntry.View -> when (value) {
         LibraryLayout.Rows -> R.string.view_rows
         LibraryLayout.Tiles -> R.string.view_tiles
+    }
+}
+
+@Composable
+private fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: LibraryTrack?,
+    onHeard: (String) -> Unit, onClick: () -> Unit) {
+    val controls = if (row.kind == NewRowKind.TRACK) {
+        val item = LibraryItem.Track(open.feedGuid, requireNotNull(open.trackGuid), open.group)
+        val playlists = LocalPlaylistContent.current
+        trackRowControls(item, track?.let { it.audioUrl.isNotBlank() || it.candidates.isNotEmpty() } == true,
+            place = TrackRowPlace.NEW,
+            playlist = { if (track != null) playlists?.playlistSelection?.value = listOf(track) },
+            markHeard = { onHeard(row.id) })
+    } else {
+        TrackRowControls(TrackRowActions(row.menu, emptyList(), null, row.menu, TrackRowAction.MARK_HEARD)) {
+            onHeard(row.id)
+        }
+    }
+    val entity = when (row.kind) {
+        NewRowKind.RELEASE -> RowDotColor.FEED
+        NewRowKind.TRACK -> RowDotColor.TRACK
+        NewRowKind.PLAYLIST, NewRowKind.CURATOR -> RowDotColor.PLAYLIST
+    }
+    val placeholder = EntityColors.color(entity, isSystemInDarkTheme())
+    TrackRowSlide(controls.actions, controls.run) { modifier ->
+        ListItem(
+            modifier = modifier.clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = row.accessibilityLabel },
+            leadingContent = {
+                TrackArtwork(row.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page,
+                    size = 48.dp, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) }
+            },
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LibraryTrackMenu(row.title, controls.actions, controls.run)
+                    NewTrackDot()
+                }
+            },
+        ) {
+            Column(Modifier.clearAndSetSemantics {}) {
+                WordWrapText(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+                WordWrapText(row.subtitle, style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }

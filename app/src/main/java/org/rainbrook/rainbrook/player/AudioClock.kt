@@ -6,7 +6,9 @@ class AudioClock(private val elapsedMilliseconds: () -> Long = SystemClock::elap
     private var playedMilliseconds = 0L
     private var startedAt: Long? = null
 
-    fun seconds(): Double = (playedMilliseconds + (startedAt?.let { elapsedMilliseconds() - it } ?: 0L)) / 1000.0
+    fun milliseconds(): Long = playedMilliseconds + (startedAt?.let { elapsedMilliseconds() - it } ?: 0L)
+
+    fun seconds(): Double = milliseconds() / 1000.0
 
     fun playing(value: Boolean) {
         if (value == (startedAt != null)) return

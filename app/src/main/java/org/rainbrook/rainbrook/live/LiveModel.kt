@@ -28,7 +28,6 @@ class LiveModel(
     val views = runner.views
     private var opened = false
     private var feeds: List<String> = emptyList()
-    private var follows: List<Follow> = emptyList()
     private var observation: Job? = null
     private var filter: ListFilter? = null
     private val observer = LifecycleEventObserver { _, event ->
@@ -44,15 +43,14 @@ class LiveModel(
         lifecycle.addObserver(observer)
     }
 
-    fun open(feeds: List<String>, follows: List<Follow>) {
+    fun open(feeds: List<String>) {
         if (opened) return
         opened = true
         this.feeds = feeds
-        this.follows = follows
         runner.send({
             buildList {
                 store.read()?.let { add(LiveTabEvent.Segment(it, clock().toULong(), unixSeconds())) }
-                add(LiveTabEvent.Open(feeds, artistKeys(follows), clock().toULong(), unixSeconds()))
+                add(LiveTabEvent.Open(feeds, clock().toULong(), unixSeconds()))
             }
         })
     }
@@ -75,10 +73,9 @@ class LiveModel(
         observation?.cancel()
         val job = scope.launch(events) {
             launch {
-                library.map { it.followedFeeds to it.follows }.distinctUntilChanged().collect { (feeds, follows) ->
+                library.map { it.followedFeeds }.distinctUntilChanged().collect { feeds ->
                     this@LiveModel.feeds = feeds
-                    this@LiveModel.follows = follows
-                    runner.send(LiveTabEvent.Follows(feeds, artistKeys(follows), clock().toULong(), unixSeconds()))
+                    runner.send(LiveTabEvent.Follows(feeds, clock().toULong(), unixSeconds()))
                 }
             }
             launch {
@@ -106,7 +103,7 @@ class LiveModel(
     }
 
     fun retry() = runner.send({
-        listOf(LiveTabEvent.Open(feeds, artistKeys(follows), clock().toULong(), unixSeconds()))
+        listOf(LiveTabEvent.Open(feeds, clock().toULong(), unixSeconds()))
     })
 
     fun close() {
@@ -114,8 +111,6 @@ class LiveModel(
         lifecycle.removeObserver(observer)
         runner.close()
     }
-
-    private fun artistKeys(follows: List<Follow>) = follows.filter { it.kind == FollowKind.ARTIST_NAME }.map { it.key }
 
     companion object {
         lateinit var shared: LiveModel

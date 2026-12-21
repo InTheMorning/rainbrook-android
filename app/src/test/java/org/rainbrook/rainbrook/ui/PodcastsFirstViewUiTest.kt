@@ -167,6 +167,12 @@ class PodcastsFirstViewUiTest {
         } finally { answer.countDown() }
     }
 
+    @Test fun myStationsOmitsNewFromYourArtists() = live({ url, _, _ -> HttpResult(200, liveBody(url)) }) {
+        compose.onNodeWithContentDescription("My Stations").performSemanticsAction(SemanticsActions.OnClick)
+        await("the Stations section") { shows("Add Station") }
+        compose.onAllNodesWithText("New from your artists").assertCountEquals(0)
+    }
+
     /** R-LIVETAB-1 item 4: after a 404 for the group podcast, Podcasts shows the note and no list error. */
     @Test fun aLivePodcast404ShowsTheNote() = live({ url, _, _ ->
         if ("/podcast/" in url) HttpResult(404, ByteArray(0)) else HttpResult(200, liveBody(url))

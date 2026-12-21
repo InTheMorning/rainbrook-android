@@ -48,7 +48,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
     LaunchedEffect(model, live) {
         model.open()
         val content = library.views.value
-        live.open(content.followedFeeds, content.follows)
+        live.open(content.followedFeeds)
     }
     DisposableEffect(model, live) {
         onDispose { live.hide(); model.leave() }
@@ -125,10 +125,6 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                 liveRows(R.string.live_now, view.liveNow, false, live, model, onPlay, onPage)
                 liveRows(R.string.live_starting_soon, view.startingSoon, false, live, model, onPlay, onPage)
                 liveRows(R.string.live_recently_live, view.recentlyLive, false, live, model, onPlay, onPage)
-                if (view.newReleases.isNotEmpty()) {
-                    liveHeading(R.string.live_new_releases)
-                    recentFeedRows(view.newReleases, onPage, "live-release")
-                }
             } else {
                 val segment = if (view.segment == LiveSegment.MUSIC) view.music else view.podcasts
                 liveStatus(segment.filter, segment.state, live::retry)

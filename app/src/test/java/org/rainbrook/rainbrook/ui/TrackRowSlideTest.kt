@@ -78,6 +78,14 @@ class TrackRowSlideTest {
         assertEquals(listOf(TrackRowAction.REMOVE_FROM_UP_NEXT), sent)
     }
 
+    @Test fun fullLeftSlideMarksANewTrackAsHeard() {
+        show(TrackRowPlace.NEW)
+        assertTrue(rowActions().orEmpty().any { it.label == "Mark as Heard" })
+        compose.onNodeWithTag("track").performTouchInput { swipeLeft() }
+        compose.onNodeWithContentDescription("Mark as Heard").assertDoesNotExist()
+        assertEquals(listOf(TrackRowAction.MARK_HEARD), sent)
+    }
+
     @Test fun selectedRowHasNoSlideActions() {
         show(selecting = true)
         assertNull(rowActions())
@@ -90,6 +98,7 @@ class TrackRowSlideTest {
         val items = listOf(
             TrackRowPlace.LIST to LibraryItemState.NotInLibrary,
             TrackRowPlace.LIST to LibraryItemState.Downloaded,
+            TrackRowPlace.NEW to LibraryItemState.InLibrary,
             TrackRowPlace.PLAYLIST to LibraryItemState.InLibrary,
             TrackRowPlace.UP_NEXT to LibraryItemState.InLibrary,
         ).flatMap { (place, state) ->
@@ -118,6 +127,7 @@ class TrackRowSlideTest {
             TrackRowAction.ADD_TO_QUEUE to 0xFFC45F00,
             TrackRowAction.DOWNLOAD to 0xFF0A84FF,
             TrackRowAction.ADD_TO_LIBRARY to 0xFF248A3D,
+            TrackRowAction.MARK_HEARD to 0xFF636366,
             TrackRowAction.REMOVE_DOWNLOAD to 0xFF636366,
             TrackRowAction.REMOVE_FROM_LIBRARY to 0xFF636366,
             TrackRowAction.REMOVE_FROM_PLAYLIST to 0xFFFF453A,

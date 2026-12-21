@@ -251,10 +251,11 @@ internal fun EntityRowContent(
 }
 
 /** The page of a Library record. A show of the group podcast opens the podcast page (musicindex ADR 0149 R-PODSEARCH-1). */
-internal fun libraryReleasePage(feedGuid: String, title: String, group: uniffi.musicindex_ffi.MediumGroup): org.rainbrook.rainbrook.navigation.Page =
+internal fun libraryReleasePage(feedGuid: String, title: String, group: uniffi.musicindex_ffi.MediumGroup,
+    trackGuid: String? = null): org.rainbrook.rainbrook.navigation.Page =
     if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) org.rainbrook.rainbrook.navigation.Page.PrivateRelease(feedGuid, title)
     else if (group == uniffi.musicindex_ffi.MediumGroup.PODCAST) org.rainbrook.rainbrook.navigation.Page.Podcast(feedGuid, null, title)
-    else org.rainbrook.rainbrook.navigation.Page.Release(feedGuid, title)
+    else org.rainbrook.rainbrook.navigation.Page.Release(feedGuid, title, trackGuid)
 
 /** The crate texts of a private release row, or null for a public release. */
 internal fun privateReleaseText(row: uniffi.musicindex_ffi.LibraryRelease) = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {

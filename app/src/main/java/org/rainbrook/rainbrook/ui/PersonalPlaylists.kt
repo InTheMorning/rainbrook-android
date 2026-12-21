@@ -162,7 +162,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     val title = playlist?.name ?: page.name
     // musicindex ADR 0142: a personal playlist has Shuffle and Play, no right button, and no date of the last update.
     val tracks = entries.map { it.track }
-    library.views.collectAsState().value
+    val newTracks = library.views.collectAsState().value.lists.new.trackGuids()
     library.downloads?.revision?.collectAsState()?.value
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = playlist != null)
@@ -219,7 +219,9 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 // The lifted row follows the finger with elevation, and the other rows move aside with an animation.
                 Surface(Modifier.then(if (lifted) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.translation }
                     else Modifier.animateItem()), shadowElevation = if (lifted) 8.dp else 0.dp) {
-                    PageSelectionRow(selection, selectable, entry.id, listOf(track.title, track.artist).joinToString(", ")) {
+                    val isNew = track.trackGuid in newTracks
+                    val label = listOfNotNull(track.title, track.artist).joinToString(", ").withNewTrackLabel(isNew)
+                    PageSelectionRow(selection, selectable, entry.id, label) {
                         val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
                         val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
                             place = TrackRowPlace.PLAYLIST,
@@ -236,7 +238,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                                 PlaylistTrackRow(TrackRowText.playlist(track.title, track.artist, track.durationSeconds),
                                     track.artworkUrl, keyCoverSource(track.feedGuid),
                                     EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
-                                    playsNow(track.feedGuid, track.trackGuid), item,
+                                    playsNow(track.feedGuid, track.trackGuid), item, isNew = isNew,
                                     more = { LibraryTrackMenu(track.title, controls.actions, controls.run) { close ->
                                         DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) },
                                             onClick = { close(); play(index) })

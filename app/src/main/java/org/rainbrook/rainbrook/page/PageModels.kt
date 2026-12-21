@@ -69,7 +69,7 @@ class PageModels(
 
     fun model(page: Page): FeedPageModel = models.getOrPut(page) {
         val open = when (page) {
-            is Page.Release -> FeedPageEvent.Open(FeedPageKind.RELEASE, page.feedGuid, null, MediumGroup.MUSIC)
+            is Page.Release -> FeedPageEvent.Open(FeedPageKind.RELEASE, page.feedGuid, page.trackGuid, MediumGroup.MUSIC)
             // musicindex ADR 0149 R-PODSEARCH-1 item 5: the crate gives the kind, the track and the group podcast.
             is Page.Podcast -> rowTargetPageOpen(page.target) as? FeedPageEvent.Open
             is Page.ArtistPublisher -> FeedPageEvent.Open(FeedPageKind.ARTIST_PUBLISHER, page.feedGuid, null, MediumGroup.MUSIC)

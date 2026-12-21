@@ -4,6 +4,7 @@ import android.content.ClipData
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.launch
 import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.TrackRowActions
@@ -14,6 +15,10 @@ import uniffi.musicindex_ffi.trackRowActions
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,6 +50,7 @@ import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.NewView
 
 /** The feed GUID and the track GUID of the current queue item. */
 val LocalPlayingTrack = compositionLocalOf<Pair<String, String>?> { null }
@@ -140,19 +146,20 @@ internal fun ReleaseTrackRow(
     modifier: Modifier = Modifier,
     loading: Boolean = false,
     enabled: Boolean = true,
+    isNew: Boolean = false,
     more: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
     val wraps = wrapsRowText()
     val selecting = LocalSelecting.current
     Column {
-        Row(modifier.fillMaxWidth().heightIn(min = 64.dp)
+        Row(modifier.newTrackLabel(isNew, text, playing).fillMaxWidth().heightIn(min = 64.dp)
             .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick))
             .padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            NumberColumn(text.number, columnText, playing, secondaryColor)
+            Box(Modifier.clearNewTrackText(isNew)) { NumberColumn(text.number, columnText, playing, secondaryColor) }
             artwork(44.dp)
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).clearNewTrackText(isNew)) {
                 Text(text.title, style = MaterialTheme.typography.bodyLarge,
                     color = if (playing) MaterialTheme.colorScheme.primary else titleColor,
                     maxLines = if (wraps) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
@@ -163,6 +170,7 @@ internal fun ReleaseTrackRow(
                 TrackStateIcon(item)
                 more()
             }
+            if (isNew) NewTrackDot(Modifier.padding(end = 16.dp))
         }
         RowFailureText(item, 16.dp)
     }
@@ -185,6 +193,7 @@ internal fun PlaylistTrackRow(
     secondaryColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     titleColor: Color = Color.Unspecified,
     enabled: Boolean = true,
+    isNew: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {},
     end: @Composable RowScope.() -> Unit = {},
     more: @Composable () -> Unit,
@@ -194,11 +203,11 @@ internal fun PlaylistTrackRow(
     val resources = LocalResources.current
     val selecting = LocalSelecting.current
     Column {
-        Row(modifier.fillMaxWidth().heightIn(min = 64.dp)
+        Row(modifier.newTrackLabel(isNew, text, playing, privateMark).fillMaxWidth().heightIn(min = 64.dp)
             .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick))
             .padding(start = 16.dp, end = if (selecting) 16.dp else 0.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.clearNewTrackText(isNew), contentAlignment = Alignment.Center) {
                 TrackArtwork(imageUrl?.let { Cover(it, coverSource) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
                     MarkPlaceholder(placeholder)
                 }
@@ -208,7 +217,7 @@ internal fun PlaylistTrackRow(
                         Modifier.size(20.dp), tint = Color.White)
                 }
             }
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).clearNewTrackText(isNew)) {
                 // A line breaks only at a space, so the row with its controls does not cut a word.
                 WordWrapText(text.title, style = MaterialTheme.typography.bodyLarge,
                     color = if (playing) MaterialTheme.colorScheme.primary else titleColor,
@@ -229,6 +238,7 @@ internal fun PlaylistTrackRow(
                 // The drag handle is at the trailing edge, in the Material form.
                 end()
             }
+            if (isNew) NewTrackDot(Modifier.padding(end = 16.dp))
         }
         RowFailureText(item, 80.dp)
     }
@@ -247,6 +257,7 @@ internal fun trackRowControls(
     add: () -> Unit = { control.model?.add(item) },
     download: () -> Unit = { control.model?.download(item) },
     removeFromPlace: () -> Unit = {},
+    markHeard: () -> Unit = {},
 ): TrackRowControls {
     val privateFeed = keyCoverSource(item.feedGuid) == CoverSource.PrivateFeed
     val actions = trackRowActions(TrackRowInput(place, requireNotNull(control.state), LocalSelecting.current,
@@ -268,7 +279,39 @@ internal fun trackRowControls(
             TrackRowAction.REMOVE_FROM_LIBRARY -> control.model?.remove(item)
             TrackRowAction.DOWNLOAD -> download()
             TrackRowAction.REMOVE_DOWNLOAD -> control.model?.removeDownload(item)
+            TrackRowAction.MARK_HEARD -> markHeard()
             TrackRowAction.REMOVE_FROM_PLAYLIST, TrackRowAction.REMOVE_FROM_UP_NEXT -> removeFromPlace()
         }
     }
 }
+
+
+@Composable
+internal fun NewTrackDot(modifier: Modifier = Modifier) {
+    Box(modifier.size(10.dp).background(Color(0xFF0A84FF), CircleShape))
+}
+
+@Composable
+private fun Modifier.newTrackLabel(isNew: Boolean, text: TrackRowText, playing: Boolean, privateMark: String? = null): Modifier {
+    if (!isNew) return this
+    val resources = LocalResources.current
+    val label = listOfNotNull(
+        if (playing) stringResource(R.string.now_playing) else text.number?.toString(),
+        text.title,
+        privateMark,
+        text.artist?.takeIf { it.isNotBlank() },
+        text.durationSeconds?.let { PlayTimeText.spoken(it.toDouble(), resources) },
+    ).joinToString(", ").withNewTrackLabel(true)
+    return semantics { contentDescription = label }
+}
+
+private fun Modifier.clearNewTrackText(isNew: Boolean): Modifier =
+    if (isNew) clearAndSetSemantics {} else this
+
+@Composable
+internal fun String.withNewTrackLabel(isNew: Boolean): String =
+    if (isNew) "$this, ${stringResource(R.string.library_new)}" else this
+
+@Composable
+internal fun NewView.trackGuids(): Set<String> =
+    remember(newTrackGuids) { newTrackGuids.toSet() }

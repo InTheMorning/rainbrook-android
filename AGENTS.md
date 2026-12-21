@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `dcc82481f000e7cfd7dee7025642e36ce0a15bba`.
+  The binding is at musicindex-lib `1113e47c6a86ba6c2a082ec49cd2c7e6ac9d9577`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -113,7 +113,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `SocketIoAdapter` for the source that the crate selects.
 - `LiveModel` keeps the `LiveTabList` of the crate (ADR 0008 R-LIVE-1 and R-LIVE-2). The Live root shows the segments
   **My Stations**, **Music** and **Podcasts**, and `LiveSegmentStore` keeps the last segment. **My Stations** shows the
-  station list, then the followed sections. A row of **Music** or **Podcasts** has **Play** and **Add**. **Add** sends
+  station list, then the followed sections. It has no section **New from your artists** (musicindex ADR 0155
+  R-NEW-9). A row of **Music** or **Podcasts** has **Play** and **Add**. **Add** sends
   `AddFeed` to the station list, and the crate then gives **Added**.
 - The crate gives the three Live segments from the first view. After a 404, **Podcasts** shows the `note` of the
   segment and no rows (musicindex ADR 0140 R-LIVETAB-1 items 3 and 4).
@@ -161,6 +162,15 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   A track tile has no ⋯ button and no state icon. A long press opens the items of ⋯ of the track row, and TalkBack
   gets them as custom actions (Rainbrook ADR 0044 item 13).
 - **Podcasts** shows the saved shows and episodes, and each show opens its saved episodes (musicindex ADR 0151).
+- **New** is the first Library segment (musicindex ADR 0155). It shows the sections and rows of `NewView` of the
+  crate with a blue dot, and the Library tab shows the count as a badge. A page row of a new track also shows the dot.
+  A track row of **New** gets its actions from `trackRowActions` with the place `NEW`. The other rows use `NewRow.menu`.
+  **Mark as Heard** sends `MarkHeard` and shows the undo pill of `RemovedItem.HEARD`.
+  The app process holds one `LibraryContent` (`RainbrookApplication.libraryContent`), so `PlaybackService` gives the
+  play time of each queue track as `LibraryEvent.Played` (`LibraryPlayTime`). The app sends `ReadFollowedFeeds` at the
+  start and at each open of the Library tab, and the crate keeps the 15-minute limit.
+  The release page ⋯ has **Follow** after **Add to Playlist** from the app, because `pageActions` does not give it
+  yet. This item goes when the crate gives it (orchestrator choice in `docs/tasks/new-segment-task-001.md`).
 - The download center holds one binding `DownloadModel` and runs its effects through WorkManager (ADR 0010).
   `DownloadFiles` keeps the files in `noBackupFilesDir/downloads`. The player uses the binding source to select a file or a stream.
   Library removals keep the files until the undo ends. The **Library** page of Settings has **Download what you add**

@@ -7,6 +7,7 @@ import uniffi.musicindex_ffi.ListSort
 import uniffi.musicindex_ffi.libraryListSorts
 
 enum class LibrarySegment(val binding: BindingSegment, val list: LibraryList?) {
+    New(BindingSegment.NEW, null),
     Artists(BindingSegment.ARTISTS, LibraryList.ARTISTS),
     Releases(BindingSegment.RELEASES, LibraryList.RELEASES),
     Tracks(BindingSegment.TRACKS, LibraryList.TRACKS),
@@ -91,5 +92,5 @@ val LibrarySegment.listIndex: Int get() = when (this) {
     LibrarySegment.Releases -> 1
     LibrarySegment.Tracks -> 2
     LibrarySegment.Playlists -> 3
-    LibrarySegment.Podcasts -> -1
+    LibrarySegment.New, LibrarySegment.Podcasts -> -1
 }
