@@ -180,7 +180,8 @@ class AccessibilityAuditTest {
         content {
             SettingsRoot(rememberLazyListState(), "", WalletState(), false,
                 downloadWhatYouAdd = false, onLibrary = {},
-                onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {}, onDiagnostics = {}, onAbout = {})
+                onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {},
+                nodeAddress = uniffi.musicindex_ffi.defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
         }
         audit("SettingsRoot")
     }

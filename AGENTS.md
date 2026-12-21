@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `042211b62b9a763410bb8704ed58c7061e656aa7`.
+  The binding is at musicindex-lib `1e3209f89bdb8d770eaca0e1d54dca2177c312ee`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -273,6 +273,12 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `filterFields` of the node to the search, recent feeds, artist browse, recent tracks and artist names lists. Search
   shows the note of a `Partial` or `TooManyExclusions` state. The row **Saved filter** of **Settings** opens the page
   with the field (ADR 0005).
+- The row **Node** of **Settings** opens the node address and the overrides for the index, the image cache and the
+  lyrics (musicindex ADR 0157, ADR 0015). The lib checks each address and gives the bases (`checkNodeAddress`,
+  `nodeServices`). A change reads the service list and `/v1/node/capabilities` before the app keeps it, and applies
+  the new bases with no restart. `NodeCenter` holds the current bases, and no other file holds an index host. The
+  start reads the list again when the last good read is more than one day old. A guard in `scripts/check.sh` finds a
+  fixed service host in `app/src/main` (ADR 0015 R-NODEAPP-3).
 
 ## The Design Rules
 

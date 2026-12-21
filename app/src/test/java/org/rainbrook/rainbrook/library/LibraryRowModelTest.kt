@@ -188,7 +188,7 @@ class LibraryRowModelTest {
             .getJSONArray("cases")
         val steps = (0 until cases.length()).map { cases.getJSONObject(it) }
             .single { it.getString("name") == "episode-page-reads-the-podcast-group" }.getJSONArray("steps")
-        return if (!url.startsWith("https://api.musicindex.org/podcast/")) HttpResult(404, byteArrayOf())
+        return if (!url.startsWith("${defaultNode()}/podcast/")) HttpResult(404, byteArrayOf())
         else HttpResult(200, steps.getJSONObject(if (url.contains("/tracks/")) 2 else 1)
             .getJSONObject("event").getJSONObject("body").toString().toByteArray())
     }
@@ -223,7 +223,7 @@ class LibraryRowModelTest {
                 runCurrent()
                 assertNull(row.failure.value)
                 assertTrue(requests.toString(), requests.isNotEmpty() &&
-                    requests.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+                    requests.all { it.startsWith("${defaultNode()}/podcast/v1/feeds/s") })
                 assertEquals(LibraryItemState.InLibrary, row.saved.value.state(item))
                 assertEquals(listOf("e"), library.views.value.allTracks.map { it.trackGuid })
                 assertEquals(if (searchRow == show) listOf("s") else emptyList<String>(),
@@ -265,7 +265,7 @@ class LibraryRowModelTest {
             runCurrent()
             assertNull(row.failure.value)
             assertTrue(requests.toString(), requests.isNotEmpty() &&
-                requests.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+                requests.all { it.startsWith("${defaultNode()}/podcast/v1/feeds/s") })
             assertEquals(listOf("e"), library.views.value.allTracks.map { it.trackGuid })
         } finally {
             store.clear()
@@ -300,7 +300,7 @@ class LibraryRowModelTest {
             runCurrent()
             assertFalse(row.playlistFailure.value)
             assertTrue(requests.toString(), requests.isNotEmpty() &&
-                requests.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+                requests.all { it.startsWith("${defaultNode()}/podcast/v1/feeds/s") })
             assertEquals(listOf("e"), library.views.value.allTracks.map { it.trackGuid })
             assertEquals(MediumGroup.PODCAST, library.views.value.allTracks.single().group)
         } finally {
@@ -337,7 +337,7 @@ class LibraryRowModelTest {
             row.upNext(LibraryItem.Release(stored.feedGuid, stored.group), UpNextPlace.entries.first())
             runCurrent()
             assertTrue(requests.toString(), requests.isNotEmpty() &&
-                requests.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+                requests.all { it.startsWith("${defaultNode()}/podcast/v1/feeds/s") })
             assertTrue(queued.single().all { it.group == MediumGroup.PODCAST })
         } finally {
             store.clear()
@@ -415,7 +415,7 @@ class LibraryRowModelTest {
                 runCurrent()
                 assertNull(row.failure.value)
                 assertTrue(requests.toString(), requests.isNotEmpty() &&
-                    requests.all { it.startsWith("https://api.musicindex.org/podcast/v1/feeds/s") })
+                    requests.all { it.startsWith("${defaultNode()}/podcast/v1/feeds/s") })
                 assertEquals(listOf("e"), library.views.value.allTracks.map { it.trackGuid })
                 assertEquals(if (trackGuid == null) listOf("s") else emptyList<String>(),
                     library.views.value.releases.map { it.feedGuid })

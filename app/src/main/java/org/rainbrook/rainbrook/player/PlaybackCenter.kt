@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.rainbrook.rainbrook.library.AtomicFiles
 import org.rainbrook.rainbrook.page.readFeedTitle
+import org.rainbrook.rainbrook.RainbrookApplication
 import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
@@ -58,12 +59,15 @@ object PlaybackCenter {
         val client = okhttp3.OkHttpClient()
         val payer = BoostPayerRunner(BoostHttp(client)::fetch, org.rainbrook.rainbrook.wallet.NwcSessionDriver(client))
         val wallet = org.rainbrook.rainbrook.wallet.WalletSecretStore(context.applicationContext)
+        val node = (context.applicationContext as? RainbrookApplication)?.node
+        val indexBase = { node?.index ?: defaultNode() }
         autoBoost = AutoBoostModel(AudioClock(), BoostSettingsStore(context), BoostOverrideStore(context),
             SpendingLimitStore(context), DailySongRecordStore(context.applicationContext.filesDir),
             logger = ::log,
             walletText = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallet.read().uri } },
             pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name },
-            readFeedTitle = feedTitleReader(),
+            readFeedTitle = feedTitleReader(indexBase),
+            indexBase = indexBase,
             fetchPlayFeed = ::fetchPlayFeed,
             readTrackValue = ::readTrackValue,
             libraryTrack = { feedGuid, trackGuid ->
@@ -123,11 +127,11 @@ object PlaybackCenter {
     }
 
     /** Reads the index feed title of a song feed through the release page model (musicindex ADR 0146). */
-    private fun feedTitleReader(): suspend (String, MediumGroup) -> String? {
+    private fun feedTitleReader(indexBase: () -> String): suspend (String, MediumGroup) -> String? {
         val http = listHttp(HttpUrlConnectionTransport())
         val scope = CoroutineScope(SupervisorJob())
         val events = Dispatchers.Default.limitedParallelism(1)
-        return { guid, group -> readFeedTitle(guid, group, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO) }
+        return { guid, group -> readFeedTitle(guid, group, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO, indexBase()) }
     }
 
     /** Gets the answer of the feed read of a queue play. The model gives the body to the lib decode. */

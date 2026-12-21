@@ -9,6 +9,27 @@
     <string name="stations">Stations</string>
     <string name="settings">Settings</string>
     <string name="saved_filter">Saved filter</string>
+    <!-- Node settings use the terms in musicindex docs/glossary.md, Cover Copies And Node Services. -->
+    <string name="node">Node</string>
+    <string name="node_address">Node address</string>
+    <string name="node_address_help">The node gives the addresses of the index, the image cache and the lyrics.</string>
+    <string name="node_overrides">Overrides</string>
+    <string name="node_index">Index</string>
+    <string name="node_image_cache">Image cache</string>
+    <string name="node_lyrics">Lyrics</string>
+    <string name="node_none">None</string>
+    <string name="node_overrides_help">Leave a field empty to use the address from the node.</string>
+    <string name="node_save">Save</string>
+    <string name="node_checking">Checking…</string>
+    <string name="node_reset">Reset to %1$s</string>
+    <string name="node_saved">Saved.</string>
+    <string name="node_invalid_address">The address is not valid: %1$s.</string>
+    <string name="node_address_scheme">use the https or http scheme</string>
+    <string name="node_address_form">the base has an invalid form</string>
+    <string name="node_address_not_private">use a private IP address with http</string>
+    <string name="node_invalid_list">The node gave a list that is not valid.</string>
+    <string name="node_connection">Rainbrook cannot connect to the node.</string>
+    <string name="node_index_status">The index answered with status %1$d.</string>
     <string name="saved_filter_off">Off</string>
     <string name="saved_filter_example" translatable="false">-host:wavlake.com</string>
     <string name="warning">Warning</string>

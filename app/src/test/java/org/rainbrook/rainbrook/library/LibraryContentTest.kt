@@ -51,7 +51,7 @@ class LibraryContentTest {
             options.value = nodeOptions(200u, "{}".toByteArray())
             filter.value = "-artist:\"${release.artist}\""
             runCurrent()
-            LibraryModel.withBaseUrl("https://api.musicindex.org").use { expected ->
+            LibraryModel.withBaseUrl(defaultNode()).use { expected ->
                 expected.update(LibraryEvent.Load(files.readLibrary(), files.readFollows()))
                 expected.update(LibraryEvent.SavedFilter(filter.value))
                 expected.update(LibraryEvent.Sort(LibraryList.RELEASES, ListSort.Z_TO_A))
@@ -101,6 +101,54 @@ class LibraryContentTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test fun indexChangeKeepsLibraryFollowsAndPlaylistsAndUsesTheNewBase() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val files = LibraryFiles(temporary.root)
+        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val store = ViewModelStore()
+        val urls = mutableListOf<String>()
+        val options = nodeOptions(200u, """{"capabilities":["playlist_links"],"include_params":{"feed_list":["link_facts"]}}"""
+            .toByteArray())
+        val initial = "https://old-index.example"
+        val replacement = "https://new-index.example"
+        val catalog = MutableStateFlow<Pair<String, NodeOptions?>>(initial to options)
+        val model = LibraryContent(files, { url, _, _ ->
+            urls.add(url)
+            HttpResult(200, """{"data":[],"pagination":{"has_more":false}}""".toByteArray())
+        }, { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
+            owner.lifecycle, MutableStateFlow(""), initialIndex = initial, catalog = catalog)
+        store.put("library", model)
+        try {
+            runCurrent()
+            val before = model.views.value
+            val follow = Follow(FollowKind.CURATOR, "curator", "Curator")
+            model.follow(follow)
+            model.playlistDraft = before.allTracks.take(1)
+            assertTrue(model.createPlaylist("Favorites"))
+            runCurrent()
+            val playlists = model.playlists.value
+            urls.clear()
+            catalog.value = replacement to options
+            runCurrent()
+            model.shown(LibrarySegment.Playlists)
+            runCurrent()
+            assertEquals(before.releases, model.views.value.releases)
+            assertEquals(before.allTracks, model.views.value.allTracks)
+            assertTrue(follow in model.views.value.follows)
+            assertEquals(playlists, model.playlists.value)
+            assertTrue(urls.isNotEmpty())
+            assertTrue(urls.toString(), urls.all { it.startsWith("$replacement/") })
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun processPauseDefersPublicReadsUntilResume() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

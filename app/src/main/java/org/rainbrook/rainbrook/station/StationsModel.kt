@@ -6,24 +6,29 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.RainbrookApplication
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.*
 import uniffi.musicindex_ffi.*
 
 /** The runner serializes station commands and the results of HTTP requests. */
 class StationsModel(
-    private val list: StationList,
-    store: StationStore,
-    http: ListHttp,
+    private var list: StationList,
+    private val store: StationStore,
+    private val http: ListHttp,
     private val clock: () -> Long,
     scope: CoroutineScope,
     events: CoroutineDispatcher,
     io: CoroutineDispatcher,
+    initialIndex: String = defaultNode(),
 ) {
     private var completion: ((StationResult) -> Unit)? = null
     private var pendingPlay: Pair<String, (StationPlay) -> Unit>? = null
     private var shown = false
-    private val runner = ListRunner(StationListBinding(list, store, clock) { event, result ->
+    private fun binding() = StationListBinding(list, store, clock) { event, result ->
         result.play?.let { play ->
             pendingPlay?.takeIf { it.first == play.id }?.let { pending ->
                 pendingPlay = null
@@ -41,7 +46,8 @@ class StationsModel(
             }
         }
         completion?.invoke(result)
-    }, http, clock, scope, events, io)
+    }
+    private val runner = ListRunner(binding(), http, clock, scope, events, io)
     val views = runner.views
     val selected: StationRow? get() = views.value.rows.find { it.id == views.value.selected }
 
@@ -79,16 +85,35 @@ class StationsModel(
 
     fun close() = runner.close { pendingPlay = null; completion = null }
 
+    private suspend fun changeIndex(index: String) = runner.replace(http) {
+        store.save(list)
+        list = store.load(index)
+        binding() to buildList {
+            if (shown) add(StationEvent.Open(clock().toULong()))
+            pendingPlay?.let { add(StationEvent.Play(it.first, clock().toULong())) }
+        }
+    }
+
     companion object {
         lateinit var shared: StationsModel
             private set
         fun initialize(context: Context) {
             if (::shared.isInitialized) return
             val store = StationStore.create(context)
-            shared = StationsModel(store.load(NODE_BASE_URL), store,
+            val node = (context.applicationContext as RainbrookApplication).node
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            var index = node.index
+            shared = StationsModel(store.load(index), store,
                 listHttp(HttpUrlConnectionTransport()), SystemClock::elapsedRealtime,
-                CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-                Dispatchers.Main.immediate, Dispatchers.IO)
+                scope, Dispatchers.Main.immediate, Dispatchers.IO, index)
+            scope.launch {
+                node.services.map { it.index }.distinctUntilChanged().collect {
+                    if (index != it) {
+                        shared.changeIndex(it)
+                        index = it
+                    }
+                }
+            }
         }
     }
 }

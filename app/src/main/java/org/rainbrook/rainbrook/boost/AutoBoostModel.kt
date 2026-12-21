@@ -10,7 +10,6 @@ import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.player.AudioClock
 import org.rainbrook.rainbrook.player.firstSource
 import org.rainbrook.rainbrook.relay.HttpResult
-import org.rainbrook.rainbrook.search.NODE_BASE_URL
 import uniffi.musicindex_ffi.*
 
 data class ManualBoostOutcome(val text: String, val entryId: String?)
@@ -70,6 +69,7 @@ class AutoBoostModel(
     },
     private val retryDelaysMs: List<Long> = listOf(60_000, 600_000),
     private val now: () -> Long = { Instant.now().epochSecond },
+    private val indexBase: () -> String = ::defaultNode,
 ) {
     /** The queue item and the value read of a play. The lib object [playValues] keeps the value (ADR 0047). */
     private class PlayRecord(val item: QueueItem) {
@@ -348,10 +348,12 @@ class AutoBoostModel(
     }
 
     // musicindex ADR 0149 R-PODSEARCH-5 item 4: the lib gives the feed URL in the group of the item.
-    private suspend fun playFeed(feedGuid: String, group: MediumGroup): PlayFeed? =
+    private suspend fun playFeed(feedGuid: String, group: MediumGroup): PlayFeed? {
+        val index = indexBase()
         // musicindex ADR 0117 R-CORE-1: only an answer with the status 200 goes to the lib decode.
-        playFeedUrl(NODE_BASE_URL, feedGuid, group)?.let { fetchPlayFeed(it) }
+        return playFeedUrl(index, feedGuid, group)?.let { fetchPlayFeed(it) }
             ?.takeIf { it.status == 200 }?.let { readPlayFeed(it.body) }
+    }
 
     /** The show comes from the source that plays, never from the selected station (musicindex ADR 0146 R-BOOSTSONG-2). */
     private fun context(
@@ -398,7 +400,8 @@ class AutoBoostModel(
         }
         record.read = scope.launch {
             val track = async {
-                boostTrackValueUrl(NODE_BASE_URL, item.feedGuid, item.trackGuid, item.group)
+                val index = indexBase()
+                boostTrackValueUrl(index, item.feedGuid, item.trackGuid, item.group)
                     ?.let { readTrackValue(it, playId) }
             }
             val feed = async { playFeed(item.feedGuid, item.group) }

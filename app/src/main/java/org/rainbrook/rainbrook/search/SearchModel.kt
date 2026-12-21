@@ -23,8 +23,6 @@ import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import uniffi.musicindex_ffi.*
 
-const val NODE_BASE_URL = "https://api.musicindex.org"
-
 class SearchModel(
     http: ListHttp,
     private val clock: () -> Long,
@@ -34,30 +32,31 @@ class SearchModel(
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
     private val onLibrarySearch: (String) -> Unit = {},
     private val savedFilter: StateFlow<String> = MutableStateFlow(""),
+    private val base: String = defaultNode(),
 ) : ViewModel() {
     companion object {
-        fun create(savedFilter: StateFlow<String>, onLibrarySearch: (String) -> Unit): SearchModel {
+        fun create(savedFilter: StateFlow<String>, index: String, onLibrarySearch: (String) -> Unit): SearchModel {
             val transport = HttpUrlConnectionTransport()
             return SearchModel(listHttp(transport),
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter)
+                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter, index)
         }
     }
 
-    private val base = NODE_BASE_URL
+    private val indexHttp = http
     private val defaults = nodeOptions(0u, ByteArray(0))
     private val optionsState = MutableStateFlow<NodeOptions?>(null)
     val options = optionsState.asStateFlow()
     private var runner: ListRunner<SearchListEvent, SearchListView>? = null
     private val pending = ArrayDeque<SearchListEvent>()
     private var rowNeed: RowNeed? = null
-    private val recentRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), http, clock,
+    private val recentRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), indexHttp, clock,
         viewModelScope, events, io)
-    private val tracksRunner = ListRunner(RecentTracksBinding(RecentTracksList(base)), http, clock,
+    private val tracksRunner = ListRunner(RecentTracksBinding(RecentTracksList(base)), indexHttp, clock,
         viewModelScope, events, io)
     val tracks = tracksRunner.views
     // musicindex ADR 0149 R-PODSEARCH-4: the browse tab Podcasts reads the recent shows in the group podcast.
-    private val podcastsRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), http, clock,
+    private val podcastsRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), indexHttp, clock,
         viewModelScope, events, io)
     val podcasts = podcastsRunner.views
     private var podcastsOpened = false
@@ -66,9 +65,9 @@ class SearchModel(
     private var tracksFilter: ListFilter? = null
     private val tabsState = MutableStateFlow<List<BrowseTab>>(org.rainbrook.rainbrook.search.browseTabs(null))
     val browseTabs: StateFlow<List<BrowseTab>> = tabsState.asStateFlow()
-    private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), http, clock,
+    private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), indexHttp, clock,
         viewModelScope, events, io)
-    val artists = ArtistBrowseModel(base, http, clock, viewModelScope, events, io,
+    val artists = ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io,
         !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     private val browseState = MutableStateFlow(BrowseTab.Releases)
     val browseTab = browseState.asStateFlow()
@@ -133,7 +132,7 @@ class SearchModel(
             val loaded = withContext(io) {
                 optionsStarted.complete(Unit)
                 try {
-                    val result = runInterruptible { http(nodeOptionsUrl(base), null, optionsAbort) }
+                    val result = runInterruptible { indexHttp(nodeOptionsUrl(base), null, optionsAbort) }
                     nodeOptions(result.status.toUShort(), result.body)
                 } catch (_: IOException) {
                     nodeOptions(0u, ByteArray(0))
@@ -145,7 +144,7 @@ class SearchModel(
             tabsState.value = org.rainbrook.rainbrook.search.browseTabs(loaded)
             browseState.value = shownBrowseTab(browseState.value, tabsState.value)
             updateFields()
-            val current = ListRunner(SearchListBinding(SearchList(base, loaded.list)), http, clock,
+            val current = ListRunner(SearchListBinding(SearchList(base, loaded.list)), indexHttp, clock,
                 viewModelScope, events, io)
             runner = current
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()

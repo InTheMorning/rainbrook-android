@@ -21,6 +21,7 @@ sealed interface Page {
     data object Playback : Page
     data object PlaybackLog : Page
     data object SavedFilter : Page
+    data object Node : Page
     data object About : Page
     data object Licenses : Page
     data class LicenseDetail(val index: Int) : Page
@@ -43,7 +44,7 @@ sealed interface Page {
 
 object SettingsRows {
     val rows: List<Page> = listOf(
-        Page.LibrarySettings, Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics, Page.About,
+        Page.LibrarySettings, Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Node, Page.Diagnostics, Page.About,
     )
 }
 
@@ -114,6 +115,7 @@ data class NavState(
                     Page.NewPlaylist -> add("newPlaylist")
                     is Page.PersonalPlaylist -> { add("personalPlaylist"); add(page.id); add(page.name) }
                     Page.SavedFilter -> add("savedFilter")
+                    Page.Node -> add("node")
                     Page.About -> add("about")
                     Page.Licenses -> add("licenses")
                     is Page.LicenseDetail -> { add("licenseDetail"); add(page.index.toString()) }
@@ -160,6 +162,7 @@ data class NavState(
                         "newPlaylist" -> Page.NewPlaylist
                         "personalPlaylist" -> Page.PersonalPlaylist(iterator.next(), iterator.next())
                         "savedFilter" -> Page.SavedFilter
+                        "node" -> Page.Node
                         "about" -> Page.About
                         "licenses" -> Page.Licenses
                         "licenseDetail" -> Page.LicenseDetail(iterator.next().toInt())

@@ -14,6 +14,26 @@ fail() {
     exit 1
 }
 
+echo "==> Service hosts (ADR 0015 R-NODEAPP-3)"
+python3 - <<'PY'
+import sys
+from pathlib import Path
+
+hosts = (b"api.musicindex.org", b"musicindex.org/art", b"musicindex.org/v1",
+         b"musicindex.org/podcast", b'"https://musicindex.org"')
+found = False
+for path in sorted(Path("app/src/main").rglob("*")):
+    if not path.is_file():
+        continue
+    for line_number, line in enumerate(path.read_bytes().splitlines(), 1):
+        if any(host in line for host in hosts):
+            print(f"ADR 0015 R-NODEAPP-3 (musicindex ADR 0157 Check 3): {path}:{line_number} holds a fixed "
+                  "service host. Read the base from NodeCenter, or use defaultNode() of musicindex-lib.",
+                  file=sys.stderr)
+            found = True
+raise SystemExit(found)
+PY
+
 echo "==> Plain glyphs (musicindex ADR 0154 R-GLYPH-1)"
 python3 - <<'PY' || fail "musicindex ADR 0154 R-GLYPH-1: an icon of the app is a plain glyph, not a circle variant. Use the plain Material Symbol, for example add in place of add_circle."
 import re

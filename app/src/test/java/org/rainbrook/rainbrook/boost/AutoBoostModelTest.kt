@@ -397,7 +397,7 @@ class AutoBoostModelTest {
         model.playingSource(PlayingShowSource(liveItemTitle = "Show", liveFeedGuid = "L", liveGroup = MediumGroup.PODCAST))
         testScheduler.runCurrent()
         val include = "?include=tracks%2Cremote_items%2Cpublisher%2Csource_links%2Csource_ids"
-        assertEquals(listOf("https://api.musicindex.org/podcast/v1/feeds/L$include"), feedReads)
+        assertEquals(listOf("${defaultNode()}/podcast/v1/feeds/L$include"), feedReads)
         val live = model.playInfo.value
         assertEquals("L", live.feedGuid)
         assertEquals("https://example.org/show", live.feed?.websiteUrl)
@@ -450,13 +450,13 @@ class AutoBoostModelTest {
         model.startOnDemandPlay("music", queueTrack())
         testScheduler.runCurrent()
         assertEquals(listOf(
-            "https://api.musicindex.org/podcast/v1/feeds/F/tracks/T?include=payment_routes" to "podcast",
-            "https://api.musicindex.org/v1/feeds/F/tracks/T?include=payment_routes" to "music",
+            "${defaultNode()}/podcast/v1/feeds/F/tracks/T?include=payment_routes" to "podcast",
+            "${defaultNode()}/v1/feeds/F/tracks/T?include=payment_routes" to "music",
         ), valueReads)
         val include = "?include=tracks%2Cremote_items%2Cpublisher%2Csource_links%2Csource_ids"
         assertEquals(listOf(
-            "https://api.musicindex.org/podcast/v1/feeds/F$include",
-            "https://api.musicindex.org/v1/feeds/F$include",
+            "${defaultNode()}/podcast/v1/feeds/F$include",
+            "${defaultNode()}/v1/feeds/F$include",
         ), feedReads)
     }
 

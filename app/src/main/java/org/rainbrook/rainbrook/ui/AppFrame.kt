@@ -42,6 +42,9 @@ import org.rainbrook.rainbrook.boost.infoMenuStation
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import org.rainbrook.rainbrook.search.SearchModel
@@ -69,12 +72,33 @@ import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.navigation.NavEffect
 import org.rainbrook.rainbrook.navigation.NavState
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.node.NodeSettingsModel
 import org.rainbrook.rainbrook.page.PageModels
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.screenState
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 private enum class Layer { Frame, Player }
+
+private class IndexModels : ViewModel() {
+    private var index: String? = null
+    private var owner = newOwner()
+
+    private fun newOwner(): ViewModelStoreOwner = object : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
+    }
+
+    fun forIndex(base: String): ViewModelStoreOwner {
+        if (index != base) {
+            owner.viewModelStore.clear()
+            owner = newOwner()
+            index = base
+        }
+        return owner
+    }
+
+    override fun onCleared() = owner.viewModelStore.clear()
+}
 
 private val librarySaver = Saver<LibraryState, List<String>>(save = { it.encode() }, restore = { LibraryState.decode(it) })
 
@@ -153,12 +177,19 @@ fun AppFrame(
     val app = context as RainbrookApplication
     val savedFilter = app.savedFilter
     val savedFilterText by savedFilter.text.collectAsState()
+    val nodeFields by app.node.fields.collectAsState()
+    val services by app.node.services.collectAsState()
+    val index = services.index
     val libraryContent = app.libraryContent
-    val searchModel: SearchModel = viewModel(factory = viewModelFactory { initializer {
-        SearchModel.create(savedFilter.text) { libraryContent.search(it) }
+    val indexModels: IndexModels = viewModel(factory = viewModelFactory { initializer { IndexModels() } })
+    val indexOwner = indexModels.forIndex(index)
+    val searchModel: SearchModel = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
+        SearchModel.create(savedFilter.text, index) { libraryContent.search(it) }
     } })
-    LaunchedEffect(app, searchModel) {
-        searchModel.options.collect { app.libraryOptions.value = it }
+    LaunchedEffect(app, index, searchModel) {
+        searchModel.options.collect { options ->
+            if (app.node.index == index) app.libraryOptions.value = options?.let { index to it }
+        }
     }
     val liveModel = org.rainbrook.rainbrook.live.LiveModel.shared
     DisposableEffect(liveModel, libraryContent, searchModel, savedFilter) {
@@ -183,7 +214,9 @@ fun AppFrame(
         StationsModel.shared.play(it.id, onStation, select = true)
     }
     val playQueue: (PageQueue) -> Unit = { libraryContent.action(); onPlayQueue(it) }
-    val pageModels: PageModels = viewModel(factory = viewModelFactory { initializer { PageModels.create(searchModel.options, savedFilter.text) } })
+    val pageModels: PageModels = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
+        PageModels.create(searchModel.options, savedFilter.text, index)
+    } })
     val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
         val items = PlaybackCenter.newItems(tracks)
         if (items.isNotEmpty()) {
@@ -193,7 +226,7 @@ fun AppFrame(
     }
     val queue by PlaybackCenter.queue.collectAsState()
     var upNextOpen by remember { mutableStateOf(false) }
-    val rowModel: LibraryRowModel = viewModel(factory = viewModelFactory { initializer {
+    val rowModel: LibraryRowModel = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
         LibraryRowModel(libraryContent, pageModels, upNext)
     } })
     val scope = rememberCoroutineScope()
@@ -228,6 +261,8 @@ fun AppFrame(
                                 onPlayback = { nav = nav.push(Page.Playback) },
                                 onWallet = { nav = nav.push(Page.Wallet) },
                                 onSavedFilter = { nav = nav.push(Page.SavedFilter) },
+                                nodeAddress = nodeFields.address,
+                                onNode = { nav = nav.push(Page.Node) },
                                 onAbout = { nav = nav.push(Page.About) },
                                 onDiagnostics = { nav = nav.push(Page.Diagnostics) },
                             )
@@ -259,6 +294,12 @@ fun AppFrame(
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent, playQueue, upNext, pageModels::artistPlayItems)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
+                        Page.Node -> {
+                            val model: NodeSettingsModel = viewModel(factory = viewModelFactory { initializer {
+                                NodeSettingsModel(app.node)
+                            } })
+                            NodeSettingsScreen(model, onBack)
+                        }
                         Page.About -> AboutScreen(onBack) { nav = nav.push(Page.Licenses) }
                         Page.Licenses -> LicensesScreen(onBack) { nav = nav.push(Page.LicenseDetail(it)) }
                         is Page.LicenseDetail -> LicenseDetailScreen(page.index, onBack)

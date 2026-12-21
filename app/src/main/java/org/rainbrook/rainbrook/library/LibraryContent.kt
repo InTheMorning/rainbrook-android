@@ -25,6 +25,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
-import org.rainbrook.rainbrook.search.NODE_BASE_URL
+import org.rainbrook.rainbrook.node.NodeCenter
 import org.rainbrook.rainbrook.search.LibraryBinding
 import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.ListRunner
@@ -53,16 +55,19 @@ class LibraryContent(
     // The app supplies the process lifecycle. Tests supply a LifecycleRegistry.
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
     savedFilter: StateFlow<String>,
-    options: StateFlow<NodeOptions?>,
+    options: Flow<NodeOptions?> = flowOf(null),
     private val undoTime: () -> UndoPillTime = { UndoPillTime.Usual },
     private val restoreUpNext: (List<IndexedQueueItem>) -> Unit = {},
     private val restoreStation: (StationDeletion) -> Unit = {},
     private val privateHttp: suspend (PrivateFeedRequest) -> PrivateFeedResponse = PrivateFeedHttp()::fetch,
     val downloads: DownloadCenter? = null,
     private val automaticDownload: () -> Boolean = { false },
+    initialIndex: String = defaultNode(),
+    catalog: Flow<Pair<String, NodeOptions?>> = options.map { initialIndex to it },
 ) : ViewModel() {
     companion object {
-        fun create(context: Context, savedFilter: StateFlow<String>, options: StateFlow<NodeOptions?>,
+        fun create(context: Context, savedFilter: StateFlow<String>, node: NodeCenter,
+            options: StateFlow<Pair<String, NodeOptions>?>,
             restoreUpNext: (List<IndexedQueueItem>) -> Unit,
             restoreStation: (StationDeletion) -> Unit = {}): LibraryContent {
             val transport = HttpUrlConnectionTransport()
@@ -70,7 +75,7 @@ class LibraryContent(
                 listHttp(transport),
                 SystemClock::elapsedRealtime, { System.currentTimeMillis() / 1000 },
                 Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, savedFilter, options, {
+                ProcessLifecycleOwner.get().lifecycle, savedFilter, undoTime = {
                     val accessibility = context.getSystemService(AccessibilityManager::class.java)
                     when {
                         accessibility.isTouchExplorationEnabled -> UndoPillTime.UntilNextAction
@@ -78,13 +83,17 @@ class LibraryContent(
                             10000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toULong())
                         else -> UndoPillTime.Usual
                     }
-                }, restoreUpNext, restoreStation, downloads = DownloadCenter.get(context),
-                automaticDownload = { QueueSettingsStore(context).downloadWhatYouAdd() })
+                }, restoreUpNext = restoreUpNext, restoreStation = restoreStation, downloads = DownloadCenter.get(context),
+                automaticDownload = { QueueSettingsStore(context).downloadWhatYouAdd() },
+                initialIndex = node.index,
+                catalog = combine(node.services.map { it.index }.distinctUntilChanged(), options) { index, known ->
+                    index to known?.takeIf { it.first == index }?.second
+                })
         }
     }
 
-    private val model = LibraryModel.withBaseUrl(NODE_BASE_URL)
-    private val binding = LibraryBinding(model, files, unixSeconds)
+    private var model = LibraryModel.withBaseUrl(initialIndex)
+    private var binding = LibraryBinding(model, files, unixSeconds)
     private val runner = ListRunner(binding, http, clock, viewModelScope, events, io)
     private val playlistsModel = PlaylistsModel()
     private val playlistState = MutableStateFlow(playlistsModel.view())
@@ -115,6 +124,7 @@ class LibraryContent(
     }.flowOn(events).stateIn(viewModelScope, SharingStarted.Eagerly, SavedItems())
     private val loaded = CompletableDeferred<Unit>()
     private val configured = CompletableDeferred<Unit>()
+    private var searchText = ""
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
             Lifecycle.Event.ON_STOP -> {
@@ -139,12 +149,46 @@ class LibraryContent(
                 combine(views.map { it.follows }.distinctUntilChanged(), savedFilter) { follows, text -> follows to text }
                     .drop(1).collect { readFollowedFeeds(refresh = true) }
             }
-            combine(savedFilter, options) { text, node -> text to node }.collect { (text, node) ->
-                runner.send(LibraryEvent.SavedFilter(text))
-                if (node != null) {
-                    runner.send(LibraryEvent.NodeOptions(node))
-                    runner.send(LibraryEvent.Filter(catalogFilter(text, node)))
-                    configured.complete(Unit)
+            var index = initialIndex
+            var indexConfigured = false
+            combine(savedFilter, catalog) { text, (base, node) -> Triple(text, base, node) }.collect { (text, base, node) ->
+                if (index != base) {
+                    runner.replace(http) {
+                        val previous = binding.view()
+                        binding.update(LibraryEvent.AppPaused)
+                        val library = files.readLibrary()
+                        val follows = files.readFollows()
+                        // The new binding has no in-memory record for Undo Mark as Heard.
+                        if (kept is Kept.Heard) updatePill(PillEvent.Action, previous)
+                        model = LibraryModel.withBaseUrl(base)
+                        binding = LibraryBinding(model, files, unixSeconds)
+                        binding to buildList {
+                            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) add(LibraryEvent.AppPaused)
+                            add(binding.clock(clock().toULong()))
+                            add(LibraryEvent.Load(library, follows))
+                            LibraryList.entries.zip(previous.lists.sorts).forEach { (list, sort) ->
+                                add(LibraryEvent.Sort(list, sort))
+                            }
+                            add(LibraryEvent.PodcastView(previous.lists.podcasts.view))
+                            add(LibraryEvent.SavedFilter(text))
+                            add(LibraryEvent.Search(searchText))
+                        }
+                    }
+                    index = base
+                    indexConfigured = false
+                }
+                runner.dispatch {
+                    buildList {
+                        add(LibraryEvent.SavedFilter(text))
+                        if (node != null) {
+                            add(LibraryEvent.NodeOptions(node))
+                            add(LibraryEvent.Filter(catalogFilter(text, node)))
+                        }
+                    }
+                }
+                if (node != null && !indexConfigured) {
+                    if (!configured.complete(Unit)) readFollowedFeeds()
+                    indexConfigured = true
                 }
             }
         }
@@ -294,7 +338,15 @@ class LibraryContent(
         }
     }
 
-    fun search(text: String) = send(LibraryEvent.Search(text))
+    fun search(text: String) {
+        viewModelScope.launch {
+            loaded.await()
+            runner.send({
+                searchText = text
+                listOf(LibraryEvent.Search(text))
+            })
+        }
+    }
     fun selectPodcastView(view: PodcastView) = send(LibraryEvent.PodcastView(view))
     fun sort(list: LibraryList, sort: ListSort) = send(LibraryEvent.Sort(list, sort))
     fun removeRelease(feedGuid: String) = remove({ listOf(LibraryEvent.RemoveRelease(feedGuid)) }) { view ->

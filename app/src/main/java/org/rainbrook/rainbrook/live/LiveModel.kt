@@ -8,6 +8,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import org.rainbrook.rainbrook.RainbrookApplication
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.*
 import org.rainbrook.rainbrook.station.StationsModel
@@ -16,19 +17,22 @@ import uniffi.musicindex_ffi.*
 class LiveModel(
     binding: ListBinding<LiveTabEvent, LiveTabView>,
     private val store: LiveSegmentStore,
-    http: ListHttp,
+    private val http: ListHttp,
     private val clock: () -> Long,
     private val unixSeconds: () -> Long,
     private val scope: CoroutineScope,
     private val events: CoroutineDispatcher,
     io: CoroutineDispatcher,
     private val lifecycle: Lifecycle,
+    initialIndex: String = defaultNode(),
 ) {
     private val runner = ListRunner(binding, http, clock, scope, events, io)
     val views = runner.views
     private var opened = false
     private var feeds: List<String> = emptyList()
+    private var stationFeeds: List<String> = emptyList()
     private var observation: Job? = null
+    private var refresh: Job? = null
     private var filter: ListFilter? = null
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
@@ -45,6 +49,7 @@ class LiveModel(
 
     fun open(feeds: List<String>) {
         if (opened) return
+        refresh?.cancel()
         opened = true
         this.feeds = feeds
         runner.send({
@@ -80,6 +85,7 @@ class LiveModel(
             }
             launch {
                 stations.map { it.feedGuids }.distinctUntilChanged().collect {
+                    stationFeeds = it
                     runner.send(LiveTabEvent.Stations(it))
                 }
             }
@@ -108,8 +114,34 @@ class LiveModel(
 
     fun close() {
         observation?.cancel()
+        refresh?.cancel()
         lifecycle.removeObserver(observer)
         runner.close()
+    }
+
+    private suspend fun changeIndex(index: String) {
+        refresh?.cancel()
+        runner.replace(http) {
+            filter = null
+            val binding = LiveTabBinding(LiveTabList(index), unixSeconds)
+            binding to buildList {
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) add(binding.paused())
+                add(LiveTabEvent.Stations(stationFeeds))
+                add(LiveTabEvent.Segment(store.read() ?: views.value.segment, clock().toULong(), unixSeconds()))
+                add(LiveTabEvent.Open(feeds, clock().toULong(), unixSeconds()))
+            }
+        }
+        if (!opened) refresh = scope.launch(events) {
+            views.first { view ->
+                val podcastsRead = view.podcasts.readAtMs != null || view.podcasts.note != null
+                podcastsRead && when (view.segment) {
+                    LiveSegment.MY_STATIONS -> view.readAtMs != null
+                    LiveSegment.MUSIC -> view.music.readAtMs != null
+                    LiveSegment.PODCASTS -> true
+                }
+            }
+            if (!opened) runner.send(LiveTabEvent.Closed)
+        }
     }
 
     companion object {
@@ -118,10 +150,21 @@ class LiveModel(
         fun initialize(context: Context) {
             if (::shared.isInitialized) return
             val unixSeconds = { System.currentTimeMillis() / 1000 }
-            shared = LiveModel(LiveTabBinding(LiveTabList(NODE_BASE_URL), unixSeconds),
+            val node = (context.applicationContext as RainbrookApplication).node
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            var index = node.index
+            shared = LiveModel(LiveTabBinding(LiveTabList(index), unixSeconds),
                 LiveSegmentStore.create(context), listHttp(HttpUrlConnectionTransport()), SystemClock::elapsedRealtime,
-                unixSeconds, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-                Dispatchers.Main.immediate, Dispatchers.IO, ProcessLifecycleOwner.get().lifecycle)
+                unixSeconds, scope,
+                Dispatchers.Main.immediate, Dispatchers.IO, ProcessLifecycleOwner.get().lifecycle, index)
+            scope.launch {
+                node.services.map { it.index }.distinctUntilChanged().collect {
+                    if (index != it) {
+                        shared.changeIndex(it)
+                        index = it
+                    }
+                }
+            }
         }
     }
 }

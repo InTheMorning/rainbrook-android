@@ -141,12 +141,17 @@ class TalkBackSemanticsTest {
         withContent({
             SettingsRoot(rememberLazyListState(), "", WalletState(), false,
                 downloadWhatYouAdd = false, onLibrary = {},
-                onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {}, onDiagnostics = {}, onAbout = {})
+                onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {},
+                nodeAddress = uniffi.musicindex_ffi.defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
         }) { nodes ->
             val playback = requireNotNull(nodes().withText(string(R.string.playback)))
             assertTrue(playback.config.contains(SemanticsActions.OnClick))
             assertTrue("Medium" in playback.texts())
         }
+    }
+
+    @Test fun nodeRowShowsTheHostWithoutThePortOrPath() {
+        assertEquals("node.example", nodeHost("https://node.example:8443/catalog"))
     }
 
     @Test fun settingsRootShowsLibraryBeforePlaybackWithTheDownloadSetting() {
@@ -155,7 +160,8 @@ class TalkBackSemanticsTest {
         withContent({
             SettingsRoot(rememberLazyListState(), "", WalletState(), false,
                 downloadWhatYouAdd = downloadWhatYouAdd.value, onLibrary = { openedLibrary = true },
-                onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {}, onDiagnostics = {}, onAbout = {})
+                onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {},
+                nodeAddress = uniffi.musicindex_ffi.defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
         }) { nodes ->
             val initial = nodes()
             val library = requireNotNull(initial.withText("Library"))

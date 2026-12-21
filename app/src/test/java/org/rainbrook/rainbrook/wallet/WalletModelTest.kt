@@ -256,7 +256,7 @@ class WalletModelTest {
 
     @Test fun settingsSequenceAndWalletStackAreSaved() {
         assertEquals(
-            listOf(Page.LibrarySettings, Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Diagnostics, Page.About),
+            listOf(Page.LibrarySettings, Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Node, Page.Diagnostics, Page.About),
             SettingsRows.rows,
         )
         val nav = NavState().select(Destination.Settings).state.push(Page.Wallet)

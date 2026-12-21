@@ -24,12 +24,13 @@ class FeedPageModel(
     private val events: CoroutineDispatcher,
     io: CoroutineDispatcher,
     initiallyPaused: Boolean = false,
+    index: String = defaultNode(),
 ) : OpenPage {
     constructor(kind: FeedPageKind, feedGuid: String, http: ListHttp, options: StateFlow<NodeOptions?>, clock: () -> Long,
         scope: CoroutineScope, events: CoroutineDispatcher, io: CoroutineDispatcher, initiallyPaused: Boolean = false) :
         this(FeedPageEvent.Open(kind, feedGuid, null, MediumGroup.MUSIC), http, options, clock, scope, events, io, initiallyPaused)
 
-    private val runner = ListRunner(FeedPageBinding(FeedPage("https://api.musicindex.org")),
+    private val runner = ListRunner(FeedPageBinding(FeedPage(index)),
         http, clock, scope, events, io)
     val views = runner.views
     private val optionsWait: Job?
@@ -67,10 +68,11 @@ suspend fun readFeedTitle(
     scope: CoroutineScope,
     events: CoroutineDispatcher,
     io: CoroutineDispatcher,
+    index: String,
     timeoutMs: Long = 30_000,
 ): String? {
     val model = FeedPageModel(FeedPageEvent.Open(FeedPageKind.RELEASE, feedGuid, null, group), http, MutableStateFlow(null), clock, scope,
-        events, io)
+        events, io, index = index)
     return try {
         withTimeoutOrNull(timeoutMs) {
             model.views.first { it.state is ListState.Failed || it.header != null }.header?.title

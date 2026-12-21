@@ -89,6 +89,8 @@ fun SettingsRoot(
     onPlayback: () -> Unit,
     onWallet: () -> Unit,
     onSavedFilter: () -> Unit,
+    nodeAddress: String,
+    onNode: () -> Unit,
     onDiagnostics: () -> Unit,
     onAbout: () -> Unit,
 ) {
@@ -152,6 +154,17 @@ fun SettingsRoot(
                     },
                     modifier = Modifier.clickable(onClick = onSavedFilter),
                 ) { Text(stringResource(R.string.saved_filter)) }
+                if (row == Page.Node) ListItem(
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(nodeHost(nodeAddress), modifier = Modifier.widthIn(max = 180.dp),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Icon(painterResource(R.drawable.chevron_right_default), null)
+                        }
+                    },
+                    modifier = Modifier.clickable(onClick = onNode).testTag("nodeRow"),
+                ) { Text(stringResource(R.string.node)) }
                 if (row == Page.About) ListItem(
                     trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
                     modifier = Modifier.clickable(onClick = onAbout),

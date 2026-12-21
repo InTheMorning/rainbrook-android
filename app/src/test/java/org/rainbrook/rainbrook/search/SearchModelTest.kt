@@ -22,7 +22,7 @@ class SearchModelTest {
     }
 
     private val empty = """{"data":[],"pagination":{"has_more":false,"cursor":null,"limit":200},"meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
-    private val base = "https://api.musicindex.org"
+    private val base = defaultNode()
 
     private fun TestScope.withModel(
         started: Boolean = true,

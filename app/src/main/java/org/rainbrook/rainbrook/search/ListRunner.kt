@@ -38,8 +38,8 @@ class ListEdge(val row: String?)
 class RowNeed(val end: ListEdge?, val start: ListEdge? = null, val scope: SearchListScope? = null, val rows: Int = 0)
 
 class ListRunner<E, V>(
-    private val list: ListBinding<E, V>,
-    private val http: ListHttp,
+    private var list: ListBinding<E, V>,
+    private var http: ListHttp,
     private val clock: () -> Long,
     private val scope: CoroutineScope,
     private val events: CoroutineDispatcher,
@@ -52,9 +52,11 @@ class ListRunner<E, V>(
     // Only the events dispatcher uses this value.
     private var need: RowNeed? = null
 
-    fun send(event: E) {
+    fun send(event: E) = sendFrom(null, event)
+
+    private fun sendFrom(source: ListBinding<E, V>?, event: E) {
         scope.launch(events) {
-            if (closed.get()) return@launch
+            if (closed.get() || (source != null && source !== list)) return@launch
             val effects = list.update(event)
             if (list.isClosed(event)) cancelJobs()
             effects.forEach(::perform)
@@ -81,6 +83,18 @@ class ListRunner<E, V>(
         loadNeeded()
     }
 
+    suspend fun replace(http: ListHttp, build: () -> Pair<ListBinding<E, V>, List<E>>) = withContext(events) {
+        if (closed.get()) return@withContext
+        val (replacement, initial) = build()
+        cancelJobs()
+        need = null
+        list.close()
+        list = replacement
+        this@ListRunner.http = http
+        list.update(initial).forEach(::perform)
+        loadNeeded()
+    }
+
     /** Loads pages until the need ends. A subsequent need replaces this one. */
     fun need(value: RowNeed) {
         scope.launch(events) {
@@ -101,10 +115,12 @@ class ListRunner<E, V>(
         state.value = list.view()
     }
 
-    fun pause() = send(list.paused())
-    fun resume() = send(list.resumed(clock().toULong()))
+    fun pause() = send({ listOf(list.paused()) })
+    fun resume() = send({ listOf(list.resumed(clock().toULong())) })
 
     private fun perform(effect: ListEffect) {
+        val source = list
+        val request = http
         val abort = if (effect is ListEffect.Send) Abort() else null
         val job = scope.launch(events, start = CoroutineStart.LAZY) {
             when (effect) {
@@ -113,7 +129,7 @@ class ListRunner<E, V>(
                         val result = suspendCancellableCoroutine<HttpResult> { continuation ->
                             val worker = scope.launch(io) {
                                 try {
-                                    continuation.resume(runInterruptible { http(effect.url, effect.body, abort!!) })
+                                    continuation.resume(runInterruptible { request(effect.url, effect.body, abort!!) })
                                 } catch (error: Exception) {
                                     continuation.resumeWithException(error)
                                 }
@@ -121,11 +137,11 @@ class ListRunner<E, V>(
                             continuation.invokeOnCancellation { abort!!.abort(); worker.cancel() }
                         }
                         ensureActive()
-                        send(list.response(effect.request, result.status.toUShort(), result.retryAfter,
+                        sendFrom(source, source.response(effect.request, result.status.toUShort(), result.retryAfter,
                             result.body, clock().toULong()))
                     } catch (_: IOException) {
                         ensureActive()
-                        send(list.networkFailed(effect.request))
+                        sendFrom(source, source.networkFailed(effect.request))
                     } finally {
                         abort!!.abort()
                     }
@@ -134,7 +150,7 @@ class ListRunner<E, V>(
                     val now = clock().toULong()
                     val wait = if (effect.atMs > now) effect.atMs - now else 0uL
                     delay(wait.coerceAtMost(Long.MAX_VALUE.toULong()).toLong())
-                    send(list.clock(clock().toULong()))
+                    sendFrom(source, source.clock(clock().toULong()))
                 }
             }
         }
@@ -144,8 +160,9 @@ class ListRunner<E, V>(
     }
 
     private fun cancelJobs() {
-        jobs.forEach { (job, abort) -> abort?.abort(); job.cancel() }
+        val pending = jobs.toList()
         jobs.clear()
+        pending.forEach { (job, abort) -> abort?.abort(); job.cancel() }
     }
 
     fun close(after: () -> Unit = {}) {
