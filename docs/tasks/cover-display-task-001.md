@@ -101,3 +101,22 @@ one broadcast receiver for each `TrackArtwork`. A fast scroll thus registers and
 3. The tests that change `ANIMATOR_DURATION_SCALE` or the power save mode must still see the change. If the shared
    object needs a reset for tests, give it an `internal` function for that.
 4. Run the focused tests of the section Checks again. Do not commit.
+
+## Review Fix 2
+
+Operator choice line: the orchestrator found this in its review of commit `49f88f1`.
+
+In `CoverNetworkClient.executeRequest`, `withContext(NonCancellable)` also covers `pages.withPermit`. Thus the wait
+for one of the 6 permits cannot stop. After a fast scroll, each row that went past waits in the queue and downloads
+before the rows that show now get a permit.
+
+1. Make only the download non-cancelable. A request with `finishDownloadKey` runs `download(request, block)` in
+   `withContext(NonCancellable)` only after it has its permit, that is, inside `pages.withPermit { ... }`. A playback
+   request has no permit, so it runs the same non-cancelable download directly. A request that waits for a permit
+   stops when its coroutine is canceled.
+2. Add a test in `CoverLoaderTest`, after `pageLimitLeavesPlaybackFreeAndCancellationReleasesPermit`, with that test as
+   the model: hold the 6 permits with 6 page loads that wait on the server. Start a load of `/waiting` whose request has
+   `extras[finishDownloadKey] = true`, wait 200 ms, and cancel it. Start a load of `/next`. Release one permit (cancel
+   or release one active load). The server gets `/next`, and it never gets `/waiting`.
+3. Run `GRADLE_USER_HOME=$PWD/build/gradle-home ./gradlew --no-daemon testDebugUnitTest --tests '*CoverLoaderTest*' --tests '*TrackArtworkTest*'`
+   with `ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process`. Do not commit.

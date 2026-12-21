@@ -31,12 +31,15 @@ internal class CoverNetworkClient(
     private val pages = Semaphore(6)
 
     override suspend fun <T> executeRequest(request: NetworkRequest, block: suspend (NetworkResponse) -> T): T {
-        suspend fun fetch() =
-            if (request.extras[useKey] == CoverUse.Playback) download(request, block)
-            else pages.withPermit { download(request, block) }
-
-        // Coil writes the disk cache in this block. After the block, Coil can cancel the decode.
-        return if (request.extras[finishDownloadKey] == true) withContext(NonCancellable) { fetch() } else fetch()
+        suspend fun downloadToCache() = withContext(NonCancellable) { download(request, block) }
+        val finishDownload = request.extras[finishDownloadKey] == true
+        return if (request.extras[useKey] == CoverUse.Playback) {
+            if (finishDownload) downloadToCache() else download(request, block)
+        } else {
+            pages.withPermit {
+                if (finishDownload) downloadToCache() else download(request, block)
+            }
+        }
     }
 
     private suspend fun <T> download(request: NetworkRequest, block: suspend (NetworkResponse) -> T): T = coroutineScope {

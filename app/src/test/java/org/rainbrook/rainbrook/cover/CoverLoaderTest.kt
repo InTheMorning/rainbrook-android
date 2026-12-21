@@ -313,6 +313,38 @@ class CoverLoaderTest {
         assertFalse(paths.contains("/waiting"))
     }
 
+    @Test fun cancelingQueuedFinishDownloadDoesNotHoldPagePermit() = runBlocking {
+        val release = CountDownLatch(1)
+        val paths = CopyOnWriteArrayList<String>()
+        respond = {
+            paths += it.requestURI.path
+            it.responseHeaders.add("Content-Type", "image/png")
+            it.sendResponseHeaders(200, png.size.toLong())
+            it.responseBody.write(png, 0, 16)
+            it.responseBody.flush()
+            release.await(10, TimeUnit.SECONDS)
+            it.responseBody.write(png, 16, png.size - 16)
+        }
+        val loader = loader()
+        val active = (1..6).map { i -> async(Dispatchers.Default) { load(loader, "/$i") } }
+        waitFor { paths.size == 6 }
+
+        val waitingRequest = request("/waiting").newBuilder().apply {
+            extras[finishDownloadKey] = true
+        }.build()
+        val waiting = async(Dispatchers.Default) { loader.execute(waitingRequest) }
+        delay(200)
+        waiting.cancelAndJoin()
+
+        val next = async(Dispatchers.Default) { load(loader, "/next") }
+        active.first().cancelAndJoin()
+        waitFor { paths.contains("/next") }
+        release.countDown()
+        active.drop(1).awaitAll()
+        next.await()
+        assertFalse(paths.contains("/waiting"))
+    }
+
     @Test fun byteLimitRejectsFixedAndChunkedBodiesWithoutDiskEntry() = runBlocking {
         val loader = loader(bytes = 1024)
         for (length in listOf(2048L, 0L)) {
