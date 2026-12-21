@@ -1,8 +1,10 @@
 package org.rainbrook.rainbrook.library
 
 import uniffi.musicindex_ffi.LibraryAddTarget
+import uniffi.musicindex_ffi.LibraryCuratorData
 import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.MediumGroup
+import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.trackItemState
 import uniffi.musicindex_ffi.SearchListRow
 import uniffi.musicindex_ffi.SearchListRowTarget
@@ -27,6 +29,13 @@ data class SavedItems(val releases: Set<String> = emptySet(), val tracks: Set<St
         is LibraryItem.Release -> item.feedGuid in releases
         is LibraryItem.Track -> item.trackGuid in tracks
     }, false, null, null)
+}
+
+/** The dot of a curator row (musicindex ADR 0119 R-CURATOR-8). The binding gives the token. The second value is true for a ring. */
+fun LibraryCuratorData.dot(): Pair<RowDotColor, Boolean> {
+    val token = role ?: return RowDotColor.FEED to true
+    val color = RowDotColor.entries.firstOrNull { it.name.equals(token, ignoreCase = true) }
+    return (color ?: RowDotColor.FEED) to false
 }
 
 // A release row has its feed GUID only in its target. Its `feedGuid` is null.

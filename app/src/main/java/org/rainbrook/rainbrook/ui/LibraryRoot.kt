@@ -50,6 +50,7 @@ import uniffi.musicindex_ffi.ListSort
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.dot
 import org.rainbrook.rainbrook.library.filterRows
 import org.rainbrook.rainbrook.library.listIndex
 import uniffi.musicindex_ffi.LibraryArtistRoute
@@ -328,7 +329,7 @@ fun LibraryRoot(
                             PlaylistsSection.PUBLIC_LIST -> sections.publicRows
                         }
                         items(publicRows, key = { it.id }) { row ->
-                            EntityRow(row.title, row.note, false, row.artworkUrl, null, row.curator?.label, null) {
+                            EntityRow(row.title, row.note, false, row.artworkUrl, row.curator?.dot(), row.curator?.label, null) {
                                 onPage(if (row.route.kind == FollowKind.CURATOR) Page.Curator(row.route.key, row.route.name)
                                     else Page.Playlist(row.route.key, row.route.name))
                             }
