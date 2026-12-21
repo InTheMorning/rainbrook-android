@@ -19,8 +19,7 @@ class ListRunnerTest {
 
     @Test fun sendsEffectUrlsAndPublishesTheCaseRows() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val case = JSONObject(File(requireNotNull(System.getProperty("musicindex.searchCases"))).readText()).getJSONArray("cases").getJSONObject(0)
-        val steps = case.getJSONArray("steps")
+        val steps = searchCaseSteps("one page of each request gives the rows of each scope")
         val effects = steps.getJSONObject(0).getJSONArray("effects")
         val responses = (1 until steps.length()).associate { index ->
             val event = steps.getJSONObject(index).getJSONObject("event")
@@ -71,9 +70,8 @@ class ListRunnerTest {
 
     @Test fun pauseDefersAnAvailableNextPage() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val cases = JSONObject(File(requireNotNull(System.getProperty("musicindex.searchCases"))).readText())
-        val page = cases.getJSONArray("cases").getJSONObject(1).getJSONArray("steps")
-            .getJSONObject(3).getJSONObject("event").getJSONObject("body").toString().toByteArray()
+        val steps = searchCaseSteps("a new page adds rows, and the IDs of the earlier rows do not change")
+        val page = steps.getJSONObject(3).getJSONObject("event").body()
         var calls = 0
         val runner = ListRunner(SearchListBinding(list()), { url, _, _ ->
             calls++
@@ -208,7 +206,12 @@ class ListRunnerTest {
 
     @Test fun artistBrowseCasesRunThroughTheTransport() = runTest {
         replayCases("musicindex.artistBrowseCases", { ArtistBrowseBinding(ArtistBrowseList(it, false)) }, ::browseEvent,
-            caseBinding = { base, case -> ArtistBrowseBinding(ArtistBrowseList(base, case.getBoolean("artist_newest"))) }) { view ->
+            caseBinding = { base, case ->
+                val newest = case.getBoolean("artist_newest")
+                val list = if (case.optString("group") == "backstage") ArtistBrowseList.backstage(base, newest)
+                    else ArtistBrowseList(base, newest)
+                ArtistBrowseBinding(list)
+            }) { view ->
             JSONObject().put("filter", when (view.filter) {
                 FilterState.Off -> "off"
                 FilterState.Full -> "full"
@@ -217,7 +220,7 @@ class ListRunnerTest {
                 .put("rows", org.json.JSONArray(view.rows.map { row ->
                     JSONObject().put("id", row.id).put("name", row.name).put("image_url", row.imageUrl ?: JSONObject.NULL)
                         .put("dot", row.dot.name.lowercase()).put("hollow", row.hollow).put("subtitle", row.subtitle)
-                        .put("link_state", row.linkState.name.lowercase())
+                        .put("link_state", row.linkState?.name?.lowercase() ?: JSONObject.NULL)
                         .put("heading", row.heading ?: JSONObject.NULL).put("target", when (val target = row.target) {
                             is SearchListRowTarget.ArtistName -> JSONObject().put("kind", "artist_name")
                                 .put("artist_key", target.artistKey).put("name", target.name)
@@ -349,6 +352,13 @@ class ListRunnerTest {
         }
     }
 
+    private fun searchCaseSteps(name: String): org.json.JSONArray {
+        val data = JSONObject(File(requireNotNull(System.getProperty("musicindex.searchCases"))).readText())
+        val cases = data.getJSONArray("cases")
+        return (0 until cases.length()).asSequence().map(cases::getJSONObject)
+            .single { it.getString("name") == name }.getJSONArray("steps")
+    }
+
     @Test fun searchNeedsCasesUseTheBinding() {
         val data = JSONObject(File(requireNotNull(System.getProperty("musicindex.searchCases"))).readText())
         val cases = data.getJSONArray("cases")
@@ -357,7 +367,7 @@ class ListRunnerTest {
             val given = case.optJSONObject("options") ?: JSONObject()
             val options = SearchListOptions(SearchPlanOptions(given.optBoolean("send_exclusions_only"),
                 given.optBoolean("search_medium"), given.optBoolean("search_role_filter")), given.optBoolean("playlist_links"), given.optBoolean("podcasts"))
-            SearchList(data.getString("base_url"), options).use { list ->
+            SearchList(case.optString("base_url", data.getString("base_url")), options).use { list ->
                 val binding = SearchListBinding(list)
                 val steps = case.getJSONArray("steps")
                 for (stepIndex in 0 until steps.length()) {

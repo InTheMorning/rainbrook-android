@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -24,36 +25,29 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
     val tab by model.browseTab.collectAsState()
     val tabs by model.browseTabs.collectAsState()
     val tracks by model.tracks.collectAsState()
-    val releasesState = states.getValue(BrowseTab.Releases)
-    val artistsState = states.getValue(BrowseTab.Artists)
-    val tracksState = states.getValue(BrowseTab.Tracks)
-    val podcastsState = states.getValue(BrowseTab.Podcasts)
+    val releasesState = states.getValue(BrowseTab.RELEASES)
+    val tracksState = states.getValue(BrowseTab.TRACKS)
+    val podcastsState = states.getValue(BrowseTab.PODCASTS)
     val podcasts by model.podcasts.collectAsState()
     val recent by model.recent.collectAsState()
-    val artists by model.artists.views.collectAsState()
     val filter by model.browseFilter.collectAsState()
-    Tray(tabs, tab, label = { value ->
-        stringResource(when (value) {
-            BrowseTab.Releases -> R.string.scope_releases
-            BrowseTab.Artists -> R.string.scope_artists
-            BrowseTab.Tracks -> R.string.scope_tracks
-            BrowseTab.Podcasts -> R.string.scope_podcasts
-        })
-    }, onSelect = model::selectBrowse, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
+    val artistState = rememberSaveableStateHolder()
+    Tray(tabs, tab, label = { browseTabTitle(it) }, onSelect = model::selectBrowse,
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp), fitLabels = true)
     when (tab) {
-        BrowseTab.Releases -> {
+        BrowseTab.RELEASES -> {
             NeedAtEnd(releasesState, recent.rows.lastOrNull()?.id, model::needRecentRows, model::releaseRecentRows)
             LazyColumn(state = releasesState, modifier = Modifier.fillMaxSize()) {
                 recentFeedItems(recent, onPage, model::retryRecent)
             }
         }
-        BrowseTab.Podcasts -> {
+        BrowseTab.PODCASTS -> {
             NeedAtEnd(podcastsState, podcasts.rows.lastOrNull()?.id, model::needPodcastRows, model::releasePodcastRows)
             LazyColumn(state = podcastsState, modifier = Modifier.fillMaxSize()) {
                 recentFeedItems(podcasts, onPage, model::retryPodcasts, podcast = true)
             }
         }
-        BrowseTab.Tracks -> {
+        BrowseTab.TRACKS -> {
             NeedAtEnd(tracksState, tracks.rows.lastOrNull()?.id, model::needTrackRows, model::releaseTrackRows)
             CompositionLocalProvider(LocalDurationColumn provides durationColumnText(tracks.rows.map { it.durationSecs })) {
                 LazyColumn(state = tracksState, modifier = Modifier.fillMaxSize()) {
@@ -70,8 +64,13 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
                 }
             }
         }
-        BrowseTab.Artists -> artists?.let { ArtistBrowseRows(model.artists, it, artistsState, filter, onPage, onSearch) }
-            ?: CircularProgressIndicator(Modifier.padding(16.dp).loadingLabel())
+        BrowseTab.ARTISTS, BrowseTab.BACKSTAGE -> artistState.SaveableStateProvider(tab.name) {
+            val browser = requireNotNull(model.artistBrowser(tab))
+            val view by browser.views.collectAsState()
+            val shown = view
+            if (shown != null) ArtistBrowseRows(browser, shown, states.getValue(tab), filter, onPage, onSearch)
+            else CircularProgressIndicator(Modifier.padding(16.dp).loadingLabel())
+        }
     }
 }
 

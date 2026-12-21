@@ -67,9 +67,15 @@ class SearchModel(
     val browseTabs: StateFlow<List<BrowseTab>> = tabsState.asStateFlow()
     private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), indexHttp, clock,
         viewModelScope, events, io)
-    val artists = ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io,
-        !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
-    private val browseState = MutableStateFlow(BrowseTab.Releases)
+    private val browseInitiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    private val artistBrowsers = mapOf(
+        BrowseTab.ARTISTS to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, browseInitiallyPaused),
+        BrowseTab.BACKSTAGE to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, browseInitiallyPaused,
+            ArtistBrowseList.Companion::backstage),
+    )
+    fun artistBrowser(tab: BrowseTab): ArtistBrowseModel? = artistBrowsers[tab]
+
+    private val browseState = MutableStateFlow(tabsState.value.first())
     val browseTab = browseState.asStateFlow()
     val browseFilter = savedFilter
     private var recentFilter: ListFilter? = null
@@ -100,7 +106,7 @@ class SearchModel(
                 tracksRunner.pause()
                 podcastsRunner.pause()
                 namesRunner.pause()
-                artists.pause()
+                artistBrowsers.values.forEach(ArtistBrowseModel::pause)
             }
             Lifecycle.Event.ON_START -> {
                 runner?.resume()
@@ -108,14 +114,14 @@ class SearchModel(
                 tracksRunner.resume()
                 podcastsRunner.resume()
                 namesRunner.resume()
-                artists.resume()
+                artistBrowsers.values.forEach(ArtistBrowseModel::resume)
             }
             else -> Unit
         }
     }
 
     init {
-        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+        if (browseInitiallyPaused) {
             recentRunner.pause()
             tracksRunner.pause()
             podcastsRunner.pause()
@@ -150,7 +156,7 @@ class SearchModel(
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
             var lastSent = savedFilter.value
             sendFilter(lastSent, loaded)
-            artists.configure(loaded)
+            artistBrowsers.values.forEach { it.configure(loaded) }
             if (waitForFilter) recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
             pending.forEach(current::send)
             pending.clear()
@@ -193,7 +199,7 @@ class SearchModel(
             podcastsFilter = filter
         }
         namesRunner.send(ArtistNamesEvent.Filter(filter))
-        artists.filter(filter)
+        artistBrowsers.values.forEach { it.filter(filter) }
     }
 
     private fun updateFields() {
@@ -262,12 +268,12 @@ class SearchModel(
     fun selectBrowse(tab: BrowseTab) {
         val shown = shownBrowseTab(tab, tabsState.value)
         browseState.value = shown
-        if (shown == BrowseTab.Artists) artists.open()
-        if (shown == BrowseTab.Tracks && !tracksOpened) {
+        artistBrowser(shown)?.open()
+        if (shown == BrowseTab.TRACKS && !tracksOpened) {
             tracksOpened = true
             tracksRunner.send(RecentTracksEvent.Open)
         }
-        if (shown == BrowseTab.Podcasts && !podcastsOpened) {
+        if (shown == BrowseTab.PODCASTS && !podcastsOpened) {
             podcastsOpened = true
             podcastsRunner.send(RecentFeedsEvent.Open(podcastQuery))
         }
@@ -321,6 +327,6 @@ class SearchModel(
         tracksRunner.close()
         podcastsRunner.close()
         namesRunner.close()
-        artists.close()
+        artistBrowsers.values.forEach(ArtistBrowseModel::close)
     }
 }

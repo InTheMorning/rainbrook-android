@@ -51,7 +51,6 @@
     <string name="scope_releases">Releases</string>
     <string name="scope_tracks">Tracks</string>
     <string name="scope_artists">Artists</string>
-    <string name="scope_labels">Labels</string>
     <string name="scope_podcasts">Podcasts</string>
     <string name="group_publishers">Artists and labels</string>
     <string name="no_results">No results for %1$s.</string>

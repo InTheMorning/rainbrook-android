@@ -10,8 +10,8 @@ import uniffi.musicindex_ffi.SearchListRow
 sealed interface AllSection {
     /** The matching Library rows, in the sequence of the Library source. */
     data class Library(val rows: List<LibrarySearchRow>) : AllSection
-    /** One index section. `title` is a string resource. */
-    data class Index(@StringRes val title: Int, val rows: List<SearchListRow>) : AllSection
+    /** One index section. A section with a heading has a string resource for its title. */
+    data class Index(@StringRes val title: Int?, val rows: List<SearchListRow>) : AllSection
 }
 
 /** Gives the sections of the scope All. A section with no rows is not in the list. */

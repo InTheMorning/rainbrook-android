@@ -38,7 +38,7 @@ import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpResult
-import org.rainbrook.rainbrook.search.BrowseTab
+import uniffi.musicindex_ffi.BrowseTab
 import org.rainbrook.rainbrook.search.PodcastSearchCase
 import org.rainbrook.rainbrook.search.SearchModel
 import org.robolectric.Robolectric
@@ -159,7 +159,7 @@ class SearchPodcastUiTest {
 
     /** R-PODSEARCH-2: after a 404 the scope Podcasts stays and shows the note, with no section in All. */
     @Test fun a404KeepsThePodcastScopeWithTheNote() = search(HttpResult(404, ByteArray(0))) { _ ->
-        await("the music tabs") { shows("Labels") }
+        await("the music tabs") { shows("Backstage") }
         compose.waitForIdle()
         compose.onAllNodesWithContentDescription("Podcasts", substring = true).assertCountEquals(1)
         compose.onAllNodesWithText("Podcasts", substring = true).assertCountEquals(0)

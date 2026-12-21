@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `1e3209f89bdb8d770eaca0e1d54dca2177c312ee`.
+  The binding is at musicindex-lib `1350e0febd6e0af0d9e0e93baee2c6b8af83a19e`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -259,13 +259,19 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `ListRunner` keeps the row at the visible edge of a list. After each event it asks the crate if the list needs a page
   (`needsMore`, `needsEarlier`, Rainbrook ADR 0050 items 18 and 24).
 - The model reads the node options before it opens the search list. The empty search shows the browse tabs
-  **Releases**, **Artists**, **Tracks** and **Podcasts** (Rainbrook ADR 0050). **Podcasts** shows from the first view.
+  **Releases**, **Artists**, **Tracks**, **Podcasts** and **Backstage** (Rainbrook ADR 0050, musicindex ADR 0158
+  R-AGREED-3 item 7). `browseTabs` of the binding gives the sequence and `browseTabTitle` gives each title.
+  **Podcasts** and **Backstage** show from the first view.
   It reads `RecentFeedsList` with the group podcast on its first selection, and a row opens the show page. A 404 gives
   the `note` of the view and no rows (musicindex ADR 0149 R-PODSEARCH-4). The other browse tabs and
   **Podcasts** have rows only. Android has no **Rows** and **Tiles** switch in Search. **Artists** reads `ArtistBrowseList` and has the
   letter rail. The crate gives the letter groups and the letters of the rail. The app keeps the touch, the scroll
   position and the selected letter (items 20 to 29). **Tracks** reads `RecentTracksList`. It shows only when the node
-  states the capability `recent_tracks` (item 17).
+  states the capability `recent_tracks` (item 17). **Backstage** reads `ArtistBrowseList.backstage` and shows the rows
+  and the letter rail of **Artists**. The crate selects each publisher feed with an agreed role that is not artist
+  (R-AGREED-3 items 1 and 4). A row with only other roles has the dot `NEUTRAL`, in the muted text color.
+- The search scopes are **All**, **Releases**, **Tracks**, **Artists**, **Backstage** and **Podcasts**.
+  `searchScopeTitle` of the binding gives each title (musicindex ADR 0158 R-AGREED-3 items 6 and 7).
   From a font scale of 1.8, the text of a list row wraps and the duration is below the second line (Rainbrook ADR 0044
   item 51).
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).

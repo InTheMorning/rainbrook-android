@@ -147,7 +147,7 @@ fun AppFrame(
         }
     }
     val lists = Destination.entries.associateWith { rememberLazyListState() }
-    val browseLists = org.rainbrook.rainbrook.search.BrowseTab.entries.associateWith { rememberLazyListState() }
+    val browseLists = browseTabs().associateWith { rememberLazyListState() }
     val context = LocalContext.current.applicationContext
     val queueSettings = remember(context) { QueueSettingsStore(context) }
     val settingsRootVisible = nav.selected == Destination.Settings &&
@@ -357,9 +357,9 @@ fun AppFrame(
                                             is NavEffect.ScrollToTop -> scope.launch {
                                                 if (effect.destination == Destination.Search && searchModel.text.value.trim().isEmpty()) {
                                                     val tab = searchModel.browseTab.value
-                                                    if (tab == org.rainbrook.rainbrook.search.BrowseTab.Artists &&
-                                                        searchModel.artists.views.value?.hasEarlier == true) {
-                                                        searchModel.artists.jump("#")
+                                                    val browser = searchModel.artistBrowser(tab)
+                                                    if (browser?.views?.value?.hasEarlier == true) {
+                                                        browser.jump("#")
                                                     } else browseLists.getValue(tab).animateScrollToItem(0)
                                                 } else lists.getValue(effect.destination).animateScrollToItem(0)
                                             }

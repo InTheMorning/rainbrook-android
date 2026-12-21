@@ -50,7 +50,7 @@ import org.rainbrook.rainbrook.live.LiveModel
 import org.rainbrook.rainbrook.live.LiveSegmentStore
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpResult
-import org.rainbrook.rainbrook.search.BrowseTab
+import uniffi.musicindex_ffi.BrowseTab
 import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.LiveTabBinding
 import org.rainbrook.rainbrook.search.SearchModel

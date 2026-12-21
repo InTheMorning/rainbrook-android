@@ -22,15 +22,17 @@ import uniffi.musicindex_ffi.defaultNode
 class NodeSettingsModelTest {
     private val address = "https://node.example"
     private val listUrl = "$address/.well-known/musicindex.json"
-    private val advertised = Services("https://index.example", "https://images.example", "https://lyrics.example")
+    private val advertised = Services("https://index.example", "https://images.example", "https://lyrics.example",
+        "https://relay.example")
     private val list = HttpResult(200, """
-        {"version":1,"index":"${advertised.index}/","image_cache":"${advertised.imageCache}","lyrics":"${advertised.lyrics}"}
+        {"version":1,"index":"${advertised.index}/","image_cache":"${advertised.imageCache}","lyrics":"${advertised.lyrics}","relay":"${advertised.relay}"}
     """.trimIndent().toByteArray())
     private val now = 1_800_000_000L
     private val old = StoredNode(
         NodeFields("https://old-node.example", index = "https://old-index.example",
             imageCache = "https://old-images.example", lyrics = "https://old-lyrics.example"),
-        Services("https://old-index.example", "https://old-images.example", "https://old-lyrics.example"),
+        Services("https://old-index.example", "https://old-images.example", "https://old-lyrics.example",
+            "https://old-relay.example"),
         now - 100,
     )
 
@@ -78,6 +80,12 @@ class NodeSettingsModelTest {
         }
     }
 
+    @Test fun readsStoredServicesWithoutARelay() = withModel { f ->
+        val services = requireNotNull(old.services)
+        f.values.remove("rainbrook.node.services.relay")
+        assertEquals(old.copy(services = services.copy(relay = services.index)), f.store.read())
+    }
+
     @Test fun savesTheNodeAndTheCheckedServices() = withModel { f ->
         val capabilities = "${advertised.index}/v1/node/capabilities"
         f.http.replies[listUrl] = list
@@ -103,7 +111,7 @@ class NodeSettingsModelTest {
         f.model.save()
         runCurrent()
         assertEquals(listOf(listUrl, capabilities), f.http.urls)
-        assertEquals(Services(address, null, null), f.store.read().services)
+        assertEquals(Services(address, null, null, address), f.store.read().services)
         assertEquals(address, f.center.index)
     }
 
@@ -158,7 +166,7 @@ class NodeSettingsModelTest {
         assertEquals(listOf(url), f.http.urls)
         assertEquals(StoredNode(NodeFields()), f.store.read())
         assertEquals(NodeSettingsState(NodeFields(), result = NodeResult.Cause.Connection), f.model.state.value)
-        assertEquals(Services(default, null, null), f.center.services.value)
+        assertEquals(Services(default, null, null, default), f.center.services.value)
 
         f.http.failures.clear()
         f.http.replies[url] = list

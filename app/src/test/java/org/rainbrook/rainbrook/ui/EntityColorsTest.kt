@@ -9,12 +9,13 @@ class EntityColorsTest {
     @Test fun valuesMatchTheSharedTokens() {
         val message = "musicindex ADR 0032 R-DOT-2: copy tokens.json from musicindex-assets, then update ui/EntityColors.kt."
         val tokens = javaClass.getResourceAsStream("/musicindex-assets/tokens.json")!!.bufferedReader().use { JSONObject(it.readText()) }
+        val tokenDots = RowDotColor.entries.toSet() - RowDotColor.NEUTRAL
         listOf("dark" to EntityColors.darkValues, "light" to EntityColors.lightValues).forEach { (theme, values) ->
-            assertEquals(message, RowDotColor.entries.toSet(), values.keys)
+            assertEquals(message, tokenDots, values.keys)
             val colors = tokens.getJSONObject("entity").getJSONObject(theme)
             val live = colors.getString("live").removePrefix("#").toLong(16) or 0xFF000000L
             assertEquals(androidx.compose.ui.graphics.Color(live), EntityColors.live(theme == "dark"))
-            RowDotColor.entries.forEach { dot ->
+            tokenDots.forEach { dot ->
                 val expected = colors.getString(dot.name.lowercase()).removePrefix("#").toLong(16) or 0xFF000000L
                 assertEquals(message, expected, values.getValue(dot))
             }

@@ -37,7 +37,7 @@ import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.relay.ShownTrack
-import org.rainbrook.rainbrook.search.BrowseTab
+import uniffi.musicindex_ffi.BrowseTab
 import org.rainbrook.rainbrook.search.PodcastSearchCase
 import org.rainbrook.rainbrook.search.SearchModel
 import org.rainbrook.rainbrook.wallet.WalletState

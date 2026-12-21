@@ -12,7 +12,7 @@ data class NodeFields(
     val imageCache: String = "",
     val lyrics: String = "",
 ) {
-    fun overrides() = Overrides(index.ifEmpty { null }, imageCache.ifEmpty { null }, lyrics.ifEmpty { null })
+    fun overrides() = Overrides(index.ifEmpty { null }, imageCache.ifEmpty { null }, lyrics.ifEmpty { null }, relay = null)
 }
 
 internal data class StoredNode(
@@ -32,8 +32,11 @@ class NodeStore(private val values: NodeValues) {
             values.read("rainbrook.node.override.index").orEmpty(),
             values.read("rainbrook.node.override.imageCache").orEmpty(),
             values.read("rainbrook.node.override.lyrics").orEmpty()),
-        values.read("rainbrook.node.services.index")?.let {
-            Services(it, values.read("rainbrook.node.services.imageCache"), values.read("rainbrook.node.services.lyrics"))
+        values.read("rainbrook.node.services.index")?.let { index ->
+            // A value from before the relay base has no relay. The lib then uses the index base (musicindex ADR 0157 R-NODE-8).
+            val relay = values.read("rainbrook.node.services.relay") ?: index
+            Services(index, values.read("rainbrook.node.services.imageCache"),
+                values.read("rainbrook.node.services.lyrics"), relay)
         },
         values.read("rainbrook.node.readAt")?.toLongOrNull(),
     )
@@ -46,6 +49,7 @@ class NodeStore(private val values: NodeValues) {
         "rainbrook.node.services.index" to node.services?.index,
         "rainbrook.node.services.imageCache" to node.services?.imageCache,
         "rainbrook.node.services.lyrics" to node.services?.lyrics,
+        "rainbrook.node.services.relay" to node.services?.relay,
         "rainbrook.node.readAt" to node.readAt?.toString(),
     ))
 

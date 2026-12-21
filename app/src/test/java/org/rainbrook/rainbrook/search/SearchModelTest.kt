@@ -28,6 +28,7 @@ class SearchModelTest {
         started: Boolean = true,
         onLibrarySearch: (String) -> Unit = {},
         savedFilter: StateFlow<String> = MutableStateFlow(""),
+        index: String = base,
         get: (String) -> HttpResult = { HttpResult(200, empty) },
         check: TestScope.(SearchModel, Owner) -> Unit,
     ) {
@@ -37,7 +38,7 @@ class SearchModelTest {
         owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
         val model = SearchModel({ url, _, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
-            owner.lifecycle, onLibrarySearch, savedFilter)
+            owner.lifecycle, onLibrarySearch, savedFilter, index)
         store.put("search", model)
         try { check(model, owner) } finally {
             store.clear()
@@ -49,27 +50,83 @@ class SearchModelTest {
     @Test fun browseTabStaysSelectedAcrossASearchAndOpensOnlyOnce() = runTest {
         val urls = mutableListOf<String>()
         withModel(get = { urls.add(it); HttpResult(200, empty) }) { model, _ ->
-            assertEquals(listOf(BrowseTab.Releases, BrowseTab.Artists, BrowseTab.Podcasts), model.browseTabs.value)
-            assertEquals(BrowseTab.Releases, model.browseTab.value)
+            assertEquals(listOf(BrowseTab.RELEASES, BrowseTab.ARTISTS, BrowseTab.PODCASTS, BrowseTab.BACKSTAGE), model.browseTabs.value)
+            assertEquals(BrowseTab.RELEASES, model.browseTab.value)
             runCurrent()
             assertTrue(urls.none { it.contains("/artist-names") })
-            model.selectBrowse(BrowseTab.Artists)
+            model.selectBrowse(BrowseTab.ARTISTS)
             runCurrent()
             assertEquals(1, urls.count { it.contains("/artist-names") })
             model.submit("rain")
             model.onText("   ")
-            model.selectBrowse(BrowseTab.Releases)
-            model.selectBrowse(BrowseTab.Artists)
+            model.selectBrowse(BrowseTab.RELEASES)
+            model.selectBrowse(BrowseTab.ARTISTS)
             runCurrent()
-            assertEquals(BrowseTab.Artists, model.browseTab.value)
+            assertEquals(BrowseTab.ARTISTS, model.browseTab.value)
             assertEquals(1, urls.count { it.contains("/artist-names") })
+        }
+    }
+
+    @Test fun backstageOpensItsOwnListOnFirstSelection() = runTest {
+        val urls = mutableListOf<String>()
+        val publishers = """
+            {"data":[
+                {"kind":"publisher","key":"artist","feed_guid":"artist","name":"Artist","sort_name":"artist",
+                 "agreed_roles":["artist"],"two_way_link_count":1},
+                {"kind":"publisher","key":"studio","feed_guid":"studio","name":"Studio One","sort_name":"studio one",
+                 "agreed_roles":["studio"],"two_way_link_count":1}
+            ],"pagination":{"has_more":false,"limit":200},"meta":{"api_version":"1","node_pubkey":"node"}}
+        """.trimIndent().toByteArray()
+        withModel(get = { url ->
+            urls.add(url)
+            HttpResult(200, if (url.contains("/artist-names")) publishers else empty)
+        }) { model, _ ->
+            runCurrent()
+            assertTrue(urls.none { it.contains("/artist-names") })
+            model.selectBrowse(BrowseTab.BACKSTAGE)
+            runCurrent()
+            val request = urls.single { it.contains("/artist-names") }
+            assertEquals("$base/v1/artist-names", request.substringBefore('?'))
+            assertTrue("include=link_facts" in request.substringAfter('?').split('&'))
+            val backstage = requireNotNull(model.artistBrowser(BrowseTab.BACKSTAGE))
+            val row = backstage.views.value!!.rows.single()
+            assertEquals("Studio One", row.name)
+            assertEquals(RowDotColor.NEUTRAL, row.dot)
+            model.selectBrowse(BrowseTab.RELEASES)
+            model.selectBrowse(BrowseTab.BACKSTAGE)
+            runCurrent()
+            assertEquals(1, urls.count { it.contains("/artist-names") })
+        }
+    }
+
+    @Test fun browseAndSearchRequestsKeepTheIndexPath() = runTest {
+        val index = "https://example.org/mi"
+        val urls = mutableListOf<String>()
+        withModel(index = index, get = { url -> urls.add(url); HttpResult(200, empty) }) { model, _ ->
+            runCurrent()
+            assertEquals("$index/v1/feeds/recent", urls.single { it.endsWith("/feeds/recent") })
+
+            for (tab in listOf(BrowseTab.ARTISTS, BrowseTab.BACKSTAGE)) {
+                urls.clear()
+                model.selectBrowse(tab)
+                runCurrent()
+                assertEquals("$index/v1/artist-names", urls.single().substringBefore('?'))
+            }
+
+            urls.clear()
+            model.submit("rain")
+            runCurrent()
+            val searches = urls.map { it.substringBefore('?') }
+            assertEquals(3, searches.count { it == "$index/v1/search" })
+            assertEquals(1, searches.count { it == "$index/podcast/v1/search" })
+            assertEquals(4, searches.size)
         }
     }
 
     private val tracksOptions = """{"capabilities":["recent_tracks"]}""".toByteArray()
 
-    @Test fun tracksRequireTheCapabilityAndOptionsFailureKeepsTwoTabs() = runTest {
-        assertEquals(BrowseTab.Releases, shownBrowseTab(BrowseTab.Tracks, browseTabs(null)))
+    @Test fun tracksRequireTheCapability() = runTest {
+        assertEquals(BrowseTab.RELEASES, shownBrowseTab(BrowseTab.TRACKS, browseTabs(null)))
         for (failed in listOf(false, true)) {
             val urls = mutableListOf<String>()
             withModel(get = { url ->
@@ -77,12 +134,12 @@ class SearchModelTest {
                 if (failed && url == nodeOptionsUrl(base)) throw IOException("offline")
                 HttpResult(200, empty)
             }) { model, _ ->
-                model.selectBrowse(BrowseTab.Tracks)
+                model.selectBrowse(BrowseTab.TRACKS)
                 runCurrent()
-                model.selectBrowse(BrowseTab.Tracks)
+                model.selectBrowse(BrowseTab.TRACKS)
                 runCurrent()
-                assertEquals(listOf(BrowseTab.Releases, BrowseTab.Artists, BrowseTab.Podcasts), model.browseTabs.value)
-                assertEquals(BrowseTab.Releases, model.browseTab.value)
+                assertEquals(listOf(BrowseTab.RELEASES, BrowseTab.ARTISTS, BrowseTab.PODCASTS, BrowseTab.BACKSTAGE), model.browseTabs.value)
+                assertEquals(BrowseTab.RELEASES, model.browseTab.value)
                 assertTrue(urls.none { it.contains("/recent-tracks") })
             }
         }
@@ -95,17 +152,18 @@ class SearchModelTest {
             HttpResult(200, if (url == nodeOptionsUrl(base)) tracksOptions else empty)
         }) { model, _ ->
             runCurrent()
-            assertEquals(BrowseTab.entries, model.browseTabs.value)
+            assertEquals(listOf(BrowseTab.RELEASES, BrowseTab.ARTISTS, BrowseTab.TRACKS, BrowseTab.PODCASTS,
+                BrowseTab.BACKSTAGE), model.browseTabs.value)
             assertTrue(urls.none { it.contains("/recent-tracks") })
-            model.selectBrowse(BrowseTab.Tracks)
+            model.selectBrowse(BrowseTab.TRACKS)
             runCurrent()
             model.submit("rain")
             model.onText("")
-            assertEquals(BrowseTab.Tracks, model.browseTab.value)
-            model.selectBrowse(BrowseTab.Releases)
-            model.selectBrowse(BrowseTab.Tracks)
+            assertEquals(BrowseTab.TRACKS, model.browseTab.value)
+            model.selectBrowse(BrowseTab.RELEASES)
+            model.selectBrowse(BrowseTab.TRACKS)
             runCurrent()
-            assertEquals(BrowseTab.Tracks, model.browseTab.value)
+            assertEquals(BrowseTab.TRACKS, model.browseTab.value)
             assertEquals(1, urls.count { it.contains("/recent-tracks") })
         }
     }
@@ -118,7 +176,7 @@ class SearchModelTest {
             HttpResult(200, if (url == nodeOptionsUrl(base)) tracksOptions else empty)
         }) { model, owner ->
             runCurrent()
-            model.selectBrowse(BrowseTab.Tracks)
+            model.selectBrowse(BrowseTab.TRACKS)
             runCurrent()
             assertTrue(model.tracks.value.filter is FilterState.Partial)
             assertTrue(urls.none { it.contains("/recent-tracks") })
@@ -162,7 +220,7 @@ class SearchModelTest {
                 }
             }) { model, _ ->
                 runCurrent()
-                model.selectBrowse(BrowseTab.Tracks)
+                model.selectBrowse(BrowseTab.TRACKS)
                 runCurrent()
                 assertEquals(listOf(1), requests)
                 val first = model.needTrackRows(model.tracks.value.rows.last().id)
@@ -196,16 +254,17 @@ class SearchModelTest {
             HttpResult(200, if (url == nodeOptionsUrl(base))
                 """{"capabilities":["artist_newest","artist_role_filter","artist_row_release_artist"]}""".toByteArray() else empty)
         }) { model, owner ->
-            model.selectBrowse(BrowseTab.Artists)
-            assertNull(model.artists.views.value)
+            val artists = requireNotNull(model.artistBrowser(BrowseTab.ARTISTS))
+            model.selectBrowse(BrowseTab.ARTISTS)
+            assertNull(artists.views.value)
             runCurrent()
             assertEquals(listOf(nodeOptionsUrl(base)), urls)
-            assertEquals(listOf(ArtistBrowseSort.A_TO_Z, ArtistBrowseSort.NEWEST), model.artists.views.value!!.sorts)
+            assertEquals(listOf(ArtistBrowseSort.A_TO_Z, ArtistBrowseSort.NEWEST), artists.views.value!!.sorts)
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
             runCurrent()
             assertEquals(1, urls.count { it.contains("/artist-names") })
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-            model.artists.sort(ArtistBrowseSort.NEWEST)
+            artists.sort(ArtistBrowseSort.NEWEST)
             runCurrent()
             assertEquals(1, urls.count { it.contains("/artist-names") })
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
@@ -218,14 +277,15 @@ class SearchModelTest {
         val saved = MutableStateFlow("-host:wavlake.com")
         val urls = mutableListOf<String>()
         withModel(savedFilter = saved, get = { urls.add(it); HttpResult(200, empty) }) { model, _ ->
-            model.selectBrowse(BrowseTab.Artists)
+            val artists = requireNotNull(model.artistBrowser(BrowseTab.ARTISTS))
+            model.selectBrowse(BrowseTab.ARTISTS)
             runCurrent()
-            assertTrue(model.artists.views.value!!.filter is FilterState.Partial)
-            assertEquals(listOf(ArtistBrowseSort.A_TO_Z), model.artists.views.value!!.sorts)
+            assertTrue(artists.views.value!!.filter is FilterState.Partial)
+            assertEquals(listOf(ArtistBrowseSort.A_TO_Z), artists.views.value!!.sorts)
             assertEquals(1, urls.count { it.contains("/artist-names") })
             saved.value = ""
             runCurrent()
-            assertEquals(FilterState.Off, model.artists.views.value!!.filter)
+            assertEquals(FilterState.Off, artists.views.value!!.filter)
             assertEquals(2, urls.count { it.contains("/artist-names") })
             saved.value = ""
             runCurrent()
@@ -359,7 +419,7 @@ class SearchModelTest {
             runCurrent()
             val view = model.views.value
             assertEquals(listOf(SearchListScope.RELEASES, SearchListScope.TRACKS, SearchListScope.ARTISTS,
-                SearchListScope.LABELS, SearchListScope.PODCASTS), view.scopes.map { it.scope })
+                SearchListScope.BACKSTAGE, SearchListScope.PODCASTS), view.scopes.map { it.scope })
             val rows = view.scopes.first { it.scope == SearchListScope.PODCASTS }.rows
             assertEquals(listOf("Show", "Episode"), rows.map { it.typeWord })
             assertEquals(SearchListRowTarget.Show("s1", PodcastSearchCase.SHOW), rows[0].target)
@@ -385,7 +445,7 @@ class SearchModelTest {
             assertEquals(1, urls.count(PodcastSearchCase::isPodcast))
             val scopes = model.views.value.scopes
             assertEquals(listOf(SearchListScope.RELEASES, SearchListScope.TRACKS, SearchListScope.ARTISTS,
-                SearchListScope.LABELS, SearchListScope.PODCASTS), scopes.map { it.scope })
+                SearchListScope.BACKSTAGE, SearchListScope.PODCASTS), scopes.map { it.scope })
             val podcasts = scopes.last()
             assertEquals(ListState.Idle, podcasts.state)
             assertTrue(podcasts.rows.isEmpty())
@@ -406,10 +466,10 @@ class SearchModelTest {
         }) { model, _ ->
             runCurrent()
             assertTrue(urls.none { it.contains("/podcast/") })
-            model.selectBrowse(BrowseTab.Podcasts)
+            model.selectBrowse(BrowseTab.PODCASTS)
             runCurrent()
-            model.selectBrowse(BrowseTab.Releases)
-            model.selectBrowse(BrowseTab.Podcasts)
+            model.selectBrowse(BrowseTab.RELEASES)
+            model.selectBrowse(BrowseTab.PODCASTS)
             runCurrent()
             assertEquals(1, urls.count { it.contains("/podcast/v1/feeds/recent") })
             assertEquals(ListState.Idle, model.podcasts.value.state)
@@ -574,7 +634,7 @@ class SearchModelTest {
         }
     }
 
-    /** A page of the publisher request, which the scopes Artists and Labels share. */
+    /** One page of publisher results for Artists and Backstage. */
     private fun publisherPage(cursor: Int?, vararg rows: Pair<String, String>) = HttpResult(200, JSONObject()
         .put("data", JSONArray(rows.map { (id, role) -> JSONObject().put("entity_type", "publisher").put("entity_id", id)
             .put("title", id).put("rank", -1.0).put("quality_score", 1)
@@ -661,11 +721,11 @@ class SearchModelTest {
             runCurrent()
             assertEquals(listOf(1), requests)
             // Compose can remove the old tab after the new tab shows.
-            model.needRows(SearchListScope.LABELS, model.views.value.scopes.first { it.scope == SearchListScope.LABELS }.rows.last().id, 1)
+            model.needRows(SearchListScope.BACKSTAGE, model.views.value.scopes.first { it.scope == SearchListScope.BACKSTAGE }.rows.last().id, 1)
             model.releaseRows(artists)
             runCurrent()
             assertEquals(listOf(1, 2), requests)
-            assertEquals(2, model.rowCount(SearchListScope.LABELS))
+            assertEquals(2, model.rowCount(SearchListScope.BACKSTAGE))
         }
     }
 }

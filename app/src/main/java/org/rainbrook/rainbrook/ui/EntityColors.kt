@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import uniffi.musicindex_ffi.RowDotColor
 
@@ -9,7 +11,10 @@ object EntityColors {
     const val dotSize = 8f
     const val ringWidth = 1.5f
 
-    fun color(dot: RowDotColor, dark: Boolean): Color = Color(if (dark) darkValues.getValue(dot) else lightValues.getValue(dot))
+    @Composable
+    fun color(dot: RowDotColor, dark: Boolean): Color =
+        if (dot == RowDotColor.NEUTRAL) MaterialTheme.colorScheme.onSurfaceVariant
+        else Color((if (dark) darkValues else lightValues).getValue(dot))
 
     val darkValues: Map<RowDotColor, Long> = mapOf(
         RowDotColor.FEED to 0xFFC4965BL,
