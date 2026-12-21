@@ -3,9 +3,12 @@
 package org.rainbrook.rainbrook.cover
 
 import android.content.Context
+import android.os.Build
 import coil3.ImageLoader
 import coil3.decode.DataSource
 import coil3.disk.DiskCache
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.*
@@ -45,6 +48,7 @@ fun createCoverLoader(
         .diskCache(disk)
         .components {
             add(stale)
+            if (Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
             add(NetworkFetcher.Factory(
                 // [CoverNetworkClient] owns the limit of downloads, so OkHttp has no limit of its own.
                 networkClient = { CoverNetworkClient(OkHttpClient.Builder().dispatcher(Dispatcher().apply {

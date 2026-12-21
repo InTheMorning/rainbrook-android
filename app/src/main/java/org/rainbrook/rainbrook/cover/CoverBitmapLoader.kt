@@ -38,7 +38,7 @@ class CoverBitmapLoader(
         scope.launch {
             try {
                 // A bitmap in software memory, as the Media3 loader gives. The system controls draw it in a different process.
-                when (val result = loader.execute(coverRequest(context, cover, 512, CoverUse.Playback)
+                when (val result = loader.execute(coverRequest(context, cover, 512, CoverUse.Playback, animate = false)
                     .newBuilder().allowHardware(false).build())) {
                     is SuccessResult -> future.set(result.image.toBitmap())
                     is ErrorResult -> future.setException(result.throwable)

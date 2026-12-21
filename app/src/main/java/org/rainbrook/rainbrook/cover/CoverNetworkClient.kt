@@ -5,12 +5,14 @@ import java.io.IOException
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import okhttp3.*
 import okio.Buffer
 import okio.ForwardingSource
@@ -19,7 +21,7 @@ import okio.buffer
 
 /**
  * Downloads covers. A maximum of 6 page covers load at the same time, until the end of the body. A playback cover
- * does not wait for them. A cancel also stops the read of the body.
+ * does not wait for them.
  */
 internal class CoverNetworkClient(
     private val client: OkHttpClient,
@@ -28,9 +30,14 @@ internal class CoverNetworkClient(
 ) : NetworkClient {
     private val pages = Semaphore(6)
 
-    override suspend fun <T> executeRequest(request: NetworkRequest, block: suspend (NetworkResponse) -> T): T =
-        if (request.extras[useKey] == CoverUse.Playback) download(request, block)
-        else pages.withPermit { download(request, block) }
+    override suspend fun <T> executeRequest(request: NetworkRequest, block: suspend (NetworkResponse) -> T): T {
+        suspend fun fetch() =
+            if (request.extras[useKey] == CoverUse.Playback) download(request, block)
+            else pages.withPermit { download(request, block) }
+
+        // Coil writes the disk cache in this block. After the block, Coil can cancel the decode.
+        return if (request.extras[finishDownloadKey] == true) withContext(NonCancellable) { fetch() } else fetch()
+    }
 
     private suspend fun <T> download(request: NetworkRequest, block: suspend (NetworkResponse) -> T): T = coroutineScope {
         val builder = Request.Builder().url(request.url)

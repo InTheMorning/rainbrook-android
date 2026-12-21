@@ -49,7 +49,7 @@ fun MiniPlayer(station: String, state: PlayerScreenView, track: ShownTrack?, onO
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TrackArtwork(track?.cover, CoverUse.Playback, size = 48.dp)
+                TrackArtwork(track?.cover, CoverUse.Playback, size = 48.dp, animate = false)
                 Column {
                     Text(if (stationSource) track?.title?.takeIf { it.isNotBlank() } ?: station else track?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     track?.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }

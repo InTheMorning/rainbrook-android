@@ -19,5 +19,6 @@ ADR has a `- Bar:` line or a `- Supersedes:` line.
 | [ADR 0011](adr/0011-the-wallet-connection-is-encrypted-with-a-keystore-key.md) | The wallet connection is encrypted with a Keystore key | accepted |
 | [ADR 0012](adr/0012-the-pages-the-tray-and-the-player-have-the-iphone-look.md) | The pages, the tray and the player have the iPhone look | accepted |
 | [ADR 0013](adr/0013-the-tabs-the-library-the-player-and-the-back-behavior.md) | The tabs, the Library, the player and the back behavior | accepted |
+| [ADR 0014](adr/0014-covers-stay-visible-and-animated-covers-move.md) | Covers stay visible and animated covers move | accepted |
 
 The archive `adr/archive/` holds the superseded decisions. Read them for research only.

@@ -138,6 +138,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   F-Droid signs the release with its own key (ADR 0002 R-FDROID-4).
 - The package `cover` has the one cover loader, `CoverLoader`, made with Coil. Each screen and the system controls load
   covers through it. It has a memory cache and a disk cache in `cacheDir/covers`.
+  `TrackArtwork` shows a cover in the memory cache in the first frame, and a download continues into the disk cache
+  after its view goes away (ADR 0014). An animated GIF moves in the player, the page header and the visible rows,
+  through `coil-gif`. **Remove animations**, Battery Saver, the mini player and the system controls get the first frame.
 - Each `Cover` has its source: index, private feed or relay. An unknown source is a private feed.
   `coverAddress` is the one function that selects the address of a cover.
   An artist page, a name-only artist page, a Library artist row and tile, and a personal playlist page and row show

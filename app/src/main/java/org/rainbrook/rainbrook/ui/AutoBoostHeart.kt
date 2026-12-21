@@ -3,10 +3,6 @@ package org.rainbrook.rainbrook.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
-import android.database.ContentObserver
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
@@ -56,21 +52,11 @@ fun AutoBoostHeart(onBoost: () -> Unit = {}) {
     val pulseCount by model.pulseCount.collectAsState()
     val mark by model.mark.collectAsState()
     val status by model.status.collectAsState()
-    var reduceMotion by remember { mutableStateOf(false) }
+    val reduceMotion = rememberReduceMotion()
     val wallet = walletModel { WalletModel.create(context) }
     val walletState by wallet.state.collectAsState()
-    DisposableEffect(context.contentResolver, model) {
-        val resolver = context.contentResolver
-        fun update() {
-            reduceMotion = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-            model.setReduceMotion(reduceMotion)
-        }
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) { update() }
-        }
-        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
-        update()
-        onDispose { resolver.unregisterContentObserver(observer) }
+    LaunchedEffect(model, reduceMotion) {
+        model.setReduceMotion(reduceMotion)
     }
     AutoBoostHeartView(heart, walletState.summary != null, pulseCount, mark, status, reduceMotion, manualTarget != null, onBoost)
 }

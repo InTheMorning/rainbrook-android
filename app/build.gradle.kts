@@ -265,6 +265,7 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.androidx.work)
     implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
     implementation(libs.coil.network.okhttp)
     testImplementation(libs.robolectric)
     add(robolectricSdk.name, libs.robolectric.sdk)

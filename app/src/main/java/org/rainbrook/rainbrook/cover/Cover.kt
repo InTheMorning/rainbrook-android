@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.cover
 
 import android.content.Context
 import coil3.Extras
+import coil3.decode.BitmapFactoryDecoder
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
@@ -31,16 +32,24 @@ fun coverSide(pixels: Int): Int = when {
 fun coverAddress(cover: Cover, side: Int): String = cover.url
 
 internal val useKey = Extras.Key(CoverUse.Page)
+internal val finishDownloadKey = Extras.Key(false)
 internal val refreshKey = Extras.Key(false)
 internal val storedKey = Extras.Key<coil3.network.NetworkResponse?>(null)
 
 /** Makes each cover request, so that all views share the entries of the two caches. */
-fun coverRequest(context: Context, cover: Cover, side: Int, use: CoverUse): ImageRequest =
+fun coverRequest(context: Context, cover: Cover, side: Int, use: CoverUse, animate: Boolean = true): ImageRequest =
     ImageRequest.Builder(context)
         .data(coverAddress(cover, side))
         .size(side, side)
         .scale(Scale.FILL)
         .precision(Precision.INEXACT)
+        .memoryCacheKeyExtra("coverSide", side.toString())
         .crossfade(false)
-        .apply { extras[useKey] = use }
+        .apply {
+            extras[useKey] = use
+            if (!animate) {
+                memoryCacheKeyExtra("coverStill", "true")
+                decoderFactory(BitmapFactoryDecoder.Factory())
+            }
+        }
         .build()

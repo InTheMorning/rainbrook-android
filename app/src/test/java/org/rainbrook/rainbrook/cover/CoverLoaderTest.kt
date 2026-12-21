@@ -4,11 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
 import androidx.media3.common.MediaMetadata
 import androidx.core.net.toUri
 import coil3.ImageLoader
+import coil3.DrawableImage
+import coil3.BitmapImage
 import coil3.network.CacheNetworkResponse
 import coil3.request.*
+import coil3.size.ScaleDrawable
 import coil3.toBitmap
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -41,15 +45,16 @@ import uniffi.musicindex_ffi.*
 @OptIn(coil3.annotation.InternalCoilApi::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class CoverLoaderTest {
-    private lateinit var server: HttpServer
+    private lateinit var server: CoverTestServer
     private lateinit var folder: File
     private lateinit var context: Context
-    private val workers = Executors.newCachedThreadPool()
     private val loaders = mutableListOf<ImageLoader>()
-    private val requests = AtomicInteger()
+    private val requests get() = server.requests
     @Volatile private var now = 1_000_000L
     private lateinit var png: ByteArray
-    @Volatile private var respond: (HttpExchange) -> Unit = {}
+    private var respond: (HttpExchange) -> Unit
+        get() = server.respond
+        set(value) { server.respond = value }
 
     @Before fun setup() {
         context = RuntimeEnvironment.getApplication()
@@ -59,20 +64,12 @@ class CoverLoaderTest {
         val first = File(folder, "first.png").apply { writeBytes(png) }
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(first)).recycle()
         first.delete()
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.executor = workers
-        respond = { answer(it) }
-        server.createContext("/") { exchange ->
-            requests.incrementAndGet()
-            try { respond(exchange) } finally { exchange.close() }
-        }
-        server.start()
+        server = CoverTestServer { answer(it) }
     }
 
     @After fun cleanup() {
         loaders.forEach { it.shutdown() }
-        server.stop(0)
-        workers.shutdownNow()
+        server.close()
         folder.deleteRecursively()
     }
 
@@ -94,7 +91,7 @@ class CoverLoaderTest {
         createCoverLoader(context, folder, diskBytes = disk, clock = { now }, byteLimit = bytes, mainContext = Dispatchers.Default).also { loaders += it }
 
     private fun request(path: String = "/cover", side: Int = 192, use: CoverUse = CoverUse.Page) =
-        coverRequest(context, Cover("http://127.0.0.1:${server.address.port}$path", CoverSource.Index), side, use)
+        coverRequest(context, server.cover(path), side, use)
             .newBuilder().allowHardware(false).build()
 
     private suspend fun load(loader: ImageLoader, path: String = "/cover", side: Int = 192): SuccessResult {
@@ -388,4 +385,71 @@ class CoverLoaderTest {
             assertNotNull(expected.cause)
         }
     }
+
+    @Test fun viewCancellationKeepsTheSameDownloadAndSkipsDecode() = runBlocking {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        respond = {
+            entered.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            answer(it)
+        }
+        val loader = loader()
+        val request = request().newBuilder().apply { extras[finishDownloadKey] = true }.build()
+        val view = launch(Dispatchers.Default) { loader.execute(request) }
+        try {
+            assertTrue(entered.await(10, TimeUnit.SECONDS))
+            view.cancel()
+        } finally {
+            release.countDown()
+        }
+        view.join()
+        assertNotNull(stored(loader))
+        assertTrue(loader.memoryCache!!.keys.isEmpty())
+        assertEquals(1, requests.get())
+    }
+
+    @Test fun gifDecodesFromBytesAtEachSideAndSessionUsesFirstFrame() = runBlocking {
+        respond = { answer(it, bytes = twoFrameCoverGif) }
+        val loader = loader()
+        for (side in listOf(192, 512, 1024)) {
+            val drawable = (load(loader, "/art.png", side).image as DrawableImage).drawable
+            assertTrue((drawable as ScaleDrawable).child is AnimatedImageDrawable)
+        }
+        val session = CoverBitmapLoader(context, loader)
+        val bitmap = session.loadBitmap(server.cover("/art.png").url.toUri()).get(10, TimeUnit.SECONDS)
+        assertEquals(Color.RED, bitmap.getPixel(0, 0))
+        assertNotEquals(Bitmap.Config.HARDWARE, bitmap.config)
+        val still = coverRequest(context, server.cover("/art.png"), 512, CoverUse.Page, animate = false)
+        val result = loader.execute(still) as SuccessResult
+        assertTrue(result.image is BitmapImage)
+        assertEquals(1, requests.get())
+    }
 }
+
+internal class CoverTestServer(
+    @Volatile var respond: (HttpExchange) -> Unit,
+) : AutoCloseable {
+    val requests = AtomicInteger()
+    private val workers = Executors.newCachedThreadPool()
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        executor = workers
+        createContext("/") { exchange ->
+            requests.incrementAndGet()
+            try { respond(exchange) } finally { exchange.close() }
+        }
+        start()
+    }
+
+    fun cover(path: String = "/cover") = Cover("http://127.0.0.1:${server.address.port}$path", CoverSource.Index)
+
+    override fun close() {
+        server.stop(0)
+        workers.shutdownNow()
+    }
+}
+
+internal val twoFrameCoverGif: ByteArray = java.util.Base64.getDecoder().decode(
+    "R0lGODlhCAAIAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAACAAIAAAIDwABCBxIsKDBgwgTKkwYEAAh" +
+        "+QQBCgABACwAAAAACAAIAIEAAP8AAAAAAAAAAAAIDwABCBxIsKDBgwgTKkwYEAA7",
+)
