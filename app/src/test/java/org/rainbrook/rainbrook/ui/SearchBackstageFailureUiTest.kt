@@ -4,10 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -17,10 +20,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.relay.HttpResult
@@ -28,6 +33,7 @@ import org.rainbrook.rainbrook.search.PodcastSearchCase
 import org.rainbrook.rainbrook.search.SearchModel
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -68,15 +74,50 @@ class SearchBackstageFailureUiTest {
         compose.onNodeWithText("Backstage Scope Label").assertDoesNotExist()
     }
 
+    @Test fun retryButtonRequestsOnlyTheFailedScope() {
+        val retried = mutableListOf<String>()
+        search(SearchListScope.BACKSTAGE, onRetry = { retried.add(it) }) {
+            val retry = RuntimeEnvironment.getApplication().getString(R.string.try_again)
+            compose.onNodeWithText(retry).performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+            compose.waitUntil(10_000) {
+                ShadowLooper.idleMainLooper()
+                retried.isNotEmpty()
+            }
+            ShadowLooper.idleMainLooper()
+            compose.waitForIdle()
+            assertEquals(1, retried.size)
+            assertTrue(retried.single().contains("agreed_role_other_than=artist"))
+            compose.onNodeWithText(failureText).assertDoesNotExist()
+        }
+    }
+
+    @Test fun emptyResultEllipsizesTheLongQueryOnTheThirdLine() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val query = "rain ".repeat(60)
+            controller.get().setContent { MaterialTheme { SearchEmptyResult(query) } }
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("No results for", substring = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+            val layout = layouts.single()
+            assertEquals(3, layout.lineCount)
+            assertTrue(layout.isLineEllipsized(2))
+        } finally { controller.closeComposeActivity() }
+    }
+
     private fun assertSharedRows() {
         for (title in listOf("Rain Songs", "Drizzle", "Shared Artist", "Shared Label")) {
             compose.onNodeWithText(title).assertExists()
         }
     }
 
-    private fun search(failedScope: SearchListScope, assertions: () -> Unit) {
+    private fun search(failedScope: SearchListScope, onRetry: ((String) -> Unit)? = null, assertions: () -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
-        val model = SearchModel({ url, _, _ -> response(url, failedScope) },
+        var retrying = false
+        val model = SearchModel({ url, _, _ ->
+            if (retrying) onRetry?.invoke(url)
+            response(url, failedScope.takeUnless { retrying })
+        },
             System::currentTimeMillis, Dispatchers.Main, Dispatchers.Main, lifecycle)
         store.put("search", model)
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> throw IOException("No network in the test") },
@@ -92,6 +133,7 @@ class SearchBackstageFailureUiTest {
             model.submit(PodcastSearchCase.TEXT)
             awaitResults(model, failedScope)
             compose.onNodeWithContentDescription("All").assertIsSelected()
+            retrying = onRetry != null
             assertions()
         } finally { controller.closeComposeActivity() }
     }
@@ -118,7 +160,7 @@ class SearchBackstageFailureUiTest {
         }
     }
 
-    private fun response(url: String, failedScope: SearchListScope): HttpResult {
+    private fun response(url: String, failedScope: SearchListScope?): HttpResult {
         val parameters = url.substringAfter('?').split('&')
         return when {
             url.endsWith("/v1/node/capabilities") -> HttpResult(200,

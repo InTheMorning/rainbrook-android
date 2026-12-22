@@ -12,7 +12,7 @@ class FieldPanelRowsTest {
     @Test fun fieldAndValueRowsKeepTheirTextAndChoices() {
         val fields = fieldListRows("ar", 2u, SearchLibrary.ABSENT, plan)
         val row = fields.rows.first() as SearchFieldListRow.Field
-        val panel = fieldPanelRows(fields, names, null).first()
+        val panel = fieldPanelRows(fields, null, "Music Index").first()
         assertEquals("field:${row.field.token}", panel.id)
         assertEquals(row.field.token, panel.title)
         assertEquals(row.field.valuesText, panel.values)
@@ -21,7 +21,7 @@ class FieldPanelRowsTest {
         assertEquals(SearchFieldChoice.Row(row), panel.choice)
         val values = fieldListRows("kind:", 5u, SearchLibrary.ABSENT, plan)
         val value = values.rows.first() as SearchFieldListRow.Value
-        val item = fieldPanelRows(values, names, null).first()
+        val item = fieldPanelRows(values, null, "Music Index").first()
         assertEquals("value:${value.token}:${value.value.word}", item.id)
         assertEquals(value.value.word, item.title)
         assertEquals("", item.values)
@@ -30,13 +30,14 @@ class FieldPanelRowsTest {
         assertEquals(SearchFieldChoice.Row(value), item.choice)
     }
 
-    @Test fun namesRequireTheMatchingArtistPrefix() {
+    @Test fun namesRequireTheMatchingFieldAndPrefix() {
         val fields = fieldListRows("artist:ab", 9u, SearchLibrary.ABSENT, plan)
-        assertFalse(fieldPanelRows(fields, names, "a").any { it.id.startsWith("name:") })
-        assertFalse(fieldPanelRows(fields, names, null).any { it.id.startsWith("name:") })
-        val row = fieldPanelRows(fields, names, "ab").last()
-        assertEquals(FieldPanelRow("name:name:ab", "Ab Artist", "", "", "Ab Artist", SearchFieldChoice.Name("Ab Artist")), row)
+        val request = requireNotNull(fields.names)
+        assertFalse(fieldPanelRows(fields, request.copy(prefix = "a") to names, "Music Index").any { it.id.startsWith("name:") })
+        assertFalse(fieldPanelRows(fields, null, "Music Index").any { it.id.startsWith("name:") })
+        val row = fieldPanelRows(fields, request to names, "Music Index").last()
+        assertEquals(FieldPanelRow("name:name:ab", "Ab Artist", "", "Music Index", "Ab Artist, Music Index", SearchFieldChoice.Name("Ab Artist")), row)
         val releases = fieldListRows("release:ab", 10u, SearchLibrary.ABSENT, plan)
-        assertFalse(fieldPanelRows(releases, names, "ab").any { it.id.startsWith("name:") })
+        assertFalse(fieldPanelRows(releases, request to names, "Music Index").any { it.id.startsWith("name:") })
     }
 }

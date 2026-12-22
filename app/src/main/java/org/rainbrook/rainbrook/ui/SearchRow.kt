@@ -1,6 +1,8 @@
 package org.rainbrook.rainbrook.ui
 
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.playTimeSpoken
+import uniffi.musicindex_ffi.playTimeText
 
 import org.rainbrook.rainbrook.cover.*
 import androidx.compose.foundation.background
@@ -21,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -49,9 +50,8 @@ internal fun wrapsRowText(): Boolean = LocalDensity.current.fontScale >= WRAPPED
 
 @Composable
 internal fun RowDuration(seconds: Long, style: TextStyle, color: Color = Color.Unspecified) {
-    val resources = LocalResources.current
-    Text(PlayTimeText.text(seconds.toDouble()), style = style, color = color, maxLines = 1, softWrap = false,
-        modifier = Modifier.semantics { contentDescription = PlayTimeText.spoken(seconds.toDouble(), resources) })
+    Text(playTimeText(seconds.toDouble()), style = style, color = color, maxLines = 1, softWrap = false,
+        modifier = Modifier.semantics { contentDescription = playTimeSpoken(seconds.toDouble()) })
 }
 
 @Composable

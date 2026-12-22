@@ -23,7 +23,6 @@ class StationsModel(
     scope: CoroutineScope,
     events: CoroutineDispatcher,
     io: CoroutineDispatcher,
-    initialIndex: String = defaultNode(),
 ) {
     private var completion: ((StationResult) -> Unit)? = null
     private var pendingPlay: Pair<String, (StationPlay) -> Unit>? = null
@@ -105,7 +104,7 @@ class StationsModel(
             var index = node.index
             shared = StationsModel(store.load(index), store,
                 listHttp(HttpUrlConnectionTransport()), SystemClock::elapsedRealtime,
-                scope, Dispatchers.Main.immediate, Dispatchers.IO, index)
+                scope, Dispatchers.Main.immediate, Dispatchers.IO)
             scope.launch {
                 node.services.map { it.index }.distinctUntilChanged().collect {
                     if (index != it) {

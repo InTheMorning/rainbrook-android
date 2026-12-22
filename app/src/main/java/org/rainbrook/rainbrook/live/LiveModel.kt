@@ -24,7 +24,6 @@ class LiveModel(
     private val events: CoroutineDispatcher,
     io: CoroutineDispatcher,
     private val lifecycle: Lifecycle,
-    initialIndex: String = defaultNode(),
 ) {
     private val runner = ListRunner(binding, http, clock, scope, events, io)
     val views = runner.views
@@ -156,7 +155,7 @@ class LiveModel(
             shared = LiveModel(LiveTabBinding(LiveTabList(index), unixSeconds),
                 LiveSegmentStore.create(context), listHttp(HttpUrlConnectionTransport()), SystemClock::elapsedRealtime,
                 unixSeconds, scope,
-                Dispatchers.Main.immediate, Dispatchers.IO, ProcessLifecycleOwner.get().lifecycle, index)
+                Dispatchers.Main.immediate, Dispatchers.IO, ProcessLifecycleOwner.get().lifecycle)
             scope.launch {
                 node.services.map { it.index }.distinctUntilChanged().collect {
                     if (index != it) {

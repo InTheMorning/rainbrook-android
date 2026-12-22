@@ -59,18 +59,6 @@
         <item quantity="one">%1$s, %2$d result</item>
         <item quantity="other">%1$s, %2$d results</item>
     </plurals>
-    <plurals name="play_time_hours">
-        <item quantity="one">%d hour</item>
-        <item quantity="other">%d hours</item>
-    </plurals>
-    <plurals name="play_time_minutes">
-        <item quantity="one">%d minute</item>
-        <item quantity="other">%d minutes</item>
-    </plurals>
-    <plurals name="play_time_seconds">
-        <item quantity="one">%d second</item>
-        <item quantity="other">%d seconds</item>
-    </plurals>
     <string name="examples">Examples</string>
     <string name="library_new">New</string>
     <string name="library_new_count">New %1$d</string>
@@ -137,6 +125,8 @@
     <string name="shuffle">Shuffle</string>
     <string name="description_more">MORE</string>
     <string name="close">Close</string>
+    <!-- The source of a name row of the field list, as on musicindex.org (musicindex ADR 0112 R-QUERY-19 item 2). -->
+    <string name="name_row_source">Music Index</string>
     <string name="index_not_available">musicindex is not available</string>
     <string name="letter_rail">Letter</string>
     <string name="letter_rail_symbol">Number or symbol</string>

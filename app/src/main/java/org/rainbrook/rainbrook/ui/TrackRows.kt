@@ -12,6 +12,8 @@ import uniffi.musicindex_ffi.TrackRowInput
 import uniffi.musicindex_ffi.TrackRowPlace
 import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.trackRowActions
+import uniffi.musicindex_ffi.playTimeSpoken
+import uniffi.musicindex_ffi.playTimeText
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -60,7 +61,7 @@ val LocalPlayingTrack = compositionLocalOf<Pair<String, String>?> { null }
  * number, and its second line is "artist · duration" (R-TRACKROW-3).
  */
 data class TrackRowText(val number: Int?, val title: String, val artist: String?, val durationSeconds: Long?) {
-    val duration: String? get() = durationSeconds?.let { PlayTimeText.text(it.toDouble()) }
+    val duration: String? get() = durationSeconds?.let { playTimeText(it.toDouble()) }
     val secondLine: String? get() = listOfNotNull(artist?.takeIf { it.isNotBlank() }, duration).joinToString(" · ").ifEmpty { null }
 
     companion object {
@@ -200,7 +201,6 @@ internal fun PlaylistTrackRow(
     onClick: () -> Unit,
 ) {
     val wraps = wrapsRowText()
-    val resources = LocalResources.current
     val selecting = LocalSelecting.current
     Column {
         Row(modifier.newTrackLabel(isNew, text, playing, privateMark).fillMaxWidth().heightIn(min = 64.dp)
@@ -226,7 +226,7 @@ internal fun PlaylistTrackRow(
                 // A long second line wraps, and the duration stays in view (R-TRACKROW-3 item 1.2).
                 text.secondLine?.let { line ->
                     val spoken = listOfNotNull(text.artist?.takeIf { it.isNotBlank() },
-                        text.durationSeconds?.let { PlayTimeText.spoken(it.toDouble(), resources) }).joinToString(", ")
+                        text.durationSeconds?.let { playTimeSpoken(it.toDouble()) }).joinToString(", ")
                     WordWrapText(line, style = MaterialTheme.typography.bodyMedium, color = secondaryColor, spoken = spoken)
                 }
             }
@@ -297,13 +297,12 @@ internal fun NewTrackDot(modifier: Modifier = Modifier) {
 @Composable
 private fun Modifier.newTrackLabel(isNew: Boolean, text: TrackRowText, playing: Boolean, privateMark: String? = null): Modifier {
     if (!isNew) return this
-    val resources = LocalResources.current
     val label = listOfNotNull(
         if (playing) stringResource(R.string.now_playing) else text.number?.toString(),
         text.title,
         privateMark,
         text.artist?.takeIf { it.isNotBlank() },
-        text.durationSeconds?.let { PlayTimeText.spoken(it.toDouble(), resources) },
+        text.durationSeconds?.let { playTimeSpoken(it.toDouble()) },
     ).joinToString(", ").withNewTrackLabel(true)
     return semantics { contentDescription = label }
 }

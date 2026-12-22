@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -565,7 +566,7 @@ class SearchModelTest {
             advanceTimeBy(500)
             runCurrent()
             assertEquals(1, urls.count { it.contains("/artist-names") })
-            assertTrue(model.names.value.filter is FilterState.Partial)
+            assertTrue(model.names.value?.second?.filter is FilterState.Partial)
             val count = urls.size
             saved.value = ""
             runCurrent()
@@ -575,7 +576,7 @@ class SearchModelTest {
             assertEquals(1, reopened.count { it.contains("/artist-names") })
             assertTrue(reopened.none { it.contains("not_host") })
             assertEquals(FilterState.Off, model.recent.value.filter)
-            assertEquals(FilterState.Off, model.names.value.filter)
+            assertEquals(FilterState.Off, model.names.value?.second?.filter)
             assertEquals(FilterState.Off, model.views.value.all.filter)
             val clearedCount = urls.size
             saved.value = ""
@@ -675,17 +676,104 @@ class SearchModelTest {
             advanceTimeBy(1)
             runCurrent()
             assertEquals(1, urls.count { it.contains("/artist-names") })
-            assertEquals("ab", model.namesPrefix.value)
+            assertEquals("ab", model.names.value?.first?.prefix)
             // A selection or composition change gives the same text and cursor. The names list stays open.
             model.onText("artist:ab", 9)
             advanceTimeBy(600)
             runCurrent()
             assertEquals(1, urls.count { it.contains("/artist-names") })
-            assertEquals("ab", model.namesPrefix.value)
+            assertEquals("ab", model.names.value?.first?.prefix)
             model.onText("release:ab")
             runCurrent()
-            assertNull(model.namesPrefix.value)
-            assertEquals(ListState.Idle, model.names.value.state)
+            assertNull(model.names.value?.first?.prefix)
+        }
+    }
+
+    @Test fun reconnectRetriesOnlyFailedVisibleScopesOnce() = runTest {
+        val requests = mutableListOf<String>()
+        var offline = true
+        withModel(get = { url ->
+            if (url.contains("/search?")) {
+                requests.add(url)
+                if (offline && url.contains("type=track")) throw IOException("Network failed")
+            }
+            HttpResult(200, empty)
+        }) { model, _ ->
+            val available = MutableStateFlow(true)
+            backgroundScope.launch { model.retryWhenNetworkReturns(available) { null } }
+            runCurrent()
+            available.value = false
+            model.submit("rain")
+            runCurrent()
+            val failed = requests.single { it.contains("type=track") }
+            assertTrue(model.views.value.scopes.single { it.scope == SearchListScope.TRACKS }.state is ListState.Failed)
+            requests.clear()
+            offline = false
+            available.value = true
+            runCurrent()
+            assertEquals(listOf(failed), requests)
+            available.value = false
+            runCurrent()
+            available.value = true
+            runCurrent()
+            assertEquals(listOf(failed), requests)
+        }
+    }
+
+    @Test fun releaseNamesUseTheSavedFilterAndApplyTheRow() = runTest {
+        val urls = mutableListOf<String>()
+        val capabilities = """{"list_filters":{"feeds/by-name":{"feed":["not_host"]}}}""".toByteArray()
+        val release = """{"data":[{"feed_guid":"release","title":"Ab Album","sort_name":"ab album","feed_url":"https://feeds.example/album","raw_medium":"music","copy_count":0,"created_at":0,"updated_at":0,"explicit":false,"episode_count":1}],"pagination":{"has_more":false},"meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
+        withModel(savedFilter = MutableStateFlow("-host:example.com"), get = { url ->
+            urls.add(url)
+            HttpResult(200, when (url.substringBefore('?')) {
+                nodeOptionsUrl(base) -> capabilities
+                "$base/v1/feeds/by-name" -> release
+                else -> empty
+            })
+        }) { model, _ ->
+            runCurrent()
+            model.onText("release:ab")
+            advanceTimeBy(499)
+            runCurrent()
+            assertTrue(urls.none { it.contains("/feeds/by-name") })
+            advanceTimeBy(1)
+            runCurrent()
+            val url = urls.single { it.contains("/feeds/by-name") }
+            assertTrue(url, "from=ab" in url)
+            assertTrue(url, "not_host=example.com" in url)
+            val row = fieldPanelRows(model.fields.value, model.names.value, "Music Index").single { it.title == "Ab Album" }
+            assertEquals("Music Index", row.detail)
+            assertEquals("release:\"Ab Album\"", model.applyRow(row.choice)?.text?.trimEnd())
+        }
+    }
+
+    @Test fun hostNamesRequireTheCapabilityAndApplyTheRow() = runTest {
+        for (supported in listOf(false, true)) {
+            val urls = mutableListOf<String>()
+            val capabilities = if (supported) """{"capabilities":["host_list"]}""" else "{}"
+            val hosts = """{"data":[{"host":"ab.example.com","feed_count":8}],"pagination":{"has_more":false},"meta":{"api_version":"1","node_pubkey":"node"}}"""
+            withModel(savedFilter = MutableStateFlow("-host:example.com"), get = { url ->
+                urls.add(url)
+                HttpResult(200, when (url.substringBefore('?')) {
+                    nodeOptionsUrl(base) -> capabilities.toByteArray()
+                    "$base/v1/hosts" -> hosts.toByteArray()
+                    else -> empty
+                })
+            }) { model, _ ->
+                model.onText("host:ab")
+                advanceTimeBy(501)
+                runCurrent()
+                val requests = urls.filter { it.substringBefore('?') == "$base/v1/hosts" }
+                assertEquals(if (supported) 1 else 0, requests.size)
+                if (supported) {
+                    val url = requests.single()
+                    assertTrue(url, "from=ab" in url)
+                    assertFalse(url, "not_host" in url)
+                    val row = fieldPanelRows(model.fields.value, model.names.value, "Music Index").single { it.title == "ab.example.com" }
+                    assertEquals("host:ab.example.com", model.applyRow(row.choice)?.text?.trimEnd())
+                }
+            }
         }
     }
 
@@ -765,6 +853,9 @@ class SearchModelTest {
             advanceTimeBy(60_000)
             runCurrent()
             assertEquals(listOf(1, 2), requests)
+            model.retryFailed(SearchListScope.ARTISTS)
+            runCurrent()
+            assertEquals(listOf(1, 2, 2), requests)
         }
     }
 

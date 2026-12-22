@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -39,10 +41,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -59,7 +63,10 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 import org.rainbrook.rainbrook.search.shownNote
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.navigation.Page
@@ -67,6 +74,7 @@ import org.rainbrook.rainbrook.search.AllSection
 import org.rainbrook.rainbrook.search.SearchModel
 import org.rainbrook.rainbrook.search.allSections
 import org.rainbrook.rainbrook.search.fieldPanelRows
+import org.rainbrook.rainbrook.search.isShownIn
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.ArtistBrowseSort
 import uniffi.musicindex_ffi.BrowseTab
@@ -109,7 +117,6 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     val artistView = key(browseTab) { artistBrowser?.views?.collectAsState()?.value }
     val fields by model.fields.collectAsState()
     val names by model.names.collectAsState()
-    val namesPrefix by model.namesPrefix.collectAsState()
     val query = text.trim()
     val browseFilter by model.browseFilter.collectAsState()
     val listedFilters = browseStates.keys.associateWith { tab ->
@@ -139,6 +146,11 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     }
     var selected by rememberSaveable { mutableStateOf<SearchListScope?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val connectivity = LocalContext.current.getSystemService(ConnectivityManager::class.java)
+    val retryScope by rememberUpdatedState(selected)
+    LaunchedEffect(model, connectivity) {
+        if (connectivity != null) model.retryWhenNetworkReturns(connectivity.availability()) { retryScope }
+    }
     val shown = if (selected == null) view.scopes else view.scopes.filter { it.scope == selected }
     val scopeView = shown.firstOrNull()
     val note = if (selected == null) view.all.note else scopeView?.note
@@ -151,9 +163,9 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             is AllSection.Index -> section.rows.isEmpty()
         }
     }
-    // musicindex ADR 0149 R-PODSEARCH-2 item 2: a failure of Podcasts shows only in the scope Podcasts.
-    val failed = shown.filter { selected != null || it.scope != SearchListScope.PODCASTS }
-        .mapNotNull { (it.state as? ListState.Failed)?.text }.firstOrNull()
+    val failed = if (openedText == query && !typingDelay) {
+        shown.firstNotNullOfOrNull { if (it.isShownIn(selected)) it.state as? ListState.Failed else null }
+    } else null
     // A scope that the crate removes goes back to All. After a 404, Podcasts stays with its note (R-PODSEARCH-2).
     LaunchedEffect(view.scopes.map { it.scope }) {
         if (selected != null && view.scopes.none { it.scope == selected }) selected = null
@@ -210,7 +222,9 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                 model.submit(field.text); focusManager.clearFocus(); keyboard?.hide() }),
         )
         if (focused) {
-            val panelRows = fieldPanelRows(fields, names, namesPrefix)
+            val currentNames = names?.takeIf { it.first == fields.names }
+            val panelRows = fieldPanelRows(fields, currentNames, stringResource(R.string.name_row_source))
+            val namesNote = currentNames?.second?.filter?.shownNote()
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 if (field.text.isEmpty()) {
@@ -223,6 +237,9 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                         }, modifier = Modifier.fillMaxWidth()) { Text(example, Modifier.fillMaxWidth()) }
                     }
                 } else {
+                    namesNote?.let { value -> item(key = "names-filter") {
+                        Text(value, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } }
                     items(panelRows, key = { it.id }) { row ->
                         Column(Modifier.fillMaxWidth().clickable(role = Role.Button) {
                             model.applyRow(row.choice)?.let { edit ->
@@ -295,7 +312,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                         }
                     } }
                     failed?.let { value -> item(key = "failure") {
-                        Text(value, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.politeLiveRegion()) { BrowseListEnd(value) { model.retryFailed(selected) } }
                     } }
                     groups.forEach { section ->
                         when (section) {
@@ -328,7 +345,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     // Artists and Backstage use the same HTTP call. The next page can fill an empty scope.
                     selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, null, 0) } }
                     if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
-                        item(key = "empty") { Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp).politeLiveRegion()) }
+                        item(key = "empty") { SearchEmptyResult(query) }
                         items(examples, key = { "example:$it" }) { example ->
                             TextButton(onClick = { model.submit(example) }) { Text(example) }
                         }
@@ -337,6 +354,22 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             }
         }
     }
+}
+
+private fun ConnectivityManager.availability() = callbackFlow {
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { trySend(true) }
+        override fun onLost(network: Network) { trySend(false) }
+    }
+    trySend(activeNetwork != null)
+    registerDefaultNetworkCallback(callback)
+    awaitClose { unregisterNetworkCallback(callback) }
+}
+
+@Composable
+internal fun SearchEmptyResult(query: String) {
+    Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp).politeLiveRegion(),
+        maxLines = 3, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

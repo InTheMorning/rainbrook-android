@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +42,8 @@ import uniffi.musicindex_ffi.LinkState
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.itemTypeWord
 import uniffi.musicindex_ffi.RowDotColor
+import uniffi.musicindex_ffi.playTimeSpoken
+import uniffi.musicindex_ffi.playTimeText
 
 // ADR 0013 R-NAV-13 item 4: the Tiles view shows two columns of equal width with 16 dp between them.
 internal val TILE_SPACING = 16.dp
@@ -128,8 +129,8 @@ internal fun LibraryTile(
                             color = if (typeWord == null) secondary else Color.Unspecified)
                     } else {
                         val seconds = durationSecs.toDouble()
-                        val spoken = PlayTimeText.spoken(seconds, LocalResources.current)
-                        Text("$word · ${PlayTimeText.text(seconds)}",
+                        val spoken = playTimeSpoken(seconds)
+                        Text("$word · ${playTimeText(seconds)}",
                             typeModifier.semantics { contentDescription = "$word, $spoken" },
                             style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

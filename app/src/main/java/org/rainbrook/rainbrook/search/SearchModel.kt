@@ -13,9 +13,12 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -26,8 +29,8 @@ import uniffi.musicindex_ffi.*
 class SearchModel(
     http: ListHttp,
     private val clock: () -> Long,
-    events: CoroutineDispatcher,
-    io: CoroutineDispatcher,
+    private val events: CoroutineDispatcher,
+    private val io: CoroutineDispatcher,
     // The app supplies the process lifecycle. Tests supply a LifecycleRegistry.
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
     private val onLibrarySearch: (String) -> Unit = {},
@@ -65,8 +68,7 @@ class SearchModel(
     private var tracksFilter: ListFilter? = null
     private val tabsState = MutableStateFlow<List<BrowseTab>>(org.rainbrook.rainbrook.search.browseTabs(null))
     val browseTabs: StateFlow<List<BrowseTab>> = tabsState.asStateFlow()
-    private val namesRunner = ListRunner(ArtistNamesBinding(ArtistNamesList(base)), indexHttp, clock,
-        viewModelScope, events, io)
+    private var namesRunner: ListRunner<ArtistNamesEvent, ArtistNamesView>? = null
     private val browseInitiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     private val artistBrowsers = mapOf(
         BrowseTab.ARTISTS to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, browseInitiallyPaused),
@@ -81,9 +83,8 @@ class SearchModel(
     val browseFilter = savedFilter
     private var recentFilter: ListFilter? = null
     val recent = recentRunner.views
-    val names = namesRunner.views
-    private val namesPrefixState = MutableStateFlow<String?>(null)
-    val namesPrefix = namesPrefixState.asStateFlow()
+    private val namesState = MutableStateFlow<Pair<SearchNameRequest, ArtistNamesView>?>(null)
+    val names = namesState.asStateFlow()
     private val textState = MutableStateFlow("")
     val text = textState.asStateFlow()
     private var cursor = 0
@@ -106,7 +107,7 @@ class SearchModel(
                 recentRunner.pause()
                 tracksRunner.pause()
                 podcastsRunner.pause()
-                namesRunner.pause()
+                namesRunner?.pause()
                 artistBrowsers.values.forEach(ArtistBrowseModel::pause)
             }
             Lifecycle.Event.ON_START -> {
@@ -114,7 +115,7 @@ class SearchModel(
                 recentRunner.resume()
                 tracksRunner.resume()
                 podcastsRunner.resume()
-                namesRunner.resume()
+                namesRunner?.resume()
                 artistBrowsers.values.forEach(ArtistBrowseModel::resume)
             }
             else -> Unit
@@ -126,7 +127,6 @@ class SearchModel(
             recentRunner.pause()
             tracksRunner.pause()
             podcastsRunner.pause()
-            namesRunner.pause()
         }
         lifecycle.addObserver(observer)
         val optionsStarted = CompletableDeferred<Unit>()
@@ -151,6 +151,7 @@ class SearchModel(
             tabsState.value = org.rainbrook.rainbrook.search.browseTabs(loaded)
             browseState.value = shownBrowseTab(browseState.value, tabsState.value)
             updateFields()
+            updateNames()
             val current = ListRunner(SearchListBinding(SearchList(base, loaded.list)), indexHttp, clock,
                 viewModelScope, events, io)
             runner = current
@@ -199,7 +200,7 @@ class SearchModel(
             podcastsRunner.send(RecentFeedsEvent.Filter(filter))
             podcastsFilter = filter
         }
-        namesRunner.send(ArtistNamesEvent.Filter(filter))
+        if (namesRequest?.token != "host:") namesRunner?.send(ArtistNamesEvent.Filter(filter))
         artistBrowsers.values.forEach { it.filter(filter) }
     }
 
@@ -209,19 +210,41 @@ class SearchModel(
     }
 
     private fun updateNames() {
-        val request = fieldsState.value.names?.takeIf { it.token == "artist:" }
-        // A selection or composition change keeps the same request, so the list stays open.
+        val fields = fieldsState.value
+        val request = fields.names?.takeIf {
+            fields.error == null && when (it.token) {
+                "artist:", "release:" -> true
+                "host:" -> optionsState.value?.hostList == true
+                else -> false
+            }
+        }
         if (request == namesRequest) return
         namesRequest = request
         naming?.cancel()
-        // Close the current list before the rows for a new prefix can show.
-        if (namesPrefixState.value != null) namesRunner.send(ArtistNamesEvent.Closed)
-        namesPrefixState.value = null
+        namesRunner?.close()
+        namesRunner = null
+        namesState.value = null
         if (request != null) {
             naming = viewModelScope.launch {
                 delay(500)
-                namesPrefixState.value = request.prefix
-                namesRunner.send(ArtistNamesEvent.Open(request.prefix))
+                val options = optionsState.filterNotNull().first()
+                val list = when (request.token) {
+                    "release:" -> ArtistNamesList.releases(base)
+                    "host:" -> ArtistNamesList.hosts(base)
+                    else -> ArtistNamesList(base)
+                }
+                val current = ListRunner(ArtistNamesBinding(list), indexHttp, clock, viewModelScope, events, io)
+                namesRunner = current
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
+                current.send({
+                    buildList {
+                        if (request.token != "host:") {
+                            add(ArtistNamesEvent.Filter(catalogFilter(savedFilter.value, options)))
+                        }
+                        add(ArtistNamesEvent.Open(request.prefix))
+                    }
+                })
+                current.views.collect { namesState.value = request to it }
             }
         }
     }
@@ -305,6 +328,24 @@ class SearchModel(
     }
     fun releaseRecentRows(need: RowNeed) = recentRunner.release(need)
 
+    fun retryFailed(scope: SearchListScope?) {
+        if (openedState.value != textState.value.trim()) return
+        runner?.send({ view ->
+            view.scopes.filter { it.isShownIn(scope) && it.state is ListState.Failed }
+                .map { SearchListEvent.LoadMore(it.scope) }
+        })
+    }
+
+    suspend fun retryWhenNetworkReturns(availability: Flow<Boolean>, scope: () -> SearchListScope?) {
+        var available = true
+        availability.collect { connected ->
+            if (connected && !available && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                retryFailed(scope())
+            }
+            available = connected
+        }
+    }
+
     fun sort(value: SearchListSort) = send(SearchListEvent.Sort(value))
 
     /** Keeps the last row and row count that the screen saw for this scope. */
@@ -327,7 +368,7 @@ class SearchModel(
         recentRunner.close()
         tracksRunner.close()
         podcastsRunner.close()
-        namesRunner.close()
+        namesRunner?.close()
         artistBrowsers.values.forEach(ArtistBrowseModel::close)
     }
 }
