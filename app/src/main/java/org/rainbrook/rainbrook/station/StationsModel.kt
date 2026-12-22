@@ -54,7 +54,7 @@ class StationsModel(
     fun send(event: StationEvent, onError: (String) -> Unit = {}, after: (StationResult) -> Unit = {}) {
         runner.send({
             completion = { result ->
-                result.error?.let { onError(stationErrorText(it, "Rainbrook")) }
+                result.error?.let { onError(stationErrorText(it)) }
                 after(result)
             }
             listOf(event)

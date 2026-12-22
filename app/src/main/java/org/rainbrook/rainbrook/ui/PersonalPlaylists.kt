@@ -143,7 +143,7 @@ internal fun PlaylistReorderHandle(index: Int, count: Int, active: Boolean, move
     }
 }
 
-private fun LibraryTrack.playItem() = FeedPageItem(group, feedGuid, trackGuid, title, artist, artworkUrl, audioUrl, candidates, durationSeconds)
+private fun LibraryTrack.playItem() = FeedPageItem(group, feedGuid, trackGuid, title, artist.ifEmpty { null }, artworkUrl, audioUrl, candidates, durationSeconds)
 
 @Composable
 fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent, onBack: () -> Unit,
@@ -220,7 +220,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 Surface(Modifier.then(if (lifted) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.translation }
                     else Modifier.animateItem()), shadowElevation = if (lifted) 8.dp else 0.dp) {
                     val isNew = track.trackGuid in newTracks
-                    val label = listOfNotNull(track.title, track.artist).joinToString(", ").withNewTrackLabel(isNew)
+                    val label = listOfNotNull(track.title, storedTrackCredit(track)).joinToString(", ").withNewTrackLabel(isNew)
                     PageSelectionRow(selection, selectable, entry.id, label) {
                         val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
                         val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
@@ -235,7 +235,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                             removeFromPlace = { library.removePlaylistEntry(page.id, entry) })
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TrackRowSlide(controls.actions, controls.run, Modifier.weight(1f)) { modifier ->
-                                PlaylistTrackRow(TrackRowText.playlist(track.title, track.artist, track.durationSeconds),
+                                PlaylistTrackRow(TrackRowText.playlist(track.title, storedTrackCredit(track), track.durationSeconds),
                                     track.artworkUrl, keyCoverSource(track.feedGuid),
                                     EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
                                     playsNow(track.feedGuid, track.trackGuid), item, isNew = isNew,

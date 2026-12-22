@@ -269,7 +269,13 @@ class ListRunnerTest {
     }
 
     @Test fun artistNamesCasesRunThroughTheTransport() = runTest {
-        replayCases("musicindex.artistNamesCases", { ArtistNamesBinding(ArtistNamesList(it)) }, ::artistEvent) { view ->
+        replayCases("musicindex.artistNamesCases", { ArtistNamesBinding(ArtistNamesList(it)) }, ::artistEvent,
+            caseBinding = { base, case -> ArtistNamesBinding(when (val list = case.nullableString("list")) {
+                null -> ArtistNamesList(base)
+                "releases" -> ArtistNamesList.releases(base)
+                "hosts" -> ArtistNamesList.hosts(base)
+                else -> error("Unknown names list $list")
+            }) }) { view ->
             JSONObject().put("rows", org.json.JSONArray(view.rows.map { row ->
                 JSONObject().put("id", row.id).put("name", row.name)
                     .put("feed_guid", row.feedGuid ?: JSONObject.NULL).put("image_url", row.imageUrl ?: JSONObject.NULL)

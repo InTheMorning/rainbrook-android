@@ -37,4 +37,16 @@ class PrivateLibraryRowsTest {
             assertNotEquals(Page.Release(release.feedGuid, release.title), libraryReleasePage(release.feedGuid, release.title, release.group))
         }
     }
+
+    /** musicindex ADR 0122 R-CLIENT-3 item 1: the crate gives the credit of a stored track with no artist. */
+    @Test fun aStoredTrackWithNoArtistShowsTheCreditOfTheCrate() {
+        LibraryModel().use { library ->
+            library.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes(), null))
+            val track = library.view().releases.single().tracks.single()
+            val song = track.copy(group = MediumGroup.MUSIC, medium = "music", artist = "")
+            assertEquals("Unknown artist", storedTrackCredit(song))
+            assertEquals("Ada", storedTrackCredit(song.copy(artist = "Ada")))
+            assertNull(storedTrackCredit(song.copy(group = MediumGroup.PODCAST)))
+        }
+    }
 }

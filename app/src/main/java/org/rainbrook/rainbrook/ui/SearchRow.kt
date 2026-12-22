@@ -289,16 +289,24 @@ fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> 
 @Composable
 fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
     val text = privateTrackText(row)
-    EntityRow(text?.title ?: row.title, text?.secondLine ?: listOf(row.artist, row.releaseTitle).joinToString(" · "), false, row.artworkUrl,
+    EntityRow(text?.title ?: row.title, text?.secondLine ?: storedTrackSecondLine(row), false, row.artworkUrl,
         RowDotColor.TRACK to false, if (text == null) row.typeWord else null, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group),
         coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark,
         playable = row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), onClick = onClick)
 }
 
-/** The artist of a track in the Tracks segment. The crate gives the credit of a private track. */
-internal fun segmentArtist(row: uniffi.musicindex_ffi.LibraryTrack, text: uniffi.musicindex_ffi.PrivateFeedRow?): String? =
-    if (text?.isPrivate == true) uniffi.musicindex_ffi.trackCreditLine(row.medium, row.artist.ifEmpty { null })?.text
-    else row.artist
+/**
+ * The credit of a stored track. The crate gives the text for a track with no artist (musicindex ADR 0122
+ * R-CLIENT-3 item 1). An episode with no author has no credit.
+ */
+internal fun storedTrackCredit(row: uniffi.musicindex_ffi.LibraryTrack): String? =
+    uniffi.musicindex_ffi.trackCreditLine(
+        if (row.group == uniffi.musicindex_ffi.MediumGroup.PODCAST) "podcast" else row.medium,
+        row.artist.ifEmpty { null })?.text
+
+/** The credit and the release title of a stored track. */
+private fun storedTrackSecondLine(row: uniffi.musicindex_ffi.LibraryTrack): String =
+    listOfNotNull(storedTrackCredit(row), row.releaseTitle).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** The TalkBack label of a release in a selection: the title and the second line of its row. */
 internal fun releaseLabel(row: uniffi.musicindex_ffi.LibraryRelease): String {
@@ -309,7 +317,7 @@ internal fun releaseLabel(row: uniffi.musicindex_ffi.LibraryRelease): String {
 /** The TalkBack label of a track in a selection: the title and the artist of its row. */
 internal fun trackLabel(row: uniffi.musicindex_ffi.LibraryTrack): String {
     val text = privateTrackText(row)
-    return listOfNotNull(text?.title ?: row.title, segmentArtist(row, text)).filter { it.isNotEmpty() }.joinToString(", ")
+    return listOfNotNull(text?.title ?: row.title, storedTrackCredit(row)).filter { it.isNotEmpty() }.joinToString(", ")
 }
 
 /**
@@ -319,7 +327,7 @@ internal fun trackLabel(row: uniffi.musicindex_ffi.LibraryTrack): String {
 @Composable
 fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
     val text = privateTrackText(row)
-    val artist = segmentArtist(row, text)
+    val artist = storedTrackCredit(row)
     val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
     val title = text?.title ?: row.title
     val playlists = LocalPlaylistContent.current

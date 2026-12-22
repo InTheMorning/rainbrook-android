@@ -31,6 +31,9 @@ class RelayValueUpdateTest {
                         assertEquals(expected.getBoolean("is_dead_block"), payload.isDeadBlock)
                         assertEquals(expected.getBoolean("is_payable"), payload.isPayable)
                         assertEquals(if (expected.isNull("group")) null else expected.getString("group"), payload.group)
+                        // musicindex ADR 0146 R-BOOSTSONG-3: an empty GUID is absent.
+                        if (expected.has("feed_guid")) assertEquals(if (expected.isNull("feed_guid")) null else expected.getString("feed_guid"), payload.feedGuid)
+                        if (expected.has("item_guid")) assertEquals(if (expected.isNull("item_guid")) null else expected.getString("item_guid"), payload.itemGuid)
                         assertEquals(expected.getJSONArray("destinations").length(), payload.destinations.size)
                         BoostPairing().use { pairing ->
                             pairing.receive(payload, null, null)
@@ -44,7 +47,7 @@ class RelayValueUpdateTest {
                 }
             }
         }
-        assertEquals(86, checked)
+        assertEquals(88, checked)
         assertNull(decodeBoostValue(RelayUpdate.Status(RelayStatus.Live)))
         assertNull(decodeBoostValue(RelayUpdate.Event(RelayServerSentEvent("remoteValue", null, "not json"))))
     }

@@ -41,10 +41,10 @@ class LibraryTrackTileTest {
         compose.onNodeWithText("1:05").assertDoesNotExist()
     }
 
-    @Test fun trackWithNoArtistShowsOnlyTheReleaseInTheSubtitle() {
+    @Test fun trackWithNoArtistShowsUnknownArtistAndTheRelease() {
         show(track.copy(artist = "", durationSeconds = null))
 
-        compose.onNodeWithText("Release").assertExists()
+        compose.onNodeWithText("Unknown artist · Release").assertExists()
         compose.onNodeWithText("Track").assertExists()
     }
 

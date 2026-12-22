@@ -103,7 +103,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val release = view.releases.find { it.feedGuid == page.feedGuid }
     val tracks = release?.tracks.orEmpty()
     val items = tracks.map {
-        FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds)
+        FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist.ifEmpty { null }, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds)
     }
     val title = release?.title ?: page.title
     fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title))
@@ -184,7 +184,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val tracks = episodes.orEmpty()
     val items = remember(tracks) {
         tracks.map {
-            FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist, it.artworkUrl, it.audioUrl,
+            FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist.ifEmpty { null }, it.artworkUrl, it.audioUrl,
                 it.candidates, it.durationSeconds, it.pubDate)
         }
     }

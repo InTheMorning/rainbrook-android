@@ -163,7 +163,7 @@ internal fun LibraryTrackTile(row: LibraryTrack, onClick: () -> Unit) {
     val playlists = LocalPlaylistContent.current
     val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(),
         playlist = { playlists?.playlistSelection?.value = listOf(row) })
-    val subtitle = listOfNotNull(segmentArtist(row, text), row.releaseTitle)
+    val subtitle = listOfNotNull(storedTrackCredit(row), row.releaseTitle)
         .filter { it.isNotBlank() }.joinToString(" · ")
     LibraryTile(text?.title ?: row.title, subtitle,
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.TRACK, false,
