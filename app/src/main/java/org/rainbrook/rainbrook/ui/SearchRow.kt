@@ -31,6 +31,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.rainbrook.rainbrook.navigation.Page
+import uniffi.musicindex_ffi.LibraryTrack
+import uniffi.musicindex_ffi.LibraryView
 import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.SearchListRow
@@ -74,7 +77,8 @@ fun EntityRow(
     hasStateWord: Boolean = typeWord != null,
     playable: Boolean = true,
     artwork: EntityCoverArt? = null,
-    onClick: () -> Unit,
+    titleMaxLines: Int? = null,
+    onClick: (() -> Unit)?,
 ) {
     val control = rememberRowState(item)
     val controls = (item as? LibraryItem.Track)?.let { trackRowControls(it, playable, control = control) }
@@ -85,7 +89,7 @@ fun EntityRow(
                 stateClick = control.click, stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource,
                 privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord,
                 more = controls?.let { { LibraryTrackMenu(title, it.actions, it.run) } },
-                artwork = artwork, onClick = onClick)
+                artwork = artwork, titleMaxLines = titleMaxLines, onClick = onClick)
             RowFailureText(item, 80.dp)
         }
     }
@@ -181,7 +185,8 @@ internal fun EntityRowContent(
     hasStateWord: Boolean = typeWord != null,
     more: (@Composable () -> Unit)? = null,
     artwork: EntityCoverArt? = null,
-    onClick: () -> Unit,
+    titleMaxLines: Int? = null,
+    onClick: (() -> Unit)?,
 ) {
     val selecting = LocalSelecting.current
     val state = state.takeUnless { selecting }
@@ -197,7 +202,7 @@ internal fun EntityRowContent(
     val measurer = rememberTextMeasurer()
     val columnWidth = columnText?.let { with(LocalDensity.current) { measurer.measure(it, style).size.width.toDp() } }
     ListItem(
-        modifier = modifier.then(if (selecting) Modifier else Modifier.clickable(onClick = onClick)),
+        modifier = if (selecting || onClick == null) modifier else modifier.clickable(onClick = onClick),
         leadingContent = {
             val coverArt = artwork ?: imageUrl?.let { EntityCoverArt.Image(Cover(it, coverSource)) } ?: EntityCoverArt.Placeholder
             EntityArtworkView(coverArt, 48.dp, MaterialTheme.shapes.small,
@@ -247,7 +252,7 @@ internal fun EntityRowContent(
                 rowMore?.invoke()
             }
         } } else duration.takeUnless { wraps },
-    ) { Text(title, maxLines = lines, overflow = TextOverflow.Ellipsis) }
+    ) { Text(title, maxLines = titleMaxLines ?: lines, overflow = TextOverflow.Ellipsis) }
 }
 
 /** The page of a Library record. A show of the group podcast opens the podcast page (musicindex ADR 0149 R-PODSEARCH-1). */
@@ -256,6 +261,12 @@ internal fun libraryReleasePage(feedGuid: String, title: String, group: uniffi.m
     if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) org.rainbrook.rainbrook.navigation.Page.PrivateRelease(feedGuid, title)
     else if (group == uniffi.musicindex_ffi.MediumGroup.PODCAST) org.rainbrook.rainbrook.navigation.Page.Podcast(feedGuid, null, title)
     else org.rainbrook.rainbrook.navigation.Page.Release(feedGuid, title, trackGuid)
+
+internal fun libraryTrackPage(row: LibraryTrack, view: LibraryView?): Page? {
+    if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed &&
+        (view == null || privateReleaseTracks(view, row.feedGuid).isEmpty())) return null
+    return libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)
+}
 
 /** The crate texts of a private release row, or null for a public release. */
 internal fun privateReleaseText(row: uniffi.musicindex_ffi.LibraryRelease) = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
@@ -279,15 +290,17 @@ internal fun EntityStateIcon(item: LibraryItem) {
 }
 
 @Composable
-fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> Unit) {
+fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, matchedTrack: String? = null, onClick: () -> Unit) {
     val text = privateReleaseText(row)
-    EntityRow(text?.title ?: row.title, text?.secondLine ?: row.artist, false, row.artworkUrl, RowDotColor.FEED to false,
+    val subtitle = listOfNotNull((text?.secondLine ?: row.artist).takeIf { it.isNotEmpty() },
+        matchedTrack?.let { stringResource(R.string.library_matched_track, it) }).joinToString(" · ")
+    EntityRow(text?.title ?: row.title, subtitle, false, row.artworkUrl, RowDotColor.FEED to false,
         row.typeWord, null, item = LibraryItem.Release(row.feedGuid, row.group), coverSource = keyCoverSource(row.feedGuid),
         privateMark = text?.mark, onClick = onClick)
 }
 
 @Composable
-fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
+fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: (() -> Unit)?) {
     val text = privateTrackText(row)
     EntityRow(text?.title ?: row.title, text?.secondLine ?: storedTrackSecondLine(row), false, row.artworkUrl,
         RowDotColor.TRACK to false, if (text == null) row.typeWord else null, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group),
@@ -325,7 +338,7 @@ internal fun trackLabel(row: uniffi.musicindex_ffi.LibraryTrack): String {
  * R-TRACKROW-3). The crate gives the title, the mark and the credit of a private row.
  */
 @Composable
-fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: () -> Unit) {
+fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: (() -> Unit)?) {
     val text = privateTrackText(row)
     val artist = storedTrackCredit(row)
     val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
@@ -337,19 +350,32 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ()
         PlaylistTrackRow(TrackRowText.playlist(title, artist, row.durationSeconds), row.artworkUrl,
             keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
             playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
-            more = { LibraryTrackMenu(title, controls.actions, controls.run) }, modifier = modifier, onClick = onClick)
+            more = { LibraryTrackMenu(title, controls.actions, controls.run) }, modifier = modifier,
+            enabled = onClick != null, onClick = { onClick?.invoke() })
     }
 }
 
 @Composable
 fun LibrarySearchRow(row: uniffi.musicindex_ffi.LibrarySearchRow, onPage: (org.rainbrook.rainbrook.navigation.Page) -> Unit) {
+    val view = LocalPlaylistContent.current?.views?.collectAsState()?.value
+    if (view != null && view.lists.search.firstOrNull() == row) LibraryFilterNote(view.lists.searchMissing)
     when (row) {
-        is uniffi.musicindex_ffi.LibrarySearchRow.Release -> LibraryReleaseRow(row.release) {
+        is uniffi.musicindex_ffi.LibrarySearchRow.Release -> LibraryReleaseRow(row.release, row.matchedTrack) {
             onPage(libraryReleasePage(row.release.feedGuid, row.release.title, row.release.group))
         }
-        is uniffi.musicindex_ffi.LibrarySearchRow.Track -> LibraryTrackRow(row.track) {
-            onPage(libraryReleasePage(row.track.feedGuid, row.track.releaseTitle, row.track.group))
+        is uniffi.musicindex_ffi.LibrarySearchRow.Track -> {
+            val page = libraryTrackPage(row.track, view)
+            LibraryTrackRow(row.track, page?.let { { onPage(it) } })
         }
+    }
+}
+
+@Composable
+internal fun LibraryFilterNote(missing: List<String>) {
+    if (missing.isNotEmpty()) {
+        Text(stringResource(R.string.library_filter_missing, missing.joinToString(", ")),
+            Modifier.padding(16.dp).politeLiveRegion(), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -1,0 +1,180 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryFiles
+import org.rainbrook.rainbrook.library.LibrarySegment
+import org.rainbrook.rainbrook.library.LibraryState
+import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.search.LibraryBinding
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import uniffi.musicindex_ffi.*
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w400dp-h900dp-mdpi")
+class LibraryPageCorrectionsTest {
+    @get:Rule val compose = createComposeRule()
+    @get:Rule val temporary = TemporaryFolder()
+    private val store = ViewModelStore()
+    private val owner = object : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this)
+    }
+
+    @After fun closeLibrary() { compose.runOnUiThread { store.clear() } }
+
+    @Test fun libraryAndSearchShowTheFilterNoteAndTheMatchedTrack() {
+        val files = LibraryFiles(temporary.root)
+        LibraryModel().use { seed ->
+            seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
+            val release = seed.view().releases.first()
+            val track = release.tracks.first().copy(title = "Matching song", artworkUrl = null)
+            LibraryModel().use { model ->
+                LibraryBinding(model, files).update(LibraryEvent.AddRelease(release.copy(artworkUrl = null, tracks = listOf(track))))
+            }
+        }
+        val library = open(files, "role:artist")
+        compose.runOnUiThread { library.search("Matching song") }
+        compose.waitUntil(10_000) { library.views.value.lists.search.isNotEmpty() }
+        compose.setContent {
+            MaterialTheme {
+                val view by library.views.collectAsState()
+                CompositionLocalProvider(LocalPlaylistContent provides library) {
+                    Column {
+                        LibrarySearchRow(view.lists.search.first()) {}
+                        LibraryRoot(LibraryState(LibrarySegment.Releases), library, rememberLazyListState(), {}, {})
+                    }
+                }
+            }
+        }
+        val view = library.views.value
+        val missing = "This list does not apply ${view.lists.missing.joinToString(", ")} of the saved filter"
+        assertTrue(view.lists.missing.isNotEmpty())
+        assertEquals(view.lists.missing, view.lists.searchMissing)
+        assertEquals(2, compose.onAllNodesWithText(missing).fetchSemanticsNodes().size)
+        compose.onNodeWithText("track \"Matching song\"", substring = true).assertExists()
+    }
+
+    @Test fun privateMarksAreSpokenInThePlaylistAndQueue() {
+        val files = LibraryFiles(temporary.root)
+        val privateTrack = privateTrack().copy(title = "Private song")
+        val indexTrack = privateTrack.copy(feedGuid = "feed", trackGuid = "track", title = "Index song")
+        savePlaylist(files, "Favorites", listOf(privateTrack, indexTrack))
+        val library = open(files)
+        compose.waitUntil(10_000) { library.playlists.value.playlists.isNotEmpty() }
+        compose.setContent {
+            MaterialTheme {
+                Column {
+                    for (track in listOf(privateTrack, indexTrack)) {
+                        QueueItemRow(QueueItem(track.group, track.trackGuid, track.feedGuid, track.trackGuid,
+                            track.title + " in queue", null, null, track.audioUrl, track.candidates, null))
+                    }
+                    PersonalPlaylistScreen(Page.PersonalPlaylist("playlist", "Favorites"), library, {}, {}, { _, _ -> })
+                }
+            }
+        }
+        for (title in listOf("Private song", "Private song in queue")) {
+            compose.onNodeWithText(title).assert(hasText("Private"))
+        }
+        for (title in listOf("Index song", "Index song in queue")) {
+            compose.onNodeWithText(title).assert(!hasText("Private"))
+        }
+    }
+
+    @Test fun expandedRoutesShowOnlySuppliedCustomFacts() {
+        val destination = RelayValueDestination(RelayDestinationKind.Node("node"), "Receiver", 1.0, false, "1234", "Value")
+        val share = BoostShare(destination, 100.0, 1000)
+        val row = BoostRouteRow(share, "Receiver", "node", "node", "Lightning node", "Shares: 1 of 1",
+            false, 1.0, "100 %", "1", null)
+        val other = row.copy(name = "Other", share = share.copy(destination = destination.copy(customKey = null, customValue = null)))
+        compose.setContent { MaterialTheme { Column { RouteRow(row); RouteRow(other) } } }
+        compose.onNodeWithText("Other").performClick()
+        compose.onNodeWithText("Custom key").assertDoesNotExist()
+        compose.onNodeWithText("Custom value").assertDoesNotExist()
+        compose.onNodeWithText("Receiver").performClick()
+        for (text in listOf("Custom key", "1234", "Custom value", "Value")) compose.onNodeWithText(text).assertExists()
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun longPlaylistNamesEndWithAnEllipsisInARowAndThePicker() {
+        val files = LibraryFiles(temporary.root)
+        val name = "Playlist title ".repeat(20).dropLast(1) + "!"
+        savePlaylist(files, name, emptyList())
+        val library = open(files)
+        compose.waitUntil(10_000) { library.playlists.value.playlists.isNotEmpty() }
+        val playlist = library.playlists.value.playlists.single()
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.8f)) {
+                    Column {
+                        PersonalPlaylistRow(playlist) { }
+                        PlaylistPicker(library) {}
+                    }
+                }
+            }
+        }
+        val titles = compose.onAllNodesWithText(playlist.name, useUnmergedTree = true)
+        assertEquals(1, titles.fetchSemanticsNodes().size)
+        assertTwoLines(titles[0])
+        compose.runOnIdle { library.playlistSelection.value = listOf(privateTrack()) }
+        assertEquals(2, titles.fetchSemanticsNodes().size)
+        assertTwoLines(titles[1])
+    }
+
+    private fun assertTwoLines(node: androidx.compose.ui.test.SemanticsNodeInteraction) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        val layout = layouts.single()
+        assertTrue(layout.lineCount in 1..2)
+        assertTrue(layout.isLineEllipsized(layout.lineCount - 1))
+    }
+
+    private fun open(files: LibraryFiles, filter: String = ""): LibraryContent = compose.runOnUiThread {
+        LibraryContent(files, { _, _, _ -> error("Unexpected request") }, { 0 }, { 1800000000 },
+            Dispatchers.Main.immediate, Dispatchers.Main.immediate, owner.lifecycle, MutableStateFlow(filter))
+            .also { store.put("library", it) }
+    }
+
+    private fun privateTrack(): LibraryTrack = LibraryModel().use { model ->
+        model.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes(), null))
+        model.view().allTracks.single().copy(artworkUrl = null)
+    }
+
+    private fun savePlaylist(files: LibraryFiles, name: String, tracks: List<LibraryTrack>) {
+        PlaylistsModel().use { playlists ->
+            val entries = tracks.mapIndexed { index, track -> PersonalPlaylistEntry("entry-$index", track) }
+            val effects = playlists.update(PlaylistsEvent.Create("playlist", name, entries, 0uL))
+            files.savePlaylists(effects.filterIsInstance<PlaylistsEffect.SavePlaylists>().single().json)
+        }
+    }
+}

@@ -94,6 +94,9 @@ private fun AddPrivateFeedScreen(library: LibraryContent, onBack: () -> Unit) {
     }
 }
 
+internal fun privateReleaseTracks(view: LibraryView, feedGuid: String): List<LibraryTrack> =
+    view.allTracks.filter { it.feedGuid == feedGuid }
+
 @Composable
 fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onBack: () -> Unit,
     onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
@@ -101,7 +104,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val rowModel = LocalLibraryRows.current
     val newTracks = view.lists.new.trackGuids()
     val release = view.releases.find { it.feedGuid == page.feedGuid }
-    val tracks = release?.tracks.orEmpty()
+    val tracks = privateReleaseTracks(view, page.feedGuid)
     val items = tracks.map {
         FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist.ifEmpty { null }, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds)
     }
@@ -109,12 +112,12 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title))
     library.downloads?.revision?.collectAsState()?.value
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
-        complete = release != null)
+        complete = tracks.isNotEmpty())
     val trackCount = tracks.size.toUInt()
     val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
-    val cover = release?.artworkUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.PrivateFeed) }
+    val cover = (release?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl)?.let { Cover(it, CoverSource.PrivateFeed) }
     val selection = rememberPageSelection(page.feedGuid)
     var reversed by rememberSaveable(page.feedGuid) { mutableStateOf(false) }
     val selectable = tracks.map { it.trackGuid }.toSet()
@@ -125,7 +128,10 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
             listOf(LibraryAddTarget.Tracks(selected)), false, showsAdd = false) } } else null,
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
-                onDownload = rowModel?.let { { it.download(org.rainbrook.rainbrook.library.LibraryItem.Release(page.feedGuid)) } },
+                onDownload = {
+                    if (release == null) library.downloadTracks(tracks)
+                    else rowModel?.download(LibraryItem.Release(page.feedGuid, release.group))
+                },
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
                 onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
                 onSelect = { selection.value = selection.value.start() },

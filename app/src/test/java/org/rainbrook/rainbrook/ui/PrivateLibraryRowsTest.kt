@@ -22,6 +22,35 @@ class PrivateLibraryRowsTest {
         }
     }
 
+    @Test fun aSavedPrivateTrackOpensOnlyWhileTheFeedHasStoredTracks() {
+        LibraryModel().use { source ->
+            source.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes(), null))
+            val track = source.view().allTracks.single()
+            LibraryModel().use { library ->
+                assertNull(libraryTrackPage(track, library.view()))
+                library.update(LibraryEvent.AddTrack(track))
+                val view = library.view()
+                assertTrue(view.releases.isEmpty())
+                assertEquals(Page.PrivateRelease(track.feedGuid, track.releaseTitle), libraryTrackPage(track, view))
+                assertEquals(listOf(track.trackGuid), privateReleaseTracks(view, track.feedGuid).map { it.trackGuid })
+            }
+        }
+    }
+
+    @Test fun artistDownloadTracksIncludeSingleTracksOfListedReleases() {
+        LibraryModel().use { source ->
+            source.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
+            val track = source.view().allTracks.first()
+            LibraryModel().use { library ->
+                library.update(LibraryEvent.AddTrack(track))
+                val view = library.view()
+                assertTrue(view.releases.isEmpty())
+                assertEquals(listOf(track.trackGuid), artistPageTracks(view, listOf(track.feedGuid)).map { it.trackGuid })
+                assertTrue(artistPageTracks(view, listOf("other-feed")).isEmpty())
+            }
+        }
+    }
+
     /** Podcast search task 003 step 4: a Library show of the group podcast opens the podcast page. */
     @Test fun libraryPodcastReleaseOpensThePodcastPage() {
         assertEquals(Page.Podcast("show", null, "Show"), libraryReleasePage("show", "Show", MediumGroup.PODCAST))

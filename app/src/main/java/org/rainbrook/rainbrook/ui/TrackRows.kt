@@ -244,6 +244,9 @@ internal fun PlaylistTrackRow(
     }
 }
 
+internal fun privateRowMark(feedGuid: String): String? =
+    if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) uniffi.musicindex_ffi.privateFeedRowMark() else null
+
 internal class TrackRowControls(val actions: TrackRowActions, val run: (TrackRowAction) -> Unit)
 
 @Composable

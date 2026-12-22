@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 import kotlinx.coroutines.launch
@@ -94,10 +95,15 @@ fun PlaylistPicker(library: LibraryContent, onPage: (Page) -> Unit) {
                         if (library.addToPlaylist(playlist.id, tracks)) library.playlistSelection.value = null
                         saving = false
                     }
-                }) { Text(playlist.name) }
+                }) { PlaylistName(playlist.name) }
             }
         }
     }
+}
+
+@Composable
+private fun PlaylistName(name: String) {
+    Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -118,7 +124,7 @@ fun PersonalPlaylistRow(playlist: PersonalPlaylist, onClick: () -> Unit) {
                     Text(stringResource(R.string.your_playlist_phone))
                 }
             }
-        }) { Text(playlist.name) }
+        }) { PlaylistName(playlist.name) }
 }
 
 /**
@@ -220,7 +226,8 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 Surface(Modifier.then(if (lifted) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.translation }
                     else Modifier.animateItem()), shadowElevation = if (lifted) 8.dp else 0.dp) {
                     val isNew = track.trackGuid in newTracks
-                    val label = listOfNotNull(track.title, storedTrackCredit(track)).joinToString(", ").withNewTrackLabel(isNew)
+                    val mark = privateRowMark(track.feedGuid)
+                    val label = listOfNotNull(track.title, storedTrackCredit(track), mark).joinToString(", ").withNewTrackLabel(isNew)
                     PageSelectionRow(selection, selectable, entry.id, label) {
                         val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
                         val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
@@ -238,7 +245,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                                 PlaylistTrackRow(TrackRowText.playlist(track.title, storedTrackCredit(track), track.durationSeconds),
                                     track.artworkUrl, keyCoverSource(track.feedGuid),
                                     EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
-                                    playsNow(track.feedGuid, track.trackGuid), item, isNew = isNew,
+                                    playsNow(track.feedGuid, track.trackGuid), item, privateMark = mark, isNew = isNew,
                                     more = { LibraryTrackMenu(track.title, controls.actions, controls.run) { close ->
                                         DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) },
                                             onClick = { close(); play(index) })

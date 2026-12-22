@@ -132,7 +132,7 @@ fun BoostRoutes(preview: ManualBoostPreview, target: ManualBoostTarget, amount: 
 }
 
 @Composable
-private fun RouteRow(row: BoostRouteRow) {
+internal fun RouteRow(row: BoostRouteRow) {
     var expanded by remember(row) { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -156,6 +156,17 @@ private fun RouteRow(row: BoostRouteRow) {
                 Text(row.typeText)
                 Text(row.sharesText)
             }
+            val destination = row.share.destination
+            destination.customKey?.let { RouteFact(R.string.route_custom_key, it) }
+            destination.customValue?.let { RouteFact(R.string.route_custom_value, it) }
         }
+    }
+}
+
+@Composable
+private fun RouteFact(label: Int, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(stringResource(label), Modifier.weight(1f))
+        Text(value, Modifier.weight(2f))
     }
 }

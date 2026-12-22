@@ -104,10 +104,13 @@ internal fun artistPageDownloads(
     val view by library.views.collectAsState()
     library.downloads?.revision?.collectAsState()?.value
     val releases = feedGuids.mapNotNull { guid -> view.releases.find { it.feedGuid == guid } }
-    val tracks = releases.flatMap { release ->
-        release.tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
-    }
+    val tracks = artistPageTracks(view, feedGuids)
     val hasAllTracks = complete && releases.size == feedGuids.size &&
         releases.all { it.trackCount == it.tracks.size.toLong() }
     return ArtistPageDownloads(tracks.map { it.trackGuid }, library.pageDownloads(tracks, hasAllTracks))
+}
+
+internal fun artistPageTracks(view: LibraryView, feedGuids: List<String>): List<LibraryItem.Track> {
+    val listed = feedGuids.toSet()
+    return view.allTracks.filter { it.feedGuid in listed }.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
 }

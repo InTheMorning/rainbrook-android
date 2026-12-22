@@ -188,6 +188,8 @@ internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, mergeD
             item.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis) }
+            privateRowMark(item.feedGuid)?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (wraps) item.durationSeconds?.let { RowDuration(it.toLong(), MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (!wraps) item.durationSeconds?.let { RowDuration(it.toLong(), MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant) }

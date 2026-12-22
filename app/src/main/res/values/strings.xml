@@ -126,6 +126,10 @@
     <!-- TalkBack action of a payment row that opens in place. -->
     <string name="route_show_address">Show address</string>
     <string name="route_hide_address">Hide address</string>
+    <string name="route_custom_key">Custom key</string>
+    <string name="route_custom_value">Custom value</string>
+    <string name="library_filter_missing">This list does not apply %1$s of the saved filter</string>
+    <string name="library_matched_track">track \"%1$s\"</string>
     <!-- TalkBack state of a row that opens in place. -->
     <string name="state_open">Open</string>
     <string name="state_closed">Closed</string>

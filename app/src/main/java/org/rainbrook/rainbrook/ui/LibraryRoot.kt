@@ -259,6 +259,7 @@ fun LibraryRoot(
                     }
                 }
                 LibrarySegment.Releases -> {
+                    if (rows.missing.isNotEmpty()) item(key = "filter") { LibraryFilterNote(rows.missing) }
                     entries(releases, { it.feedGuid }, ::releaseLabel,
                         { row -> LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } },
                         { row -> LibraryReleaseTile(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } })
@@ -269,9 +270,13 @@ fun LibraryRoot(
                     showNote(releases.isEmpty(), R.string.note_releases, R.string.no_release_matches_filter)
                 }
                 LibrarySegment.Tracks -> {
+                    if (rows.missing.isNotEmpty()) item(key = "filter") { LibraryFilterNote(rows.missing) }
                     entries(rows.tracks, { it.trackGuid }, ::trackLabel,
-                        { row -> LibraryTracksSegmentRow(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)) } },
-                        { row -> LibraryTrackTile(row) { onPage(libraryReleasePage(row.feedGuid, row.releaseTitle, row.group)) } })
+                        { row ->
+                            val page = libraryTrackPage(row, view)
+                            LibraryTracksSegmentRow(row, page?.let { { onPage(it) } })
+                        },
+                        { row -> LibraryTrackTile(row) { libraryTrackPage(row, view)?.let(onPage) } })
                     note(rows.tracks.isEmpty(), R.string.note_tracks)
                 }
                 LibrarySegment.Artists -> {
@@ -300,7 +305,9 @@ fun LibraryRoot(
                     }
                     PodcastView.EPISODES -> {
                         items(podcasts.episodes, key = { it.trackGuid }) { episode ->
-                            LibraryTracksSegmentRow(episode) { onPage(Page.LibraryShow(episode.feedGuid, episode.releaseTitle)) }
+                            val page = if (keyCoverSource(episode.feedGuid) == CoverSource.PrivateFeed)
+                                libraryTrackPage(episode, view) else Page.LibraryShow(episode.feedGuid, episode.releaseTitle)
+                            LibraryTracksSegmentRow(episode, page?.let { { onPage(it) } })
                         }
                         note(podcasts.episodesEmpty, R.string.library_episodes_empty)
                     }
@@ -329,7 +336,8 @@ fun LibraryRoot(
                             PlaylistsSection.PUBLIC_LIST -> sections.publicRows
                         }
                         items(publicRows, key = { it.id }) { row ->
-                            EntityRow(row.title, row.note, false, row.artworkUrl, row.curator?.dot(), row.curator?.label, null) {
+                            EntityRow(row.title, row.note, false, row.artworkUrl, row.curator?.dot(), row.curator?.label, null,
+                                titleMaxLines = 2.takeIf { row.route.kind != FollowKind.CURATOR }) {
                                 onPage(if (row.route.kind == FollowKind.CURATOR) Page.Curator(row.route.key, row.route.name)
                                     else Page.Playlist(row.route.key, row.route.name))
                             }
