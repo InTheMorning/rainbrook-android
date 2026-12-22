@@ -54,7 +54,7 @@ object PlaybackCenter {
         if (::model.isInitialized) return
         files = AtomicFiles(context.applicationContext.filesDir)
         model = read("queue.json")?.let { PlaybackQueue.read(it) } ?: PlaybackQueue()
-        playbackLog = read("playback-log.json")?.let { runCatching { PlaybackLog.read(it) }.getOrNull() } ?: PlaybackLog()
+        playbackLog = read("playback-log.json")?.let(::playbackLogRead) ?: PlaybackLog()
         plays = OnDemandPlays()
         val client = okhttp3.OkHttpClient()
         val payer = BoostPayerRunner(BoostHttp(client)::fetch, org.rainbrook.rainbrook.wallet.NwcSessionDriver(client))
@@ -98,7 +98,8 @@ object PlaybackCenter {
 
     fun log(text: String) {
         checkMainThread()
-        playbackLog.update(LogEvent.Add(LogEntry(System.currentTimeMillis() / 1000.0 - 978307200.0, text)))
+        playbackLog.update(LogEvent.Add(LogEntry(System.currentTimeMillis() / 1000.0 - 978307200.0,
+            logTextWithoutSecrets(text))))
         logState.value = playbackLog.view()
         save("playback-log.json", playbackLog.toJson())
     }
