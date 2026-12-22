@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.search
 
 import org.junit.Assert.*
 import org.junit.Test
+import uniffi.musicindex_ffi.savedFilterCheck
 
 class SavedFilterEditorTest {
     private class MemoryStore(initial: String? = null) : TextStore {
@@ -18,6 +19,19 @@ class SavedFilterEditorTest {
     @Test fun startStateHasSavedText() {
         val editor = SavedFilterEditor(SavedFilterStore(MemoryStore("-host:wavlake.com")))
         assertEquals(SavedFilterEditorState("-host:wavlake.com"), editor.state.value)
+    }
+
+    @Test fun invalidSavedTextShowsTheBindingErrorsAndKeepsTheRowValue() {
+        val invalid = "foo:bar -kind:nonsense"
+        val memory = MemoryStore(invalid)
+        val editor = SavedFilterEditor(SavedFilterStore(memory))
+        val errors = savedFilterCheck(invalid).errors
+        assertTrue(errors.isNotEmpty())
+        assertEquals(SavedFilterEditorState(invalid, errors), editor.state.value)
+        assertEquals(invalid, savedFilterRowValue(invalid))
+        assertFalse(editor.save())
+        assertEquals(invalid, memory.read())
+        assertEquals(0, memory.writes)
     }
 
     @Test fun validTextSavesWithoutErrorsOrWarnings() {

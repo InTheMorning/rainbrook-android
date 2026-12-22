@@ -9,18 +9,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -83,6 +89,27 @@ class LibraryPageCorrectionsTest {
         assertEquals(view.lists.missing, view.lists.searchMissing)
         assertEquals(2, compose.onAllNodesWithText(missing).fetchSemanticsNodes().size)
         compose.onNodeWithText("track \"Matching song\"", substring = true).assertExists()
+    }
+
+    @Test fun pullToRefreshReadsThePrivateFeeds() {
+        val files = LibraryFiles(temporary.root)
+        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes())
+        val requests = AtomicInteger()
+        val library = compose.runOnUiThread {
+            LibraryContent(files, { _, _, _ -> error("Unexpected request") }, { 0 }, { 1800000000 },
+                Dispatchers.Main.immediate, Dispatchers.Main.immediate, owner.lifecycle, MutableStateFlow(""),
+                privateHttp = {
+                    requests.incrementAndGet()
+                    throw IOException("Network failed")
+                }).also { store.put("library", it) }
+        }
+        compose.setContent {
+            MaterialTheme { LibraryRoot(LibraryState(LibrarySegment.Releases), library, rememberLazyListState(), {}, {}) }
+        }
+        compose.waitUntil(10_000) { requests.get() == 1 }
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            .performTouchInput { swipeDown() }
+        compose.waitUntil(10_000) { requests.get() == 2 }
     }
 
     @Test fun privateMarksAreSpokenInThePlaylistAndQueue() {

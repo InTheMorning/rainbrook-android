@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
@@ -21,10 +22,14 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +42,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
@@ -183,7 +189,7 @@ fun LibraryRoot(
                     }
                 }, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
         }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+        val list: LazyListScope.() -> Unit = {
             fun androidx.compose.foundation.lazy.LazyListScope.heading(text: String) {
                 if (text.isNotEmpty()) item { Text(text, Modifier.padding(16.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium) }
@@ -345,6 +351,24 @@ fun LibraryRoot(
                     }
                 }
             }
+        }
+        val scope = rememberCoroutineScope()
+        var refreshing by remember(content) { mutableStateOf(false) }
+        val refreshState = rememberPullToRefreshState()
+        PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
+            if (!refreshing) {
+                refreshing = true
+                scope.launch {
+                    try { content.refreshPrivateFeeds() }
+                    finally { refreshing = false }
+                }
+            }
+        }, modifier = Modifier.weight(1f), state = refreshState, indicator = {
+            val position = Modifier.align(Alignment.TopCenter)
+            PullToRefreshDefaults.Indicator(state = refreshState, isRefreshing = refreshing,
+                modifier = if (refreshing) position.loadingLabel() else position)
+        }) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), content = list)
         }
         if (selection.isActive) LibrarySelectionFooter(state.segment, rows, selection.selected intersect selectable, content) {
             selection = selection.end()

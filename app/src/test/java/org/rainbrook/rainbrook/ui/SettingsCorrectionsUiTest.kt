@@ -1,0 +1,87 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ViewModelStore
+import kotlinx.coroutines.Dispatchers
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.node.NodeCenter
+import org.rainbrook.rainbrook.node.NodeSettingsModel
+import org.rainbrook.rainbrook.node.NodeStore
+import org.rainbrook.rainbrook.node.NodeValues
+import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
+import org.rainbrook.rainbrook.search.SavedFilterEditor
+import org.rainbrook.rainbrook.search.SavedFilterStore
+import org.rainbrook.rainbrook.search.TextStore
+import org.rainbrook.rainbrook.wallet.WalletState
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import uniffi.musicindex_ffi.defaultNode
+import uniffi.musicindex_ffi.savedFilterCheck
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w480dp-h1000dp")
+class SettingsCorrectionsUiTest {
+    @get:Rule val compose = createComposeRule()
+    private val models = ViewModelStore()
+    private val invalidFilter = "foo:bar -kind:nonsense"
+
+    @After fun closeModels() { compose.runOnUiThread { models.clear() } }
+
+    @Test fun nodeErrorPrecedesTheAddressInTheSemanticsTree() {
+        val store = NodeStore(object : NodeValues {
+            override fun read(key: String): String? = null
+            override fun write(values: Map<String, String?>) = Unit
+        })
+        val model = NodeSettingsModel(NodeCenter(store, HttpUrlConnectionTransport(), Dispatchers.Main) { 0 })
+        models.put("node", model)
+        compose.setContent { MaterialTheme { NodeSettingsScreen(model) {} } }
+        compose.onNodeWithTag("nodeAddress").performTextReplacement("ftp://node.example")
+        compose.onNodeWithTag("nodeSave").performClick()
+        compose.onNodeWithTag("nodeResult").assertExists()
+        val root = compose.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+        val tags = root.tags().toList()
+        assertTrue(tags.indexOf("nodeResult") in 0 until tags.indexOf("nodeAddress"))
+    }
+
+    @Test fun invalidSavedFilterShowsTheBindingErrors() {
+        val store = SavedFilterStore(object : TextStore {
+            override fun read() = invalidFilter
+            override fun write(value: String) = Unit
+        })
+        val editor = SavedFilterEditor(store)
+        compose.setContent { MaterialTheme { SavedFilterScreen(editor) {} } }
+        val errors = savedFilterCheck(invalidFilter).errors
+        assertTrue(errors.isNotEmpty())
+        errors.forEach { compose.onNodeWithText(it).assertExists() }
+    }
+
+    @Test fun settingsShowsTheInvalidSavedText() {
+        compose.setContent {
+            MaterialTheme {
+                SettingsRoot(rememberLazyListState(), invalidFilter, WalletState(), false,
+                    downloadWhatYouAdd = false, onLibrary = {}, onBoosts = {}, onPlayback = {}, onWallet = {},
+                    onSavedFilter = {}, nodeAddress = defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
+            }
+        }
+        compose.onNodeWithText(invalidFilter).assertExists()
+    }
+
+    private fun SemanticsNode.tags(): Sequence<String> = sequence {
+        config.getOrNull(SemanticsProperties.TestTag)?.let { yield(it) }
+        for (child in children) yieldAll(child.tags())
+    }
+}
