@@ -101,6 +101,18 @@ class SearchModelTest {
         }
     }
 
+    /** The binding keeps the agreed value "record label" as one role (Stophammer ADR 0126 item 14). */
+    @Test fun anAgreedRoleOfTwoWordsIsOneNeutralRole() = runTest {
+        withPublisherPages({ publisherPage(null, "two-words" to "record label", "one-word" to "label") }) { model, _ ->
+            model.needRows(SearchListScope.BACKSTAGE, null, 0)
+            model.submit("rain")
+            runCurrent()
+            val rows = model.views.value.scopes.first { it.scope == SearchListScope.BACKSTAGE }.rows.associateBy { it.title }
+            assertEquals(RowDotColor.NEUTRAL to "Record label", rows.getValue("two-words").let { it.dot to it.typeWord })
+            assertEquals(RowDotColor.LABEL, rows.getValue("one-word").dot)
+        }
+    }
+
     @Test fun backstageBrowseUsesTheNodeFilterOnlyWhenListed() = runTest {
         for (supportsFilter in listOf(false, true)) {
             val urls = mutableListOf<String>()
