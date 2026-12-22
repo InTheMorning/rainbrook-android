@@ -12,7 +12,8 @@ fun playbackState(player: Player, extras: Bundle? = null): PlaybackState = when 
         PlaybackState.Released
     player.playerError != null -> PlaybackState.Failed(playbackFailureText())
     player.playbackState == Player.STATE_IDLE && extras?.getString(PlaybackService.LOAD_ERROR) != null ->
-        PlaybackState.Failed(playbackFailureText())
+        PlaybackState.Failed(extras.getString(PlaybackService.LOAD_ERROR)!!
+            .let { if (it == PlaybackService.LOAD_ERROR_NO_AUDIO) playbackFailureText() else it })
     player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED -> PlaybackState.Stopped
     !player.playWhenReady -> PlaybackState.Paused
     player.playbackState == Player.STATE_BUFFERING -> PlaybackState.Connecting

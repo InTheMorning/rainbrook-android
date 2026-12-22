@@ -1,8 +1,10 @@
 package org.rainbrook.rainbrook
 
 import android.os.Bundle
+import androidx.media3.session.CommandButton
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -11,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import uniffi.musicindex_ffi.PlaybackState
+import uniffi.musicindex_ffi.TransportSource
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -55,5 +58,21 @@ class PlaybackStateTest {
         assertFalse(failed.message.contains(error.errorCodeName))
         val extras = Bundle().apply { putString(PlaybackService.LOAD_ERROR, PlaybackService.LOAD_ERROR_NO_AUDIO) }
         assertEquals(PlaybackState.Failed("Cannot play the stream"), playbackState(player(Player.STATE_IDLE, true), extras))
+    }
+
+    @Test fun theMediaButtonsUseTheSlotsOfTheSource() {
+        val context = RuntimeEnvironment.getApplication()
+        assertEquals(emptyList<CommandButton>(), mediaButtons(context, TransportSource.TRACK))
+        val episode = mediaButtons(context, TransportSource.EPISODE)
+        assertEquals(2, episode.size)
+        val back = episode.single { it.playerCommand == Player.COMMAND_SEEK_BACK }
+        val forward = episode.single { it.playerCommand == Player.COMMAND_SEEK_FORWARD }
+        assertEquals(CommandButton.ICON_SKIP_BACK_15, back.icon)
+        assertEquals(CommandButton.ICON_SKIP_FORWARD_30, forward.icon)
+        assertEquals(CommandButton.SLOT_BACK, back.slots.get(0))
+        assertEquals(CommandButton.SLOT_FORWARD, forward.slots.get(0))
+        assertEquals("Back 15 seconds", back.displayName)
+        assertEquals("Forward 30 seconds", forward.displayName)
+        assertEquals(listOf(back), mediaButtons(context, TransportSource.HLS_STATION))
     }
 }

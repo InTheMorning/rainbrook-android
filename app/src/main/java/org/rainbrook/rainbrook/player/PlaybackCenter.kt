@@ -38,6 +38,8 @@ object PlaybackCenter {
     private var application: RainbrookApplication? = null
 
     internal fun libraryTracks(): List<LibraryTrack> = application?.libraryContent?.views?.value?.allTracks.orEmpty()
+    internal fun libraryTrack(feedGuid: String, trackGuid: String): LibraryTrack? =
+        libraryTracks().firstOrNull { it.feedGuid == feedGuid && it.trackGuid == trackGuid }
     private val serial = Executors.newSingleThreadExecutor()
     private val queueState = MutableStateFlow(QueueView(emptyList(), null, null, emptyList(), emptyList(), null, null, 0.0))
     val queue = queueState.asStateFlow()
@@ -73,9 +75,7 @@ object PlaybackCenter {
             indexBase = indexBase,
             fetchPlayFeed = ::fetchPlayFeed,
             readTrackValue = ::readTrackValue,
-            libraryTrack = { feedGuid, trackGuid ->
-                libraryTracks().firstOrNull { it.feedGuid == feedGuid && it.trackGuid == trackGuid }
-            },
+            libraryTrack = ::libraryTrack,
             history = BoostHistoryStore(context.applicationContext.noBackupFilesDir))
         settings = QueueSettingsStore(context.applicationContext)
         lastSource = lastSourceRead(read("last-source.json"))

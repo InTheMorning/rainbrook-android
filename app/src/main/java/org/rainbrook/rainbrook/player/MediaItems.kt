@@ -7,8 +7,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import android.os.Bundle
+import android.net.Uri
 import uniffi.musicindex_ffi.LiveValueTag
 import uniffi.musicindex_ffi.MediaCandidate
+import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.StationPlay
 import uniffi.musicindex_ffi.StationRow
 import uniffi.musicindex_ffi.RelayEvent
@@ -26,20 +28,40 @@ data class ItemSource(val uri: String, val candidates: List<MediaCandidate>)
 fun streamSource(candidates: List<MediaCandidate>, fallback: String): ItemSource =
     ItemSource(firstSource(playableCandidates(candidates)) ?: fallback, candidates)
 
-fun queueMediaItem(item: QueueItem, source: ItemSource = streamSource(item.candidates, item.audioUrl)): MediaItem =
-    MediaItem.Builder()
-    .setMediaId("queue:" + item.id)
-    .setUri(source.uri)
-    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(source.uri.toUri()).build())
-    .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setArtist(item.artist.orEmpty())
-        .setArtworkUri(item.imageUrl?.toUri())
-        .setExtras(coverExtras(keyCoverSource(item.feedGuid)).apply {
-        putString(QUEUE_TRACK_GUID, item.trackGuid)
-        putCandidates(source.candidates)
-    }).build())
-    .build()
+fun queueMediaItem(item: QueueItem, source: ItemSource = streamSource(item.candidates, item.audioUrl)): MediaItem {
+    val unplayable = source.candidates.isNotEmpty() && playableCandidates(source.candidates).isEmpty()
+    val uri = if (unplayable) Uri.EMPTY else source.uri.toUri()
+    return MediaItem.Builder()
+        .setMediaId("queue:" + item.id)
+        .setUri(uri)
+        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setArtist(item.artist.orEmpty())
+            .setArtworkUri(item.imageUrl?.toUri())
+            .setExtras(coverExtras(keyCoverSource(item.feedGuid)).apply {
+                putString(QUEUE_FEED_GUID, item.feedGuid)
+                putString(QUEUE_GROUP, item.group.name)
+                putString(QUEUE_TRACK_GUID, item.trackGuid)
+                if (unplayable) putBoolean(QUEUE_UNPLAYABLE, true)
+                putCandidates(source.candidates)
+            }).build())
+        .build()
+}
 
+private const val QUEUE_FEED_GUID = "org.rainbrook.rainbrook.QUEUE_FEED_GUID"
+private const val QUEUE_GROUP = "org.rainbrook.rainbrook.QUEUE_GROUP"
 private const val QUEUE_TRACK_GUID = "org.rainbrook.rainbrook.QUEUE_TRACK_GUID"
+private const val QUEUE_UNPLAYABLE = "org.rainbrook.rainbrook.QUEUE_UNPLAYABLE"
+
+internal fun MediaItem.queueFeedGuid(): String? =
+    mediaMetadata.extras?.getString(QUEUE_FEED_GUID)?.takeIf { it.isNotBlank() }
+
+internal fun MediaItem.queueGroup(): MediumGroup {
+    val name = mediaMetadata.extras?.getString(QUEUE_GROUP)
+    return MediumGroup.entries.firstOrNull { it.name == name } ?: MediumGroup.MUSIC
+}
+
+internal fun MediaItem.isUnplayableQueueItem(): Boolean =
+    mediaId.startsWith("queue:") && mediaMetadata.extras?.getBoolean(QUEUE_UNPLAYABLE) == true
 
 internal fun MediaItem.queueTrackGuid(): String? =
     mediaMetadata.extras?.getString(QUEUE_TRACK_GUID)?.takeIf { mediaId.startsWith("queue:") && it.isNotBlank() }

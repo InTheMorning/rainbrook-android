@@ -133,6 +133,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   screen shows `playerScreen` of the binding: the seek row of a track and the window row of an HLS station (Rainbrook
   ADR 0035). The app has no Kotlin queue rule or transport rule. At the end of the queue, the binding result `Cue`
   gives the first item, and the service shows it at 0:00, paused (Rainbrook ADR 0034 §The end of the queue).
+  `transportOnDemandSource` gives the source of a queue item: a track or an episode. An episode has **Back 15 seconds**
+  and **Forward 30 seconds** on the player, in the notification and on the lock screen (Rainbrook ADR 0035 §The
+  sources and §The lock screen). An item with no audio that the app can play sends no request and shows the reason.
 - `PlaybackCenter` also keeps the last source (a station, a live item or the queue) in `last-source.json`, through
   `lastSourceRead` and `lastSourceJson` of the binding. After a start, `launchShown` of the binding decides what the
   mini player shows, and playback does not start (Rainbrook ADR 0034 §Persistence, musicindex ADR 0117 R-CORE-1

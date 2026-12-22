@@ -129,7 +129,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     var draft by remember(mediaId) { mutableStateOf<Float?>(null) }
                     val seekRow = state.seekRow
                     val windowRow = state.windowRow
-                    if (source == TransportSource.TRACK || transportHasWindow(source)) {
+                    if (transportSeekRange(source) == SeekRange.ITEM || transportHasWindow(source)) {
                         val start = windowRow?.start?.toFloat() ?: 0f
                         val end = windowRow?.latestPosition?.toFloat() ?: duration?.toFloat() ?: 0f
                         val position = windowRow?.barPosition?.toFloat() ?: ((seekRow?.fraction ?: 0.0) * (duration ?: 0.0)).toFloat()
@@ -164,11 +164,24 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically) {
-                        val queue = transportPreviousNext(source) == PreviousNext.QUEUE_TRACKS
+                        val sideControls = transportPreviousNext(source)
+                        val leading = when (sideControls) {
+                            PreviousNext.QUEUE_TRACKS -> R.drawable.skip_previous_fill1 to R.string.previous
+                            PreviousNext.SKIP_BACK_FORWARD -> R.drawable.replay_default to R.string.back_15_seconds
+                            PreviousNext.BACK_ONLY ->
+                                if (windowRow != null) R.drawable.replay_default to R.string.back_15_seconds else null
+                            PreviousNext.EPISODE_SONGS, PreviousNext.NONE -> null
+                        }
+                        val trailing = when (sideControls) {
+                            PreviousNext.QUEUE_TRACKS -> R.drawable.skip_next_fill1 to R.string.next
+                            PreviousNext.SKIP_BACK_FORWARD -> R.drawable.forward_30_default to R.string.forward_30_seconds
+                            PreviousNext.BACK_ONLY ->
+                                if (windowRow?.showsGoLive == true) R.drawable.skip_next_default to R.string.go_live else null
+                            PreviousNext.EPISODE_SONGS, PreviousNext.NONE -> null
+                        }
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            if (queue || state.windowRow != null) IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
-                                Icon(painterResource(if (queue) R.drawable.skip_previous_fill1 else R.drawable.replay_default),
-                                    stringResource(if (queue) R.string.previous else R.string.back_15_seconds))
+                            if (leading != null) IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
+                                Icon(painterResource(leading.first), stringResource(leading.second))
                             }
                         }
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -177,9 +190,8 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                             }
                         }
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            if (queue || state.windowRow?.showsGoLive == true) IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
-                                Icon(painterResource(if (queue) R.drawable.skip_next_fill1 else R.drawable.skip_next_default),
-                                    stringResource(if (queue) R.string.next else R.string.go_live))
+                            if (trailing != null) IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                                Icon(painterResource(trailing.first), stringResource(trailing.second))
                             }
                         }
                     }

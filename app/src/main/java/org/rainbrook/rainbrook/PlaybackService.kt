@@ -5,6 +5,7 @@ package org.rainbrook.rainbrook
 import org.rainbrook.rainbrook.cover.*
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.Context
 import android.content.SharedPreferences
 import android.media.MediaPlayer
 import android.net.Network
@@ -36,6 +37,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.core.net.toUri
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.ListenableFuture
@@ -78,7 +80,6 @@ class PlaybackService : MediaSessionService() {
         const val LIMIT_MESSAGE = "org.rainbrook.rainbrook.LIMIT_MESSAGE"
         /** The load error of an item with no audio from each source (musicindex ADR 0150 R-SOURCEORDER-2). */
         const val LOAD_ERROR = "org.rainbrook.rainbrook.LOAD_ERROR"
-        // The value names the cause for a reader of the extras. The screen shows playbackFailureText() for each load error.
         const val LOAD_ERROR_NO_AUDIO = "no audio"
         private const val TAG = "Rainbrook"
         /** The HLS buffer of ADR 0020, the default of 30 seconds. The app has no HLS buffer setting. */
@@ -86,6 +87,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private lateinit var engine: ExoPlayer
+    private lateinit var queuePlayer: QueuePlayer
     private lateinit var driver: LimitsDriver
     private lateinit var queueSettings: QueueSettingsStore
     private lateinit var preferences: SharedPreferences
@@ -152,6 +154,8 @@ class PlaybackService : MediaSessionService() {
     private var lastSocketTrack: RelayTrackDisplay? = null
     private var pendingBoostText: String? = null
     private var session: MediaSession? = null
+    private var libraryObserver: Job? = null
+    private var buttonPreferences = emptyList<CommandButton>()
     private val handler = Handler(Looper.getMainLooper())
     private var adapter: EventStreamAdapter? = null
     private var socketAdapter: SocketIoAdapter? = null
@@ -249,7 +253,7 @@ class PlaybackService : MediaSessionService() {
                 PlaybackCenter.log("Item end")
                 if (loadedQueueId != null) {
                     demand(OnDemandEvent.Leave(true))
-                    nextQueue()
+                    advanceQueue()
                 }
             }
         }
@@ -330,6 +334,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
+            updateMediaButtons()
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 syncLoadedStation(player, StationsModel.shared.views.value.rows, false) { stationReload = null }
                     ?.let { boost.playingSource(playingShowSource(it)) }
@@ -406,9 +411,9 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_PLAYER, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, QueuePlayer(player, ::nextQueue, ::previousQueue, ::beforePlay, ::reloadStationOnPlay) {
-            stationReload = null
-        })
+        queuePlayer = QueuePlayer(player, ::nextQueue, ::previousQueue, ::beforePlay, ::reloadStationOnPlay,
+            cancelStationReload = { stationReload = null }, targetDuration = ::targetDuration)
+        session = MediaSession.Builder(this, queuePlayer)
             .setBitmapLoader(CoverBitmapLoader(this))
             .setCallback(callback).setSessionActivity(activity).build()
         player.addListener(listener)
@@ -435,6 +440,19 @@ class PlaybackService : MediaSessionService() {
                     ?.let { boost.playingSource(playingShowSource(it)) }
             }
         }
+        libraryObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
+            (application as RainbrookApplication).libraryContent.views.collect {
+                queuePlayer.refreshCommands()
+                updateMediaButtons()
+            }
+        }
+    }
+
+    private fun updateMediaButtons() {
+        val current = mediaButtons(this, queuePlayer.source())
+        if (current == buttonPreferences) return
+        buttonPreferences = current
+        session?.setMediaButtonPreferences(current)
     }
 
     private fun reloadStationOnPlay(): Boolean {
@@ -524,7 +542,10 @@ class PlaybackService : MediaSessionService() {
             putBoolean(WAITING_FOR_NETWORK, waitingForNetwork(dropping, networkPathSatisfied))
             putBoolean(LIMIT_RELEASED, released)
             limitMessage?.let { putString(LIMIT_MESSAGE, it) }
-            loadError?.let { putString(LOAD_ERROR, it) }
+            val error = if (engine.currentMediaItem?.isUnplayableQueueItem() == true) {
+                getString(R.string.unplayable_queue_item)
+            } else loadError
+            error?.let { putString(LOAD_ERROR, it) }
         })
     }
 
@@ -593,6 +614,10 @@ class PlaybackService : MediaSessionService() {
 
     private fun nextQueue() {
         if (transportPreviousNext(transportSource(engine)) != PreviousNext.QUEUE_TRACKS) return
+        advanceQueue()
+    }
+
+    private fun advanceQueue() {
         applyQueue(PlaybackCenter.queue(QueueEvent.Next(PlaybackCenter.endAction.value, StationsModel.shared.selected != null)))
     }
 
@@ -606,16 +631,16 @@ class PlaybackService : MediaSessionService() {
             is QueueResult.Play -> {
                 demand(OnDemandEvent.Leave(false))
                 setQueueItem(result.item, (PlaybackCenter.queue.value.resumeSeconds * 1000).toLong())
-                engine.prepare()
-                engine.play()
+                queuePlayer.prepare()
+                if (engine.currentMediaItem?.isUnplayableQueueItem() != true) engine.play()
             }
             is QueueResult.Cue -> {
                 demand(OnDemandEvent.Leave(false))
                 endSourceOrder()
                 limitsMediaId = null
                 setQueueItem(result.item, 0, pause = true)
-                startSourceOrder()
-                engine.prepare()
+                if (engine.currentMediaItem?.isUnplayableQueueItem() != true) startSourceOrder()
+                queuePlayer.prepare()
             }
             QueueResult.Restart -> engine.seekTo(0)
             QueueResult.PlayStation -> {
@@ -638,7 +663,7 @@ class PlaybackService : MediaSessionService() {
         changingItem = true
         try {
             if (pause) engine.pause()
-            engine.setMediaItem(mediaItem, positionMs)
+            queuePlayer.setMediaItem(mediaItem, positionMs)
         } finally {
             changingItem = false
         }
@@ -1175,6 +1200,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         stationObserver?.cancel()
+        libraryObserver?.cancel()
         endSourceOrder()
         libraryPlayTime.stop()
         preferences.unregisterOnSharedPreferenceChangeListener(settingsListener)
@@ -1200,6 +1226,23 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 }
+
+internal fun mediaButtons(context: Context, source: TransportSource): List<CommandButton> =
+    transportLockCommands(source).mapNotNull { command ->
+        when (command) {
+            LockCommand.SKIP_BACKWARD -> CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15)
+                .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+                .setSlots(CommandButton.SLOT_BACK)
+                .setDisplayName(context.getString(R.string.back_15_seconds))
+                .build()
+            LockCommand.SKIP_FORWARD -> CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
+                .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+                .setSlots(CommandButton.SLOT_FORWARD)
+                .setDisplayName(context.getString(R.string.forward_30_seconds))
+                .build()
+            else -> null
+        }
+    }
 
 internal fun waitingForNetwork(dropping: Boolean, pathSatisfied: Boolean): Boolean = dropping && !pathSatisfied
 

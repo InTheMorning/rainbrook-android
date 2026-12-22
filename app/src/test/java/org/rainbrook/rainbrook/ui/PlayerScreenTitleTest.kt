@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.R
@@ -28,10 +29,13 @@ import uniffi.musicindex_ffi.TransportSource
 class PlayerScreenTitleTest {
     private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
 
-    private fun topBarTexts(contextTitle: String?): List<String> {
+    private fun withPlayerScreen(
+        contextTitle: String?,
+        source: TransportSource,
+        check: (List<SemanticsNode>) -> Unit,
+    ) {
         PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
         val view = PlayerScreenView("Connecting", MainControl.PLAY, true, true, null, null)
-        var titleTexts = emptyList<String>()
         withContent({
             PlayerScreen(
                 station = "Station",
@@ -40,7 +44,7 @@ class PlayerScreenTitleTest {
                 onClose = {},
                 onMainAction = {},
                 stationSource = false,
-                source = TransportSource.TRACK,
+                source = source,
                 duration = null,
                 mediaId = "track",
                 onSeek = {},
@@ -50,10 +54,25 @@ class PlayerScreenTitleTest {
                 onUpNext = {},
                 contextTitle = contextTitle,
             )
-        }) { nodes ->
-            titleTexts = nodes().filter { it.boundsInRoot.top < 120f }.flatMap { it.texts() }
+        }) { nodes -> check(nodes()) }
+    }
+
+    private fun topBarTexts(contextTitle: String?): List<String> {
+        var titleTexts = emptyList<String>()
+        withPlayerScreen(contextTitle, TransportSource.TRACK) { nodes ->
+            titleTexts = nodes.filter { it.boundsInRoot.top < 120f }.flatMap { it.texts() }
         }
         return titleTexts
+    }
+
+    @Test fun anEpisodeShowsSkipLabels() {
+        withPlayerScreen(null, TransportSource.EPISODE) { nodes ->
+            val labels = nodes.flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+            assertTrue("Back 15 seconds" in labels)
+            assertTrue("Forward 30 seconds" in labels)
+            assertFalse("Previous" in labels)
+            assertFalse("Next" in labels)
+        }
     }
 
     @Test fun onlyRecoveryWithNoNetworkPathShowsTheWaitingStatus() {

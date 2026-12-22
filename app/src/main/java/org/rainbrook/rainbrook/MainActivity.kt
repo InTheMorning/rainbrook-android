@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
         state = playbackState(player, extras)
         source = transportSource(player)
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
-            ?: PlaybackCenter.queue.value.current?.takeIf { source == TransportSource.TRACK }?.durationSeconds
+            ?: PlaybackCenter.queue.value.current?.takeIf { transportSeekRange(source) == SeekRange.ITEM }?.durationSeconds
         screen = screenFor(player, extras)
         val metadata = player.mediaMetadata
         track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_SHOWN_TRACK) == true) {
@@ -210,7 +210,7 @@ class MainActivity : ComponentActivity() {
     private fun seek(seconds: Double) {
         val player = controller ?: return
         if (!seconds.isFinite()) return
-        if (source == TransportSource.TRACK) {
+        if (transportSeekRange(source) == SeekRange.ITEM) {
             player.seekTo((seconds.coerceIn(0.0, duration ?: seconds.coerceAtLeast(0.0)) * 1000).toLong())
         } else hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))?.use {
             player.seekTo((it.clamp(seconds) * 1000).toLong())
@@ -219,17 +219,21 @@ class MainActivity : ComponentActivity() {
 
     private fun previous() {
         val player = controller ?: return
-        if (transportPreviousNext(source) == PreviousNext.QUEUE_TRACKS) player.seekToPrevious()
-        else hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))?.use {
-            seek(it.backPosition(player.currentPosition / 1000.0))
+        when (transportPreviousNext(source)) {
+            PreviousNext.QUEUE_TRACKS -> player.seekToPrevious()
+            PreviousNext.BACK_ONLY, PreviousNext.SKIP_BACK_FORWARD -> player.seekBack()
+            PreviousNext.EPISODE_SONGS, PreviousNext.NONE -> Unit
         }
     }
 
     private fun next() {
         val player = controller ?: return
-        if (transportPreviousNext(source) == PreviousNext.QUEUE_TRACKS) player.seekToNext()
-        else hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))?.use {
-            seek(it.goLivePosition())
+        when (transportPreviousNext(source)) {
+            PreviousNext.QUEUE_TRACKS -> player.seekToNext()
+            PreviousNext.SKIP_BACK_FORWARD -> player.seekForward()
+            PreviousNext.BACK_ONLY -> hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))
+                ?.use { seek(it.goLivePosition()) }
+            PreviousNext.EPISODE_SONGS, PreviousNext.NONE -> Unit
         }
     }
 

@@ -2,6 +2,7 @@
 
 package org.rainbrook.rainbrook.player
 
+import androidx.media3.common.C
 import androidx.media3.common.FlagSet
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -12,6 +13,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.musicindex_ffi.LibraryTrack
+import uniffi.musicindex_ffi.MediumGroup
+import uniffi.musicindex_ffi.QueueItem
+import uniffi.musicindex_ffi.TransportSource
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -20,13 +25,19 @@ class QueuePlayerTest {
         var item: MediaItem = MediaItem.Builder().setMediaId("queue:one").build()
         var state = Player.STATE_READY
         var live = false
+        var position = 0L
+        var duration = C.TIME_UNSET
         val calls = mutableListOf<String>()
         val listeners = mutableListOf<Player.Listener>()
-        val commands: Player.Commands = Player.Commands.Builder().add(Player.COMMAND_PLAY_PAUSE).build()
+        var commands: Player.Commands = Player.Commands.Builder().addAll(Player.COMMAND_PLAY_PAUSE,
+            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_STOP).build()
         val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
             when (method.name) {
                 "getCurrentMediaItem" -> item
                 "getPlaybackState" -> state
+                "getCurrentPosition" -> position
+                "getDuration" -> duration
+                "seekTo" -> { position = args!![0] as Long; Unit }
                 "stop" -> { calls.add("release"); state = Player.STATE_IDLE; Unit }
                 "prepare" -> { calls.add("prepare"); state = Player.STATE_BUFFERING; Unit }
                 "play" -> { calls.add("play"); Unit }
@@ -92,6 +103,98 @@ class QueuePlayerTest {
         assertEquals(2, previous)
     }
 
+    @Test fun theIndexGroupGivesTheTransportSource() {
+        val source = Source()
+        source.item = queueMediaItem(item(MediumGroup.PODCAST))
+        assertEquals(TransportSource.EPISODE, transportSource(source.player))
+        source.item = queueMediaItem(item(MediumGroup.MUSIC))
+        assertEquals(TransportSource.TRACK, transportSource(source.player))
+    }
+
+    @Test fun aPrivateItemUsesTheMediumOfItsLibraryTrack() {
+        val source = Source()
+        source.item = queueMediaItem(item(privateTrack.group).copy(feedGuid = privateTrack.feedGuid))
+        assertEquals(TransportSource.EPISODE, transportSource(source.player) { _, _ -> null })
+        assertEquals(TransportSource.TRACK, transportSource(source.player) { feedGuid, trackGuid ->
+            assertEquals(privateTrack.feedGuid, feedGuid)
+            assertEquals(privateTrack.trackGuid, trackGuid)
+            privateTrack
+        })
+    }
+
+    @Test fun theSessionExposesTheCommandsOfTheSource() {
+        val source = Source()
+        val player = QueuePlayer(source.player, {}, {})
+        val skips = listOf(Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD)
+        val trackControls = listOf(Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        source.commands = source.commands.buildUpon().addAll(*(skips + trackControls).toIntArray()).build()
+        source.item = queueMediaItem(item(MediumGroup.PODCAST))
+        assertTrue(skips.all(player::isCommandAvailable))
+        assertFalse(trackControls.any(player::isCommandAvailable))
+        source.item = queueMediaItem(item(MediumGroup.MUSIC))
+        assertTrue(trackControls.all(player::isCommandAvailable))
+        assertFalse(skips.any(player::isCommandAvailable))
+        assertTrue(player.isCommandAvailable(Player.COMMAND_STOP))
+        assertTrue(player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))
+        source.item = queueMediaItem(item(MediumGroup.PODCAST))
+        source.commands = source.commands.buildUpon().remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM).build()
+        assertFalse(skips.any(player::isCommandAvailable))
+        source.item = queueMediaItem(item(MediumGroup.MUSIC))
+        assertTrue(trackControls.all(player::isCommandAvailable))
+    }
+
+    @Test fun episodeSkipsStayInsideTheItem() {
+        val source = Source()
+        source.item = queueMediaItem(item(MediumGroup.PODCAST))
+        val player = QueuePlayer(source.player, {}, {})
+        assertEquals(15_000L, player.seekBackIncrement)
+        assertEquals(30_000L, player.seekForwardIncrement)
+        source.duration = 25_000
+        source.position = 10_000
+        player.seekForward()
+        assertEquals(25_000L, source.position)
+        source.position = 10_000
+        player.seekBack()
+        assertEquals(0L, source.position)
+        source.duration = 90_000
+        source.position = 60_000
+        player.seekBack()
+        assertEquals(45_000L, source.position)
+        source.duration = C.TIME_UNSET
+        player.seekForward()
+        assertEquals(75_000L, source.position)
+    }
+
+    @Test fun aChangeOfMediumPublishesCommandsOneTimeWithTheSameItem() {
+        val source = Source()
+        val item = queueMediaItem(item(privateTrack.group).copy(feedGuid = privateTrack.feedGuid))
+        source.item = item
+        var track: LibraryTrack? = null
+        val player = QueuePlayer(source.player, {}, {}, libraryTrack = { _, _ -> track })
+        val changes = mutableListOf<Player.Commands>()
+        var events = 0
+        player.addListener(object : Player.Listener {
+            override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+                changes.add(availableCommands)
+            }
+
+            override fun onEvents(player: Player, observed: Player.Events) {
+                if (observed.contains(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)) events++
+            }
+        })
+
+        track = privateTrack
+        player.refreshCommands()
+        player.refreshCommands()
+        source.listeners.single().onEvents(source.player, Player.Events(FlagSet.Builder().build()))
+
+        assertSame(item, player.currentMediaItem)
+        assertTrue(changes.single().contains(Player.COMMAND_SEEK_TO_NEXT))
+        assertFalse(changes.single().contains(Player.COMMAND_SEEK_FORWARD))
+        assertEquals(1, events)
+    }
+
     @Test fun aStationTransitionPublishesTheChangedCommandsToSessionListeners() {
         val source = Source()
         val player = QueuePlayer(source.player, {}, {})
@@ -131,4 +234,33 @@ class QueuePlayerTest {
         assertEquals(Player.STATE_READY, state)
         assertEquals("Space Witch", title)
     }
+
+    private fun item(group: MediumGroup) = QueueItem(group, "one", "feed", "track", "Item",
+        null, null, "https://example.com/audio.mp3", emptyList(), null)
+
+    private val privateTrack = LibraryTrack(
+        group = MediumGroup.MUSIC,
+        feedGuid = "private:00000000-0000-0000-0000-000000000003",
+        trackGuid = "track",
+        title = "Item",
+        artist = "",
+        artistInputs = null,
+        releaseTitle = "Feed",
+        typeWord = "",
+        releaseKind = null,
+        trackCount = null,
+        source = null,
+        medium = "music",
+        podcastGuid = null,
+        valueBlocks = null,
+        releaseDate = null,
+        artworkUrl = null,
+        durationSeconds = null,
+        audioUrl = "https://example.com/audio.mp3",
+        candidates = emptyList(),
+        match = null,
+        itemGuid = null,
+        channelValueBlocks = null,
+        pubDate = null,
+    )
 }

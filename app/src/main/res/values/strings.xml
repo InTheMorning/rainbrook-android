@@ -135,6 +135,8 @@
     <string name="previous">Previous</string>
     <string name="next">Next</string>
     <string name="back_15_seconds">Back 15 seconds</string>
+    <string name="forward_30_seconds">Forward 30 seconds</string>
+    <string name="unplayable_queue_item">Rainbrook has no audio that it can play for this item.</string>
     <string name="go_live">Go live</string>
     <string name="position">Position</string>
     <!-- Queue words: musicindex/docs/glossary.md, local play queue (Rainbrook ADR 0034). -->
