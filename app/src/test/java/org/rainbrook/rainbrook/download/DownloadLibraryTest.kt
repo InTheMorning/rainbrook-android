@@ -21,11 +21,56 @@ class DownloadLibraryTest {
     private class Owner : LifecycleOwner { override val lifecycle = LifecycleRegistry.createUnsafe(this) }
     private class Tasks : DownloadTasks {
         val jobs = linkedMapOf<String, DownloadJob>()
+        val canceled = mutableListOf<String>()
         override fun create(job: DownloadJob) = UUID.randomUUID().toString().also { jobs[it] = job }
         override fun resume(id: String) = Unit
-        override fun cancel(id: String) = Unit
+        override fun cancel(id: String) { canceled += id }
         override fun recovered() = emptyList<ExistingTask>()
     }
+    @Test fun removePageDownloadsStopsRunningAndQueuedTransfersAndUndoRestartsThem() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val files = LibraryFiles(temporary.newFolder())
+        val tracks = LibraryModel().use { seed ->
+            seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
+            val first = seed.view().allTracks.first()
+            listOf(first, first.copy(trackGuid = "queued-track"))
+        }
+        LibraryModel().use { model ->
+            LibraryBinding(model, files).update(tracks.map { LibraryEvent.AddTrack(it) })
+        }
+        val tasks = Tasks()
+        val center = DownloadCenter(DownloadFiles(temporary.newFolder()), tasks, backgroundScope) { testScheduler.currentTime }
+        center.start()
+        val library = LibraryContent(files, { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), MutableStateFlow(null), downloads = center)
+        val store = ViewModelStore().apply { put("library", library) }
+        val (running, queued) = tracks.map { it.trackGuid }
+        try {
+            runCurrent()
+            center.enqueue(tracks)
+            val firstId = tasks.jobs.keys.single()
+            assertTrue(center.trackState(running, true) is LibraryItemState.Downloading)
+            assertEquals(LibraryItemState.Queued, center.trackState(queued, true))
+            library.removePageDownloads(listOf(running, queued), "Release", all = true)
+            runCurrent()
+            assertEquals(listOf(firstId), tasks.canceled)
+            assertEquals(1, tasks.jobs.size)
+            assertTrue(tracks.all { center.trackState(it.trackGuid, true) == LibraryItemState.InLibrary })
+            assertEquals(tracks, library.views.value.allTracks)
+            library.undo(requireNotNull(library.pill.value?.undo))
+            runCurrent()
+            val restartedId = tasks.jobs.keys.last()
+            assertNotEquals(firstId, restartedId)
+            assertEquals(running, tasks.jobs.getValue(restartedId).trackGuid)
+            assertEquals(LibraryItemState.Queued, center.trackState(queued, true))
+            center.send(DownloadEvent.Completed(running, restartedId, DownloadOutcome.Stored, center.now()))
+            assertEquals(queued, tasks.jobs.values.last().trackGuid)
+        } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun libraryRemovalAndDownloadRemovalKeepFilesUntilUndoEnds() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

@@ -115,6 +115,7 @@ class LibraryContent(
         data class Station(val deletion: StationDeletion) : Kept
     }
     private var pendingDownloads: List<String> = emptyList()
+    private var stoppedDownloads: List<LibraryTrack> = emptyList()
     private var kept: Kept? = null
     private var removalNumber = 0uL
     private var pillTimer: Job? = null
@@ -371,12 +372,13 @@ class LibraryContent(
     private fun remove(events: (LibraryView) -> List<LibraryEvent>, removal: (LibraryView) -> Removal?) {
         viewModelScope.launch {
             loaded.await()
+            downloads?.ready?.await()
             runner.send(events) { before, after ->
                 if (before.releases != after.releases || before.singleTracks != after.singleTracks) {
                     removal(before)?.let {
                         updatePill(PillEvent.Removed(++removalNumber, it, undoTime(), clock().toULong()), after)
-                        pendingDownloads = before.allTracks.map { it.trackGuid }.filter { guid -> after.allTracks.none { it.trackGuid == guid } }
-                        downloads?.send(DownloadEvent.MarkForDeletion(pendingDownloads))
+                        val remaining = after.allTracks.map { it.trackGuid }.toSet()
+                        markDownloads(before.allTracks.filterNot { it.trackGuid in remaining }.map { it.trackGuid }, before)
                         kept = Kept.Library(before)
                     }
                 }
@@ -404,9 +406,14 @@ class LibraryContent(
             null -> emptyList()
         } else emptyList()
         if (end != null) {
-            downloads?.send(if (end is UndoEnd.PutBack) DownloadEvent.Keep(pendingDownloads)
-                else DownloadEvent.Commit(pendingDownloads, downloads.now()))
+            downloads?.let { center ->
+                if (end is UndoEnd.PutBack) {
+                    center.send(DownloadEvent.Keep(pendingDownloads))
+                    if (stoppedDownloads.isNotEmpty()) center.enqueue(stoppedDownloads)
+                } else center.send(DownloadEvent.Commit(pendingDownloads, center.now()))
+            }
             pendingDownloads = emptyList()
+            stoppedDownloads = emptyList()
             kept = null
         }
         pillState.value = pillModel.view().pill
@@ -523,9 +530,20 @@ class LibraryContent(
             val removedCount = if (onlyAvailable) removed.size else count
             updatePill(PillEvent.Removed(++removalNumber, Removal(item, title, removedCount.toUInt()),
                 undoTime(), clock().toULong()), after)
-            pendingDownloads = removed
-            downloads?.send(DownloadEvent.MarkForDeletion(pendingDownloads))
+            markDownloads(removed, after)
         }
+    }
+    private fun markDownloads(guids: List<String>, view: LibraryView) {
+        val center = downloads ?: return
+        val transfers = guids.filter { guid ->
+            val state = center.trackState(guid, true)
+            state == LibraryItemState.Queued || state is LibraryItemState.Downloading
+        }
+        val stopped = transfers.toSet()
+        stoppedDownloads = view.allTracks.filter { it.trackGuid in stopped }
+        pendingDownloads = guids
+        center.send(DownloadEvent.MarkForDeletion(guids))
+        if (transfers.isNotEmpty()) center.send(DownloadEvent.Stop(transfers, center.now()))
     }
     fun downloadTracks(tracks: List<LibraryTrack>) { downloads?.enqueue(tracks) }
     fun add(target: LibraryAddTarget, page: FeedPageView? = null, download: Boolean = false): Boolean =
