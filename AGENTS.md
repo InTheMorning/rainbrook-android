@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `7b5fef91ca4d1f5a8ff75188a8c55628646441aa`.
+  The binding is at musicindex-lib `e5113aa65fd4bf37d330d4a01ce227c2b0f12afa`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -54,8 +54,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   It records paid blocks and daily song identities before payment. The daily limit includes reserved sats during payment.
   After each payment, `SpendingLimitStore` records the spent sats of the lib function `boostSpentSats`.
 
-  A podcast item of the queue gets an auto-boost only with the setting for episodes without songs, before an override
-  applies (Rainbrook ADR 0047 §Where auto-boost applies). The default is off, and no screen changes the setting.
+  `boostOnDemandPermitted` of the binding decides if a queue item can get an auto-boost, before an override applies
+  (Rainbrook ADR 0047 §Where auto-boost applies). An episode with no songs needs the switch **Episodes without songs**
+  of the Auto-boost screen, with the default off. An episode with songs, or with an unknown answer, gets no auto-boost.
+  A stored private episode has no answer until its feed changes. The app has no songs of an episode.
 
   The heart pulses at each send and shows the lib error mark. Boosts shows **Last boost** (Rainbrook ADR 0048 item 27.3).
 

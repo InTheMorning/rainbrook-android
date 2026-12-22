@@ -113,6 +113,8 @@ class BoostSettingsModelTest {
         val model = BoostSettingsModel(settings, limits, FakeOverrides())
         model.setIsEnabled(true); assertTrue(settings.isEnabled)
         model.setStationsAndLiveItems(false); assertFalse(settings.stationsAndLiveItems)
+        model.setEpisodesWithoutSongs(true); assertTrue(settings.episodesWithoutSongs)
+        assertTrue(model.state.value.episodesWithoutSongs)
         model.setOncePerSongEachDay(false); assertFalse(settings.oncePerSongEachDay)
         model.setMusic(false); assertFalse(settings.music)
         model.setChapter(true); assertTrue(settings.chapter)

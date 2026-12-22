@@ -34,6 +34,7 @@ data class BoostSettingsState(
     val senderName: BoostField,
     val minimumPlaySeconds: BoostField,
     val stationsAndLiveItems: Boolean,
+    val episodesWithoutSongs: Boolean,
     val oncePerSongEachDay: Boolean,
     val music: Boolean,
     val chapter: Boolean,
@@ -67,6 +68,7 @@ class BoostSettingsModel(
             senderName = BoostField(settings.senderName),
             minimumPlaySeconds = BoostField(settings.minimumPlaySeconds.toString()),
             stationsAndLiveItems = settings.stationsAndLiveItems,
+            episodesWithoutSongs = settings.episodesWithoutSongs,
             oncePerSongEachDay = settings.oncePerSongEachDay,
             music = settings.music,
             chapter = settings.chapter,
@@ -199,6 +201,8 @@ class BoostSettingsModel(
     }
 
     fun setStationsAndLiveItems(value: Boolean) { settings.stationsAndLiveItems = value; mutable.update { it.copy(stationsAndLiveItems = value) } }
+
+    fun setEpisodesWithoutSongs(value: Boolean) { settings.episodesWithoutSongs = value; mutable.update { it.copy(episodesWithoutSongs = value) } }
 
     fun setOncePerSongEachDay(value: Boolean) { settings.oncePerSongEachDay = value; mutable.update { it.copy(oncePerSongEachDay = value) } }
 

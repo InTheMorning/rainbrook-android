@@ -246,6 +246,7 @@
     <string name="boost_limit_help">The daily limit stops auto-boost, not a manual boost.</string>
     <string name="boost_where">Where it applies</string>
     <string name="boost_stations_live">Stations and live items</string>
+    <string name="boost_episodes_without_songs">Episodes without songs</string>
     <string name="boost_live_blocks">Live show blocks</string>
     <string name="boost_songs">Songs</string>
     <string name="boost_chapters">Chapters</string>

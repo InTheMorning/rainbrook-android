@@ -62,7 +62,7 @@ class BoostSettingsStoreTest {
         BoostSettingsStore(prefs).apply {
             isEnabled = true; amountSats = 250; minimumPlaySeconds = 42
             message = "Hello"; senderName = "Listener"
-            stationsAndLiveItems = false; oncePerSongEachDay = false
+            stationsAndLiveItems = false; oncePerSongEachDay = false; episodesWithoutSongs = true
             music = false; chapter = true; podcast = true; other = true
         }
         val stored = BoostSettingsStore(prefs)
@@ -73,6 +73,7 @@ class BoostSettingsStoreTest {
         assertEquals("Listener", stored.senderName)
         assertFalse(stored.stationsAndLiveItems)
         assertFalse(stored.oncePerSongEachDay)
+        assertTrue(stored.episodesWithoutSongs)
         assertFalse(stored.music)
         assertTrue(stored.chapter)
         assertTrue(stored.podcast)

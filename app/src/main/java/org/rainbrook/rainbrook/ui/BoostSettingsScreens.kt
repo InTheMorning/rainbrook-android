@@ -175,6 +175,7 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
         Text(stringResource(R.string.boost_limit_help), style = MaterialTheme.typography.bodySmall)
         BoostHeading(R.string.boost_where)
         BoostSwitch(R.string.boost_stations_live, state.stationsAndLiveItems, connected, model::setStationsAndLiveItems)
+        BoostSwitch(R.string.boost_episodes_without_songs, state.episodesWithoutSongs, connected, model::setEpisodesWithoutSongs)
         Text(stringResource(R.string.boost_live_blocks), style = MaterialTheme.typography.titleSmall)
         val blocksEnabled = connected && state.stationsAndLiveItems
         BoostSwitch(R.string.boost_songs, state.music, blocksEnabled, model::setMusic)

@@ -7,8 +7,8 @@ import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.boostTrackValueUrl
 
 /**
- * musicindex ADR 0149 R-PODSEARCH-5 item 4: the track value URL is in the group of the queue item. The app has no
- * track value read yet. When it gets one, it gives `item.group` as this test does.
+ * musicindex ADR 0149 R-PODSEARCH-5 item 4: the track value URL is in the group of the queue item. The podcast
+ * group also asks for the songs of the episode (Rainbrook ADR 0047 §Where auto-boost applies).
  */
 class BoostTrackValueUrlTest {
     private fun queueItem(group: MediumGroup) =
@@ -16,7 +16,7 @@ class BoostTrackValueUrlTest {
 
     @Test fun podcastQueueItemGivesThePodcastValueUrl() {
         val item = queueItem(MediumGroup.PODCAST)
-        assertEquals("https://api.musicindex.org/podcast/v1/feeds/s/tracks/e?include=payment_routes",
+        assertEquals("https://api.musicindex.org/podcast/v1/feeds/s/tracks/e?include=payment_routes%2Cvalue_time_splits",
             boostTrackValueUrl("https://api.musicindex.org", item.feedGuid, item.trackGuid, item.group))
     }
 

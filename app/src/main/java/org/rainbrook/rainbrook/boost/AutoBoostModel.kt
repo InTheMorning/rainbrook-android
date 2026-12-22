@@ -71,19 +71,24 @@ class AutoBoostModel(
     private val now: () -> Long = { Instant.now().epochSecond },
     private val indexBase: () -> String = ::defaultNode,
 ) {
-    /** The queue item and the value read of a play. The lib object [playValues] keeps the value (ADR 0047). */
-    private class PlayRecord(val item: QueueItem) {
+    /** The value read of a play. The lib object [playValues] keeps the value (ADR 0047). */
+    private class PlayRecord(val source: PlaySource) {
         var read: Job? = null
     }
 
     private val playRecords = mutableMapOf<String, PlayRecord>()
     /** The value of each on-demand play from its start to its boost moment (musicindex api task 061, ADR 0047). */
     private val playValues = BoostPlayValues()
-    /** The queue item and the feed read of each play. They stay after the boost decision, until the play ends. */
-    private class PlayInfoSource(val item: QueueItem) {
+    /**
+     * The queue item, its feed read and its answer on songs. They stay after the boost decision, until the play ends.
+     * [privateTrack] is the Library track at the start of a private play.
+     */
+    private class PlaySource(val item: QueueItem, val privateTrack: LibraryTrack?) {
         var feed: PlayFeed? = null
+        /** The lib gives `null` when the answer does not tell whether an episode has songs. */
+        var hasSongs: Boolean? = privateTrack?.hasSongs
     }
-    private val playInfoSources = mutableMapOf<String, PlayInfoSource>()
+    private val playSources = mutableMapOf<String, PlaySource>()
     private val mutablePlayInfo = MutableStateFlow(PlayInfo.NONE)
     val playInfo = mutablePlayInfo.asStateFlow()
     private var currentPlay: CurrentPlay? = null
@@ -383,18 +388,19 @@ class AutoBoostModel(
     fun startOnDemandPlay(playId: String, item: QueueItem) {
         // The read can always start here, so the start comes first. Only the first start of a play gives true.
         if (!playValues.start(playId)) return
-        val record = PlayRecord(item)
+        // The Library is empty here after the activity ends, so the play keeps the track of its start.
+        val privateTrack = if (isPrivateKey(item.feedGuid)) libraryTrack(item.feedGuid, item.trackGuid) else null
+        val source = PlaySource(item, privateTrack)
+        val record = PlayRecord(source)
         playRecords[playId] = record
-        val info = PlayInfoSource(item)
-        playInfoSources[playId] = info
+        playSources[playId] = source
         if (isPrivateKey(item.feedGuid)) {
-            val track = libraryTrack(item.feedGuid, item.trackGuid)
             val payload = try {
-                track?.let { privateValuePayload(it, playId) }
+                privateTrack?.let { privateValuePayload(it, playId) }
             } catch (_: LibraryBindingException) {
                 null
             }
-            playValues.readLibrary(playId, item.feedGuid, item.title, track?.releaseTitle, payload)
+            playValues.readLibrary(playId, item.feedGuid, item.title, privateTrack?.releaseTitle, payload)
             refresh()
             return
         }
@@ -406,8 +412,10 @@ class AutoBoostModel(
             }
             val feed = async { playFeed(item.feedGuid, item.group) }
             val read = feed.await()
-            info.feed = read
-            playValues.readFeed(playId, item.feedGuid, item.title, read, track.await()?.payload)
+            source.feed = read
+            val value = track.await()
+            source.hasSongs = value?.hasSongs
+            playValues.readFeed(playId, item.feedGuid, item.title, read, value?.payload)
             refresh()
         }
     }
@@ -418,7 +426,7 @@ class AutoBoostModel(
         }
         if (play != null) lastDemandPlayId = play.playId
         currentPlay = play
-        playInfoSources.keys.retainAll { it == play?.playId || it in playRecords }
+        playSources.keys.retainAll { it == play?.playId || it in playRecords }
         refresh()
     }
 
@@ -428,24 +436,22 @@ class AutoBoostModel(
         scope.launch {
             record.read?.join()
             val value = playValues.end(moment.playId)
-            val amount = onDemandAmount(value, record.item)
+            val amount = onDemandAmount(value, record.source)
             val day = limits.today()
             val decision = boostDecideOnDemand(settings.isEnabled, amount, value?.payload, paidBlocks.toList(),
                 spendingLimitRecording(limits.limit(day), reservedSats, day), day, moment,
                 settings.minimumPlaySeconds, if (settings.oncePerSongEachDay) songRecord else null)
             completeAutoBoost(decision, (amount as? AutoBoostAmount.Amount)?.sats ?: settings.amountSats,
-                day, record.item.title, record.item.artist, moment.playId, onDemand = true, feedTitle = value?.releaseName)
+                day, record.source.item.title, record.source.item.artist, moment.playId, onDemand = true, feedTitle = value?.releaseName)
             playRecords.remove(moment.playId)
             refresh()
         }
     }
 
-    /**
-     * The app has no songs of an episode, so each episode is an episode without songs. The setting must permit it
-     * before an override applies (Rainbrook ADR 0047 §Where auto-boost applies and §Overrides item 3).
-     */
-    private fun onDemandAmount(value: BoostPlayValue?, item: QueueItem?): AutoBoostAmount {
-        val permitted = item?.group != MediumGroup.PODCAST || settings.episodesWithoutSongs
+    /** The lib decides on the permission before an override applies (Rainbrook ADR 0047 §Where auto-boost applies). */
+    private fun onDemandAmount(value: BoostPlayValue?, source: PlaySource?): AutoBoostAmount {
+        val permitted = source != null && boostOnDemandPermitted(source.item.feedGuid, source.item.group,
+            source.privateTrack?.medium, source.hasSongs, settings.episodesWithoutSongs)
         return boostOverrideAmount(overrides.read(), permitted, value?.release, null, settings.amountSats)
     }
 
@@ -545,11 +551,11 @@ class AutoBoostModel(
         val thresholdSeconds: Double
         if (play != null) {
             enabled = settings.isEnabled
-            amount = onDemandAmount(value, playInfoSources[play.playId]?.item)
+            amount = onDemandAmount(value, playSources[play.playId])
             hasValue = playValues.hasValue(play.playId)
             playedSeconds = play.playedSeconds
             thresholdSeconds = boostThresholdSeconds(play.durationSeconds, settings.minimumPlaySeconds)
-            mutableManualTarget.value = record?.let { playValues.manualTarget(play.playId, it.item.title, it.item.artist) }
+            mutableManualTarget.value = record?.let { playValues.manualTarget(play.playId, it.source.item.title, it.source.item.artist) }
         } else {
             enabled = running != null && settings.isEnabled
             amount = running?.let { amount(it.track, it.inScope) } ?: AutoBoostAmount.NotPermitted
@@ -584,7 +590,7 @@ class AutoBoostModel(
     private fun playInfo(play: CurrentPlay?): PlayInfo {
         val links = supportLinks(play != null, currentTrack, currentValueEnded)
         if (play != null) {
-            val source = playInfoSources[play.playId] ?: return PlayInfo.NONE
+            val source = playSources[play.playId] ?: return PlayInfo.NONE
             return PlayInfo(trackSongSelect(source.item, source.item.title, null), source.item.feedGuid, source.feed,
                 links)
         }

@@ -272,12 +272,14 @@ class AutoBoostModelTest {
     private fun moment(play: CurrentPlay = play()) =
         PlayMoment(play.playId, play.itemId, play.playedSeconds, play.durationSeconds)
 
-    private fun trackValue(playId: String, payable: Boolean = true, title: String = "Queue track"): BoostTrackValue {
+    private fun trackValue(playId: String, payable: Boolean = true, title: String = "Queue track",
+        splits: String? = null): BoostTrackValue {
+        val songs = splits?.let { ""","value_time_splits":$it""" }.orEmpty()
         val route = if (payable) {
             """{"route_type":"node","address":"${"02" + "11".repeat(32)}","recipient_name":"Artist","split":100}"""
         } else ""
         return requireNotNull(boostReadTrackValue(
-            """{"data":{"title":"$title","feed_guid":"F","track_guid":"T","payment_routes":[$route]}}""".toByteArray(),
+            """{"data":{"title":"$title","feed_guid":"F","track_guid":"T","payment_routes":[$route]$songs}}""".toByteArray(),
             playId,
         ))
     }
@@ -450,7 +452,7 @@ class AutoBoostModelTest {
         model.startOnDemandPlay("music", queueTrack())
         testScheduler.runCurrent()
         assertEquals(listOf(
-            "${defaultNode()}/podcast/v1/feeds/F/tracks/T?include=payment_routes" to "podcast",
+            "${defaultNode()}/podcast/v1/feeds/F/tracks/T?include=payment_routes%2Cvalue_time_splits" to "podcast",
             "${defaultNode()}/v1/feeds/F/tracks/T?include=payment_routes" to "music",
         ), valueReads)
         val include = "?include=tracks%2Cremote_items%2Cpublisher%2Csource_links%2Csource_ids"
@@ -535,9 +537,9 @@ class AutoBoostModelTest {
     @Test fun anEpisodeWithoutSongsPaysOnlyWhenTheSettingPermitsIt() = runTest {
         overrides.write(listOf(BoostOverride(boostOnDemandTarget("F"), "Release", BoostOverrideChoice.Amount(321))))
         var calls = 0
-        fun end(group: MediumGroup, id: String): AutoBoostModel {
+        fun end(group: MediumGroup, id: String, splits: String? = "[]"): AutoBoostModel {
             val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
-                readTrackValue = { _, play -> trackValue(play) }, fetchPlayFeed = { feedAnswer() },
+                readTrackValue = { _, play -> trackValue(play, splits = splits) }, fetchPlayFeed = { feedAnswer() },
                 walletText = { "wallet" }, pay = { _, _ -> calls++; emptyList() })
             val item = queueTrack(group)
             model.startOnDemandPlay(id, item)
@@ -556,6 +558,51 @@ class AutoBoostModelTest {
         settings.episodesWithoutSongs = true
         end(MediumGroup.PODCAST, "on")
         assertEquals(2, calls)
+        // An episode with songs, or with no answer on songs, gets no auto-boost.
+        val song = """[{"start_time":1,"duration":2,"remote_feed_guid":"R","remote_item_guid":"I"}]"""
+        listOf("songs" to song, "unknown" to null).forEach { (id, splits) ->
+            assertEquals(BoostDecision.Skip(BoostSkipReason.OutOfScope),
+                end(MediumGroup.PODCAST, id, splits).newestDecision)
+        }
+        assertEquals(2, calls)
+    }
+
+    @Test fun aPrivateItemPaysOnlyWithAMusicMedium() = runTest {
+        val bytes = File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes()
+        val saved = LibraryModel().use { library ->
+            library.update(LibraryEvent.Load(bytes, null))
+            library.view().allTracks.single()
+        }
+        settings.oncePerSongEachDay = false
+        var calls = 0
+        fun end(id: String, stored: LibraryTrack?): AutoBoostModel {
+            var library = stored
+            val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+                libraryTrack = { _, _ -> library }, walletText = { "wallet" }, pay = { _, _ -> calls++; emptyList() })
+            val item = queueTrack(MediumGroup.MUSIC).copy(feedGuid = saved.feedGuid, trackGuid = saved.trackGuid)
+            model.startOnDemandPlay(id, item)
+            model.currentPlay(play(item, id))
+            // The activity can end during the play, and the Library is then empty.
+            library = null
+            model.onDemandMoment(moment(play(item, id, seconds = 8.0)))
+            testScheduler.runCurrent()
+            return model
+        }
+        listOf("podcast", null).forEach { medium ->
+            val skipped = end("skip-$medium", saved.copy(medium = medium))
+            assertEquals(BoostDecision.Skip(BoostSkipReason.OutOfScope), skipped.newestDecision)
+        }
+        assertEquals(BoostDecision.Skip(BoostSkipReason.OutOfScope), end("absent", null).newestDecision)
+        assertEquals(0, calls)
+        end("music", saved.copy(medium = "music"))
+        end("musicL", saved.copy(medium = "musicL"))
+        assertEquals(2, calls)
+        settings.episodesWithoutSongs = true
+        end("on", saved.copy(medium = "podcast", hasSongs = false))
+        assertEquals(3, calls)
+        end("songs", saved.copy(medium = "podcast", hasSongs = true))
+        end("unknown", saved.copy(medium = "podcast", hasSongs = null))
+        assertEquals(3, calls)
     }
 
     @Test fun shortQueuePlayShowsTheSkipLine() = runTest {
