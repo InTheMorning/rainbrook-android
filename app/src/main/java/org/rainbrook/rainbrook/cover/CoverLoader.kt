@@ -16,6 +16,11 @@ import coil3.request.*
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -32,6 +37,31 @@ object CoverLoader {
         shared ?: createCoverLoader(application, imageCache = {
             (application as? RainbrookApplication)?.node?.services?.value?.imageCache
         }).also { shared = it }
+    }
+}
+
+internal enum class ArtworkLoad { Pending, Missing, Image }
+
+internal suspend fun retryPlaybackArtwork(
+    loads: Flow<ArtworkLoad>,
+    networkReturns: StateFlow<Long>,
+    restart: () -> Unit,
+) {
+    val intervals = listOf(2_000L, 5_000L, 10_000L, 30_000L)
+    var attempt = 0
+    var lastReturn = networkReturns.value
+    loads.combine(networkReturns, ::Pair).collectLatest { (load, networkReturn) ->
+        val networkReturned = networkReturn != lastReturn
+        lastReturn = networkReturn
+        if (networkReturned) {
+            attempt = 0
+            if (load != ArtworkLoad.Image) restart()
+        } else if (load == ArtworkLoad.Missing) {
+            val interval = intervals.getOrNull(attempt) ?: return@collectLatest
+            delay(interval)
+            attempt++
+            restart()
+        }
     }
 }
 

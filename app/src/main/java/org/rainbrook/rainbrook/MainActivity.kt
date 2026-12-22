@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
     private var state: PlaybackState by mutableStateOf(PlaybackState.Stopped)
     private var source by mutableStateOf(TransportSource.ICECAST_STATION)
     private var duration by mutableStateOf<Double?>(null)
-    private var screen by mutableStateOf(playerScreen(PlayerScreenInput(state, true, false, source, null, null, null)))
+    private var screen by mutableStateOf(screenFor(null))
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -49,6 +49,12 @@ class MainActivity : ComponentActivity() {
     private var playerRequest by mutableStateOf(false)
 
     companion object { const val OPEN_PLAYER = "org.rainbrook.rainbrook.OPEN_PLAYER" }
+
+    private val controllerListener = object : MediaController.Listener {
+        override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+            if (controller === this@MainActivity.controller) update(controller, extras)
+        }
+    }
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -110,13 +116,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
-        val future = MediaController.Builder(this, token).buildAsync()
+        val future = MediaController.Builder(this, token).setListener(controllerListener).buildAsync()
         controllerFuture = future
         future.addListener({
             if (future.isCancelled) return@addListener
             val connected = runCatching { future.get() }.getOrElse {
                 state = PlaybackState.Failed(it.message.orEmpty())
-                screen = playerScreen(PlayerScreenInput(state, true, false, source, null, null, duration))
+                screen = screenFor(null)
                 return@addListener
             }
             controller = connected
@@ -152,25 +158,29 @@ class MainActivity : ComponentActivity() {
         PlaybackCenter.waitsForLive = false
     }
 
-    private fun update(player: Player) {
+    private fun update(player: Player, extras: Bundle? = controller?.sessionExtras) {
         showStoredLive(player)
         mediaId = player.currentMediaItem?.mediaId
         sourceLoaded = player.currentMediaItem != null
         stationSource = !sourceLoaded || isStationItem(player.currentMediaItem)
         player.currentMediaItem?.mediaMetadata?.extras?.getString(STATION_NAME)?.let { station = it }
-        state = playbackState(player, controller?.sessionExtras)
+        state = playbackState(player, extras)
         source = transportSource(player)
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
             ?: PlaybackCenter.queue.value.current?.takeIf { source == TransportSource.TRACK }?.durationSeconds
-        val window = hlsWindow(player, controller?.sessionExtras?.getDouble(PlaybackService.TARGET_DURATION) ?: 0.0)
-        try {
-            screen = playerScreen(PlayerScreenInput(state, true, false, source, window,
-                player.currentPosition / 1000.0, duration))
-        } finally { window?.close() }
+        screen = screenFor(player, extras)
         val metadata = player.mediaMetadata
         track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_SHOWN_TRACK) == true) {
             metadata.shownTrack()
         } else null
+    }
+
+    private fun screenFor(player: Player?, extras: Bundle? = null): PlayerScreenView {
+        val window = player?.let { hlsWindow(it, extras?.getDouble(PlaybackService.TARGET_DURATION) ?: 0.0) }
+        return try {
+            playerScreen(PlayerScreenInput(state, true, extras?.getBoolean(PlaybackService.WAITING_FOR_NETWORK) == true,
+                source, window, player?.currentPosition?.div(1000.0), duration))
+        } finally { window?.close() }
     }
 
     private fun onMainAction() {

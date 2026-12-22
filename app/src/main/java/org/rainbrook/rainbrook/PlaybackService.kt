@@ -10,6 +10,8 @@ import android.media.MediaPlayer
 import android.net.Network
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import org.rainbrook.rainbrook.boost.*
 import android.os.SystemClock
@@ -68,6 +70,9 @@ class PlaybackService : MediaSessionService() {
     companion object {
         /** The extras key that tells the screen that the metadata holds the lines of a track. */
         const val EXTRA_SHOWN_TRACK = "org.rainbrook.rainbrook.SHOWN_TRACK"
+        internal const val WAITING_FOR_NETWORK = "org.rainbrook.rainbrook.WAITING_FOR_NETWORK"
+        private val networkReturns = MutableStateFlow(0L)
+        internal val artworkNetworkReturns = networkReturns.asStateFlow()
         const val TARGET_DURATION = "org.rainbrook.rainbrook.TARGET_DURATION"
         const val LIMIT_RELEASED = "org.rainbrook.rainbrook.LIMIT_RELEASED"
         const val LIMIT_MESSAGE = "org.rainbrook.rainbrook.LIMIT_MESSAGE"
@@ -89,10 +94,17 @@ class PlaybackService : MediaSessionService() {
     @Volatile private var networkPathSatisfied = false
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            networkPathSatisfied = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            updateNetworkPath(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
         }
-        override fun onLost(network: Network) { networkPathSatisfied = false }
+        override fun onLost(network: Network) { updateNetworkPath(false) }
     }
+    private fun updateNetworkPath(satisfied: Boolean) {
+        if (networkPathSatisfied == satisfied) return
+        networkPathSatisfied = satisfied
+        if (satisfied) networkReturns.value += 1
+        if (dropping) publishSessionExtras()
+    }
+
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == QueueSettingsStore.CHIME_KEY) handler.post { updateChime() }
     }
@@ -104,6 +116,11 @@ class PlaybackService : MediaSessionService() {
     private var released = false
     private var limitMessage: String? = null
     private var dropping = false
+        set(value) {
+            if (field == value) return
+            field = value
+            publishSessionExtras()
+        }
     private var loadedQueueId: String? = null
     private var changingItem = false
     private var uncheckedResume: Pair<String, Long>? = null
@@ -358,7 +375,10 @@ class PlaybackService : MediaSessionService() {
         queueSettings = QueueSettingsStore(this)
         preferences = getSharedPreferences("rainbrook", MODE_PRIVATE)
         preferences.registerOnSharedPreferenceChangeListener(settingsListener)
-        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        networkPathSatisfied = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        connectivity.registerDefaultNetworkCallback(networkCallback, handler)
         driver = LimitsDriver(
             now = { SystemClock.elapsedRealtime() / 1000.0 },
             post = { task, delay -> handler.postDelayed(task, delay) },
@@ -501,6 +521,7 @@ class PlaybackService : MediaSessionService() {
     private fun publishSessionExtras() {
         session?.setSessionExtras(Bundle().apply {
             putDouble(TARGET_DURATION, targetDuration())
+            putBoolean(WAITING_FOR_NETWORK, waitingForNetwork(dropping, networkPathSatisfied))
             putBoolean(LIMIT_RELEASED, released)
             limitMessage?.let { putString(LIMIT_MESSAGE, it) }
             loadError?.let { putString(LOAD_ERROR, it) }
@@ -1179,6 +1200,8 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 }
+
+internal fun waitingForNetwork(dropping: Boolean, pathSatisfied: Boolean): Boolean = dropping && !pathSatisfied
 
 internal fun recoverLivePosition(player: Player, errorCode: Int, played: Boolean, positionLost: () -> Unit): Boolean {
     if (!played || errorCode != PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) return false

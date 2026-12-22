@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,6 +42,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.PlaybackService
+import kotlinx.coroutines.flow.map
 
 internal val TrackArtworkAnimated = SemanticsPropertyKey<Boolean>("TrackArtworkAnimated")
 
@@ -119,6 +122,18 @@ fun TrackArtwork(
                 }
             },
         )
+        if (use == CoverUse.Playback) {
+            LaunchedEffect(painter, cover) {
+                val loads = painter.state.map {
+                    when (it) {
+                        is AsyncImagePainter.State.Error -> ArtworkLoad.Missing
+                        is AsyncImagePainter.State.Success -> ArtworkLoad.Image
+                        else -> ArtworkLoad.Pending
+                    }
+                }
+                retryPlaybackArtwork(loads, PlaybackService.artworkNetworkReturns, painter::restart)
+            }
+        }
         SideEffect {
             if (!canAnimate) animation?.stop()
         }
