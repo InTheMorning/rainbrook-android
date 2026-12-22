@@ -28,7 +28,7 @@ internal fun retryableHistoryEntry() = BoostHistoryEntry(
 )
 
 private class FakeHistory(var entries: List<BoostHistoryEntry> = emptyList()) : BoostHistoryStorage {
-    override fun read() = entries
+    override suspend fun read() = entries
     override fun write(entries: List<BoostHistoryEntry>) {
         this.entries = entries
     }

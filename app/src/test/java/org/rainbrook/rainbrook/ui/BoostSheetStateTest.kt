@@ -50,6 +50,26 @@ class BoostSheetStateTest {
         assertEquals(1, sends)
     }
 
+    @Test fun settingsReturnsToTheSameDraft() {
+        val model = ManualBoostSheetModel()
+        val original = target()
+        val payTarget = target("Pinned song")
+        model.open(original, "321", emptyList(), payTarget)
+        val draft = checkNotNull(model.state)
+        draft.amountText = "450"
+        draft.editMessage("Thank you")
+        model.openSettings()
+        assertTrue(model.settingsOpen)
+        model.closeSettings()
+        assertFalse(model.settingsOpen)
+        val restored = checkNotNull(model.state)
+        assertSame(draft, restored)
+        assertEquals("450", restored.amountText)
+        assertEquals("Thank you", restored.message)
+        assertEquals(original, restored.target)
+        assertEquals(payTarget, restored.payTarget)
+    }
+
     @Test fun openedTargetStaysAfterCurrentTargetChanges() {
         var current = target()
         val opened = current

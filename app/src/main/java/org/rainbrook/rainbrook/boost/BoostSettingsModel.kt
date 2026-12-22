@@ -143,6 +143,8 @@ class BoostSettingsModel(
             customLimit = stored.customLimit, spentSats = stored.spentSats) }
     }
 
+    suspend fun observeSpent() { limits.changes().collect { refreshSpent() } }
+
     fun refreshSpent() {
         val today = limits.today()
         // The binding keeps the stored day. Its recording rule resets the total for a different day.

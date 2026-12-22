@@ -1,15 +1,20 @@
 package org.rainbrook.rainbrook.boost
 
 import android.content.Context
+import android.content.Intent
+import android.os.Looper
 import androidx.core.content.edit
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.*
 
@@ -131,6 +136,34 @@ class BoostSettingsStoreTest {
         limits.setDailyLimit(DailyLimit.NoLimit)
         assertFalse(prefs.contains("rainbrook.spentSats"))
         assertFalse(prefs.contains("rainbrook.spentDay"))
+    }
+
+    @Test fun theOpenSettingsModelGetsPaymentsAndTheLocalDayChange() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = preferences()
+        val zone = ZoneId.of("America/Montreal")
+        var time = Instant.parse("2026-12-12T04:59:59Z")
+        val clock = object : Clock() {
+            override fun instant() = time
+            override fun getZone() = zone
+            override fun withZone(zone: ZoneId) = fixed(time, zone)
+        }
+        val model = BoostSettingsModel(BoostSettingsStore(prefs), SpendingLimitStore(prefs, clock, context),
+            BoostOverrideStore(prefs))
+        val observation = launch { model.observeSpent() }
+        testScheduler.runCurrent()
+        assertEquals(0L, model.state.value.spentSats)
+
+        SpendingLimitStore(prefs, clock).record(125)
+        testScheduler.runCurrent()
+        assertEquals(125L, model.state.value.spentSats)
+
+        time = time.plusSeconds(1)
+        context.sendBroadcast(Intent(Intent.ACTION_DATE_CHANGED))
+        shadowOf(Looper.getMainLooper()).idle()
+        testScheduler.runCurrent()
+        assertEquals(0L, model.state.value.spentSats)
+        observation.cancel()
     }
 
     @Test fun recordAddsSpentSatsAndANewDayStartsAgain() {

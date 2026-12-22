@@ -5,10 +5,12 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -16,9 +18,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -37,6 +42,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.ui.loadingLabel
+import org.rainbrook.rainbrook.ui.politeLiveRegion
 
 internal fun decodeQrLuminance(
     bytes: ByteArray,
@@ -69,14 +76,11 @@ fun QrScanner(
     val currentOnText by rememberUpdatedState(onText)
     val currentOnFailure by rememberUpdatedState(onCameraFailure)
     val previewView = remember(context) { PreviewView(context) }
+    var cameraReady by remember(lifecycleOwner, previewView) { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                TextButton(onClick = onCancel) { Text(stringResource(android.R.string.cancel)) }
-                Text(error ?: stringResource(R.string.wallet_scan_help), Modifier.padding(16.dp),
-                    color = if (error == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
-                AndroidView(factory = { previewView }, modifier = Modifier.fillMaxWidth().weight(1f))
-            }
+        QrScannerContent(error, !cameraReady || checking, onCancel) {
+            AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
         }
     }
     DisposableEffect(lifecycleOwner, previewView) {
@@ -100,8 +104,12 @@ fun QrScanner(
                     if (text != null && pending.compareAndSet(false, true)) {
                         scope.launch {
                             try {
-                                if (active.get()) accepted.set(currentOnText(text))
+                                if (active.get()) {
+                                    checking = true
+                                    accepted.set(currentOnText(text))
+                                }
                             } finally {
+                                checking = false
                                 pending.set(false)
                             }
                         }
@@ -122,6 +130,7 @@ fun QrScanner(
                         CameraSelector.DEFAULT_FRONT_CAMERA
                     }
                     cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+                    cameraReady = true
                 } catch (_: Exception) {
                     currentOnFailure()
                 }
@@ -132,6 +141,26 @@ fun QrScanner(
             analysis.clearAnalyzer()
             provider?.unbind(preview, analysis)
             executor.shutdown()
+        }
+    }
+}
+
+@Composable
+internal fun QrScannerContent(
+    error: String?,
+    loading: Boolean,
+    onCancel: () -> Unit,
+    preview: @Composable () -> Unit = {},
+) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TextButton(onClick = onCancel) { Text(stringResource(android.R.string.cancel)) }
+            Text(error ?: stringResource(R.string.wallet_scan_help), Modifier.padding(16.dp).politeLiveRegion(),
+                color = if (error == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                preview()
+                if (loading) CircularProgressIndicator(Modifier.loadingLabel())
+            }
         }
     }
 }

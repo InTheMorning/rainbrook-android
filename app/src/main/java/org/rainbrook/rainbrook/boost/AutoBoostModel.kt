@@ -64,7 +64,7 @@ class AutoBoostModel(
     private val readTrackValue: suspend (url: String, playId: String) -> BoostTrackValue? = { _, _ -> null },
     private val libraryTrack: (feedGuid: String, trackGuid: String) -> LibraryTrack? = { _, _ -> null },
     history: BoostHistoryStorage = object : BoostHistoryStorage {
-        override fun read(): List<BoostHistoryEntry> = emptyList()
+        override suspend fun read(): List<BoostHistoryEntry> = emptyList()
         override fun write(entries: List<BoostHistoryEntry>) = Unit
     },
     private val retryDelaysMs: List<Long> = listOf(60_000, 600_000),
@@ -124,10 +124,22 @@ class AutoBoostModel(
     private val mutableManualTarget = MutableStateFlow<ManualBoostTarget?>(null)
     val manualTarget = mutableManualTarget.asStateFlow()
     private val historyStore = history
-    private val mutableHistory = MutableStateFlow(historyStore.read())
+    private val mutableHistory = MutableStateFlow(emptyList<BoostHistoryEntry>())
+    private var historyLoaded = false
     val history = mutableHistory.asStateFlow()
     private val mutableRetrying = MutableStateFlow(emptySet<String>())
     val retrying = mutableRetrying.asStateFlow()
+
+    init {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val stored = historyStore.read()
+            val session = mutableHistory.value
+            val merged = boostHistoryMerge(session, stored)
+            historyLoaded = true
+            mutableHistory.value = merged
+            if (session.isNotEmpty()) historyStore.write(merged)
+        }
+    }
 
     fun manualPreview(target: ManualBoostTarget?, amountSats: Long): ManualBoostPreview =
         when (val decision = boostDecideManual(amountSats, target, pairing)) {
@@ -227,7 +239,7 @@ class AutoBoostModel(
 
     private fun saveHistory(entries: List<BoostHistoryEntry>) {
         mutableHistory.value = entries
-        historyStore.write(entries)
+        if (historyLoaded) historyStore.write(entries)
     }
 
     suspend fun retry(entryId: String) {

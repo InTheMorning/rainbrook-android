@@ -415,11 +415,12 @@ fun AppFrame(
     CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent,
         LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid }) {
         NavDisplay(entries = outerEntries, onBack = onBack)
-        manualSheet.state?.let { sheet ->
+        if (manualSheet.settingsOpen) {
+            AutoBoostSettingsSheet(boosts, walletState.summary != null, manualSheet::closeSettings)
+        } else manualSheet.state?.let { sheet ->
             BoostSheet(sheet, PlaybackCenter.autoBoost, boosts, { manualSheet.close() }, {
-                manualSheet.close()
                 boosts.openAutoBoost()
-                nav = nav.closePlayer().copy(selected = Destination.Settings).push(Page.AutoBoost)
+                manualSheet.openSettings()
             }, { manualSheet.send(PlaybackCenter.autoBoost) })
         }
         BoostOverrideSheet(boosts)

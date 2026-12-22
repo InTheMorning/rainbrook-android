@@ -16,7 +16,13 @@ import androidx.compose.ui.semantics.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.boost.BoostSettingsModel
+import org.rainbrook.rainbrook.boost.FakeLimit
+import org.rainbrook.rainbrook.boost.FakeOverrides
+import org.rainbrook.rainbrook.boost.FakeSettings
+import org.rainbrook.rainbrook.boost.ManualBoostOutcome
 import org.rainbrook.rainbrook.boost.retryableHistoryEntry
+import org.rainbrook.rainbrook.wallet.QrScannerContent
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -96,6 +102,43 @@ class ManualBoostSemanticsTest {
                 val history = requireNotNull(nodes().withText("Boost history"))
                 assertEquals(!wallet, history.config.contains(SemanticsProperties.Disabled))
             }
+        }
+    }
+
+    @Test fun boostSheetAnnouncesItsErrorAndResultAndLabelsItsProgress() = runBlocking {
+        val target = ManualBoostTarget.Station(RelayTrackDisplay("Artist", "Song",
+            null, null, null, null, null, emptyList(), null))
+        val state = BoostSheetState(target, "0")
+        val settings = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
+        val preview = boostManualPreview(0, emptyList())
+        val result = CompletableDeferred<ManualBoostOutcome>()
+        withContent({ BoostSheetContent(state, settings, {}, {}, {}, preview, "Auto-boost on") },
+            useUnmergedTree = true) { nodes ->
+            assertEquals(LiveRegionMode.Polite,
+                nodes().withText(boostAmountRangeText())?.config?.getOrNull(SemanticsProperties.LiveRegion))
+            assertEquals(LiveRegionMode.Polite,
+                nodes().withText("Auto-boost on")?.config?.getOrNull(SemanticsProperties.LiveRegion))
+            state.amountText = "100"
+            val sending = launch(start = CoroutineStart.UNDISPATCHED) { state.send { _, _, _ -> result.await() } }
+            assertTrue(nodes().any {
+                it.config.contains(SemanticsProperties.ProgressBarRangeInfo) &&
+                    it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Loading")
+            })
+            result.complete(ManualBoostOutcome("Paid", null))
+            runBlocking { sending.join() }
+            assertEquals(LiveRegionMode.Polite,
+                nodes().withText("Paid")?.config?.getOrNull(SemanticsProperties.LiveRegion))
+        }
+    }
+
+    @Test fun scannerAnnouncesItsErrorAndLabelsItsProgress() {
+        withContent({ QrScannerContent("The code is not valid.", true, {}) }, useUnmergedTree = true) { nodes ->
+            assertEquals(LiveRegionMode.Polite,
+                nodes().withText("The code is not valid.")?.config?.getOrNull(SemanticsProperties.LiveRegion))
+            assertTrue(nodes().any {
+                it.config.contains(SemanticsProperties.ProgressBarRangeInfo) &&
+                    it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Loading")
+            })
         }
     }
 

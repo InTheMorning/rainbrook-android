@@ -30,12 +30,16 @@ import uniffi.musicindex_ffi.boostSettingsConstants
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BoostPage(@StringRes title: Int, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun BoostPage(@StringRes title: Int, onBack: () -> Unit, inSheet: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(title = { Text(stringResource(title)) }, navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
+                if (inSheet) {
+                    TextButton(onClick = onBack) { Text(stringResource(R.string.done)) }
+                } else {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
+                    }
                 }
             })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
@@ -132,8 +136,9 @@ fun BoostsScreen(
 }
 
 @Composable
-fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Unit) {
+fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () -> Unit, inSheet: Boolean = false) {
     val state by model.state.collectAsState()
+    LaunchedEffect(model) { model.observeSpent() }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(model, lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -143,7 +148,7 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
         model.refreshSpent()
         onDispose { lifecycle.removeObserver(observer) }
     }
-    BoostPage(R.string.auto_boost, onBack) {
+    BoostPage(R.string.auto_boost, onBack, inSheet) {
         BoostHeading(R.string.auto_boost)
         BoostSwitch(R.string.auto_boost, state.isEnabled, connected, model::setIsEnabled)
         BoostFieldRow(R.string.boost_minimum_play, state.minimumPlaySeconds, connected, model::editMinimumPlaySeconds, R.string.boost_seconds, onCommit = model::commitMinimumPlaySeconds)
