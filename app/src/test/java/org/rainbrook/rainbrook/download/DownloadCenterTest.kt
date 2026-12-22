@@ -84,6 +84,24 @@ class DownloadCenterTest {
         assertTrue(tasks.jobs.isEmpty())
         assertEquals(LibraryItemState.Failed, center.trackState("t", true))
     }
+    @Test fun downloadStartsAtTheFirstPlayableType() = runTest {
+        val tasks = Tasks()
+        val center = DownloadCenter(DownloadFiles(temporary.root), tasks, backgroundScope) { 0 }
+        center.start()
+        runCurrent()
+        val unsupported = "https://example.com/a.unsupported"
+        val playable = "https://example.com/b.mp3"
+        val alternate = "https://example.com/c.mp3"
+        val candidates = listOf(
+            MediaCandidate(MediaCandidateKind.DEFAULT_ALTERNATE, "audio/x-unknown", listOf(unsupported)),
+            MediaCandidate(MediaCandidateKind.ENCLOSURE, "audio/mpeg", listOf(playable, alternate)),
+        )
+        center.send(DownloadEvent.Enqueue(listOf(DownloadJob("f", "t", unsupported, candidates, 0u)), 0u))
+        assertEquals(playable, tasks.jobs.values.single().audioUrl)
+        center.send(DownloadEvent.Completed("t", tasks.jobs.keys.single(), DownloadOutcome.Failed(404u, null), 0u))
+        assertEquals(alternate, tasks.jobs.values.last().audioUrl)
+    }
+
     @Test fun failedCompletionCountsTheTryWithoutWorkerRetry() = runTest {
         val tasks = Tasks()
         val center = DownloadCenter(DownloadFiles(temporary.root), tasks, backgroundScope) { 0 }

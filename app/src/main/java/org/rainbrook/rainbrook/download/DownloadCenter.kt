@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.rainbrook.rainbrook.player.ItemSource
 import org.rainbrook.rainbrook.player.streamSource
+import org.rainbrook.rainbrook.player.firstSource
+import org.rainbrook.rainbrook.player.playableCandidates
 import uniffi.musicindex_ffi.*
 
 interface DownloadTasks {
@@ -55,7 +57,13 @@ class DownloadCenter(
     }
     fun now() = clock().toULong()
     fun send(event: DownloadEvent) = synchronized(lock) {
-        run(model.update(event))
+        val input = if (event is DownloadEvent.Enqueue) event.copy(jobs = event.jobs.map { job ->
+            if (job.candidates.isEmpty()) job else {
+                val candidates = playableCandidates(job.candidates)
+                job.copy(audioUrl = firstSource(candidates).orEmpty(), candidates = candidates, source = 0u)
+            }
+        }) else event
+        run(model.update(input))
         mutableRevision.value++
     }
     private fun run(effects: List<DownloadEffect>) {
@@ -64,7 +72,9 @@ class DownloadCenter(
         effects.forEach { effect -> when (effect) {
             is DownloadEffect.StartDownload -> {
                 val valid = runCatching { URI(effect.job.audioUrl).scheme?.lowercase() in listOf("http", "https") }.getOrDefault(false)
-                val task = if (valid) runCatching { tasks.create(effect.job) }.getOrNull() else null
+                val playable = effect.job.candidates.isEmpty() ||
+                    playableCandidates(effect.job.candidates).any { effect.job.audioUrl in it.sources }
+                val task = if (valid && playable) runCatching { tasks.create(effect.job) }.getOrNull() else null
                 val id = task ?: UUID.randomUUID().toString()
                 started += effect.job to id
                 if (task == null) invalid += effect.job to id
