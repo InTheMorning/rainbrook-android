@@ -1,10 +1,14 @@
 # Corrections Task 004: Search, The Refresh And The Settings Pages
 
-Owner: musicindex ADR 0124 R-PRIVATE-2 item 3, musicindex ADR 0128 R-QUERY-24, musicindex ADR 0112 R-QUERY-19 and
-R-QUERY-20, musicindex ADR 0026 and musicindex ADR 0117 R-CORE-1.
+Owner:
 
-Source: a message from the orchestrator session on 2026-12-22, items 9, 13, 19, 20, 23 and 25 of the audit. A second message of
-the same day adds design item 8.
+- musicindex ADR 0124 R-PRIVATE-2 item 3
+- musicindex ADR 0128 R-QUERY-24
+- musicindex ADR 0112 R-QUERY-19 and R-QUERY-20
+- musicindex ADR 0026 and ADR 0117 R-CORE-1
+
+Source: a message from the orchestrator session on 2026-12-22, items 9, 13, 19, 20, 23 and 25 of the audit.
+A second message of the same day adds design item 8.
 
 Status: open.
 
@@ -30,7 +34,9 @@ Status: open.
 
 1. **Search has a retry.** Cause of the defect: after a network error, the scope of the lib list stays in `Failed`
    until it gets `LoadMore` or a new `Open`. `ui/SearchRoot.kt` shows only the text. Show the text with **Try
-   again**. A tap sends `LoadMore` for each shown scope that is in `Failed`. When the network returns while Search
+   again**. A tap sends `LoadMore` for each shown scope that is in `Failed`.
+
+   When the network returns while Search
    shows a failure, the model does the same one time.
 2. **Pull to refresh.** The Library root has pull to refresh, which reads the private feeds again. The lib keeps the
    limit of one hour (musicindex ADR 0124 R-PRIVATE-2 item 3). Use the pull to refresh component of Material 3. Examine
@@ -50,11 +56,12 @@ Status: open.
    the app, but `ui/PageScreen.kt` has it. `docs/tasks/energy-task-002.md:69` says that the station close is not
    built, but `StationsModel.kt` has it. `docs/tasks/wallet-task-008.md:188` says that the spent sats are not
    recorded, but `AutoBoostModel.kt` records them. Correct each text to the present state.
-
 8. **The names after `release:` and `host:`.** The field panel shows release titles after `release:` and hosts after
    `host:`, with the same wait, events and row form as after `artist:` (musicindex ADR 0112 R-QUERY-19 and R-QUERY-20).
+
    Use `ArtistNamesList.releases` and `ArtistNamesList.hosts` of the binding. Open the host list only when
    `NodeOptions.hostList` is true. A release title row states its source in words, as the row of an artist name does.
+
    Also show the release titles of the Library, if the binding gives them. If it does not, report that. Give the
    saved filter to the release list. The binding ignores it for the host list.
 
