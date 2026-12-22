@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -63,14 +62,14 @@ fun NodeSettingsScreen(model: NodeSettingsModel, onBack: () -> Unit) {
     val default = defaultNode()
     val none = stringResource(R.string.node_none)
     Surface(Modifier.fillMaxSize()) {
-        Column {
+        Column(Modifier.fillMaxSize().keyboardPadding()) {
             TopAppBar(title = { Text(stringResource(R.string.node)) }, navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
                 }
             })
             Column(
-                Modifier.imePadding().verticalScroll(scroll).padding(16.dp),
+                Modifier.verticalScroll(scroll).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (result is NodeResult.Cause) {
