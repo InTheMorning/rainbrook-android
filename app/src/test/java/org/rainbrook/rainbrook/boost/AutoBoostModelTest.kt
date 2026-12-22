@@ -921,7 +921,9 @@ class AutoBoostModelTest {
     }
 
     @Test fun repeatedBlockIsRecordedBeforeAnotherDecision() {
-        val model = model()
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store, {},
+            scope = CoroutineScope(Dispatchers.Unconfined), walletText = { "wallet" }, pay = { _, _ -> emptyList() })
+            .also(::playStation)
         model.payload(payload())
         start(model)
         now += 10_000
@@ -1036,6 +1038,49 @@ class AutoBoostModelTest {
         assertTrue(model.mark.value)
         model.icyText("fourth", track("fourth"))
         assertFalse(model.mark.value)
+    }
+
+    /** Rainbrook ADR 0047 §The limits: an auto-boost with no wallet did not start, so it leaves no record. */
+    @Test fun noWalletLeavesNoRecordAndAFailedPaymentKeepsIt() {
+        var wallet: String? = null
+        var calls = 0
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store, {},
+            scope = CoroutineScope(Dispatchers.Unconfined), walletText = { wallet },
+            pay = { _, _ -> calls++; listOf(retryableHistoryPart()) }, retryDelaysMs = emptyList()).also(::playStation)
+        fun play() {
+            model.payload(payload())
+            start(model)
+            now += 10_000
+            complete(model)
+        }
+        play()
+        assertEquals(0, calls)
+        assertFalse(store.read().contains("feed item", limits.today()))
+        wallet = "wallet"
+        play()
+        assertEquals(1, calls)
+        assertTrue(store.read().contains("feed item", limits.today()))
+        play()
+        assertEquals(1, calls)
+    }
+
+    /** Rainbrook ADR 0047 §The limits: two auto-boosts with the same key cannot both start. */
+    @Test fun twoBoostsOfABlockDuringTheWalletReadPayOnce() {
+        val wallet = CompletableDeferred<String?>()
+        var calls = 0
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store, {},
+            scope = CoroutineScope(Dispatchers.Unconfined), walletText = { wallet.await() },
+            pay = { _, _ -> calls++; emptyList() }).also(::playStation)
+        repeat(2) {
+            model.payload(payload())
+            start(model)
+            now += 10_000
+            complete(model)
+            assertTrue(model.newestDecision is BoostDecision.Pay)
+        }
+        wallet.complete("wallet")
+        assertEquals(1, calls)
+        assertEquals(0L, model.reservedSats)
     }
 
     @Test fun socketRestartDropsCandidateAndNewKeyStartsNone() {

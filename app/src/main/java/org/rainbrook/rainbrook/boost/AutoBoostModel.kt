@@ -486,10 +486,7 @@ class AutoBoostModel(
                 if (onDemand && title != null) boostSkipText(decision.reason)?.let { resultLine = "$title. $it" }
             }
             is BoostDecision.Pay -> {
-                paidBlocks.add(decision.payload.blockGuid)
-                dailySongIdentity(decision.payload)?.let { songRecord.insert(it, day); recordStore.write(songRecord) }
                 reservedSats += sats
-                logger("Boost started: $sats sats, ${decision.parts.size} parts")
                 val sender = BoostSender(settings.message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
                 val context = if (onDemand) {
                     context(BoostAction.AUTO, decision.payload, show = null, feedTitle = feedTitle)
@@ -504,7 +501,11 @@ class AutoBoostModel(
                             heartMark.record(true, playId, currentHeartPlayId())
                             logger("Boost not paid: no wallet")
                             null
+                        } else if (!startsRecord(decision.payload, day)) {
+                            logger("Boost skipped: an auto-boost of the same song started before")
+                            null
                         } else {
+                            logger("Boost started: $sats sats, ${decision.parts.size} parts")
                             mutablePulseCount.value += 1
                             val parts = pay(BoostPayer.pay(decision.parts, decision.payload, sats, sender, context), uri)
                             val result = boostResultSummary(parts)
@@ -530,6 +531,20 @@ class AutoBoostModel(
                 }
             }
         }
+    }
+
+    /**
+     * Checks and adds the block and the song in one step, before the first part (Rainbrook ADR 0047 §The limits). The
+     * record stays when a part fails. The wallet read comes first, because an auto-boost with no wallet did not start.
+     * Returns false when a second auto-boost with the same key started during the wallet read.
+     */
+    private fun startsRecord(payload: RelayValuePayload, day: String): Boolean {
+        val song = dailySongIdentity(payload)
+        if (payload.blockGuid in paidBlocks) return false
+        if (settings.oncePerSongEachDay && song != null && songRecord.contains(song, day)) return false
+        paidBlocks.add(payload.blockGuid)
+        song?.let { songRecord.insert(it, day); recordStore.write(songRecord) }
+        return true
     }
 
     private fun skipped(reason: BoostSkipReason) {
