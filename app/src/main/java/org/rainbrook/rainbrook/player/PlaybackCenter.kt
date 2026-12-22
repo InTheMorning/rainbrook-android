@@ -35,7 +35,9 @@ object PlaybackCenter {
         private set
     lateinit var autoBoost: AutoBoostModel
         private set
-    var libraryTracks: () -> List<LibraryTrack> = { emptyList() }
+    private var application: RainbrookApplication? = null
+
+    internal fun libraryTracks(): List<LibraryTrack> = application?.libraryContent?.views?.value?.allTracks.orEmpty()
     private val serial = Executors.newSingleThreadExecutor()
     private val queueState = MutableStateFlow(QueueView(emptyList(), null, null, emptyList(), emptyList(), null, null, 0.0))
     val queue = queueState.asStateFlow()
@@ -51,6 +53,7 @@ object PlaybackCenter {
 
     fun initialize(context: Context) {
         checkMainThread()
+        application = context.applicationContext as? RainbrookApplication
         if (::model.isInitialized) return
         files = AtomicFiles(context.applicationContext.filesDir)
         model = read("queue.json")?.let { PlaybackQueue.read(it) } ?: PlaybackQueue()
@@ -59,7 +62,7 @@ object PlaybackCenter {
         val client = okhttp3.OkHttpClient()
         val payer = BoostPayerRunner(BoostHttp(client)::fetch, org.rainbrook.rainbrook.wallet.NwcSessionDriver(client))
         val wallet = org.rainbrook.rainbrook.wallet.WalletSecretStore(context.applicationContext)
-        val node = (context.applicationContext as? RainbrookApplication)?.node
+        val node = application?.node
         val indexBase = { node?.index ?: defaultNode() }
         autoBoost = AutoBoostModel(AudioClock(), BoostSettingsStore(context), BoostOverrideStore(context),
             SpendingLimitStore(context), DailySongRecordStore(context.applicationContext.filesDir),

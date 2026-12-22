@@ -28,7 +28,6 @@ import org.rainbrook.rainbrook.ui.RainbrookTheme
 
 /** The activity controls the player of [PlaybackService] through a Media3 controller. */
 class MainActivity : ComponentActivity() {
-    private val libraryTracks: () -> List<LibraryTrack> = { (application as RainbrookApplication).libraryContent.views.value.allTracks }
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var state: PlaybackState by mutableStateOf(PlaybackState.Stopped)
@@ -64,7 +63,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PlaybackCenter.initialize(this)
-        PlaybackCenter.libraryTracks = libraryTracks
         StationsModel.initialize(this)
         org.rainbrook.rainbrook.live.LiveModel.initialize(this)
         station = StationsModel.shared.selected?.name.orEmpty()
@@ -94,11 +92,6 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-    }
-
-    override fun onDestroy() {
-        if (PlaybackCenter.libraryTracks === libraryTracks) PlaybackCenter.libraryTracks = { emptyList() }
-        super.onDestroy()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook
 
+import android.os.Looper
+import java.io.File
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 import org.junit.Assert.assertEquals
@@ -8,10 +10,12 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import uniffi.musicindex_ffi.MediumGroup
@@ -21,6 +25,25 @@ import uniffi.musicindex_ffi.QueueItem
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class QueueEndTest {
+    @Test fun libraryTracksStayAvailableAfterTheMainActivityEnds() {
+        val app = RuntimeEnvironment.getApplication() as RainbrookApplication
+        val fixture = File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes()
+        LibraryFiles(app.filesDir).saveLibrary(fixture)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).create()
+        try {
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (app.libraryContent.views.value.allTracks.isEmpty() && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.yield()
+            }
+            assertTrue(app.libraryContent.views.value.allTracks.isNotEmpty())
+            assertEquals(app.libraryContent.views.value.allTracks, PlaybackCenter.libraryTracks())
+        } finally {
+            activity.destroy()
+        }
+        assertEquals(app.libraryContent.views.value.allTracks, PlaybackCenter.libraryTracks())
+    }
+
     @Test fun nextAtQueueEndCuesTheFirstTrackAndPlayStartsIt() {
         PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
         val first = QueueItem(MediumGroup.MUSIC, "first", "feed", "first", "First track",
