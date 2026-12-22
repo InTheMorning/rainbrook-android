@@ -12,6 +12,8 @@ interface BoostSettingsStorage {
     var senderName: String
     var minimumPlaySeconds: Long
     var stationsAndLiveItems: Boolean
+    /** The scope for an episode with no songs (Rainbrook ADR 0047 §Where auto-boost applies). No screen changes it. */
+    val episodesWithoutSongs: Boolean
     var oncePerSongEachDay: Boolean
     var music: Boolean
     var chapter: Boolean
@@ -44,6 +46,8 @@ class BoostSettingsStore(private val preferences: SharedPreferences) : BoostSett
     override var stationsAndLiveItems: Boolean
         get() = preferences.getBoolean(key("stationsAndLiveItems"), constants.defaultStationsAndLiveItems)
         set(value) { preferences.edit { putBoolean(key("stationsAndLiveItems"), value) } }
+    override val episodesWithoutSongs: Boolean
+        get() = preferences.getBoolean(key("episodesWithoutSongs"), constants.defaultEpisodesWithoutSongs)
     override var oncePerSongEachDay: Boolean
         get() = preferences.getBoolean(key("oncePerSongEachDay"), constants.defaultOncePerSongEachDay)
         set(value) { preferences.edit { putBoolean(key("oncePerSongEachDay"), value) } }

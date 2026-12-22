@@ -531,6 +531,33 @@ class AutoBoostModelTest {
         assertNull(model.autoBoostLine.value)
     }
 
+    /** Rainbrook ADR 0047 §Where auto-boost applies and §Overrides item 3: the setting comes before the override. */
+    @Test fun anEpisodeWithoutSongsPaysOnlyWhenTheSettingPermitsIt() = runTest {
+        overrides.write(listOf(BoostOverride(boostOnDemandTarget("F"), "Release", BoostOverrideChoice.Amount(321))))
+        var calls = 0
+        fun end(group: MediumGroup, id: String): AutoBoostModel {
+            val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+                readTrackValue = { _, play -> trackValue(play) }, fetchPlayFeed = { feedAnswer() },
+                walletText = { "wallet" }, pay = { _, _ -> calls++; emptyList() })
+            val item = queueTrack(group)
+            model.startOnDemandPlay(id, item)
+            model.currentPlay(play(item, id))
+            model.onDemandMoment(moment(play(item, id, seconds = 8.0)))
+            testScheduler.runCurrent()
+            return model
+        }
+        assertFalse(settings.episodesWithoutSongs)
+        val skipped = end(MediumGroup.PODCAST, "off")
+        assertEquals(BoostDecision.Skip(BoostSkipReason.OutOfScope), skipped.newestDecision)
+        assertEquals(0, calls)
+        end(MediumGroup.MUSIC, "music")
+        assertEquals(1, calls)
+        settings.oncePerSongEachDay = false
+        settings.episodesWithoutSongs = true
+        end(MediumGroup.PODCAST, "on")
+        assertEquals(2, calls)
+    }
+
     @Test fun shortQueuePlayShowsTheSkipLine() = runTest {
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
             readTrackValue = { _, id -> trackValue(id) }, fetchPlayFeed = { feedAnswer() },

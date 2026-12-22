@@ -36,6 +36,7 @@ class BoostSettingsStoreTest {
         assertEquals("", settings.message)
         assertEquals("", settings.senderName)
         assertEquals(constants.defaultStationsAndLiveItems, settings.stationsAndLiveItems)
+        assertEquals(constants.defaultEpisodesWithoutSongs, settings.episodesWithoutSongs)
         assertEquals(constants.defaultOncePerSongEachDay, settings.oncePerSongEachDay)
         assertEquals(blocks.music, settings.music)
         assertEquals(blocks.chapter, settings.chapter)

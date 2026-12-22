@@ -428,7 +428,7 @@ class AutoBoostModel(
         scope.launch {
             record.read?.join()
             val value = playValues.end(moment.playId)
-            val amount = onDemandAmount(value)
+            val amount = onDemandAmount(value, record.item)
             val day = limits.today()
             val decision = boostDecideOnDemand(settings.isEnabled, amount, value?.payload, paidBlocks.toList(),
                 spendingLimitRecording(limits.limit(day), reservedSats, day), day, moment,
@@ -440,8 +440,14 @@ class AutoBoostModel(
         }
     }
 
-    private fun onDemandAmount(value: BoostPlayValue?): AutoBoostAmount =
-        boostOverrideAmount(overrides.read(), true, value?.release, null, settings.amountSats)
+    /**
+     * The app has no songs of an episode, so each episode is an episode without songs. The setting must permit it
+     * before an override applies (Rainbrook ADR 0047 §Where auto-boost applies and §Overrides item 3).
+     */
+    private fun onDemandAmount(value: BoostPlayValue?, item: QueueItem?): AutoBoostAmount {
+        val permitted = item?.group != MediumGroup.PODCAST || settings.episodesWithoutSongs
+        return boostOverrideAmount(overrides.read(), permitted, value?.release, null, settings.amountSats)
+    }
 
     private fun decide(completed: BoostCompleted, candidateId: String?) {
         // ADR 0047 §The limits: the disabled check comes first, so an override gives no text while auto-boost is off.
@@ -539,7 +545,7 @@ class AutoBoostModel(
         val thresholdSeconds: Double
         if (play != null) {
             enabled = settings.isEnabled
-            amount = onDemandAmount(value)
+            amount = onDemandAmount(value, playInfoSources[play.playId]?.item)
             hasValue = playValues.hasValue(play.playId)
             playedSeconds = play.playedSeconds
             thresholdSeconds = boostThresholdSeconds(play.durationSeconds, settings.minimumPlaySeconds)

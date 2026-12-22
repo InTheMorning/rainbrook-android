@@ -13,6 +13,7 @@ internal class FakeSettings : BoostSettingsStorage {
     override var senderName = ""
     override var minimumPlaySeconds = boostStoredMinimumPlaySeconds(null)
     override var stationsAndLiveItems = boostSettingsConstants().defaultStationsAndLiveItems
+    override var episodesWithoutSongs = boostSettingsConstants().defaultEpisodesWithoutSongs
     override var oncePerSongEachDay = boostSettingsConstants().defaultOncePerSongEachDay
     override var music = RelayBlockSelection().music
     override var chapter = RelayBlockSelection().chapter

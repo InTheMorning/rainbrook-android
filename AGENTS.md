@@ -54,6 +54,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   It records paid blocks and daily song identities before payment. The daily limit includes reserved sats during payment.
   After each payment, `SpendingLimitStore` records the spent sats of the lib function `boostSpentSats`.
 
+  A podcast item of the queue gets an auto-boost only with the setting for episodes without songs, before an override
+  applies (Rainbrook ADR 0047 §Where auto-boost applies). The default is off, and no screen changes the setting.
+
   The heart pulses at each send and shows the lib error mark. Boosts shows **Last boost** (Rainbrook ADR 0048 item 27.3).
 
   Each paid boost adds an entry to the boost history of the lib. `BoostHistoryStore` keeps `boost-history.json` in
