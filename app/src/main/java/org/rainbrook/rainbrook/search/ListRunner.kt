@@ -351,7 +351,7 @@ class StationListBinding(
     override fun clock(nowMs: ULong) = StationEvent.Clock(nowMs)
     override fun paused() = StationEvent.Close
     override fun resumed(nowMs: ULong) = StationEvent.Open(nowMs)
-    override fun isClosed(event: StationEvent) = false
+    override fun isClosed(event: StationEvent) = event == StationEvent.Close
 }
 
 class LiveTabBinding(

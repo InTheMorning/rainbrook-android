@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.ui
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -11,12 +12,16 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +45,9 @@ import org.rainbrook.rainbrook.relay.ShownTrack
 import uniffi.musicindex_ffi.BrowseTab
 import org.rainbrook.rainbrook.search.PodcastSearchCase
 import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.station.MemoryStationValues
+import org.rainbrook.rainbrook.station.StationStore
+import org.rainbrook.rainbrook.station.StationsModel
 import org.rainbrook.rainbrook.wallet.WalletState
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -67,6 +75,73 @@ class TalkBackSemanticsTest {
     private fun List<SemanticsNode>.withText(text: String) = firstOrNull { text in it.texts() }
 
     private fun List<SemanticsNode>.withDescription(text: String) = firstOrNull { text in it.description() }
+
+    @Test fun stationEditorShowsTheErrorBeforeTheFirstField() {
+        val scope = CoroutineScope(Dispatchers.Main.immediate)
+        val store = StationStore(MemoryStationValues())
+        val model = StationsModel(store.load("https://node.example"), store, { _, _, _ ->
+            error("No HTTP request was expected")
+        }, { 0L }, scope, Dispatchers.Main.immediate, Dispatchers.Main.immediate)
+        try {
+            withContent({ StationEditorScreen(null, model) {} }) { nodes ->
+                val fields = nodes().filter { it.config.contains(SemanticsProperties.EditableText) }
+                val setStream = fields[1].config[SemanticsActions.SetText].action!!
+                assertTrue(setStream(AnnotatedString("invalid")))
+                val save = requireNotNull(nodes().withText(string(R.string.save_station)))
+                assertTrue(save.config[SemanticsActions.OnClick].action!!.invoke())
+                val tree = await("station editor error", nodes) {
+                    it.any { node -> node.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite }
+                }
+                val error = tree.first { it.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite }
+                val firstField = tree.first { it.config.contains(SemanticsProperties.EditableText) }
+                assertTrue(tree.indexOf(error) < tree.indexOf(firstField))
+            }
+        } finally {
+            model.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun myStationsReadsAgainAfterSegmentNavigationAndLifecycleChanges() {
+        val owner = Owner()
+        owner.lifecycle.currentState = Lifecycle.State.STARTED
+        val scope = CoroutineScope(Dispatchers.Main.immediate)
+        val store = StationStore(MemoryStationValues())
+        var reads = 0
+        val list = store.load("https://node.example")
+        list.update(StationEvent.AddFeed("station", "feed", MediumGroup.MUSIC, "live", "Station", null))
+        val model = StationsModel(list, store, { _, _, _ ->
+            reads++
+            HttpResult(404, byteArrayOf())
+        }, { 0L }, scope, Dispatchers.Main.immediate, Dispatchers.Main.immediate)
+        val live = mutableStateOf(true)
+        val segment = mutableStateOf(LiveSegment.MY_STATIONS)
+        try {
+            withContent({
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                    if (live.value) StationListWhileVisible(model, segment.value)
+                }
+            }) { nodes ->
+                fun checkReads(expected: Int) = nodes().let { assertEquals(expected, reads) }
+                checkReads(1)
+                segment.value = LiveSegment.MUSIC
+                checkReads(1)
+                segment.value = LiveSegment.MY_STATIONS
+                checkReads(2)
+                live.value = false
+                nodes()
+                live.value = true
+                checkReads(3)
+                owner.lifecycle.currentState = Lifecycle.State.CREATED
+                nodes()
+                owner.lifecycle.currentState = Lifecycle.State.STARTED
+                checkReads(4)
+            }
+        } finally {
+            model.close()
+            scope.cancel()
+        }
+    }
 
     @Test fun undoPillShowsTheButtonWordWithNoEmptyText() {
         var undo: ULong? = null

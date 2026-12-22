@@ -1,6 +1,10 @@
 package org.rainbrook.rainbrook.station
 
 import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
@@ -59,10 +63,11 @@ class StationsModelTest {
         runCurrent()
         assertFalse(superseded)
         assertEquals("typed", played?.id)
-        assertEquals(listOf("https://node.example/podcast/v1/feeds/f"), urls)
+        assertTrue(urls.isEmpty())
         played = null
         model.play("feed", { played = it }, select = true)
         runCurrent()
+        assertEquals(listOf("https://node.example/podcast/v1/feeds/f"), urls)
         assertEquals(listOf("https://stream.example/live"), played?.candidates?.flatMap { it.sources })
         assertNull(played?.trackInfo)
         assertEquals("feed", model.selected?.id)
@@ -121,6 +126,33 @@ class StationsModelTest {
         assertTrue(requests > opened)
         model.close()
         runCurrent()
+    }
+
+    @Test fun leavingTheStationListAbortsAnActiveHttpRequest() = runTest {
+        val events = StandardTestDispatcher(testScheduler)
+        val store = StationStore(MemoryStationValues())
+        val started = CountDownLatch(1)
+        val aborted = CountDownLatch(1)
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { io ->
+            val model = StationsModel(store.load("https://node.example"), store, { _, _, abort ->
+                abort.register { aborted.countDown() }
+                started.countDown()
+                aborted.await(5, TimeUnit.SECONDS)
+                throw IOException("Request stopped")
+            }, { testScheduler.currentTime }, backgroundScope, events, io)
+            try {
+                model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
+                model.open()
+                runCurrent()
+                assertTrue(started.await(5, TimeUnit.SECONDS))
+                model.leave()
+                runCurrent()
+                assertEquals(0L, aborted.count)
+            } finally {
+                model.close()
+                runCurrent()
+            }
+        }
     }
 
     @Test fun leaveKeepsTheReadOfAWaitingPlay() = runTest {

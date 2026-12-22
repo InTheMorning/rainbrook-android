@@ -11,9 +11,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -33,6 +30,11 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
     var trackInfo by rememberSaveable { mutableStateOf(station?.trackInfo.orEmpty()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var errorCount by rememberSaveable { mutableIntStateOf(0) }
+    val fieldsScroll = rememberScrollState()
+    LaunchedEffect(errorCount) {
+        if (error != null) fieldsScroll.scrollTo(0)
+    }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().keyboardPadding()) {
             TopAppBar(title = { Text(stringResource(if (id == null) R.string.add_station else R.string.edit_station)) },
@@ -45,14 +47,18 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
                         saving = true
                         val event = if (id == null) StationEvent.AddTyped(newId, name, stream, alternate, trackInfo)
                             else StationEvent.UpdateTyped(id, name, stream, alternate, trackInfo)
-                        model.send(event, onError = { error = it }) { result ->
+                        model.send(event, onError = {
+                            error = it
+                            errorCount++
+                        }) { result ->
                             saving = false
                             if (result.error == null) onBack()
                         }
                     }) { Text(stringResource(R.string.save_station)) }
                 })
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            Column(Modifier.weight(1f).verticalScroll(fieldsScroll).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                error?.let { Text(it, Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.station_name)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
                 StationUrlField(stream, { stream = it }, R.string.station_stream, R.string.station_stream_example)
@@ -60,8 +66,6 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
                 StationUrlField(alternate, { alternate = it }, R.string.alternate_stream, R.string.station_optional)
                 StationUrlField(trackInfo, { trackInfo = it }, R.string.live_value_address, R.string.station_optional,
                     R.string.live_value_help)
-                error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = MaterialTheme.colorScheme.error) }
             }
         }
     }

@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.*
 import org.rainbrook.rainbrook.station.StationsModel
@@ -46,13 +47,13 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
     val view by live.views.collectAsState()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(model, live) {
-        model.open()
         val content = library.views.value
         live.open(content.followedFeeds)
     }
     DisposableEffect(model, live) {
-        onDispose { live.hide(); model.leave() }
+        onDispose { live.hide() }
     }
+    StationListWhileVisible(model, view.segment)
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.destination_live)
         Tray(view.segments, view.segment, label = { segment ->
@@ -145,6 +146,16 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                 Text(text, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.error)
             } }
+        }
+    }
+}
+
+@Composable
+internal fun StationListWhileVisible(model: StationsModel, segment: LiveSegment) {
+    if (segment == LiveSegment.MY_STATIONS) {
+        LifecycleStartEffect(model) {
+            model.open()
+            onStopOrDispose { model.leave() }
         }
     }
 }
