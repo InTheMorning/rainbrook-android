@@ -5,7 +5,8 @@ Owner: Rainbrook ADR 0058 items 14, 29, 39 and 41, Rainbrook ADR 0022 §The artw
 
 Source: a message from the orchestrator session on 2026-12-22, items 9, 13, 15, 17 and 22 of the audit.
 
-Status: open.
+Status: complete on 2026-12-22, apart from design item 7. The notice for an address that
+does not open has no text yet.
 
 ## Files
 

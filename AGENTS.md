@@ -72,6 +72,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   The heart and the mini player **Boost** button open the station boost sheet with a wallet and a manual target.
   The sheet keeps its target and shows the payment result (Rainbrook ADR 0048 items 2 and 52 to 56).
+  **Auto-boost settings** of the sheet opens a second sheet, and **Done** shows the boost sheet again with its amount,
+  message and target (Rainbrook ADR 0058 item 14).
   With no wallet, the two controls are gray, and a tap opens the wallet screen of Settings. With a wallet and no
   manual target, they are gray and not active (operator choice in `docs/tasks/boost-wallet-task-001.md`).
   A manual boost counts against the daily limit, but the limit does not stop it (Rainbrook ADR 0047 §The limits).
@@ -153,6 +155,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the image cache. `CoverCopyInterceptor` loads the original when the copy fails or does not arrive in 2 seconds.
   `CoverCopies` keeps the wait of one hour after a 404 and of five minutes after three connection errors.
   The player screen shows the copy of 512 pixels, then the original.
+- The player screen and the mini player load an artwork with no image again after 2, 5, 10 and 30 seconds, and at the
+  return of the network (Rainbrook ADR 0022 §The artwork retry).
 - An artist page, a name-only artist page, a Library artist row and tile, and a personal playlist page and row show
   the art of `entityArtwork` of the binding through `EntityArtworkInput`: the own image, a mosaic of four release
   covers, or the placeholder (musicindex ADR 0021 R-ART-3 item 2 and ADR 0040).
@@ -247,7 +251,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   reads `RecentFeedsList` with the artist key. Without the node capability `artist_newest`, it sends no request and
   shows "musicindex is not available".
 - The release page adds and removes releases and tracks through the binding. Curator and artist publisher title
-  pages have the Follow button. Their full page content is not in the app.
+  pages have the Follow button. They show the publisher header and the works of the binding.
 - `PageModels` gives the node options of `SearchModel` to each release and public playlist page. With the
   `track_batch` capability, the page model reads the tracks in groups through a POST request of `ListRunner`
   (musicindex ADR 0125 R-API-1). Without it, the page model sends one GET request for each track.
@@ -268,6 +272,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0013 R-NAV-4).
   `ListRunner` keeps the row at the visible edge of a list. After each event it asks the crate if the list needs a page
   (`needsMore`, `needsEarlier`, Rainbrook ADR 0050 items 18 and 24).
+  After a failed search request, Search shows **Try Again**. It also sends the request again at the return of the
+  network.
 - The model reads the node options before it opens the search list. The empty search shows the browse tabs
   **Releases**, **Artists**, **Tracks**, **Podcasts** and **Backstage** (Rainbrook ADR 0050, musicindex ADR 0158
   R-AGREED-3 item 7). `browseTabs` of the binding gives the sequence and `browseTabTitle` gives each title.
@@ -288,6 +294,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   From a font scale of 1.8, the text of a list row wraps and the duration is below the second line (Rainbrook ADR 0044
   item 51).
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).
+  After `artist:`, `release:` and `host:`, it shows name rows of the index with the source **Music Index**. The host
+  rows need the node capability `host_list` (musicindex ADR 0112 R-QUERY-19 and R-QUERY-20).
 - `SavedFilterStore` keeps the saved filter text (musicindex ADR 0128 R-QUERY-24). `SearchModel` gives it with the
   `filterFields` of the node to the search, recent feeds, artist browse, recent tracks and artist names lists. Search
   shows the note of a `Partial` or `TooManyExclusions` state. The row **Saved filter** of **Settings** opens the page

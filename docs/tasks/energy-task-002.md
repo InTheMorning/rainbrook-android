@@ -66,7 +66,7 @@ Done on 2026-12-16 by gpt-6.1-terra (medium). The main session read the diff and
 - `LiveModel.hide()` sends `LiveTabEvent.Closed`, and the next `open()` sends `LiveTabEvent.Open` again.
 - `LiveRoot` calls `hide()` in `onDispose` of a `DisposableEffect`.
 - The crate does not start a refresh on a closed tab after `AppResumed`. This is from the report of the delegate.
-- `StationEvent` has no closed event. A pending station read can retry while Live is hidden. This stays open.
+- `StationsModel` sends `StationEvent.Close` when Live closes. If a play waits for a feed read, the model closes the list after the read.
 - Criteria 1 to 3: met. The gate passed.
 - N1, measured by the main session on the emulator on 2026-12-16: 0 requests to `api.musicindex.org` in 10 min on
   Library after Live was open, before and after the change. Live showed nothing live, so the tab had nothing to

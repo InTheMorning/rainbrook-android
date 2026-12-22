@@ -10,7 +10,7 @@ Owner:
 Source: a message from the orchestrator session on 2026-12-22, items 9, 13, 19, 20, 23 and 25 of the audit.
 A second message of the same day adds design item 8.
 
-Status: open.
+Status: complete on 2026-12-22.
 
 ## Files
 

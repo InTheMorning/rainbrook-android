@@ -4,7 +4,7 @@ Owner: musicindex ADR 0124, ADR 0153, ADR 0128 and ADR 0082, ADR 0009 R-PRIVATE-
 
 Source: a message from the orchestrator session on 2026-12-22, items 4, 10, 11, 14, 16 and 20 of the audit.
 
-Status: open.
+Status: complete on 2026-12-22.
 
 ## Files
 

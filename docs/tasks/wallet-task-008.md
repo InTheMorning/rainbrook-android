@@ -185,8 +185,7 @@ The app runs the lib payer through HTTPS and NWC. It records blocks and song ide
 The daily limit includes reserved sats during payment. The heart has the pulse, the error mark and the TalkBack result text.
 The Boosts screen shows **Last boost** when the model has result text.
 
-Spent-sats recording stays open, as specified in open point 1. This change adds no history entry or retry.
-`SpendingLimitStore` needs no change until the lib supplies the spent-sats function.
+`AutoBoostModel` uses `boostSpentSats` after each payment. The store records the spent sats when this value is more than 0.
 `AutoBoostHeart` owns the player changes, so `PlayerScreen` needs no change.
 
 ### Mechanical checks
