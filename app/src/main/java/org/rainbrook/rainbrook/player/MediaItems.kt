@@ -5,10 +5,12 @@ package org.rainbrook.rainbrook.player
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import android.os.Bundle
 import uniffi.musicindex_ffi.LiveValueTag
 import uniffi.musicindex_ffi.MediaCandidate
 import uniffi.musicindex_ffi.StationPlay
+import uniffi.musicindex_ffi.StationRow
 import uniffi.musicindex_ffi.RelayEvent
 import uniffi.musicindex_ffi.RelayParseException
 import uniffi.musicindex_ffi.parseRelayEvent
@@ -135,10 +137,54 @@ const val LAUNCH_ITEM = "org.rainbrook.rainbrook.LAUNCH_ITEM"
  * The stored station that the app shows at its start, with no playback (Rainbrook ADR 0034 §Persistence).
  * The play control starts it through the station list, as for a station that the listener selects.
  */
-fun launchStationItem(row: uniffi.musicindex_ffi.StationRow): MediaItem {
+fun launchStationItem(row: StationRow): MediaItem {
     val item = stationMediaItem(StationPlay(row.id, row.candidates, row.liveValues, row.trackInfo), row.name)
     val extras = Bundle(item.mediaMetadata.extras).apply { putBoolean(LAUNCH_ITEM, true) }
     return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }
 
 fun isLaunchItem(item: MediaItem?): Boolean = item?.mediaMetadata?.extras?.getBoolean(LAUNCH_ITEM) == true
+
+internal fun stationKey(item: MediaItem): List<String?> = listOf(item.mediaId,
+    item.requestMetadata.mediaUri?.toString(), item.mediaMetadata.extras?.getString(TRACK_INFO)) +
+    stationLiveValues(item).flatMap { listOf(it.uri, it.protocol) }
+
+internal fun loadedStation(item: MediaItem?, rows: List<StationRow>) =
+    item?.takeIf { isStationItem(it) && !it.mediaId.startsWith("live:") }?.let { station ->
+        rows.find { it.id == station.mediaId }
+    }
+
+internal fun refreshStationItem(item: MediaItem, row: StationRow): MediaItem {
+    val metadata = item.mediaMetadata
+    val old = metadata.extras
+    if (old?.getString(STATION_NAME) == row.name && old.getString(TRACK_INFO) == row.trackInfo &&
+        stationLiveValues(item) == row.liveValues) return item
+
+    val extras = Bundle(old).apply {
+        putString(STATION_NAME, row.name)
+        putString(TRACK_INFO, row.trackInfo)
+        remove(LIVE_VALUE_URIS)
+        remove(LIVE_VALUE_PROTOCOLS)
+        putLiveValues(row.liveValues)
+    }
+    val updated = metadata.buildUpon().setExtras(extras)
+    if (metadata.title == old?.getString(STATION_NAME)) updated.setTitle(row.name)
+    return item.buildUpon().setMediaMetadata(updated.build()).build()
+}
+
+internal fun syncLoadedStation(player: Player, rows: List<StationRow>, removedSelected: Boolean,
+    beforeStop: () -> Unit): MediaItem? {
+    val item = player.currentMediaItem ?: return null
+    val row = loadedStation(item, rows)
+    val removedLoaded = isStationItem(item) && !item.mediaId.startsWith("live:") && row == null
+    if (removedLoaded || removedSelected) {
+        beforeStop()
+        player.pause()
+        player.stop()
+        if (removedLoaded) player.clearMediaItems()
+        return null
+    }
+    val updated = row?.let { refreshStationItem(item, it) }?.takeUnless { it === item } ?: return null
+    player.replaceMediaItem(player.currentMediaItemIndex, updated)
+    return updated
+}

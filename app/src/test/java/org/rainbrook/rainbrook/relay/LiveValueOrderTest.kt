@@ -123,7 +123,7 @@ class LiveValueOrderTest {
         val order = LiveValueOrder(listOf(first, second))
         assertEquals(keep, order.status(RelayStatus.Waiting(1u)))
         assertEquals(keep, order.status(RelayStatus.Waiting(2u)))
-        assertEquals(change(0), order.status(RelayStatus.Waiting(4u)))
+        assertEquals(change(4000), order.status(RelayStatus.Waiting(4u)))
         assertEquals(order.plans[1], order.current())
     }
 

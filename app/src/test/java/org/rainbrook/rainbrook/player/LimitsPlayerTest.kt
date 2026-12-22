@@ -5,11 +5,13 @@ package org.rainbrook.rainbrook.player
 import androidx.media3.common.MediaItem
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.SilenceMediaSource
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.recoverLivePosition
 import org.rainbrook.rainbrook.relayActive
 import org.rainbrook.rainbrook.seekAfterLimitRelease
 import org.robolectric.RobolectricTestRunner
@@ -19,6 +21,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class LimitsPlayerTest {
+    @Test fun aLostLivePositionNotifiesBoostBeforeSeekingAndPreparing() {
+        val engine = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+        val calls = mutableListOf<String>()
+        val player = object : ForwardingPlayer(engine) {
+            override fun seekToDefaultPosition() { calls.add("seek") }
+            override fun prepare() { calls.add("prepare") }
+        }
+        try {
+            assertFalse(recoverLivePosition(player, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, true) {
+                fail()
+            })
+            assertTrue(recoverLivePosition(player, PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW, true) {
+                calls.add("positionLost")
+            })
+            assertEquals(listOf("positionLost", "seek", "prepare"), calls)
+        } finally {
+            engine.release()
+        }
+    }
+
     @Test fun releasedLivePlaySeeksBeforePrepareAndTrackPlayKeepsItsPosition() {
         val engine = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
         val calls = mutableListOf<String>()

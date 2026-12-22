@@ -7,6 +7,8 @@ import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import java.lang.reflect.Proxy
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import java.io.File
@@ -126,6 +128,29 @@ class SourceOrderTest {
             assertTrue(next is SourceAction.Try)
             assertEquals(b, (next as SourceAction.Try).url)
         }
+    }
+
+    @Test fun aFailedCuedSourcePreparesTheAlternateAtTheSamePosition() {
+        val calls = mutableListOf<String>()
+        val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
+            when (method.name) {
+                "getCurrentPosition" -> 120L
+                "setMediaItem" -> {
+                    assertEquals(b, (args!![0] as MediaItem).localConfiguration?.uri.toString())
+                    assertEquals(120L, args[1])
+                    calls.add("setMediaItem")
+                    Unit
+                }
+                "prepare" -> { calls.add("prepare"); Unit }
+                else -> error(method.name)
+            }
+        } as Player
+        SourceOrder("queue:1", listOf(enclosure(a), enclosure(b))).use { order ->
+            val fallback = order.failed(sourceFailure(httpError(404))!!) as SourceAction.Try
+            val item = MediaItem.Builder().setMediaId(order.mediaId).setUri(fallback.url).build()
+            prepareTrialSource(player, item)
+        }
+        assertEquals(listOf("setMediaItem", "prepare"), calls)
     }
 
     @Test fun playerErrorsGiveSourceFailures() {

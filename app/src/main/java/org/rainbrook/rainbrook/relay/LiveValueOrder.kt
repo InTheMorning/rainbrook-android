@@ -29,7 +29,10 @@ class LiveValueOrder(values: List<LiveValueTag>) {
     /** R-LIVEORDER-1 item 4: the status Live is a live connection, and each Waiting is one failure. */
     fun status(status: RelayStatus): Step = when (status) {
         RelayStatus.Live -> { connected(); Step(Next.KEEP) }
-        is RelayStatus.Waiting -> Step(failed())
+        is RelayStatus.Waiting -> {
+            val next = failed()
+            Step(next, if (next == Next.CHANGE) status.seconds.toLong() * 1000L else 0)
+        }
         is RelayStatus.Stopped -> if (liveValueInputForStop(status.value) == LiveValueInput.ENDED) ended() else Step(Next.KEEP)
         RelayStatus.Connecting -> Step(Next.KEEP)
     }

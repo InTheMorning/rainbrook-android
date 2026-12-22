@@ -5,9 +5,11 @@ package org.rainbrook.rainbrook.player
 import androidx.media3.common.FlagSet
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
+import androidx.media3.common.MimeTypes
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import uniffi.musicindex_ffi.PreviousNext
+import uniffi.musicindex_ffi.TransportSource
 import uniffi.musicindex_ffi.transportPreviousNext
 
 class QueuePlayer(
@@ -15,6 +17,8 @@ class QueuePlayer(
     private val next: () -> Unit,
     private val previous: () -> Unit,
     private val beforePlay: () -> Unit = {},
+    private val reloadStation: () -> Boolean = { false },
+    private val cancelStationReload: () -> Unit = {},
 ) : ForwardingPlayer(sourcePlayer) {
     private val listeners = mutableMapOf<Player.Listener, Player.Listener>()
 
@@ -59,8 +63,32 @@ class QueuePlayer(
 
     override fun play() {
         beforePlay()
-        if (playbackState == Player.STATE_IDLE && currentMediaItem != null) prepare()
-        super.play()
+        if (!reloadStation()) {
+            if (playbackState == Player.STATE_IDLE && currentMediaItem != null) prepare()
+            super.play()
+        }
+    }
+
+    override fun pause() {
+        cancelStationReload()
+        val item = currentMediaItem
+        if (isStationItem(item) && transportSource(sourcePlayer) == TransportSource.ICECAST_STATION &&
+            item?.localConfiguration?.mimeType != MimeTypes.APPLICATION_M3U8) {
+            super.pause()
+            super.stop()
+        } else {
+            super.pause()
+        }
+    }
+
+    override fun stop() {
+        cancelStationReload()
+        if (isStationItem(currentMediaItem)) super.pause()
+        super.stop()
+    }
+
+    override fun setPlayWhenReady(playWhenReady: Boolean) {
+        if (playWhenReady) play() else pause()
     }
 
     override fun getAvailableCommands(): Player.Commands {

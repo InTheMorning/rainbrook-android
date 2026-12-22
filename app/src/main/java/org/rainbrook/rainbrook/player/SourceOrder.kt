@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import org.json.JSONArray
@@ -105,4 +106,10 @@ class SourceOrder(val mediaId: String, candidates: List<MediaCandidate>) : AutoC
     fun recoveryEnded(): SourceAction = trial.step(SourceInput.RecoveryEnded)
 
     override fun close() = trial.close()
+}
+
+@OptIn(UnstableApi::class)
+internal fun prepareTrialSource(player: Player, item: MediaItem) {
+    if (isStationItem(item)) player.setMediaItem(item) else player.setMediaItem(item, player.currentPosition)
+    player.prepare()
 }

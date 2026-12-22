@@ -19,6 +19,7 @@ class QueuePlayerTest {
     private class Source {
         var item: MediaItem = MediaItem.Builder().setMediaId("queue:one").build()
         var state = Player.STATE_READY
+        var live = false
         val calls = mutableListOf<String>()
         val listeners = mutableListOf<Player.Listener>()
         val commands: Player.Commands = Player.Commands.Builder().add(Player.COMMAND_PLAY_PAUSE).build()
@@ -29,7 +30,8 @@ class QueuePlayerTest {
                 "stop" -> { calls.add("release"); state = Player.STATE_IDLE; Unit }
                 "prepare" -> { calls.add("prepare"); state = Player.STATE_BUFFERING; Unit }
                 "play" -> { calls.add("play"); Unit }
-                "isCurrentMediaItemLive", "isCurrentMediaItemSeekable" -> false
+                "pause" -> { calls.add("pause"); Unit }
+                "isCurrentMediaItemLive", "isCurrentMediaItemSeekable" -> live
                 "getAvailableCommands" -> commands
                 "addListener" -> { listeners.add(args!![0] as Player.Listener); Unit }
                 "removeListener" -> { listeners.remove(args!![0] as Player.Listener); Unit }
@@ -47,6 +49,29 @@ class QueuePlayerTest {
             QueuePlayer(source.player, {}, {}, driver::time).play()
             assertEquals(listOf("release", "prepare", "play"), source.calls)
         }
+    }
+
+    @Test fun icecastPauseStopsAndPlayPreparesAgain() {
+        val source = Source()
+        source.item = stationMediaItem(
+            uniffi.musicindex_ffi.StationPlay("station", emptyList(), emptyList(), null), "Station")
+        val player = QueuePlayer(source.player, {}, {})
+        player.pause()
+        player.play()
+        player.playWhenReady = false
+        assertEquals(listOf("pause", "release", "prepare", "play", "pause", "release"), source.calls)
+    }
+
+    @Test fun trackAndHlsPauseKeepTheirItemsReady() {
+        val source = Source()
+        val player = QueuePlayer(source.player, {}, {})
+        player.pause()
+        source.item = stationMediaItem(
+            uniffi.musicindex_ffi.StationPlay("station", emptyList(), emptyList(), null), "Station")
+        source.live = true
+        player.playWhenReady = false
+        assertEquals(listOf("pause", "pause"), source.calls)
+        assertEquals(Player.STATE_READY, source.state)
     }
 
     @Test fun bothNextAndPreviousCommandsReachTheQueue() {

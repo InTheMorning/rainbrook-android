@@ -3,6 +3,9 @@
 package org.rainbrook.rainbrook.player
 
 import android.os.Bundle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import java.lang.reflect.Proxy
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,6 +17,55 @@ import uniffi.musicindex_ffi.*
 @Config(sdk = [35])
 class StationMediaItemTest {
     private fun streams(vararg urls: String) = urls.map { MediaCandidate(MediaCandidateKind.ENCLOSURE, null, listOf(it)) }
+
+    private class StationPlayer(var item: MediaItem?) {
+        val calls = mutableListOf<String>()
+        val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
+            when (method.name) {
+                "getCurrentMediaItem" -> item
+                "getCurrentMediaItemIndex" -> 0
+                "pause", "stop" -> { calls.add(method.name); Unit }
+                "clearMediaItems" -> { calls.add(method.name); item = null; Unit }
+                "replaceMediaItem" -> { calls.add(method.name); item = args!![1] as MediaItem; Unit }
+                else -> error(method.name)
+            }
+        } as Player
+    }
+
+    private fun stationRow(candidates: List<MediaCandidate>, address: String?) =
+        StationRow("typed", StationKind.Typed, "Station", null, StationState.Ready(null, ""), candidates, emptyList(), address,
+            true, false)
+
+    @Test fun deletingTheLoadedStationStopsAndUndoDoesNotPlay() {
+        val row = stationRow(streams("https://stream.example/live"), null)
+        val player = StationPlayer(launchStationItem(row))
+        syncLoadedStation(player.player, emptyList(), false) {}
+        syncLoadedStation(player.player, listOf(row), false) {}
+        assertNull(player.item)
+        assertEquals(listOf("pause", "stop", "clearMediaItems"), player.calls)
+    }
+
+    @Test fun deletingTheSelectedStationAlsoStopsAPlayingTrack() {
+        val track = MediaItem.Builder().setMediaId("queue:1").build()
+        val player = StationPlayer(track)
+        syncLoadedStation(player.player, emptyList(), true) {}
+        assertSame(track, player.item)
+        assertEquals(listOf("pause", "stop"), player.calls)
+    }
+
+    @Test fun stationEditChangesTheRelayKeyAndNameWithoutChangingTheStream() {
+        val row = stationRow(streams("https://stream.example/live"), "https://relay.example/event?event_id=old")
+        val item = launchStationItem(row)
+        val player = StationPlayer(item)
+        val edited = row.copy(name = "New name", trackInfo = "https://relay.example/event?event_id=new",
+            candidates = streams("https://other.example/live"))
+        val updated = requireNotNull(syncLoadedStation(player.player, listOf(edited), false) {})
+        assertNotEquals(stationKey(item), stationKey(updated))
+        assertEquals("new", stationRelayEvent(updated)?.eventId)
+        assertEquals("New name", updated.mediaMetadata.title)
+        assertEquals(item.localConfiguration, updated.localConfiguration)
+        assertEquals(listOf("replaceMediaItem"), player.calls)
+    }
 
     @Test fun typedStationItemGivesRelayEventAndKeepsStreamAndName() {
         val address = "https://api.musicindex.org/v1/liveitems/DFnUwDM1mzcljaF4pI9Q6w"
