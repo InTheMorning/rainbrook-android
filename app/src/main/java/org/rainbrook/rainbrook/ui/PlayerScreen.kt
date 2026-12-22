@@ -199,7 +199,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         horizontalArrangement = Arrangement.spacedBy(24.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         TrackArtwork(track?.cover, CoverUse.Playback,
-                            size = artworkSize)
+                            size = artworkSize, thenOriginal = true)
                         Column(Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -210,7 +210,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        TrackArtwork(track?.cover, CoverUse.Playback)
+                        TrackArtwork(track?.cover, CoverUse.Playback, thenOriginal = true)
                         Controls()
                     }
                 }

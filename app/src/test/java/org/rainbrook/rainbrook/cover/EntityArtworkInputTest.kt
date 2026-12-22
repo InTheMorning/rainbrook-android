@@ -18,7 +18,10 @@ class EntityArtworkInputTest {
 
     @Test fun ownImagePrecedesReleaseCovers() {
         val own = "https://img.example/artist"
-        assertEquals(EntityCoverArt.Image(Cover(own, CoverSource.Index)),
+        val index = Cover(a, CoverSource.Index)
+        val privateFeed = Cover(b, CoverSource.PrivateFeed)
+        val mosaic = EntityCoverArt.Mosaic(listOf(index, privateFeed, privateFeed, index))
+        assertEquals(EntityCoverArt.Image(Cover(own, CoverSource.Index), next = mosaic),
             EntityArtworkInput.libraryArtist(artist.copy(artworkUrl = own), releases).resolve())
     }
 
@@ -34,7 +37,7 @@ class EntityArtworkInputTest {
         val input = artist.copy(releaseIds = listOf(privateKey, "a", "duplicate"))
         val covers = releases + (privateKey to release(privateKey, "  $original  ")) +
             ("duplicate" to release("duplicate", b))
-        val privateFeed = Cover(original, CoverSource.PrivateFeed)
+        val privateFeed = Cover("  $original  ", CoverSource.PrivateFeed)
         val index = Cover(a, CoverSource.Index)
         assertEquals(EntityCoverArt.Mosaic(listOf(privateFeed, index, index, privateFeed)),
             EntityArtworkInput.libraryArtist(input, covers).resolve())

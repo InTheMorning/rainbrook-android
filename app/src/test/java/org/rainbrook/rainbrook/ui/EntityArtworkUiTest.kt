@@ -3,17 +3,23 @@ package org.rainbrook.rainbrook.ui
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -22,10 +28,15 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.cover.CoverLoader
+import org.rainbrook.rainbrook.cover.CoverTestServer
+import org.rainbrook.rainbrook.cover.EntityCoverArt
+import org.rainbrook.rainbrook.cover.createCoverLoader
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibraryLayout
@@ -37,6 +48,7 @@ import org.rainbrook.rainbrook.page.FeedPageModel
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.search.LibraryBinding
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.*
 
@@ -50,7 +62,13 @@ class EntityArtworkUiTest {
     private val scope = CoroutineScope(main)
     private val failed = HttpResult(404, byteArrayOf())
 
+    @Before fun useLocalCoverLoader() {
+        CoverLoader.testLoader = createCoverLoader(RuntimeEnvironment.getApplication(), temporary.newFolder())
+    }
+
     @After fun cleanup() {
+        CoverLoader.testLoader?.shutdown()
+        CoverLoader.testLoader = null
         store.clear()
         scope.cancel()
     }
@@ -112,6 +130,31 @@ class EntityArtworkUiTest {
     @Test fun libraryArtistTileUsesSavedReleaseCovers() {
         showLibrary(LibrarySegment.Artists, LibraryLayout.Tiles)
         assertMosaic()
+    }
+
+    @Test fun failedOwnImageShowsTheMosaicAndNewArtworkStartsWithItsOwnImage() {
+        val secondRequested = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        CoverTestServer {
+            if (it.requestURI.path == "/second") {
+                secondRequested.countDown()
+                release.await(10, TimeUnit.SECONDS)
+            }
+            it.sendResponseHeaders(404, -1)
+        }.use { server ->
+            val mosaic = EntityCoverArt.Mosaic(listOf(null, null, null, null))
+            val artwork = mutableStateOf(EntityCoverArt.Image(server.cover("/first"), next = mosaic))
+            show { EntityArtworkView(artwork.value, 96.dp, RectangleShape, Color.Blue) {} }
+            try {
+                assertMosaic()
+                compose.runOnIdle { artwork.value = EntityCoverArt.Image(server.cover("/second"), next = mosaic) }
+                compose.onNodeWithTag("entity-artwork-mosaic", useUnmergedTree = true).assertDoesNotExist()
+                compose.waitUntil(5_000) { secondRequested.count == 0L }
+            } finally {
+                release.countDown()
+            }
+            assertMosaic()
+        }
     }
 
     @Test fun personalPlaylistRowUsesEntryCovers() {

@@ -13,8 +13,8 @@ import uniffi.musicindex_ffi.RelayEvent
 import uniffi.musicindex_ffi.RelayParseException
 import uniffi.musicindex_ffi.parseRelayEvent
 import org.rainbrook.rainbrook.boost.PlayingShowSource
-import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverExtras
+import org.rainbrook.rainbrook.cover.keyCoverSource
 import uniffi.musicindex_ffi.QueueItem
 
 /** The address to play first and the candidates of one item. A downloaded file has no candidates. */
@@ -31,7 +31,7 @@ fun queueMediaItem(item: QueueItem, source: ItemSource = streamSource(item.candi
     .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(source.uri.toUri()).build())
     .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setArtist(item.artist.orEmpty())
         .setArtworkUri(item.imageUrl?.toUri())
-        .setExtras(coverExtras(CoverSource.Index).apply {
+        .setExtras(coverExtras(keyCoverSource(item.feedGuid)).apply {
         putString(QUEUE_TRACK_GUID, item.trackGuid)
         putCandidates(source.candidates)
     }).build())
@@ -117,7 +117,7 @@ fun liveRowMediaItem(row: uniffi.musicindex_ffi.LiveTabRow): MediaItem {
     .setUri(first)
     .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(first.toUri()).build())
     .setMediaMetadata(MediaMetadata.Builder().setTitle(row.title).setArtist(row.feedTitle)
-        .setArtworkUri(row.imageUrl?.toUri()).setExtras(coverExtras(CoverSource.Index).apply {
+        .setArtworkUri(row.imageUrl?.toUri()).setExtras(coverExtras(keyCoverSource(row.feedGuid)).apply {
             putBoolean(STATION_ITEM, true)
             putString(STATION_NAME, row.title)
             putString(LIVE_FEED_TITLE, row.feedTitle)

@@ -31,8 +31,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
-import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.CoverUse
+import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import uniffi.musicindex_ffi.*
 
@@ -181,7 +181,7 @@ internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, mergeD
     // The title, the artist and the duration are one focus stop for TalkBack.
     Row(modifier.semantics(mergeDescendants = mergeDescendants) {}.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TrackArtwork(item.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 44.dp,
+        TrackArtwork(item.imageUrl?.let { Cover(it, keyCoverSource(item.feedGuid)) }, CoverUse.Page, size = 44.dp,
             shape = MaterialTheme.shapes.small)
         Column(Modifier.weight(1f)) {
             Text(item.title, maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)

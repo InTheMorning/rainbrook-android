@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.cover.*
 import coil3.DrawableImage
 import coil3.annotation.ExperimentalCoilApi
+import coil3.compose.AsyncImageModelEqualityDelegate
 import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalAsyncImageModelEqualityDelegate
 import coil3.compose.rememberAsyncImagePainter
 import coil3.compose.useExistingImageAsPlaceholder
 import androidx.compose.ui.platform.LocalDensity
@@ -53,6 +56,8 @@ fun TrackArtwork(
     colorFilter: ColorFilter? = null,
     side: Int? = null,
     animate: Boolean = true,
+    thenOriginal: Boolean = false,
+    onFailure: () -> Unit = {},
     placeholder: @Composable () -> Unit = {
         Icon(painterResource(R.drawable.sensors_default), null,
             modifier = Modifier.size(size), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -66,7 +71,8 @@ fun TrackArtwork(
     val context = LocalContext.current
     val loader = remember(context) { CoverLoader.get(context) }
     val density = LocalDensity.current
-    val pixels = side ?: coverSide(with(density) { size.roundToPx() })
+    val requestedSide = side ?: coverSide(with(density) { size.roundToPx() })
+    val pixels = if (thenOriginal) requestedSide.coerceAtLeast(512) else requestedSide
     val canAnimate = if (animate) {
         val reduceMotion = rememberReduceMotion()
         val powerSaveMode = rememberPowerSaveMode()
@@ -80,39 +86,60 @@ fun TrackArtwork(
             .apply { extras[finishDownloadKey] = true }
             .build()
     }
-    var animation by remember { mutableStateOf<Animatable?>(null) }
-    val painter = rememberAsyncImagePainter(
-        model = request,
-        imageLoader = loader,
-        contentScale = ContentScale.Crop,
-        onState = { state ->
-            when (state) {
-                is AsyncImagePainter.State.Success -> animation = (state.result.image as? DrawableImage)?.drawable as? Animatable
-                is AsyncImagePainter.State.Error -> animation = null
-                else -> Unit
-            }
-        },
-    )
-    SideEffect {
-        if (!canAnimate) animation?.stop()
+    var firstCopy by remember(request, thenOriginal) { mutableStateOf<AsyncImagePainter.State.Success?>(null) }
+    val displayedRequest = remember(request, firstCopy != null) {
+        if (firstCopy == null) request else request.newBuilder()
+            .apply { extras[coverInputKey] = null }
+            .build()
     }
-    // Coil checks the memory cache before this content composes during layout.
-    BoxWithConstraints(artworkModifier) {
-        val state by painter.state.collectAsState()
-        if (state.painter == null) {
-            Box(Modifier.testTag("track-artwork-placeholder")) { placeholder() }
-        } else {
-            Image(
-                painter = painter,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().testTag("track-artwork-image").semantics {
-                    if (state is AsyncImagePainter.State.Success) {
-                        this[TrackArtworkAnimated] = animation != null
+    var animation by remember { mutableStateOf<Animatable?>(null) }
+    CompositionLocalProvider(
+        LocalAsyncImageModelEqualityDelegate provides AsyncImageModelEqualityDelegate.AllProperties,
+    ) {
+        val painter = rememberAsyncImagePainter(
+            model = displayedRequest,
+            imageLoader = loader,
+            contentScale = ContentScale.Crop,
+            transform = { state ->
+                if (state is AsyncImagePainter.State.Error) firstCopy ?: state else state
+            },
+            onState = { state ->
+                when (state) {
+                    is AsyncImagePainter.State.Success -> {
+                        animation = (state.result.image as? DrawableImage)?.drawable as? Animatable
+                        if (thenOriginal && firstCopy == null && state.result.request.extras[copyDownloadKey] == true) {
+                            firstCopy = state
+                        }
                     }
-                },
-                colorFilter = colorFilter,
-            )
+                    is AsyncImagePainter.State.Error -> {
+                        animation = null
+                        onFailure()
+                    }
+                    else -> Unit
+                }
+            },
+        )
+        SideEffect {
+            if (!canAnimate) animation?.stop()
+        }
+        // Coil checks the memory cache before this content composes during layout.
+        BoxWithConstraints(artworkModifier) {
+            val state by painter.state.collectAsState()
+            if (state.painter == null) {
+                Box(Modifier.testTag("track-artwork-placeholder")) { placeholder() }
+            } else {
+                Image(
+                    painter = painter,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize().testTag("track-artwork-image").semantics {
+                        if (state is AsyncImagePainter.State.Success) {
+                            this[TrackArtworkAnimated] = animation != null
+                        }
+                    },
+                    colorFilter = colorFilter,
+                )
+            }
         }
     }
 }

@@ -24,10 +24,14 @@ import java.util.concurrent.Executors
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.cover.Cover
+import org.rainbrook.rainbrook.cover.CoverLoader
 import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.createCoverLoader
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -41,13 +45,16 @@ import uniffi.musicindex_ffi.RowDotColor
  * of its column, and its cover is a square of that width.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+// The window has the size of the measure in nodes(). A layout of the window itself then gives the same columns.
+@Config(sdk = [35], qualifiers = "w480dp-h1200dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LibraryTileLayoutTest {
+    @get:Rule val temporary = TemporaryFolder()
     private lateinit var server: HttpServer
     private val workers = Executors.newCachedThreadPool()
 
     @Before fun setup() {
+        CoverLoader.testLoader = createCoverLoader(RuntimeEnvironment.getApplication(), temporary.newFolder())
         val wide = png(1600, 400)
         val tall = png(300, 1500)
         // The native runtime of Robolectric initializes its JNI class table without a lock. When two threads decode
@@ -67,6 +74,8 @@ class LibraryTileLayoutTest {
     }
 
     @After fun cleanup() {
+        CoverLoader.testLoader?.shutdown()
+        CoverLoader.testLoader = null
         server.stop(0)
         workers.shutdownNow()
     }

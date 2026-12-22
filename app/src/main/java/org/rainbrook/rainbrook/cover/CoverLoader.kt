@@ -20,12 +20,18 @@ import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
+import org.rainbrook.rainbrook.RainbrookApplication
 
 /** The one cover loader of the process. Two loaders must not share one disk folder. */
 object CoverLoader {
     @Volatile private var shared: ImageLoader? = null
-    fun get(context: Context): ImageLoader = shared ?: synchronized(this) {
-        shared ?: createCoverLoader(context.applicationContext).also { shared = it }
+    @Volatile internal var testLoader: ImageLoader? = null
+
+    fun get(context: Context): ImageLoader = testLoader ?: shared ?: synchronized(this) {
+        val application = context.applicationContext
+        shared ?: createCoverLoader(application, imageCache = {
+            (application as? RainbrookApplication)?.node?.services?.value?.imageCache
+        }).also { shared = it }
     }
 }
 
@@ -39,14 +45,18 @@ fun createCoverLoader(
     clock: () -> Long = System::currentTimeMillis,
     byteLimit: Long = 41_943_040,
     mainContext: kotlin.coroutines.CoroutineContext = Dispatchers.Main.immediate,
+    imageCache: () -> String? = { null },
+    copyTimeoutMillis: Long = 2_000,
 ): ImageLoader {
     val disk = DiskCache.Builder().directory(folder.toOkioPath()).maxSizeBytes(diskBytes).build()
     val stale = StaleCoverInterceptor(disk, clock)
+    val copies = CoverCopies(clock)
     return ImageLoader.Builder(context.applicationContext)
         .mainCoroutineContext(mainContext)
         .memoryCache { MemoryCache.Builder().maxSizeBytes(memoryBytes).build() }
         .diskCache(disk)
         .components {
+            add(CoverCopyInterceptor(copies, imageCache))
             add(stale)
             if (Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
             add(NetworkFetcher.Factory(
@@ -54,7 +64,7 @@ fun createCoverLoader(
                 networkClient = { CoverNetworkClient(OkHttpClient.Builder().dispatcher(Dispatcher().apply {
                     maxRequests = Int.MAX_VALUE
                     maxRequestsPerHost = Int.MAX_VALUE
-                }).build(), clock, byteLimit) },
+                }).build(), clock, byteLimit, copies, copyTimeoutMillis) },
                 cacheStrategy = { CoverCacheStrategy(disk) },
                 concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() },
             ))
@@ -100,7 +110,8 @@ private class StaleCoverInterceptor(private val disk: DiskCache, private val clo
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val result = chain.proceed()
         val request = chain.request
-        if (result !is SuccessResult || result.dataSource != DataSource.DISK || request.extras[refreshKey] == true) return result
+        if (result !is SuccessResult || result.dataSource != DataSource.DISK ||
+            request.extras[refreshKey] == true || request.extras[cacheOnlyKey] == true) return result
         val address = request.data.toString()
         val stored = withContext(Dispatchers.IO) {
             disk.openSnapshot(address)?.use { snapshot ->

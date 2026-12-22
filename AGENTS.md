@@ -142,8 +142,13 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   after its view goes away (ADR 0014). An animated GIF moves in the player, the page header and the visible rows,
   through `coil-gif`. **Remove animations**, Battery Saver, the mini player and the system controls get the first frame.
 - Each `Cover` has its source: index, private feed or relay. An unknown source is a private feed.
-  `coverAddress` is the one function that selects the address of a cover.
-  An artist page, a name-only artist page, a Library artist row and tile, and a personal playlist page and row show
+  `Cover.url` keeps the exact text of the index, because the copy address comes from that text.
+- An index cover loads from the image cache of the node, as a WebP copy of 192 or 512 pixels (musicindex ADR 0161
+  R-COVER-11). `coverCopyAddress` gets the address from the binding. A private feed cover and a relay cover never use
+  the image cache. `CoverCopyInterceptor` loads the original when the copy fails or does not arrive in 2 seconds.
+  `CoverCopies` keeps the wait of one hour after a 404 and of five minutes after three connection errors.
+  The player screen shows the copy of 512 pixels, then the original.
+- An artist page, a name-only artist page, a Library artist row and tile, and a personal playlist page and row show
   the art of `entityArtwork` of the binding through `EntityArtworkInput`: the own image, a mosaic of four release
   covers, or the placeholder (musicindex ADR 0021 R-ART-3 item 2 and ADR 0040).
 - The app icon is the iPhone icon, concept A, "Rainfall", as an adaptive icon (ADR 0001 §What This Record Leaves Open).

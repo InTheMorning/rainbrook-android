@@ -8,7 +8,7 @@ import uniffi.musicindex_ffi.PersonalPlaylist
 import uniffi.musicindex_ffi.entityArtwork
 
 sealed interface EntityCoverArt {
-    data class Image(val cover: Cover) : EntityCoverArt
+    data class Image(val cover: Cover, val next: EntityCoverArt = Placeholder) : EntityCoverArt
     data class Mosaic(val cells: List<Cover?>) : EntityCoverArt
     data object Placeholder : EntityCoverArt
 }
@@ -17,13 +17,18 @@ internal class EntityArtworkInput private constructor(
     private val ownImage: String?,
     private val candidates: List<Cover>,
 ) {
-    fun resolve(): EntityCoverArt = when (val artwork = entityArtwork(ownImage, candidates.map { it.url })) {
+    fun resolve(): EntityCoverArt {
+        val next = resolveCovers()
+        return if (ownImage != null && entityArtwork(ownImage, emptyList()) is EntityArtwork.Image) {
+            EntityCoverArt.Image(Cover(ownImage, CoverSource.Index), next)
+        } else {
+            next
+        }
+    }
+
+    private fun resolveCovers(): EntityCoverArt = when (val artwork = entityArtwork(null, candidates.map { it.url })) {
         is EntityArtwork.Image -> {
-            val cover = if (ownImage != null && entityArtwork(ownImage, emptyList()) == artwork) {
-                Cover(artwork.url, CoverSource.Index)
-            } else {
-                matchingCovers(setOf(artwork.url))[artwork.url]
-            }
+            val cover = matchingCovers(setOf(artwork.url))[artwork.url]
             cover?.let { EntityCoverArt.Image(it) } ?: EntityCoverArt.Placeholder
         }
         is EntityArtwork.Mosaic -> {
@@ -37,7 +42,7 @@ internal class EntityArtworkInput private constructor(
         for (candidate in candidates) {
             val parsed = entityArtwork(null, listOf(candidate.url)) as? EntityArtwork.Image ?: continue
             if (parsed.url !in urls || parsed.url in this) continue
-            put(parsed.url, candidate.copy(url = candidate.url.trim()))
+            put(parsed.url, candidate)
             if (size == urls.size) break
         }
     }

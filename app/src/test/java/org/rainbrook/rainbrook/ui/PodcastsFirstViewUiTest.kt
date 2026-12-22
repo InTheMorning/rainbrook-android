@@ -38,12 +38,16 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.cover.CoverLoader
+import org.rainbrook.rainbrook.cover.CoverTestServer
+import org.rainbrook.rainbrook.cover.createCoverLoader
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.live.LiveModel
@@ -78,6 +82,7 @@ import uniffi.musicindex_ffi.StationList
 class PodcastsFirstViewUiTest {
     @get:Rule val compose = createEmptyComposeRule()
     @get:Rule val temporary = TemporaryFolder()
+    private lateinit var covers: CoverTestServer
     private val store = ViewModelStore()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val empty = """{"data":[],"pagination":{"has_more":false,"cursor":null,"limit":200},"meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
@@ -95,7 +100,15 @@ class PodcastsFirstViewUiTest {
         override fun set(segment: LiveSegment) = Unit
     }
 
+    @Before fun useLocalCoverLoader() {
+        covers = CoverTestServer { it.sendResponseHeaders(404, -1) }
+        CoverLoader.testLoader = createCoverLoader(RuntimeEnvironment.getApplication(), temporary.newFolder())
+    }
+
     @After fun cleanup() {
+        CoverLoader.testLoader?.shutdown()
+        CoverLoader.testLoader = null
+        covers.close()
         store.clear()
         scope.cancel()
     }
@@ -128,7 +141,9 @@ class PodcastsFirstViewUiTest {
         "view=upcoming" in url -> "upcoming"
         "status=ended" in url -> "ended"
         else -> "now"
-    } + ".json")!!.use { it.readBytes() }
+    } + ".json")!!.bufferedReader().use {
+        it.readText().replace("https://image.example/cover.jpg", covers.cover().url).toByteArray()
+    }
 
     /** Shows the Live tab. Each request of the tab goes to [http]. */
     private fun live(http: ListHttp, stationPlays: Boolean = false, prepare: (StationList) -> Unit = {}, check: () -> Unit) {

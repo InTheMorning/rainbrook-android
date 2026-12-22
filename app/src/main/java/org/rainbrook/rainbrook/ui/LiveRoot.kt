@@ -69,6 +69,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                     var menu by remember { mutableStateOf(false) }
                     val selected = item.id == stations.selected
                     val nowPlaying = stringResource(R.string.now_playing)
+                    val feed = item.kind as? StationKind.Feed
                     ListItem(
                         supportingContent = {
                             when (val state = item.state) {
@@ -79,8 +80,9 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                                 }
                             }
                         },
-                        leadingContent = if (item.kind is StationKind.Feed) ({
-                            TrackArtwork(item.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 48.dp)
+                        leadingContent = if (feed != null) ({
+                            TrackArtwork(item.imageUrl?.let { Cover(it, keyCoverSource(feed.feedGuid)) },
+                                CoverUse.Page, size = 48.dp)
                         }) else null,
                         trailingContent = {
                             Row {
@@ -156,7 +158,7 @@ private fun LiveItemLabel(row: LiveTabRow, modifier: Modifier, onClick: () -> Un
         ListItem(
             modifier = Modifier.weight(1f),
             leadingContent = {
-                TrackArtwork(row.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 48.dp,
+                TrackArtwork(row.imageUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, CoverUse.Page, size = 48.dp,
                     shape = MaterialTheme.shapes.small) {
                     MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
                 }
