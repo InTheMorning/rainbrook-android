@@ -141,6 +141,44 @@ class LibraryRowModelTest {
         }
     }
 
+    @Test fun upNextFiltersAReleaseAndKeepsAnExplicitTrack() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
+        val pages = PageModels({ url, body, _ ->
+            val response = musicAnswer(url, body)
+            if (body == null) HttpResult(200, response) else {
+                val batch = JSONObject(String(response))
+                batch.getJSONArray("data").getJSONObject(1).getJSONObject("track").put("enclosure_type", "video/webm")
+                HttpResult(200, batch.toString().toByteArray())
+            }
+        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), options)
+        val queued = mutableListOf<List<FeedPageItem>>()
+        val row = LibraryRowModel(library, pages) { tracks, _ -> queued.add(tracks) }
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+        try {
+            for (place in UpNextPlace.entries) {
+                row.upNext(LibraryItem.Release("f"), place)
+                runCurrent()
+                assertEquals(listOf("a"), queued.last().map { it.trackGuid })
+                row.upNext(LibraryItem.Track("f", "b"), place)
+                runCurrent()
+                assertEquals("b", queued.last().single().trackGuid)
+                assertEquals("video/webm", queued.last().single().candidates.single().mimeType)
+            }
+            assertEquals(4, queued.size)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun failedOrUnusablePageKeepsLibraryAndGivesRowFailure() = runTest {
         for (mode in listOf("failed", "missing-track", "empty-release")) {
             val dispatcher = StandardTestDispatcher(testScheduler)

@@ -40,4 +40,20 @@ class FieldPanelRowsTest {
         val releases = fieldListRows("release:ab", 10u, SearchLibrary.ABSENT, plan)
         assertFalse(fieldPanelRows(releases, request to names, "Music Index").any { it.id.startsWith("name:") })
     }
+
+    @Test fun libraryNamesComeFirstAndKeepTheirBindingKeys() {
+        val name = "Ab Artist"
+        val library = LibraryNameRow("Library:ab artist", name)
+        for (text in listOf("artist:ab", "release:ab")) {
+            val fields = fieldListRows(text, text.length.toUInt(), SearchLibrary.ABSENT, plan)
+            val request = requireNotNull(fields.names)
+            val rows = fieldPanelRows(fields, request to names, "Music Index", request to listOf(library), "Library")
+                .filter { it.title == name }
+            assertEquals(listOf("Library", "Music Index"), rows.map { it.detail })
+            assertEquals(listOf("$name, Library", "$name, Music Index"), rows.map { it.spoken })
+            assertEquals(library.id, rows.first().id)
+            assertNotEquals(rows.first().id, rows.last().id)
+            assertEquals(SearchFieldChoice.Name(name), rows.first().choice)
+        }
+    }
 }

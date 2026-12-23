@@ -63,7 +63,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         val downloads = library.pageDownloads(tracks.map { track ->
             track?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
         }, complete)
-        pageActions(it.kind, state.canPlay, it.fundingLinks.isNotEmpty(), trackCount, downloads)
+        state.actions(downloads)
     }
     val menu = PageMenu.shown(actions?.menu.orEmpty())
     val releaseFollow = if (!podcast && feedGuid != null && header?.kind == PageKind.RELEASE)
@@ -79,7 +79,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
             selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid, it.group) }, state.canAddTrack, state.source,
             items = selected) } } else null,
         menu = if (menu.isEmpty()) null else { close ->
-            PageMenuItems(menu, close, { place -> onUpNext(state.queue(), place) },
+            PageMenuItems(menu, close, { place -> state.queueFromStart()?.let { onUpNext(it.items, place) } },
                 { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),
                 onDownload = when {
                     header?.kind == PageKind.PUBLIC_PLAYLIST && rowModel != null -> {
@@ -113,9 +113,9 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 creditState = header.subtitle?.state,
                 onCredit = header.subtitle?.link?.let { link -> { link.open(onOpen, onSearch) } },
                 metadata = header.metadataLine?.let { PageDates.metadataText(it) },
-                play = header.actions.play,
-                onPlay = { onPlay(state.queueFromStart()) },
-                onShuffle = { onPlay(state.shuffledQueue(Random.nextLong())) },
+                play = actions?.play ?: PagePlay.NOT_AVAILABLE,
+                onPlay = { state.queueFromStart()?.let(onPlay) },
+                onShuffle = { state.shuffledQueue(Random.nextLong())?.let(onPlay) },
                 right = when (header.actions.right) {
                     PageRightIcon.LIBRARY -> if (libraryGuid != null) { {
                         ReleaseStateButton(containsFeed, state.canAddRelease,

@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `c411cc6b44d44e01c2b9424635fc61be3ef95d70`.
+  The binding is at musicindex-lib `f6d58b8d2e768a80a252eb24eea264ae4aa9e445`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -249,6 +249,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.
+- `pageQueue` of the binding gives the items and the start of each queue of a feed page. For playback and **Up Next**,
+  the app first removes each item that the player cannot play, but the tapped row stays. A page with no playable item
+  has no active **Play**. A playlist and a download keep each item.
 - Each track row, each **Up Next** row and each personal playlist row shows the slide actions and the ⋯ menu that
   `trackRowActions` of the binding gives (musicindex ADR 0152). `TrackRowSlide` draws the slides, and each slide
   action is also a TalkBack custom action of the row. The drag of a row stays on its handle.
@@ -303,7 +306,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   From a font scale of 1.8, the text of a list row wraps and the duration is below the second line (Rainbrook ADR 0044
   item 51).
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).
-  After `artist:`, `release:` and `host:`, it shows name rows of the index with the source **Music Index**. The host
+  After `artist:` and `release:`, it shows the name rows of `LibraryModel.fieldNames` first, with the source
+  **Library** (musicindex ADR 0118 R-QUERY-7 item 2). After `artist:`, `release:` and `host:`, it shows name rows of
+  the index with the source **Music Index**. The host
   rows need the node capability `host_list` (musicindex ADR 0112 R-QUERY-19 and R-QUERY-20).
 - `SavedFilterStore` keeps the saved filter text (musicindex ADR 0128 R-QUERY-24). `SearchModel` gives it with the
   `filterFields` of the node to the search, recent feeds, artist browse, recent tracks and artist names lists. Search

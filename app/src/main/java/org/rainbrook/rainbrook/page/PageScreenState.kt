@@ -22,12 +22,24 @@ data class PageScreenState(
     /** The items of ⋯ that this app shows (musicindex ADR 0142 R-PAGEHEADER-1 item 3). */
     val menu: List<PageMenuItem> get() = PageMenu.shown(header?.actions?.menu.orEmpty())
 
-    fun queue(): List<FeedPageItem> = view().queue()
-    fun queueFrom(row: FeedPageRow): PageQueue? = view().queueFrom(row, coverSource)
-    fun queueFromStart(): PageQueue = view().queueFromStart(coverSource)
-    fun shuffledQueue(seed: Long): PageQueue = queueFromStart().let { it.copy(items = it.items.inShuffleOrder(seed)) }
-    private fun view() = FeedPageView(group, null, state, header, footer, null, rows, canPlay, canAddRelease)
+    fun actions(downloads: PageDownloads): PageActions? = header?.let {
+        val hasItems = rows.any { row -> row.item != null }
+        val count = rows.size.toUInt()
+        val hasFunding = it.fundingLinks.isNotEmpty()
+        val actions = pageActions(it.kind, hasItems, hasFunding, count, downloads)
+        if (canPlay == hasItems) actions else {
+            val playback = pageActions(it.kind, canPlay, hasFunding, count, downloads)
+            actions.copy(play = playback.play, menu = actions.menu.filterNot { item ->
+                item == PageMenuItem.PLAY_NEXT || item == PageMenuItem.ADD_TO_QUEUE
+            })
+        }
+    }
+
+    fun queue(): List<FeedPageItem> = pageQueue(rows, null)?.items.orEmpty()
+    fun queueFrom(row: FeedPageRow): PageQueue? = rows.playbackQueue(row.id)?.withPage(coverSource, header?.title)
+    fun queueFromStart(): PageQueue? = rows.playbackQueue()?.withPage(coverSource, header?.title)
+    fun shuffledQueue(seed: Long): PageQueue? = queueFromStart()?.let { it.copy(items = it.items.inShuffleOrder(seed)) }
 }
 
-fun FeedPageView.screenState(coverSource: CoverSource) = PageScreenState(coverSource, group, header, rows, state, canPlay,
-    canAddRelease, footer, this)
+fun FeedPageView.screenState(coverSource: CoverSource) = PageScreenState(coverSource, group, header, rows, state,
+    canPlay && rows.any { it.item?.isPlayable() == true }, canAddRelease, footer, this)

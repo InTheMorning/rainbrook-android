@@ -75,6 +75,7 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.node.NodeSettingsModel
 import org.rainbrook.rainbrook.page.PageModels
 import org.rainbrook.rainbrook.page.PageQueue
+import org.rainbrook.rainbrook.page.isPlayable
 import org.rainbrook.rainbrook.page.screenState
 import org.rainbrook.rainbrook.relay.ShownTrack
 
@@ -186,7 +187,7 @@ fun AppFrame(
     val indexModels: IndexModels = viewModel(factory = viewModelFactory { initializer { IndexModels() } })
     val indexOwner = indexModels.forIndex(index)
     val searchModel: SearchModel = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        SearchModel.create(savedFilter.text, index) { libraryContent.search(it) }
+        SearchModel.create(savedFilter.text, index, libraryContent::search, libraryContent::fieldNames)
     } })
     LaunchedEffect(app, index, searchModel) {
         searchModel.options.collect { options ->
@@ -225,6 +226,13 @@ fun AppFrame(
             PlaybackCenter.queue(if (place == UpNextPlace.NEXT) QueueEvent.PlayNext(items) else QueueEvent.AddToQueue(items))
             libraryContent.addedToUpNext(place, items.size)
         }
+    }
+    val playArtistQueue: (PageQueue) -> Unit = { queue ->
+        val items = queue.items.filter(FeedPageItem::isPlayable)
+        if (items.isNotEmpty()) playQueue(queue.copy(items = items))
+    }
+    val artistUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { items, place ->
+        upNext(items.filter(FeedPageItem::isPlayable), place)
     }
     val queue by PlaybackCenter.queue.collectAsState()
     var upNextOpen by remember { mutableStateOf(false) }
@@ -287,14 +295,14 @@ fun AppFrame(
                                 null, search, boosts, podcast = true, episode = page.trackGuid != null)
                         }
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
-                            onBack, { nav = nav.push(it) }, search, libraryContent, playQueue, upNext,
-                            pageModels::publisherPlayItems)
+                            onBack, { nav = nav.push(it) }, search, libraryContent, playArtistQueue, artistUpNext,
+                            pageModels::publisherItems)
                         is Page.LibraryShow -> LibraryShowScreen(page, libraryContent, boosts, onBack, playQueue, upNext)
                         is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
-                            { nav = nav.push(it) }, libraryContent, playQueue, upNext, pageModels::artistPlayItems)
+                            { nav = nav.push(it) }, libraryContent, playArtistQueue, artistUpNext, pageModels::artistItems)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
                         Page.Node -> {
                             val model: NodeSettingsModel = viewModel(factory = viewModelFactory { initializer {

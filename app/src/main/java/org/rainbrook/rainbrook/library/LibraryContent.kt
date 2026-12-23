@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
@@ -120,6 +121,8 @@ class LibraryContent(
     private var removalNumber = 0uL
     private var pillTimer: Job? = null
     val views = runner.views
+    // A filter change or a model replacement can give the same view.
+    private val fieldNamesRevision = MutableStateFlow(0L)
     val saved: StateFlow<SavedItems> = views.map { view ->
         SavedItems(view.releases.map { it.feedGuid }.toSet(), view.allTracks.map { it.trackGuid }.toSet())
     }.flowOn(events).stateIn(viewModelScope, SharingStarted.Eagerly, SavedItems())
@@ -187,6 +190,7 @@ class LibraryContent(
                         }
                     }
                 }
+                fieldNamesRevision.update { it + 1 }
                 if (node != null && !indexConfigured) {
                     if (!configured.complete(Unit)) readFollowedFeeds()
                     indexConfigured = true
@@ -576,6 +580,9 @@ class LibraryContent(
         }
     }
     fun showEpisodes(feedGuid: String) = views.map { withContext(events) { model.showEpisodes(feedGuid) } }
+    fun fieldNames(field: LibraryNameField, prefix: String): Flow<List<LibraryNameRow>> =
+        combine(views, fieldNamesRevision) { _, _ -> model.fieldNames(field, prefix) }
+            .flowOn(events).distinctUntilChanged()
     fun containsFeed(feedGuid: String) = views.map { withContext(events) { model.containsFeed(feedGuid) } }
     fun containsTrack(trackGuid: String) = views.map { withContext(events) { model.containsTrack(trackGuid) } }
     fun isFollowed(follow: Follow) = views.map { withContext(events) { model.isFollowed(follow.kind, follow.key) } }

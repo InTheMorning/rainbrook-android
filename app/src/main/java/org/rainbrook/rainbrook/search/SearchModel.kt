@@ -12,13 +12,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -36,13 +39,16 @@ class SearchModel(
     private val onLibrarySearch: (String) -> Unit = {},
     private val savedFilter: StateFlow<String> = MutableStateFlow(""),
     private val base: String = defaultNode(),
+    private val fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>> = { _, _ -> flowOf(emptyList()) },
 ) : ViewModel() {
     companion object {
-        fun create(savedFilter: StateFlow<String>, index: String, onLibrarySearch: (String) -> Unit): SearchModel {
+        fun create(savedFilter: StateFlow<String>, index: String, onLibrarySearch: (String) -> Unit,
+            fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>>,
+        ): SearchModel {
             val transport = HttpUrlConnectionTransport()
             return SearchModel(listHttp(transport),
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter, index)
+                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter, index, fieldNames)
         }
     }
 
@@ -85,6 +91,8 @@ class SearchModel(
     val recent = recentRunner.views
     private val namesState = MutableStateFlow<Pair<SearchNameRequest, ArtistNamesView>?>(null)
     val names = namesState.asStateFlow()
+    private val libraryNamesState = MutableStateFlow<Pair<SearchNameRequest, List<LibraryNameRow>>?>(null)
+    val libraryNames = libraryNamesState.asStateFlow()
     private val textState = MutableStateFlow("")
     val text = textState.asStateFlow()
     private var cursor = 0
@@ -99,6 +107,8 @@ class SearchModel(
     private var typing: Job? = null
     private var naming: Job? = null
     private var namesRequest: SearchNameRequest? = null
+    private var libraryNaming: Job? = null
+    private var libraryNamesRequest: SearchNameRequest? = null
     private val optionsAbort = Abort()
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
@@ -211,6 +221,7 @@ class SearchModel(
 
     private fun updateNames() {
         val fields = fieldsState.value
+        updateLibraryNames(fields.names?.takeIf { fields.error == null })
         val request = fields.names?.takeIf {
             fields.error == null && when (it.token) {
                 "artist:", "release:" -> true
@@ -245,6 +256,27 @@ class SearchModel(
                     }
                 })
                 current.views.collect { namesState.value = request to it }
+            }
+        }
+    }
+
+    private fun updateLibraryNames(request: SearchNameRequest?) {
+        val field = when (request?.token) {
+            "artist:" -> LibraryNameField.ARTIST
+            "release:" -> LibraryNameField.RELEASE
+            else -> null
+        }
+        val current = request.takeIf { field != null }
+        if (current == libraryNamesRequest) return
+        libraryNamesRequest = current
+        libraryNaming?.cancel()
+        libraryNamesState.value = null
+        if (current != null && field != null) {
+            libraryNaming = viewModelScope.launch {
+                fieldNames(field, current.prefix).collect { rows ->
+                    currentCoroutineContext().ensureActive()
+                    libraryNamesState.value = current to rows
+                }
             }
         }
     }

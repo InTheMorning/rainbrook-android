@@ -4,8 +4,11 @@ import androidx.lifecycle.*
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.json.JSONArray
@@ -31,6 +34,7 @@ class SearchModelTest {
         savedFilter: StateFlow<String> = MutableStateFlow(""),
         index: String = base,
         get: (String) -> HttpResult = { HttpResult(200, empty) },
+        fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>> = { _, _ -> flowOf(emptyList()) },
         check: TestScope.(SearchModel, Owner) -> Unit,
     ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -39,7 +43,7 @@ class SearchModelTest {
         owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
         val model = SearchModel({ url, _, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
-            owner.lifecycle, onLibrarySearch, savedFilter, index)
+            owner.lifecycle, onLibrarySearch, savedFilter, index, fieldNames)
         store.put("search", model)
         try { check(model, owner) } finally {
             store.clear()
@@ -745,6 +749,44 @@ class SearchModelTest {
             val row = fieldPanelRows(model.fields.value, model.names.value, "Music Index").single { it.title == "Ab Album" }
             assertEquals("Music Index", row.detail)
             assertEquals("release:\"Ab Album\"", model.applyRow(row.choice)?.text?.trimEnd())
+        }
+    }
+
+    @Test fun libraryNamesShowDuringTheTypingPauseAndAfterANodeFailure() = runTest {
+        val requests = mutableListOf<Pair<LibraryNameField, String>>()
+        val urls = mutableListOf<String>()
+        val library = MutableStateFlow(listOf("Alpha", "Beta"))
+        withModel(get = { url ->
+            urls.add(url)
+            if ("/feeds/by-name" in url) HttpResult(500, ByteArray(0)) else HttpResult(200, empty)
+        }, fieldNames = { field, prefix ->
+            requests.add(field to prefix)
+            library.map { names -> names.filter { it.startsWith(prefix, ignoreCase = true) }
+                .map { LibraryNameRow("Library:${it.lowercase()}", it) } }
+        }) { model, _ ->
+            model.onText("release:a")
+            runCurrent()
+            assertTrue(model.typingDelay.value)
+            assertTrue(urls.none { "/feeds/by-name" in it })
+            assertEquals("Alpha", model.libraryNames.value?.second?.single()?.name)
+
+            advanceTimeBy(501)
+            runCurrent()
+            assertTrue(urls.any { "/feeds/by-name" in it })
+            assertEquals("Alpha", model.libraryNames.value?.second?.single()?.name)
+
+            model.onText("artist:b")
+            assertNull(model.libraryNames.value)
+            runCurrent()
+            assertEquals("Beta", model.libraryNames.value?.second?.single()?.name)
+            library.value = listOf("Bravo")
+            runCurrent()
+            assertEquals("Bravo", model.libraryNames.value?.second?.single()?.name)
+
+            model.onText("host:b")
+            runCurrent()
+            assertNull(model.libraryNames.value)
+            assertEquals(listOf(LibraryNameField.RELEASE to "a", LibraryNameField.ARTIST to "b"), requests)
         }
     }
 

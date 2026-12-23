@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.page.PageModels
+import org.rainbrook.rainbrook.page.isPlayable
+import org.rainbrook.rainbrook.page.playbackQueue
 import org.rainbrook.rainbrook.page.queue
 import uniffi.musicindex_ffi.FeedPageItem
 import uniffi.musicindex_ffi.MediumGroup
@@ -160,19 +162,21 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                     it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid && uniffi.musicindex_ffi.privateTrackRow(it).isPrivate
                 }.takeIf { it.isNotEmpty() }
             }
-            if (stored != null) {
-                enqueue(stored.map { FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist.ifEmpty { null }, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds) }, place)
-                return@launch
-            }
-            val page = pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC, ::loaded)
-            val tracks = when (item) {
-                is LibraryItem.Release -> page.queue()
-                is LibraryItem.Track -> page.queue().filter {
+            val page = if (stored == null) pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC, ::loaded) else null
+            val tracks = if (stored != null) {
+                val items = stored.map {
+                    FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist.ifEmpty { null },
+                        it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds)
+                }
+                if (item is LibraryItem.Release) items.filter(FeedPageItem::isPlayable) else items
+            } else when (item) {
+                is LibraryItem.Release -> page?.rows?.playbackQueue()?.items.orEmpty()
+                is LibraryItem.Track -> page?.queue().orEmpty().filter {
                     it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid
                 }
             }
-            if (page.state is ListState.Failed || tracks.isEmpty()) {
-                mutableFailure.value = RowFailure(item, (page.state as? ListState.Failed)?.text)
+            if (page?.state is ListState.Failed || tracks.isEmpty()) {
+                mutableFailure.value = RowFailure(item, (page?.state as? ListState.Failed)?.text)
             } else enqueue(tracks, place)
         }
     }

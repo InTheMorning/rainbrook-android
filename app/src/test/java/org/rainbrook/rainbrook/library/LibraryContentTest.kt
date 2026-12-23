@@ -40,31 +40,47 @@ class LibraryContentTest {
             val release = model.views.value.releases.first()
             val memberships = mutableListOf<Boolean>()
             val collecting = backgroundScope.launch { model.containsFeed(release.feedGuid).collect { memberships.add(it) } }
+            val names = mutableListOf<List<LibraryNameRow>>()
+            val naming = backgroundScope.launch {
+                model.fieldNames(LibraryNameField.RELEASE, release.title).collect { names.add(it) }
+            }
             model.search(release.title)
             runCurrent()
             assertTrue(model.views.value.lists.search.isNotEmpty())
             assertTrue(memberships.isNotEmpty())
             assertTrue(memberships.all { it })
+            assertEquals(release.title, names.last().single().name)
             model.sort(LibraryList.RELEASES, ListSort.Z_TO_A)
             runCurrent()
             assertEquals(ListSort.Z_TO_A, model.views.value.lists.sorts[1])
             options.value = nodeOptions(200u, "{}".toByteArray())
             filter.value = "-artist:\"${release.artist}\""
             runCurrent()
+            assertTrue(names.last().isEmpty())
             LibraryModel.withBaseUrl(defaultNode()).use { expected ->
                 expected.update(LibraryEvent.Load(files.readLibrary(), files.readFollows()))
                 expected.update(LibraryEvent.SavedFilter(filter.value))
                 expected.update(LibraryEvent.Sort(LibraryList.RELEASES, ListSort.Z_TO_A))
                 assertEquals(expected.view().lists.releases, model.views.value.lists.releases)
             }
+            filter.value = ""
+            runCurrent()
+            assertEquals(release.title, names.last().single().name)
             model.removeRelease(release.feedGuid)
             runCurrent()
             assertEquals(false, memberships.last())
+            assertEquals(release.title, names.last().single().name)
             LibraryModel().use { restored ->
                 restored.update(LibraryEvent.Load(files.readLibrary(), files.readFollows()))
                 assertFalse(restored.containsFeed(release.feedGuid))
             }
+            for (track in model.views.value.singleTracks.filter { it.releaseTitle == release.title }) {
+                model.removeTrack(track.trackGuid)
+                runCurrent()
+            }
+            assertTrue(names.last().isEmpty())
             collecting.cancel()
+            naming.cancel()
         } finally {
             store.clear()
             runCurrent()

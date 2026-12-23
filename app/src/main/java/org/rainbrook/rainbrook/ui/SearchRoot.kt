@@ -117,6 +117,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     val artistView = key(browseTab) { artistBrowser?.views?.collectAsState()?.value }
     val fields by model.fields.collectAsState()
     val names by model.names.collectAsState()
+    val libraryNames by model.libraryNames.collectAsState()
     val query = text.trim()
     val browseFilter by model.browseFilter.collectAsState()
     val listedFilters = browseStates.keys.associateWith { tab ->
@@ -223,7 +224,8 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
         )
         if (focused) {
             val currentNames = names?.takeIf { it.first == fields.names }
-            val panelRows = fieldPanelRows(fields, currentNames, stringResource(R.string.name_row_source))
+            val panelRows = fieldPanelRows(fields, currentNames, stringResource(R.string.name_row_source),
+                libraryNames, stringResource(R.string.library_name_row_source))
             val namesNote = currentNames?.second?.filter?.shownNote()
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
@@ -237,9 +239,6 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                         }, modifier = Modifier.fillMaxWidth()) { Text(example, Modifier.fillMaxWidth()) }
                     }
                 } else {
-                    namesNote?.let { value -> item(key = "names-filter") {
-                        Text(value, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } }
                     items(panelRows, key = { it.id }) { row ->
                         Column(Modifier.fillMaxWidth().clickable(role = Role.Button) {
                             model.applyRow(row.choice)?.let { edit ->
@@ -254,6 +253,9 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    namesNote?.let { value -> item(key = "names-filter") {
+                        Text(value, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } }
                     fields.error?.let { error -> item {
                         Text(error, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } }

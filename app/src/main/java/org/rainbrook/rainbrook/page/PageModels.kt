@@ -99,18 +99,14 @@ class PageModels(
         }
     }
 
-    /**
-     * The play list of an artist page (musicindex ADR 0142 "Open Points" item 2): the tracks of each release, newest
-     * release first. The page reads each release, and the crate gives the sequence.
-     */
-    suspend fun artistPlayItems(releases: List<RecentFeedRow>): List<FeedPageItem> = coroutineScope {
-        artistWorkPlayItems(releases.map { it.feedGuid to it.releaseDate })
-    }
+    /** The crate gives the tracks of each release, from the newest release (musicindex ADR 0142). */
+    suspend fun artistItems(releases: List<RecentFeedRow>): List<FeedPageItem> =
+        artistWorkItems(releases.map { it.feedGuid to it.releaseDate })
 
-    suspend fun publisherPlayItems(works: List<uniffi.musicindex_ffi.PageWork>): List<FeedPageItem> =
-        artistWorkPlayItems(works.map { it.feedGuid to it.newestItemAt })
+    suspend fun publisherItems(works: List<uniffi.musicindex_ffi.PageWork>): List<FeedPageItem> =
+        artistWorkItems(works.map { it.feedGuid to it.newestItemAt })
 
-    private suspend fun artistWorkPlayItems(releases: List<Pair<String, Long?>>): List<FeedPageItem> = coroutineScope {
+    private suspend fun artistWorkItems(releases: List<Pair<String, Long?>>): List<FeedPageItem> = coroutineScope {
         val pages = releases.map { (guid, date) ->
             async { ArtistRelease(date, readRelease(guid, MediumGroup.MUSIC) {
                 it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
