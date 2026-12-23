@@ -10,7 +10,8 @@ Date: 2026-12-13. The owners are these Rainbrook ADR items:
 These items also bind this app. The files are in `~/build/xcode/rainbrook/docs/adr/`.
 
 The slice list is in [the step 6 plan](../plans/parity-step-6-payments-plan.md). This is parity step 6 slice 4,
-part 3. [Task wallet-004](wallet-task-004.md) is part 1 and [task wallet-005](wallet-task-005.md) is part 2.
+part 3. Task wallet-004 (`docs/tasks/wallet-task-004.md` at commit 51d3175) is part 1.
+Task wallet-005 (`docs/tasks/wallet-task-005.md` at commit 51d3175) is part 2.
 
 Musicindex ADR 0117 R-CORE-1 puts each rule in musicindex-lib. This task writes no Kotlin copy of a rule.
 
@@ -57,7 +58,7 @@ adds (task writer choice 1).
   of `boost.`), `PlayerView.swift` (`PlayerBoostHeart`) and `Core/DailySongRecord.swift`.
 - `~/build/musicindex-lib/ffi/src/boost.rs` and `ffi/src/relay.rs` at lib `c0f36ff`. The case files
   `api/cases/boost/song-record-cases.json` and `relay-client/cases/live-value-cases.json`.
-- [Task wallet-005](wallet-task-005.md): the stores and the model of part 2.
+- Task wallet-005: the stores and the model of part 2.
 - `~/.agents/skills/asd-ste100/SKILL.md`. Write each comment and the result text in that language.
 
 ## Files to change

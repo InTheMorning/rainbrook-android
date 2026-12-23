@@ -4,8 +4,9 @@ Date: 2026-12-11. Owner: ADR 0001 R-ANDROID-7 (the gate). This task makes no cha
 
 ## Goal
 
-Find the cause of the three dialogs of `browse-tabs-task-002.md` and `browse-tabs-task-003.md`. Android shows this
-dialog when a touch waits 5 seconds for the app. The usual name of the fault is ANR.
+Find the cause of the three dialogs of `browse-tabs-task-002.md` and `browse-tabs-task-003.md`. The two files
+are in `docs/tasks/` at commit 51d3175. Android shows this dialog when a touch waits 5 seconds for the app.
+The usual name of the fault is ANR.
 
 ## Result
 

@@ -36,7 +36,7 @@ import uniffi.musicindex_ffi.InfoMenuState
 
 /**
  * True when the app shows its own copy confirmation. From Android 13 (API 33) the system shows a standard confirmation,
- * and the Android guide "Copy and paste" tells apps to remove a second one (docs/tasks/walk-fixes-task-001.md §A).
+ * and the Android guide "Copy and paste" tells apps to remove a second one.
  */
 internal fun showsInAppCopyFeedback(sdk: Int): Boolean = sdk <= Build.VERSION_CODES.S_V2
 
