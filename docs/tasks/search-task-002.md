@@ -164,6 +164,7 @@ and `ArtistNamesBinding(ArtistNamesList)`. Each class only maps to the events of
 | Name | Text | Glossary |
 | --- | --- | --- |
 | `section_releases` | Releases | Shown on the iPhone. Reuse `scope_releases` if the text is the same. |
+| `examples` | Examples | Shown on the iPhone. |
 
 The crate gives the failure text and the field descriptions. No new word.
 
@@ -196,7 +197,8 @@ Visual, for a person on the emulator or a phone. The main session walks the emul
 person does them:
 
 1. The empty Search screen shows **Releases** with rows, and a row opens its release page.
-2. With the focus in an empty field, no panel shows. The examples show in the results with no rows.
+2. With the focus in an empty field, no panel shows. The examples show below the heading **Examples** in the
+   results with no rows.
 3. The text `artist:` shows the field rows. The text `artist:ab` shows names after a short wait.
 4. A tap on the field row `artist:` writes `artist:` in the field, and the cursor stays after it. A tap on a name
    writes the name in quotes when it has a space.

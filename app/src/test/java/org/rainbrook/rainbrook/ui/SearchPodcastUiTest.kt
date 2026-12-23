@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -30,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -39,6 +41,8 @@ import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.BrowseTab
+import uniffi.musicindex_ffi.exampleQueries
+import uniffi.musicindex_ffi.nodeOptions
 import org.rainbrook.rainbrook.search.PodcastSearchCase
 import org.rainbrook.rainbrook.search.SearchModel
 import org.robolectric.Robolectric
@@ -99,6 +103,15 @@ class SearchPodcastUiTest {
             await("the search opened") { model.openedText.value == PodcastSearchCase.TEXT && !model.typingDelay.value }
             check(opened)
         } finally { controller.closeComposeActivity() }
+    }
+
+    // musicindex ADR 0118 R-QUERY-21 item 2: the results with no rows show the example queries below their heading.
+    @Test fun noResultsShowTheHeadingOfTheExamples() = search(HttpResult(200, empty)) {
+        await("the empty result") { shows("No results for") }
+        val heading = compose.onNode(hasText("Examples") and isHeading()).fetchSemanticsNode().boundsInRoot
+        val example = compose.onNodeWithText(exampleQueries(nodeOptions(0u, ByteArray(0)).list.plan).first())
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(heading.bottom <= example.top)
     }
 
     @Test fun allHasThePodcastSectionAndTheTabShowsAShowAndAnEpisode() = search(HttpResult(200, PodcastSearchCase.body)) { opened ->

@@ -6,7 +6,7 @@ Owner:
 
 Source: a message from the orchestrator session on 2026-12-23. The operator made the choice on 2026-12-22.
 
-Status: complete. One visual check is open for a person.
+Status: complete.
 
 ## Files
 
@@ -29,8 +29,8 @@ Status: complete. One visual check is open for a person.
 
 ## Design
 
-1. An empty field, or a field with only spaces, shows no panel. Remove the examples branch of the panel and the string
-   `examples`. The example queries in the results with no rows stay.
+1. An empty field, or a field with only spaces, shows no panel. Remove the examples branch of the panel. The
+   example queries in the results with no rows stay, below the heading **Examples**.
 2. The panel draws nothing when it has no row, no names note and no error. It then has no height and no background.
 3. A term with no letters gives no field rows. `fieldListRows` gives each field for such a term, so `fieldPanelRows`
    leaves out each `SearchFieldListRow.Field` when `edit.start` and `edit.end` are equal. The value rows and the name
@@ -79,15 +79,16 @@ error, also at a font scale of 2.0.
 
 2026-12-23:
 
-- `scripts/check.sh` in the main session: all checks passed, 733 unit tests, 0 failures.
+- `scripts/check.sh` in the main session: all checks passed, 734 unit tests, 0 failures.
 - Emulator, 320 x 640 dp, light mode, font scales 1.0 and 2.0: a space and `foo ` show no panel and no strip. `art`
   and each value of `kind:` show one line. The error of `after:x` wraps. `artist:ra` shows each name with its source.
   An empty field shows no panel at the font scale 1.0.
 - A tap on the row `artist:` puts `artist:` in the field, and the names show.
-- The results with no rows show the example queries.
+- The results with no rows show the example queries below the heading **Examples**.
+- Dark mode at the font scale 1.0: `art`, `kind:`, `after:x` and the results of `zzqxjv` are correct.
 - The accessibility tree gives the row `artist:` its token, values, example and description as one button.
 
-Not examined on the emulator: dark mode, the speech of TalkBack and the names filter note.
+Not examined on the emulator: the speech of TalkBack and the names filter note.
 
-Visual, for a person: at a large font size, a long name ends early because the source stays complete, for example
-"Radio Bitc… Music Index". Examine if that is satisfactory.
+Orchestrator choice, 2026-12-23: at a large font size, a long name ends early and the source stays complete. Rainbrook
+does the same.

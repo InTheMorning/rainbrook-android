@@ -313,6 +313,10 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, null, 0) } }
                     if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
                         item(key = "empty") { SearchEmptyResult(query) }
+                        if (examples.isNotEmpty()) item(key = "heading:examples") {
+                            Text(stringResource(R.string.examples), Modifier.padding(16.dp).semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium)
+                        }
                         items(examples, key = { "example:$it" }) { example ->
                             TextButton(onClick = { model.submit(example) }) { Text(example) }
                         }

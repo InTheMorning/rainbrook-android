@@ -59,6 +59,7 @@
         <item quantity="one">%1$s, %2$d result</item>
         <item quantity="other">%1$s, %2$d results</item>
     </plurals>
+    <string name="examples">Examples</string>
     <string name="library_new">New</string>
     <string name="library_new_count">New %1$d</string>
     <string name="library_new_empty_title">No New Items</string>
