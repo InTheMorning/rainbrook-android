@@ -2,8 +2,7 @@
 
 Date: 2026-12-11. Source: the orchestrator session, brief
 `research_notes/client-apps/queue-and-player-android-brief.md` in `~/build/musicindex-research` at commit `92ee270`,
-work items 4 and 5. Do this task after queue-player-002
-(`docs/tasks/queue-player-task-002.md` at commit 51d3175).
+work items 4 and 5. Do this task after [queue-player-002](queue-player-task-002.md).
 
 Owners: Rainbrook ADR 0034 (the queue), ADR 0022 (the playback log) and ADR 0048 items 39 to 48 and 59. musicindex
 ADR 0139 R-NOTICE-2 and R-NOTICE-4 (the undo pill and the short pill). [ADR 0004](../adr/archive/0004-design-b-the-tabs-the-library-and-the-back-behavior.md)
@@ -21,7 +20,7 @@ and `Rainbrook/PlaybackLogView.swift`. Read the binding at `ba3536a` with
 
 | Component | Status | Location | Reason |
 | --- | --- | --- | --- |
-| Queue owner | reuse | app/src/main/java/org/rainbrook/rainbrook/player/PlaybackCenter.kt | `PlaybackCenter` in the package `player`, from task 002. |
+| Queue owner | reuse | docs/tasks/queue-player-task-002.md | `PlaybackCenter` in the package `player`, from task 002. |
 | Undo state and texts | reuse | app/src/main/java/org/rainbrook/rainbrook/library/LibraryContent.kt | It keeps the one `PillModel` of the app. It gets the Up Next removal and the short pill. |
 | Undo pill | reuse | app/src/main/java/org/rainbrook/rainbrook/ui/UndoPill.kt | A short pill has no **Undo** button, because `Pill.undo` has no value. |
 | Page reader | reuse | app/src/main/java/org/rainbrook/rainbrook/library/LibraryRowModel.kt | `pages.readRelease` gives the tracks of a Library row. |
