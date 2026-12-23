@@ -195,7 +195,7 @@ private fun LiveItemLabel(row: LiveTabRow, modifier: Modifier, onClick: () -> Un
 }
 
 @Composable
-private fun LiveDot(modifier: Modifier = Modifier) {
+internal fun LiveDot(modifier: Modifier = Modifier) {
     val color = EntityColors.live(isSystemInDarkTheme())
     Canvas(modifier.size(EntityColors.dotSize.dp)) { drawCircle(color) }
 }

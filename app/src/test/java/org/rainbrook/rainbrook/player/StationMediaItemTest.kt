@@ -6,6 +6,9 @@ import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import java.lang.reflect.Proxy
+import org.rainbrook.rainbrook.SocketTrigger
+import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.coverSource
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +20,97 @@ import uniffi.musicindex_ffi.*
 @Config(sdk = [35])
 class StationMediaItemTest {
     private fun streams(vararg urls: String) = urls.map { MediaCandidate(MediaCandidateKind.ENCLOSURE, null, listOf(it)) }
+    private val stationImage = "https://image.example/station.jpg"
+    private val event = parseRelayEvent("https://relay.example/event?event_id=first")
+
+    private fun deadBlock(title: String = "Relay station") = requireNotNull(decodeLiveValue(
+        """{"title":"$title","eventGuid":"first","blockGuid":"dead","image":"$stationImage","value":{"destinations":[]}}"""
+            .toByteArray(),
+    ))
+
+    private fun liveRow() = LiveTabRow(MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
+        "feed", "Live show", "Feed", "https://image.example/cover.jpg", null, null,
+        "https://stream.example/live", streams("https://stream.example/live"), emptyList(), true, true)
+
+    private fun display(track: TrackLines? = null, ended: Boolean = false,
+        identity: StationIdentity? = stationIdentity(deadBlock())) =
+        streamDisplayMetadata("Station", null, track, ended, identity, event, Bundle())
+
+    @Test fun deadBlockGivesTheStationTitleAndCoverWithoutATrack() {
+        val metadata = display()
+        assertEquals("Relay station", metadata.title)
+        assertEquals(stationImage, metadata.artworkUri.toString())
+        assertEquals(CoverSource.Relay, metadata.coverSource())
+        assertEquals("Station", display(identity = null).title)
+        assertEquals("Station", display(identity = stationIdentity(deadBlock("No V4V track playing"))).title)
+    }
+
+    @Test fun aTrackUsesTheStationImageOnlyWhenItHasNoArtwork() {
+        val track = TrackLines("Song", "Artist", null, null, null)
+        assertEquals(stationImage, display(track).artworkUri.toString())
+        val songImage = "https://image.example/song.jpg"
+        assertEquals(songImage, display(track.copy(artwork = RelayArtwork.Url(songImage))).artworkUri.toString())
+    }
+
+    @Test fun aValueEndUsesTheStationIdentityWhenAvailable() {
+        val track = TrackLines("Song", "Artist", RelayArtwork.Url("https://image.example/song.jpg"), null, null)
+        val ended = display(track, ended = true)
+        assertEquals("Relay station", ended.title)
+        assertNull(ended.displayArtist())
+        assertEquals(stationImage, ended.artworkUri.toString())
+        assertEquals(display(track, identity = null), display(track, ended = true, identity = null))
+    }
+
+    @Test fun restartingTheSameEventKeepsTheNewestIdentity() {
+        val state = StationIdentityState()
+        state.selectEvent(event)
+        state.accept(deadBlock())
+        val next = deadBlock("New station title")
+        state.accept(next)
+        state.selectEvent(event.copy())
+        assertEquals(stationIdentity(next), state.identity)
+        state.selectEvent(parseRelayEvent("https://relay.example/event?event_id=next"))
+        assertNull(state.identity)
+    }
+
+    @Test fun liveItemRestoresItsOwnLinesAndCoverAfterAValueEnd() {
+        val row = liveRow()
+        val item = liveRowMediaItem(row)
+        val extras = requireNotNull(item.mediaMetadata.extras)
+        val song = TrackLines("Song", null, RelayArtwork.Url("https://image.example/song.jpg"), null, null)
+        val identity = stationIdentity(deadBlock())
+        val playing = streamDisplayMetadata("", item.liveDisplayRow(), song, false, identity, event, extras)
+        val changed = item.buildUpon().setMediaMetadata(playing).build()
+        for ((track, ended) in listOf(null to false, song to true)) {
+            val metadata = streamDisplayMetadata("", changed.liveDisplayRow(), track, ended, identity, event,
+                requireNotNull(changed.mediaMetadata.extras))
+            assertEquals(row.title, metadata.title)
+            assertEquals(row.feedTitle, metadata.displayArtist())
+            assertEquals(row.feedTitle, metadata.artist)
+            assertEquals(row.imageUrl, metadata.artworkUri.toString())
+            assertEquals(item.mediaMetadata.coverSource(), metadata.coverSource())
+        }
+    }
+
+    @Test fun theDefaultNowPlayingArtistDoesNotAppearInThePlayerLines() {
+        val track = TrackLines("Song", null, null, null, null)
+        val metadata = display(track)
+        assertEquals("Live radio", metadata.artist)
+        assertNull(metadata.displayArtist())
+        val station = stationMediaItem(StationPlay("station", streams("https://stream.example/live"), emptyList(), null),
+            "Station")
+        assertEquals("Live radio", station.mediaMetadata.artist)
+    }
+
+    @Test fun aRepeatedSocketStateGivesAKeyAgainAfterASeek() {
+        val track = requireNotNull(remoteValueTrack("""{"title":"Song"}""".toByteArray()))
+        SocketTrigger().use { trigger ->
+            assertEquals(RelaySongKeyAction.Give("song"), trigger.key(track) { "song" })
+            assertEquals(RelaySongKeyAction.None, trigger.key(track) { error("Repeated state") })
+            trigger.newSession()
+            assertEquals(RelaySongKeyAction.Give("song"), trigger.key(track) { "song" })
+        }
+    }
 
     private class StationPlayer(var item: MediaItem?) {
         val calls = mutableListOf<String>()

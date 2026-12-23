@@ -137,6 +137,8 @@ fun AppFrame(
     onLiveRow: (LiveTabRow) -> Unit,
     onMainAction: () -> Unit,
     onPlayQueue: (PageQueue) -> Unit,
+    liveItem: LiveTabRow? = null,
+    atLiveOffset: Boolean = false,
 ) {
     var library by rememberSaveable(stateSaver = librarySaver) { mutableStateOf(LibraryState()) }
     var nav by rememberSaveable(stateSaver = navSaver) { mutableStateOf(NavState()) }
@@ -384,6 +386,7 @@ fun AppFrame(
                     Layer.Player -> Box(Modifier.fillMaxSize()) {
                         val playInfo by PlaybackCenter.autoBoost.playInfo.collectAsState()
                         val stationView by StationsModel.shared.views.collectAsState()
+                        val liveView by liveModel.views.collectAsState()
                         val playingStation = mediaId?.takeIf { stationSource && !it.startsWith("live:") }
                             ?.let { id -> stationView.rows.find { it.id == id } }
                         val infoMenu = remember(playInfo, playingStation, track?.title, station) {
@@ -404,7 +407,9 @@ fun AppFrame(
                                     playingStation?.let { nav = nav.closePlayer().push(Page.StationEditor(it.id)) }
                             }
                         }
-                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction, playInfo.libraryItem, contextTitle = queue.contextTitle)
+                        PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction, playInfo.libraryItem,
+                            contextTitle = queue.contextTitle, liveItem = liveItem,
+                            showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset))
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }
@@ -431,6 +436,9 @@ fun AppFrame(
         }, undoPill)
     }
 }
+
+internal fun playerShowsLiveDot(itemId: String?, liveRows: List<LiveTabRow>, atLiveOffset: Boolean): Boolean =
+    itemId != null && atLiveOffset && liveRows.any { it.id == itemId && it.showsLiveDot }
 
 // The navigation item hides the icon semantics when it shows a label.
 internal fun Modifier.libraryBadgeDescription(view: NewView?): Modifier {

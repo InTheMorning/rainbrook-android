@@ -46,6 +46,8 @@ class MainActivity : ComponentActivity() {
     private var mediaId by mutableStateOf<String?>(null)
     private var sourceLoaded by mutableStateOf(false)
     private var stationSource by mutableStateOf(true)
+    private var liveItem by mutableStateOf<LiveTabRow?>(null)
+    private var liveAtOffset by mutableStateOf(false)
     private var playerRequest by mutableStateOf(false)
 
     companion object { const val OPEN_PLAYER = "org.rainbrook.rainbrook.OPEN_PLAYER" }
@@ -95,6 +97,8 @@ class MainActivity : ComponentActivity() {
                     onLiveRow = ::playLiveRow,
                     onMainAction = ::onMainAction,
                     onPlayQueue = ::playQueue,
+                    liveItem = liveItem,
+                    atLiveOffset = liveAtOffset,
                 )
             }
         }
@@ -160,10 +164,12 @@ class MainActivity : ComponentActivity() {
 
     private fun update(player: Player, extras: Bundle? = controller?.sessionExtras) {
         showStoredLive(player)
-        mediaId = player.currentMediaItem?.mediaId
-        sourceLoaded = player.currentMediaItem != null
-        stationSource = !sourceLoaded || isStationItem(player.currentMediaItem)
-        player.currentMediaItem?.mediaMetadata?.extras?.getString(STATION_NAME)?.let { station = it }
+        val item = player.currentMediaItem
+        mediaId = item?.mediaId
+        liveItem = item?.liveDisplayRow()
+        sourceLoaded = item != null
+        stationSource = !sourceLoaded || isStationItem(item)
+        item?.mediaMetadata?.extras?.getString(STATION_NAME)?.let { station = it }
         state = playbackState(player, extras)
         source = transportSource(player)
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
@@ -171,15 +177,21 @@ class MainActivity : ComponentActivity() {
         screen = screenFor(player, extras)
         val metadata = player.mediaMetadata
         track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_SHOWN_TRACK) == true) {
-            metadata.shownTrack()
+            metadata.shownTrack().let { if (stationSource) it.copy(artist = metadata.displayArtist()) else it }
         } else null
     }
 
     private fun screenFor(player: Player?, extras: Bundle? = null): PlayerScreenView {
         val window = player?.let { hlsWindow(it, extras?.getDouble(PlaybackService.TARGET_DURATION) ?: 0.0) }
         return try {
+            val position = player?.currentPosition?.takeIf { it != C.TIME_UNSET }?.div(1000.0)
+            if (player != null) {
+                val configuredOffset = player.currentMediaItem?.liveConfiguration?.targetOffsetMs ?: C.TIME_UNSET
+                val isHls = player.isCurrentMediaItemLive || configuredOffset != C.TIME_UNSET
+                liveAtOffset = liveItem != null && atLiveOffset(isHls, window, position)
+            }
             playerScreen(PlayerScreenInput(state, true, extras?.getBoolean(PlaybackService.WAITING_FOR_NETWORK) == true,
-                source, window, player?.currentPosition?.div(1000.0), duration))
+                source, window, position, duration))
         } finally { window?.close() }
     }
 

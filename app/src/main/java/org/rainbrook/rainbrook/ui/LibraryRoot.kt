@@ -67,6 +67,9 @@ import androidx.compose.runtime.collectAsState
 import org.rainbrook.rainbrook.library.MenuEntry
 import org.rainbrook.rainbrook.library.MenuGroup
 import uniffi.musicindex_ffi.PlaylistsSection
+import uniffi.musicindex_ffi.PersonalPlaylist
+import uniffi.musicindex_ffi.headingLetter
+import uniffi.musicindex_ffi.orderKey
 import uniffi.musicindex_ffi.playlistsSections
 import uniffi.musicindex_ffi.playlistsSectionTitle
 import org.rainbrook.rainbrook.navigation.Page
@@ -113,6 +116,7 @@ fun LibraryRoot(
     val podcasts = rows.podcasts
     val sort = rows.sorts[LibrarySegment.Playlists.listIndex]
     val sections = remember(snapshot, view, sort) { playlistsSections(snapshot, view, sort) }
+    val playlistHeadings = remember(sections.personal, sort) { personalPlaylistHeadings(sections.personal, sort) }
     LaunchedEffect(content) { content.refreshPrivateFeeds() }
     LaunchedEffect(state.segment) { content.shown(state.segment) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -332,8 +336,11 @@ fun LibraryRoot(
                         } }
                         if (section == PlaylistsSection.YOURS) {
                             if (sections.personal.isEmpty()) item { Text(stringResource(R.string.playlists_empty), Modifier.padding(16.dp)) }
-                            items(sections.personal, key = { "personal:${it.id}" }) { playlist ->
-                                PersonalPlaylistRow(playlist) { onPage(Page.PersonalPlaylist(playlist.id, playlist.name)) }
+                            sections.personal.forEach { playlist ->
+                                heading(playlistHeadings[playlist.id].orEmpty())
+                                item(key = "personal:${playlist.id}") {
+                                    PersonalPlaylistRow(playlist) { onPage(Page.PersonalPlaylist(playlist.id, playlist.name)) }
+                                }
                             }
                         }
                         val publicRows = when (section) {
@@ -372,6 +379,18 @@ fun LibraryRoot(
         }
         if (selection.isActive) LibrarySelectionFooter(state.segment, rows, selection.selected intersect selectable, content) {
             selection = selection.end()
+        }
+    }
+}
+
+private fun personalPlaylistHeadings(playlists: List<PersonalPlaylist>, sort: ListSort): Map<String, String> {
+    if (sort != ListSort.A_TO_Z && sort != ListSort.Z_TO_A) return emptyMap()
+    return buildMap {
+        var previous: String? = null
+        for (playlist in playlists) {
+            val letter = headingLetter(orderKey(playlist.name))
+            if (letter != previous) put(playlist.id, letter)
+            previous = letter
         }
     }
 }

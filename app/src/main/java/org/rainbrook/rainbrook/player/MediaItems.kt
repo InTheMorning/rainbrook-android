@@ -9,6 +9,8 @@ import androidx.media3.common.Player
 import android.os.Bundle
 import android.net.Uri
 import uniffi.musicindex_ffi.LiveValueTag
+import uniffi.musicindex_ffi.LiveTabRow
+import uniffi.musicindex_ffi.LiveTabSection
 import uniffi.musicindex_ffi.MediaCandidate
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.StationPlay
@@ -20,6 +22,8 @@ import org.rainbrook.rainbrook.boost.PlayingShowSource
 import org.rainbrook.rainbrook.cover.coverExtras
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import uniffi.musicindex_ffi.QueueItem
+import uniffi.musicindex_ffi.TrackLines
+import uniffi.musicindex_ffi.trackLinesDefaultNowPlayingArtist
 
 /** The address to play first and the candidates of one item. A downloaded file has no candidates. */
 data class ItemSource(val uri: String, val candidates: List<MediaCandidate>)
@@ -72,6 +76,7 @@ const val TRACK_INFO = "org.rainbrook.rainbrook.TRACK_INFO"
 const val LIVE_FEED_TITLE = "org.rainbrook.rainbrook.LIVE_FEED_TITLE"
 const val LIVE_FEED_GUID = "org.rainbrook.rainbrook.LIVE_FEED_GUID"
 const val LIVE_GROUP = "org.rainbrook.rainbrook.LIVE_GROUP"
+private const val LIVE_IMAGE = "org.rainbrook.rainbrook.LIVE_IMAGE"
 
 const val LIVE_VALUE_URIS = "org.rainbrook.rainbrook.LIVE_VALUE_URIS"
 const val LIVE_VALUE_PROTOCOLS = "org.rainbrook.rainbrook.LIVE_VALUE_PROTOCOLS"
@@ -100,7 +105,7 @@ fun stationMediaItem(play: StationPlay, name: String): MediaItem {
     .setMediaId(play.id)
     .setUri(first)
     .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(first.toUri()).build())
-    .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist("Rainbrook").setExtras(Bundle().apply {
+    .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist(trackLinesDefaultNowPlayingArtist()).setExtras(Bundle().apply {
         putBoolean(STATION_ITEM, true)
         putString(STATION_NAME, name)
         putCandidates(play.candidates)
@@ -134,23 +139,40 @@ fun stationRelayEvent(item: MediaItem): RelayEvent? = item.mediaMetadata.extras?
     ?.takeIf { it.isNotBlank() }
     ?.let { address -> try { parseRelayEvent(address) } catch (_: RelayParseException) { null } }
 
-fun liveRowMediaItem(row: uniffi.musicindex_ffi.LiveTabRow): MediaItem {
+fun liveRowMediaItem(row: LiveTabRow): MediaItem {
     val first = streamSource(row.candidates, requireNotNull(row.streamUrl)).uri
     return MediaItem.Builder()
     .setMediaId("live:" + row.id)
     .setUri(first)
     .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(first.toUri()).build())
-    .setMediaMetadata(MediaMetadata.Builder().setTitle(row.title).setArtist(row.feedTitle)
-        .setArtworkUri(row.imageUrl?.toUri()).setExtras(coverExtras(keyCoverSource(row.feedGuid)).apply {
+    .setMediaMetadata(liveDisplayMetadata(
+        TrackLines(row.title, row.feedTitle, null, null, null), row.imageUrl, keyCoverSource(row.feedGuid),
+        Bundle().apply {
             putBoolean(STATION_ITEM, true)
             putString(STATION_NAME, row.title)
             putString(LIVE_FEED_TITLE, row.feedTitle)
             putString(LIVE_FEED_GUID, row.feedGuid)
             putString(LIVE_GROUP, row.group.name)
+            putString(LIVE_IMAGE, row.imageUrl)
             putLiveValues(row.liveValues)
             putCandidates(row.candidates)
-        }).build())
+        }))
     .build()
+}
+
+/** Gives the live item fields that stay with the media item when the shown lines change. */
+internal fun MediaItem.liveDisplayRow(): LiveTabRow? {
+    if (!isStationItem(this) || !mediaId.startsWith("live:")) return null
+    val extras = mediaMetadata.extras ?: return null
+    val group = MediumGroup.entries.find { it.name == extras.getString(LIVE_GROUP) } ?: return null
+    return LiveTabRow(
+        group = group, status = "", added = false, id = mediaId.removePrefix("live:"),
+        section = LiveTabSection.LIVE_NOW, feedGuid = extras.getString(LIVE_FEED_GUID).orEmpty(),
+        title = extras.getString(STATION_NAME).orEmpty(), feedTitle = extras.getString(LIVE_FEED_TITLE),
+        imageUrl = extras.getString(LIVE_IMAGE), scheduledStart = null, scheduledEnd = null,
+        streamUrl = null, candidates = emptyList(), liveValues = emptyList(),
+        showsLiveDot = false, canPlay = false,
+    )
 }
 
 const val LAUNCH_ITEM = "org.rainbrook.rainbrook.LAUNCH_ITEM"

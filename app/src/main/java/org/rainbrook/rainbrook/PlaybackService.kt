@@ -31,11 +31,9 @@ import java.util.UUID
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Metadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.core.net.toUri
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
@@ -51,7 +49,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import org.rainbrook.rainbrook.relay.EventStreamAdapter
-import org.rainbrook.rainbrook.relay.ShownTrack
 import org.rainbrook.rainbrook.relay.SocketIoAdapter
 import org.rainbrook.rainbrook.relay.LiveValueOrder
 import org.rainbrook.rainbrook.relay.LiveValueSource
@@ -150,8 +147,9 @@ class PlaybackService : MediaSessionService() {
     private var valueClient: RelayEventStreamClient? = null
     private var valueSerial: ExecutorService? = null
     private var boostWait: Runnable? = null
-    private var socketKeys = SocketIoSongKeys()
-    private var lastSocketTrack: RelayTrackDisplay? = null
+    private val socketTrigger = SocketTrigger()
+    // The station identity stays when playback stops.
+    private val stationIdentity = StationIdentityState()
     private var pendingBoostText: String? = null
     private var session: MediaSession? = null
     private var libraryObserver: Job? = null
@@ -263,6 +261,7 @@ class PlaybackService : MediaSessionService() {
                 lostLivePosition = true
                 displayWaits.positionLost()
                 boost.positionLost()
+                if (source == LiveSource.SOCKET_IO) socketTrigger.newSession()
             }
             if (recovered) return
             if (!playedPhase && nextSource(sourceFailure(error), error.errorCodeName)) return
@@ -289,6 +288,7 @@ class PlaybackService : MediaSessionService() {
                     if (!lostLivePosition) {
                         displayWaits.seek(newPosition.positionMs - oldPosition.positionMs)
                         boost.positionJumped()
+                        if (source == LiveSource.SOCKET_IO) socketTrigger.newSession()
                     }
                     armBoostWait()
                     hlsWindow(engine, targetDuration())?.use { window ->
@@ -348,7 +348,12 @@ class PlaybackService : MediaSessionService() {
             val station = player.currentMediaItem?.takeIf(::isStationItem)
             // A new station starts a new relay and a new ICY session (Rainbrook ADR 0017 and ADR 0011).
             if (station?.let(::stationKey) != relayStation) stopRelay()
-            if (active && station != null) startRelay(player, station) else stopRelay()
+            if (active && station != null) {
+                startRelay(player, station)
+            } else {
+                if (station != null && displaySession != null) showTrack(player, null)
+                stopRelay()
+            }
             displayWaits.playback(active && player.playWhenReady, player.isPlaying, playedPhase)
             if (!active && player.playbackState == Player.STATE_IDLE) displayWaits.newItem()
             armDisplayWait()
@@ -889,6 +894,9 @@ class PlaybackService : MediaSessionService() {
         val display = DisplaySession(event)
         displaySession = display
         relayStation = key
+        sourceEvent = event
+        if (plan !is LiveValuePlan.Document) stationIdentity.selectEvent(event)
+        showTrack(player, display.view())
         when (plan) {
             is LiveValuePlan.Document -> readDocument(player, display, plan.url)
             is LiveValuePlan.Event -> selectSource(player, display, plan.event.event, plan.event.source)
@@ -904,6 +912,8 @@ class PlaybackService : MediaSessionService() {
                 if (displaySession !== display) return@post
                 when (document) {
                     is LiveDocumentResult.Event -> {
+                        sourceEvent = document.event.event
+                        stationIdentity.selectEvent(sourceEvent)
                         updateDisplay(player, display, DisplayEvent.EventChanged(document.event.event))
                         selectSource(player, display, document.event.event, document.event.source)
                     }
@@ -963,7 +973,7 @@ class PlaybackService : MediaSessionService() {
         if (selected == LiveSource.RELAY) pendingBoostText?.let { boost.icyText(it, display.view().relayTrack) }
         pendingBoostText = null
         if (selected == LiveSource.SOCKET_IO) {
-            showSocketTrack(player, display)
+            showTrack(player, display.view())
             val socket = try {
                 RelaySocketIoEventClient(RelaySocketIoConfig(event.socketIoPollingUrl, "/event", "remoteValue"))
             } catch (_: RelayException) {
@@ -980,23 +990,27 @@ class PlaybackService : MediaSessionService() {
                             val body = update.value.data.toByteArray(Charsets.UTF_8)
                             val track = remoteValueTrack(body)
                             if (track != null) {
-                                if (track == lastSocketTrack) {
-                                    socketKeys.repeatedState()
-                                } else {
+                                val action = socketTrigger.key(track) {
                                     val settings = BoostSettingsStore(this@PlaybackService)
-                                    val key = relaySongKey(track, relayBlockType(body) ?: RelayBlockType.OTHER,
+                                    relaySongKey(track, relayBlockType(body) ?: RelayBlockType.OTHER,
                                         RelayBlockSelection(settings.music, settings.chapter, settings.podcast, settings.other))
-                                    boost.socketKey(socketKeys.key(key), track)
-                                    lastSocketTrack = track
                                 }
-                                decodeBoostValue(update)?.let { boost.payload(it) }
-                                socketTrack = track
+                                boost.socketKey(action, track)
+                            }
+                            val payload = decodeBoostValue(update)
+                            payload?.let {
+                                stationIdentity.accept(it)
+                                boost.payload(it)
+                            }
+                            if (track != null) {
+                                // The dead block gives a station identity for the display.
+                                socketTrack = track.takeUnless { payload?.isDeadBlock == true }
                                 boost.selectedTrack(track, false)
-                                showSocketTrack(player, display)
-                            } else decodeBoostValue(update)?.let { boost.payload(it) }
+                            }
+                            if (track != null || payload != null) showTrack(player, display.view())
                         }
                         is RelayUpdate.Status -> {
-                            socketKeys.status(update.value)
+                            socketTrigger.status(update.value)
                             Log.i(TAG, "Socket.IO client: ${update.value}")
                             liveValueStatus(player, display, update.value)
                         }
@@ -1033,19 +1047,9 @@ class PlaybackService : MediaSessionService() {
         val result = display.update(event)
         result.waits.forEach { displayWaits.add(it.id, it.milliseconds.toLong()) }
         armDisplayWait()
-        if (source != LiveSource.SOCKET_IO) {
-            val view = display.view()
-            boost.selectedTrack(view.relayTrack, view.valueEnded)
-        }
-        if (source == LiveSource.SOCKET_IO) {
-            showSocketTrack(player, display)
-        } else if (result.changed) {
-            val track = display.view().shown?.let { shown ->
-                ShownTrack(shown.artist, shown.title, shown.artworkUrl, CoverSource.Relay)
-            }
-            Log.i(TAG, "Show: ${track?.artist} - ${track?.title}")
-            showTrack(player, track)
-        }
+        val view = display.view()
+        if (source != LiveSource.SOCKET_IO) boost.selectedTrack(view.relayTrack, view.valueEnded)
+        showTrack(player, view)
     }
 
     private fun armDisplayWait() {
@@ -1064,17 +1068,6 @@ class PlaybackService : MediaSessionService() {
         }
         displayTimer = timer
         handler.postDelayed(timer, delay)
-    }
-
-    private fun showSocketTrack(player: Player, display: DisplaySession) {
-        val icyTrack = if (display.view().hasIcy) lastIcyText?.let(::icyTitleParse) else null
-        val lines = trackLinesSelect(socketTrack, icyTrack)
-        val artwork = when (val value = lines.artwork) {
-            is RelayArtwork.Url -> value.url
-            is RelayArtwork.Relay -> sourceEvent?.let { relayArtworkUrl(it, value.sha256) }
-            null -> null
-        }
-        showTrack(player, ShownTrack(lines.artist, lines.title, artwork, CoverSource.Relay))
     }
 
     /** Writes each relay state to the log when it arrives, so that the log shows when the display changes. */
@@ -1099,6 +1092,8 @@ class PlaybackService : MediaSessionService() {
             handler.post {
                 if (displaySession !== display) return@post
                 decodeBoostValue(update)?.let { payload ->
+                    stationIdentity.accept(payload)
+                    showTrack(player, display.view())
                     val seconds = displayDelayMilliseconds(player.totalBufferedDuration / 1000.0).toDouble() / 1000.0
                     boost.payload(payload, boost.clock.seconds() + seconds, SystemClock.elapsedRealtime() / 1000.0 + seconds)
                     armBoostWait()
@@ -1128,8 +1123,7 @@ class PlaybackService : MediaSessionService() {
         boostWait?.let(handler::removeCallbacks)
         boostWait = null
         pendingBoostText = null
-        socketKeys.reset()
-        lastSocketTrack = null
+        socketTrigger.reset()
         val stoppedValueClient = valueClient
         val stoppedValueSerial = valueSerial
         valueAdapter?.stop()
@@ -1177,22 +1171,27 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private fun showTrack(player: Player, track: ShownTrack?) {
-        val item = player.currentMediaItem ?: return
-        val extras = Bundle(item.mediaMetadata.extras ?: Bundle()).apply {
-            remove(EXTRA_SHOWN_TRACK)
-            if (track != null) putAll(coverExtras(track.coverSource))
+    private fun showTrack(player: Player, view: DisplayView?) {
+        val item = player.currentMediaItem?.takeIf(::isStationItem) ?: return
+        val current = item.mediaMetadata
+        val extras = current.extras ?: return
+        val track = if (view != null && source == LiveSource.SOCKET_IO) {
+            val icy = lastIcyText?.takeIf { view.hasIcy }?.let(::icyTitleParse)
+            if (socketTrack != null || icy != null) trackLinesSelect(socketTrack, icy) else null
+        } else {
+            view?.lines
         }
-        val metadata = MediaMetadata.Builder().setExtras(extras)
-            .setTitle(track?.title ?: extras.getString(STATION_NAME) ?: getString(R.string.app_name))
-            // An empty artist, not null: Media3 fills a null field from the ID3 frames of the stream.
-            .setArtist(if (track == null) getString(R.string.app_name) else track.artist.orEmpty())
-        if (track != null) {
-            track.artworkUrl?.let { metadata.setArtworkUri(it.toUri()) }
-        }
+        val identity = stationIdentity.identity.takeIf { sourceEvent == stationIdentity.event }
+        val metadata = streamDisplayMetadata(
+            extras.getString(STATION_NAME) ?: getString(R.string.app_name), item.liveDisplayRow(),
+            track, view?.valueEnded == true, identity, sourceEvent, extras,
+        )
+        if (metadata == current && extras.getBoolean(EXTRA_SHOWN_TRACK) &&
+            metadata.displayArtist() == current.displayArtist() && metadata.coverSource() == current.coverSource()) return
+        Log.i(TAG, "Show: ${metadata.displayArtist()} - ${metadata.title}")
         player.replaceMediaItem(
             player.currentMediaItemIndex,
-            item.buildUpon().setMediaMetadata(metadata.build()).build(),
+            item.buildUpon().setMediaMetadata(metadata).build(),
         )
     }
 
@@ -1215,6 +1214,7 @@ class PlaybackService : MediaSessionService() {
         boost.clock.playing(false)
         engine.removeListener(listener)
         stopRelay()
+        socketTrigger.close()
         handler.removeCallbacksAndMessages(null)
         resolver.shutdownNow()
         liveValueExecutor.shutdownNow()
@@ -1245,6 +1245,34 @@ internal fun mediaButtons(context: Context, source: TransportSource): List<Comma
     }
 
 internal fun waitingForNetwork(dropping: Boolean, pathSatisfied: Boolean): Boolean = dropping && !pathSatisfied
+
+internal class SocketTrigger : AutoCloseable {
+    private val socketKeys = SocketIoSongKeys()
+    private var lastSocketTrack: RelayTrackDisplay? = null
+
+    fun key(track: RelayTrackDisplay, key: () -> String): RelaySongKeyAction {
+        if (track == lastSocketTrack) {
+            socketKeys.repeatedState()
+            return RelaySongKeyAction.None
+        }
+        lastSocketTrack = track
+        return socketKeys.key(key())
+    }
+
+    fun status(status: RelayStatus) = socketKeys.status(status)
+
+    fun newSession() {
+        lastSocketTrack = null
+        socketKeys.newSession()
+    }
+
+    fun reset() {
+        lastSocketTrack = null
+        socketKeys.reset()
+    }
+
+    override fun close() = socketKeys.close()
+}
 
 internal fun recoverLivePosition(player: Player, errorCode: Int, played: Boolean, positionLost: () -> Unit): Boolean {
     if (!played || errorCode != PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) return false

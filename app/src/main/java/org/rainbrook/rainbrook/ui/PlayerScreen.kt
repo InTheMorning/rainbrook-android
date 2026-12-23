@@ -66,10 +66,17 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     infoMenu: InfoMenuState = InfoMenuState(emptyList(), false), onInfoAction: (InfoMenuAction) -> Unit = {},
     libraryItem: org.rainbrook.rainbrook.library.LibraryItem? = null,
     contextTitle: String? = null,
+    liveItem: LiveTabRow? = null,
+    showLiveDot: Boolean = false,
 ) {
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
     val scrollState = rememberScrollState()
+    val appName = stringResource(R.string.app_name)
+    val name = remember(liveItem, contextTitle, stationSource, station, appName) {
+        sourceName(liveItem, contextTitle?.takeIf { !stationSource && it.isNotBlank() },
+            station.takeIf { stationSource }, if (stationSource) station else appName)
+    }
     Surface(Modifier.fillMaxSize().onSizeChanged { height = it.height }.pointerInput(height) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -100,8 +107,14 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     }) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             TopAppBar(title = {
-                Text(if (stationSource) station else contextTitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.app_name),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column {
+                    Text(name.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    name.subtitle?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }, navigationIcon = {
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.keyboard_arrow_down_default), stringResource(R.string.close_player)) }
             }, actions = {
@@ -117,8 +130,17 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 }
                 @Composable
                 fun Controls() {
+                    if (showLiveDot) Row(
+                        Modifier.semantics(mergeDescendants = true) {},
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LiveDot()
+                        Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
+                    }
                     state.status?.let { Text(it, Modifier.politeLiveRegion(), textAlign = TextAlign.Center) }
-                    track?.let {
+                    // The title bar already shows the name of a station with no track.
+                    track?.takeUnless { stationSource && liveItem == null && it.artist == null && it.title == station }?.let {
                         Text(it.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
                             maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
                         it.artist?.let { artist ->

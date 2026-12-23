@@ -1,0 +1,87 @@
+package org.rainbrook.rainbrook.player
+
+import android.os.Bundle
+import androidx.core.net.toUri
+import androidx.media3.common.MediaMetadata
+import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.coverExtras
+import org.rainbrook.rainbrook.cover.keyCoverSource
+import uniffi.musicindex_ffi.HlsWindow
+import uniffi.musicindex_ffi.LiveTabRow
+import uniffi.musicindex_ffi.RelayArtwork
+import uniffi.musicindex_ffi.RelayEvent
+import uniffi.musicindex_ffi.RelayValuePayload
+import uniffi.musicindex_ffi.StationIdentity
+import uniffi.musicindex_ffi.TrackLines
+import uniffi.musicindex_ffi.relayArtworkUrl
+import uniffi.musicindex_ffi.stationIdentity
+import uniffi.musicindex_ffi.stationIdentityArtwork
+import uniffi.musicindex_ffi.trackLinesNowPlayingArtist
+import uniffi.musicindex_ffi.trackLinesSelect
+import uniffi.musicindex_ffi.trackLinesWithStation
+
+internal class StationIdentityState {
+    var event: RelayEvent? = null
+        private set
+    var identity: StationIdentity? = null
+        private set
+
+    fun selectEvent(event: RelayEvent?) {
+        if (this.event == event) return
+        this.event = event
+        identity = null
+    }
+
+    fun accept(payload: RelayValuePayload) {
+        stationIdentity(payload)?.let { identity = it }
+    }
+}
+
+private const val DISPLAY_ARTIST = "org.rainbrook.rainbrook.DISPLAY_ARTIST"
+
+internal fun MediaMetadata.displayArtist(): String? {
+    val extras = extras
+    return if (extras?.containsKey(DISPLAY_ARTIST) == true) extras.getString(DISPLAY_ARTIST)
+        else artist?.toString()?.ifEmpty { null }
+}
+
+internal fun liveDisplayMetadata(
+    lines: TrackLines, artworkUrl: String?, coverSource: CoverSource, extras: Bundle,
+): MediaMetadata = MediaMetadata.Builder()
+    .setTitle(lines.title)
+    .setArtist(trackLinesNowPlayingArtist(lines))
+    .setArtworkUri(artworkUrl?.toUri())
+    .setExtras(Bundle(extras).apply {
+        putAll(coverExtras(coverSource))
+        putString(DISPLAY_ARTIST, lines.artist)
+    })
+    .build()
+
+internal fun streamDisplayMetadata(
+    stationName: String,
+    liveItem: LiveTabRow?,
+    track: TrackLines?,
+    valueEnded: Boolean,
+    station: StationIdentity?,
+    event: RelayEvent?,
+    extras: Bundle,
+): MediaMetadata {
+    if (liveItem != null && (valueEnded || track == null)) {
+        val lines = TrackLines(liveItem.title, liveItem.feedTitle, null, null, null)
+        return liveDisplayMetadata(lines, liveItem.imageUrl, keyCoverSource(liveItem.feedGuid), extras)
+    }
+    val base = track ?: trackLinesSelect(null, null)
+    val lines = if (liveItem != null) base else trackLinesWithStation(base, station, valueEnded)
+    val displayLines = if (track == null && station?.title == null) lines.copy(title = stationName) else lines
+    val artwork = displayLines.artwork ?: station?.takeIf { liveItem == null }?.let(::stationIdentityArtwork)
+    val artworkUrl = when (artwork) {
+        is RelayArtwork.Url -> artwork.url
+        is RelayArtwork.Relay -> event?.let { relayArtworkUrl(it, artwork.sha256) }
+        null -> null
+    }
+    return liveDisplayMetadata(displayLines, artworkUrl, CoverSource.Relay, extras)
+}
+
+internal fun atLiveOffset(isHls: Boolean, window: HlsWindow?, position: Double?): Boolean =
+    !isHls || (window != null && position != null && position.isFinite() &&
+        window.distanceBehind(position) <= window.effectiveOffset())

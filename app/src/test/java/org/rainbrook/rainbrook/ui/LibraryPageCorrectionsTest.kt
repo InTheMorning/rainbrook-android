@@ -40,6 +40,7 @@ import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
+import org.rainbrook.rainbrook.library.listIndex
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.LibraryBinding
 import org.robolectric.RobolectricTestRunner
@@ -58,6 +59,23 @@ class LibraryPageCorrectionsTest {
     }
 
     @After fun closeLibrary() { compose.runOnUiThread { store.clear() } }
+
+    @Test fun personalPlaylistsShowAlphabeticalHeadingsOnlyForNameSorts() {
+        val files = LibraryFiles(temporary.root)
+        savePlaylist(files, "Øystein", emptyList())
+        val library = open(files)
+        compose.waitUntil(10_000) { library.playlists.value.playlists.isNotEmpty() }
+        compose.setContent {
+            MaterialTheme { LibraryRoot(LibraryState(LibrarySegment.Playlists), library, rememberLazyListState(), {}, {}) }
+        }
+        for (sort in listOf(ListSort.A_TO_Z, ListSort.Z_TO_A, ListSort.NEWEST)) {
+            compose.runOnUiThread { library.sort(LibraryList.PLAYLISTS, sort) }
+            compose.waitUntil(10_000) { library.views.value.lists.sorts[LibrarySegment.Playlists.listIndex] == sort }
+            compose.onNodeWithText("Øystein").assertExists()
+            val heading = compose.onNode(hasText("O").and(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)))
+            if (sort == ListSort.NEWEST) heading.assertDoesNotExist() else heading.assertExists()
+        }
+    }
 
     @Test fun libraryAndSearchShowTheFilterNoteAndTheMatchedTrack() {
         val files = LibraryFiles(temporary.root)

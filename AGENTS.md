@@ -102,6 +102,11 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   gives each ICY text and each relay state to the `DisplaySession` of the crate `musicindex-stream`. The crate selects
   the lines (Rainbrook ADR 0011). The service keeps the timer of each wait and sends the fire back. The app has no
   Kotlin rule for the relay display and no Kotlin parser for ICY text, ID3 text or a playlist.
+- `player/LiveDisplay.kt` makes the shown title, artist and cover of a station and a live item from the crate lines.
+  A dead block gives the station identity: its title and image show when no track plays (Rainbrook ADR 0028 rules 3 to
+  6). A live item with no track keeps its own title, feed title and cover. A track with no artist gives "Live radio" to
+  the system controls only. The title bar of a live item has two lines, and **Live now** shows with the live dot at the
+  live offset (Rainbrook ADR 0035 §The HLS window item 9).
 - `StationsModel` keeps the `StationList` of the crate (ADR 0008 R-LIVE-3 to R-LIVE-5). `StationStore` writes it to
   the key `rainbrook.stations`. With no stored list, the list is empty (ADR 0008 R-LIVE-5 item 2). The Live root
   shows the station list, **Add Station**, the station editor and **Delete Station** with the undo pill.
@@ -202,7 +207,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   and the mark, and opens the page of its stored tracks. `isPrivateKey` of the binding selects that page and the cover
   source. The app refreshes the private feeds when the Library root opens (R-PRIVATE-2).
 - `LibraryContent` also owns one `PlaylistsModel` of the binding, and `LibraryFiles` writes `playlists.json` from
-  `SavePlaylists` (ADR 0009 R-PLAYLIST-1). **Playlists** shows the sections of `playlistsSections`. A personal
+  `SavePlaylists` (ADR 0009 R-PLAYLIST-1). **Playlists** shows the sections of `playlistsSections`. With a
+  name sort, the personal playlists have letter headings (Rainbrook ADR 0044 item 12). A personal
   playlist has its page with the reorder, **Remove from Playlist** and **Delete Playlist** with the undo pill.
   **Add to Playlist…** follows **Add to Queue** in the menus and opens a bottom sheet (R-PLAYLIST-3).
 - Each release row and track row of Search and the Library shows its library state icon in a fixed column (ADR 0006,

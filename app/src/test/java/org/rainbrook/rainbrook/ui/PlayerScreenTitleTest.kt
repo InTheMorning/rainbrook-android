@@ -1,8 +1,12 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,11 +17,18 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.waitingForNetwork
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.player.atLiveOffset
+import org.rainbrook.rainbrook.player.liveDisplayRow
+import org.rainbrook.rainbrook.player.liveRowMediaItem
 import org.rainbrook.rainbrook.relay.ShownTrack
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.MainControl
+import uniffi.musicindex_ffi.HlsWindow
+import uniffi.musicindex_ffi.LiveTabRow
+import uniffi.musicindex_ffi.LiveTabSection
+import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.PlaybackState
 import uniffi.musicindex_ffi.PlayerScreenInput
 import uniffi.musicindex_ffi.playerScreen
@@ -28,6 +39,10 @@ import uniffi.musicindex_ffi.TransportSource
 @Config(sdk = [35])
 class PlayerScreenTitleTest {
     private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+
+    private val liveRow = LiveTabRow(MediumGroup.MUSIC, "live", false, "live-item", LiveTabSection.LIVE_NOW,
+        "feed", "Live item title", "Feed title", null, null, null, "https://stream.example/live",
+        emptyList(), emptyList(), true, true)
 
     private fun withPlayerScreen(
         contextTitle: String?,
@@ -98,5 +113,99 @@ class PlayerScreenTitleTest {
 
         assertEquals(listOf(appName), texts.filter { it == appName })
         assertFalse("The track title must not appear in the top bar", "Track title" in texts)
+    }
+
+    @Test fun theLiveItemTitleBarUsesTheItemFromTheMediaExtras() {
+        val item = liveRowMediaItem(liveRow)
+        withLivePlayer(requireNotNull(item.liveDisplayRow()), showLiveDot = true) { nodes ->
+            val title = nodes.single { "Feed title" in it.texts() }
+            val subtitle = nodes.single { "Live item title" in it.texts() }
+            val liveNow = nodes.single { "Live now" in it.texts() }
+            val status = nodes.single { "Connecting" in it.texts() }
+            assertTrue(title.boundsInRoot.top < subtitle.boundsInRoot.top)
+            assertTrue(subtitle.boundsInRoot.bottom < liveNow.boundsInRoot.top)
+            assertTrue(liveNow.boundsInRoot.bottom <= status.boundsInRoot.top)
+            assertTrue(subtitle.boundsInRoot.width > 0f)
+            assertTrue(liveNow.boundsInRoot.width > 0f)
+        }
+    }
+
+    @Test fun aLiveItemWithoutAFeedTitleHasOneTitleLine() {
+        val item = liveRowMediaItem(liveRow.copy(feedTitle = null))
+        withLivePlayer(requireNotNull(item.liveDisplayRow()), showLiveDot = false) { nodes ->
+            val texts = nodes.flatMap { it.texts() }
+            assertEquals(1, texts.count { it == "Live item title" })
+            assertFalse("Feed title" in texts)
+            assertFalse("Live now" in texts)
+        }
+    }
+
+    @Test fun aStationWithNoTrackShowsItsNameOneTime() {
+        withStationTrack(ShownTrack(null, "Station name", null, CoverSource.Relay)) { nodes ->
+            assertEquals(1, nodes.flatMap { it.texts() }.count { it == "Station name" })
+        }
+        withStationTrack(ShownTrack(null, "Station identity", null, CoverSource.Relay)) { nodes ->
+            assertEquals(1, nodes.flatMap { it.texts() }.count { it == "Station identity" })
+        }
+    }
+
+    @Test fun onlyACurrentLiveItemAtTheLiveOffsetShowsTheDot() {
+        HlsWindow(0.0, 120.0, 6.0, 30.0).use { window ->
+            val rows = listOf(liveRow)
+            val atOffset = atLiveOffset(true, window, 90.0)
+            assertTrue(playerShowsLiveDot(liveRow.id, rows, atOffset))
+            assertFalse(playerShowsLiveDot(null, rows, atOffset))
+            assertFalse(playerShowsLiveDot(liveRow.id, listOf(liveRow.copy(showsLiveDot = false)), atOffset))
+            assertFalse(playerShowsLiveDot(liveRow.id, emptyList(), atOffset))
+            assertFalse(playerShowsLiveDot(liveRow.id, rows, atLiveOffset(true, window, 35.0)))
+            assertFalse(atLiveOffset(true, null, 90.0))
+            assertTrue(atLiveOffset(false, null, null))
+        }
+    }
+
+    private fun withStationTrack(track: ShownTrack, check: (List<SemanticsNode>) -> Unit) {
+        PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
+        withContent({
+            PlayerScreen(
+                station = "Station name",
+                state = PlayerScreenView("Connecting", MainControl.PAUSE, true, true, null, null),
+                track = track,
+                onClose = {},
+                onMainAction = {},
+                source = TransportSource.HLS_STATION,
+                duration = null,
+                mediaId = "station",
+                onSeek = {},
+                onPrevious = {},
+                onNext = {},
+                hasCurrent = false,
+                onUpNext = {},
+            )
+        }) { nodes -> check(nodes()) }
+    }
+
+    private fun withLivePlayer(item: LiveTabRow, showLiveDot: Boolean, check: (List<SemanticsNode>) -> Unit) {
+        PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
+        withContent({
+            Box(Modifier.requiredSize(320.dp, 640.dp)) {
+                PlayerScreen(
+                    station = item.title,
+                    state = PlayerScreenView("Connecting", MainControl.PAUSE, true, true, null, null),
+                    track = ShownTrack(null, "Song", null, CoverSource.Relay),
+                    onClose = {},
+                    onMainAction = {},
+                    source = TransportSource.HLS_STATION,
+                    duration = null,
+                    mediaId = "live:${item.id}",
+                    onSeek = {},
+                    onPrevious = {},
+                    onNext = {},
+                    hasCurrent = false,
+                    onUpNext = {},
+                    liveItem = item,
+                    showLiveDot = showLiveDot,
+                )
+            }
+        }) { nodes -> check(nodes()) }
     }
 }
