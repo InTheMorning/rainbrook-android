@@ -8,6 +8,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.text.TextLayoutResult
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -109,9 +112,12 @@ class SearchPodcastUiTest {
     @Test fun noResultsShowTheHeadingOfTheExamples() = search(HttpResult(200, empty)) {
         await("the empty result") { shows("No results for") }
         val heading = compose.onNode(hasText("Examples") and isHeading()).fetchSemanticsNode().boundsInRoot
-        val example = compose.onNodeWithText(exampleQueries(nodeOptions(0u, ByteArray(0)).list.plan).first())
+        val firstExample = exampleQueries(nodeOptions(0u, ByteArray(0)).list.plan).first()
+        val example = compose.onNodeWithText(firstExample, useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         assertTrue(heading.bottom <= example.top)
+        assertEquals(heading.left, example.left, 0.5f)
+        compose.onNode(hasText(firstExample) and hasClickAction()).assertHeightIsAtLeast(48.dp)
     }
 
     @Test fun allHasThePodcastSectionAndTheTabShowsAShowAndAnEpisode() = search(HttpResult(200, PodcastSearchCase.body)) { opened ->

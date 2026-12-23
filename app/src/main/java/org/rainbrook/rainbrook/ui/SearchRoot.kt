@@ -4,10 +4,12 @@ import android.net.ConnectivityManager
 import android.net.Network
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -221,7 +223,10 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             val panelRows = fieldPanelRows(fields, currentNames, stringResource(R.string.name_row_source),
                 libraryNames, stringResource(R.string.library_name_row_source))
             val namesNote = currentNames?.second?.filter?.shownNote()
-            SearchFieldPanel(panelRows, namesNote, fields.error) { choice ->
+            val namesError = if (currentNames?.second?.state is ListState.Failed) {
+                stringResource(R.string.names_failed)
+            } else null
+            SearchFieldPanel(panelRows, namesNote, fields.error, namesError) { choice ->
                 model.applyRow(choice)?.let { edit ->
                     field = TextFieldValue(edit.text, TextRange(edit.cursor.toInt()))
                 }
@@ -318,7 +323,11 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                                 style = MaterialTheme.typography.titleMedium)
                         }
                         items(examples, key = { "example:$it" }) { example ->
-                            TextButton(onClick = { model.submit(example) }) { Text(example) }
+                            TextButton(
+                                onClick = { model.submit(example) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            ) { Text(example) }
                         }
                     }
                 }

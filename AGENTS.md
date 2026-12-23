@@ -312,6 +312,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   **Library** (musicindex ADR 0118 R-QUERY-7 item 2). After `artist:`, `release:` and `host:`, it shows name rows of
   the index with the source **Music Index**. The host
   rows need the node capability `host_list` (musicindex ADR 0112 R-QUERY-19 and R-QUERY-20).
+  When a name request fails, the panel shows a message, and the next change of the text sends a new request (musicindex
+  ADR 0118 R-QUERY-7 item 7).
 - `SavedFilterStore` keeps the saved filter text (musicindex ADR 0128 R-QUERY-24). `SearchModel` gives it with the
   `filterFields` of the node to the search, recent feeds, artist browse, recent tracks and artist names lists. Search
   shows the note of a `Partial` or `TooManyExclusions` state. The row **Saved filter** of **Settings** opens the page

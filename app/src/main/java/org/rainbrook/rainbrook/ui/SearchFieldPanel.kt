@@ -27,9 +27,10 @@ internal fun SearchFieldPanel(
     rows: List<FieldPanelRow>,
     note: String?,
     error: String?,
+    namesError: String?,
     onChoice: (SearchFieldChoice) -> Unit,
 ) {
-    if (rows.isEmpty() && note == null && error == null) return
+    if (rows.isEmpty() && note == null && error == null && namesError == null) return
 
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)
         .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
@@ -64,7 +65,8 @@ internal fun SearchFieldPanel(
             }
         }
         note?.let { item(key = "names-filter") { SearchFieldPanelMessage(it) } }
-        error?.let { item { SearchFieldPanelMessage(it) } }
+        error?.let { item(key = "field-error") { SearchFieldPanelMessage(it) } }
+        namesError?.let { item(key = "names-error") { SearchFieldPanelMessage(it) } }
     }
 }
 

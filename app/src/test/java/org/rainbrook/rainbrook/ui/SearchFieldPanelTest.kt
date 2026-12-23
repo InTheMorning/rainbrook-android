@@ -17,6 +17,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,10 +33,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.search.FieldPanelRow
 import org.rainbrook.rainbrook.search.fieldPanelRows
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uniffi.musicindex_ffi.SearchFieldChoice
@@ -84,6 +87,29 @@ class SearchFieldPanelTest {
         }
     }
 
+    @Test fun aNameFailureAloneHasHeightAndWrapsWithoutOverflow() {
+        val message = RuntimeEnvironment.getApplication().getString(R.string.names_failed)
+        showPanel(namesError = message, fontScale = 2f) {
+            assertTrue(compose.onNodeWithTag("panel-bounds").fetchSemanticsNode().boundsInRoot.height > 0)
+            compose.onNodeWithText(message).assertHasNoClickAction().assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+            )
+            val layout = textLayout(message)
+            assertTrue(layout.lineCount > 1)
+            assertFalse(layout.hasVisualOverflow)
+        }
+    }
+
+    @Test fun aLibraryNameShowsAboveTheNameFailure() {
+        val message = RuntimeEnvironment.getApplication().getString(R.string.names_failed)
+        val row = FieldPanelRow("library:alpha", "Alpha", "Library", "Alpha, Library", SearchFieldChoice.Name("Alpha"))
+        showPanel(listOf(row), namesError = message) {
+            val name = compose.onNodeWithContentDescription(row.spoken).fetchSemanticsNode().boundsInRoot
+            val failure = compose.onNodeWithText(message).fetchSemanticsNode().boundsInRoot
+            assertTrue(name.bottom <= failure.top)
+        }
+    }
+
     @Test fun aTapOnAButtonReturnsItsChoice() {
         val choice = SearchFieldChoice.Name("Ab Artist")
         val row = FieldPanelRow("name:ab", "Ab Artist", "Music Index", "Ab Artist, Music Index", choice)
@@ -116,6 +142,7 @@ class SearchFieldPanelTest {
     private fun showPanel(
         rows: List<FieldPanelRow> = emptyList(),
         error: String? = null,
+        namesError: String? = null,
         fontScale: Float = 1f,
         onChoice: (SearchFieldChoice) -> Unit = {},
         check: () -> Unit,
@@ -127,7 +154,7 @@ class SearchFieldPanelTest {
                     MaterialTheme {
                         Column {
                             Box(Modifier.testTag("panel-bounds")) {
-                                SearchFieldPanel(rows, note = null, error = error, onChoice = onChoice)
+                                SearchFieldPanel(rows, note = null, error = error, namesError = namesError, onChoice = onChoice)
                             }
                         }
                     }

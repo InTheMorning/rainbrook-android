@@ -219,7 +219,7 @@ class SearchModel(
             (optionsState.value ?: defaults).list.plan)
     }
 
-    private fun updateNames() {
+    private fun updateNames(textChanged: Boolean = false) {
         val fields = fieldsState.value
         updateLibraryNames(fields.names?.takeIf { fields.error == null })
         val request = fields.names?.takeIf {
@@ -229,7 +229,8 @@ class SearchModel(
                 else -> false
             }
         }
-        if (request == namesRequest) return
+        val retryFailed = textChanged && namesState.value?.second?.state is ListState.Failed
+        if (request == namesRequest && !retryFailed) return
         namesRequest = request
         naming?.cancel()
         namesRunner?.close()
@@ -288,11 +289,12 @@ class SearchModel(
     }
 
     private fun change(value: String, position: Int, submit: Boolean) {
-        if (!submit && value == textState.value && position == cursor) return
+        val textChanged = value != textState.value
+        if (!submit && !textChanged && position == cursor) return
         textState.value = value
         cursor = position
         updateFields()
-        updateNames()
+        updateNames(textChanged)
         onLibrarySearch(value)
         typing?.cancel()
         delayState.value = false

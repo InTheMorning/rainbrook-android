@@ -127,6 +127,7 @@
     <string name="close">Close</string>
     <!-- The source of a name row of the field list, as on musicindex.org (musicindex ADR 0112 R-QUERY-19 item 2). -->
     <string name="name_row_source">Music Index</string>
+    <string name="names_failed">Names from Music Index did not load. The next change of the text tries again.</string>
     <string name="library_name_row_source">Library</string>
     <string name="index_not_available">musicindex is not available</string>
     <string name="letter_rail">Letter</string>

@@ -693,6 +693,58 @@ class SearchModelTest {
         }
     }
 
+    @Test fun textChangesRetryFailedNamesAfterTheTypingPause() = runTest {
+        val requests = mutableListOf<String>()
+        withModel(get = { url ->
+            if ("/artist-names" in url) {
+                requests.add(url)
+                if (requests.size <= 2) HttpResult(500, ByteArray(0)) else HttpResult(200, empty)
+            } else HttpResult(200, empty)
+        }) { model, _ ->
+            val quoted = "artist:\"ra\""
+            model.onText(quoted)
+            advanceTimeBy(500)
+            runCurrent()
+            val failed = requireNotNull(model.names.value)
+            assertTrue(failed.second.state is ListState.Failed)
+            assertEquals(1, requests.size)
+
+            model.onText(quoted, quoted.lastIndex)
+            advanceTimeBy(500)
+            runCurrent()
+            assertEquals(failed, model.names.value)
+            assertEquals(1, requests.size)
+
+            model.onText("artist:ra")
+            assertEquals(failed.first, model.fields.value.names)
+            assertNull(model.names.value)
+            advanceTimeBy(499)
+            runCurrent()
+            assertEquals(1, requests.size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(listOf(requests.first(), requests.first()), requests)
+            assertTrue(model.names.value?.second?.state is ListState.Failed)
+
+            model.onText("artist:ram")
+            assertNull(model.names.value)
+            advanceTimeBy(500)
+            runCurrent()
+            val succeeded = requireNotNull(model.names.value)
+            assertEquals("ram", succeeded.first.prefix)
+            assertEquals(ListState.Idle, succeeded.second.state)
+            assertEquals(3, requests.size)
+            assertNotEquals(requests.first(), requests.last())
+
+            model.onText("artist:\"ram")
+            assertEquals(succeeded.first, model.fields.value.names)
+            advanceTimeBy(500)
+            runCurrent()
+            assertEquals(succeeded, model.names.value)
+            assertEquals(3, requests.size)
+        }
+    }
+
     @Test fun reconnectRetriesOnlyFailedVisibleScopesOnce() = runTest {
         val requests = mutableListOf<String>()
         var offline = true
