@@ -92,6 +92,35 @@ class StationMediaItemTest {
         }
     }
 
+    @Test fun aLiveTrackWithNoArtworkShowsTheCoverOfTheLiveItem() {
+        val row = liveRow()
+        val item = liveRowMediaItem(row)
+        val metadata = streamDisplayMetadata("", item.liveDisplayRow(), TrackLines("Song", "Artist", null, null, null),
+            false, stationIdentity(deadBlock()), event, requireNotNull(item.mediaMetadata.extras))
+        assertEquals("Song", metadata.title)
+        assertEquals("Artist", metadata.displayArtist())
+        assertEquals(row.imageUrl, metadata.artworkUri.toString())
+        assertEquals(item.mediaMetadata.coverSource(), metadata.coverSource())
+    }
+
+    @Test fun anIcecastStreamThatMedia3ReportsAsLiveIsNotHls() {
+        val icecast = liveRowMediaItem(liveRow())
+        val hls = icecast.buildUpon().setLiveConfiguration(
+            MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(30_000).build()).build()
+        fun player(item: MediaItem, seekable: Boolean) = Proxy.newProxyInstance(Player::class.java.classLoader,
+            arrayOf(Player::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getCurrentMediaItem" -> item
+                "isCurrentMediaItemLive" -> true
+                "isCurrentMediaItemSeekable" -> seekable
+                else -> error("Unexpected call: ${method.name}")
+            }
+        } as Player
+        assertFalse(isHlsItem(player(icecast, seekable = false)))
+        assertTrue(isHlsItem(player(icecast, seekable = true)))
+        assertTrue(isHlsItem(player(hls, seekable = false)))
+    }
+
     @Test fun theDefaultNowPlayingArtistDoesNotAppearInThePlayerLines() {
         val track = TrackLines("Song", null, null, null, null)
         val metadata = display(track)

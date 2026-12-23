@@ -2,7 +2,9 @@ package org.rainbrook.rainbrook.player
 
 import android.os.Bundle
 import androidx.core.net.toUri
+import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverExtras
 import org.rainbrook.rainbrook.cover.keyCoverSource
@@ -13,6 +15,7 @@ import uniffi.musicindex_ffi.RelayEvent
 import uniffi.musicindex_ffi.RelayValuePayload
 import uniffi.musicindex_ffi.StationIdentity
 import uniffi.musicindex_ffi.TrackLines
+import uniffi.musicindex_ffi.TransportSource
 import uniffi.musicindex_ffi.relayArtworkUrl
 import uniffi.musicindex_ffi.stationIdentity
 import uniffi.musicindex_ffi.stationIdentityArtwork
@@ -79,8 +82,19 @@ internal fun streamDisplayMetadata(
         is RelayArtwork.Relay -> event?.let { relayArtworkUrl(it, artwork.sha256) }
         null -> null
     }
+    // Rainbrook ADR 0028 rule 5. The cover of a live item takes the place of the station image, as on the iPhone.
+    if (liveItem != null && artworkUrl == null) {
+        return liveDisplayMetadata(displayLines, liveItem.imageUrl, keyCoverSource(liveItem.feedGuid), extras)
+    }
     return liveDisplayMetadata(displayLines, artworkUrl, CoverSource.Relay, extras)
 }
+
+/**
+ * Tells if the item is an HLS stream. Media3 also reports an Icecast stream as live, so that flag alone is not
+ * sufficient. The service sets the live offset of an HLS item before the window is known.
+ */
+internal fun isHlsItem(player: Player): Boolean = transportSource(player) == TransportSource.HLS_STATION ||
+    (player.currentMediaItem?.liveConfiguration?.targetOffsetMs ?: C.TIME_UNSET) != C.TIME_UNSET
 
 internal fun atLiveOffset(isHls: Boolean, window: HlsWindow?, position: Double?): Boolean =
     !isHls || (window != null && position != null && position.isFinite() &&

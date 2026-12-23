@@ -186,9 +186,7 @@ class MainActivity : ComponentActivity() {
         return try {
             val position = player?.currentPosition?.takeIf { it != C.TIME_UNSET }?.div(1000.0)
             if (player != null) {
-                val configuredOffset = player.currentMediaItem?.liveConfiguration?.targetOffsetMs ?: C.TIME_UNSET
-                val isHls = player.isCurrentMediaItemLive || configuredOffset != C.TIME_UNSET
-                liveAtOffset = liveItem != null && atLiveOffset(isHls, window, position)
+                liveAtOffset = liveItem != null && atLiveOffset(isHlsItem(player), window, position)
             }
             playerScreen(PlayerScreenInput(state, true, extras?.getBoolean(PlaybackService.WAITING_FOR_NETWORK) == true,
                 source, window, position, duration))

@@ -8,7 +8,8 @@ Owner:
 
 Source: a message from the orchestrator session on 2026-12-22. The example is Rainbrook commit `009c171`.
 
-Status: complete, except the visual check.
+Status: complete. The main session did the visual check on the emulator on 2026-12-22: the player and the notification
+show the two skip buttons, and each button of the notification moves the position.
 
 ## Files
 

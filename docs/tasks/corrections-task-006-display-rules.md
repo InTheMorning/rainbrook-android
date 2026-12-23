@@ -12,7 +12,9 @@ Owner:
 Source: a message from the orchestrator session on 2026-12-22. It asks for each lib function that the iPhone app uses
 for a rule that Android does not follow.
 
-Status: complete, except the visual check.
+Status: complete. The main session did the visual check on the emulator on 2026-12-22 at 320 x 640 dp with an Icecast
+live item. The check found two defects, and commit "Show the cover and the live dot of an Icecast live item" corrects
+them. The live dot of an HLS live item had no check on the emulator.
 
 The main session made one choice in the review. A station with no track shows its name in the
 title bar only, and not a second time above the controls.
