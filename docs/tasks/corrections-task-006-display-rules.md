@@ -89,6 +89,7 @@ Visual: the title bar with two lines and the live dot fit on a screen of 320 x 6
 ## Not In This Task
 
 - `trackLinesDefaultTitle`: it would replace the name of the station with "Rainbrook" in the notification.
+  Operator choice, 2026-12-23: Android keeps the name of the station as the title when no track plays.
 - `relayEventChange`: a different form of the same address restarts the relay one time. The display is the same.
 - `hlsTargetDuration`: Media3 reads the same value from each correct playlist.
 - `hlsWindowBackSeconds`: the step of the slider for TalkBack comes from Compose.
