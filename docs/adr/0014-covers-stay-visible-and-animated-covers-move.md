@@ -15,6 +15,8 @@
   places. The iPhone rule of `animationImages` does not apply to Android.
 - Operator choice, 2026-12-20: an animated cover moves in the large player, the page header and the visible list rows
   and grid cells.
+- Revised: 2026-12-23. Operator choice: a still copy of a heavy animated cover is accepted in the list rows, the grid
+  cells and the page header (R-COVERVIEW-3 item 1).
 - Task: [cover-display-001](../tasks/cover-display-task-001.md)
 
 ## Context
@@ -50,7 +52,10 @@ showed only the first frame in each place.
 
 ### R-COVERVIEW-3: Animated covers
 
-1. An animated GIF moves in the large player, the page header, and each list row and grid cell that is visible.
+1. An animated cover moves in the page header, and in each visible list row and grid cell, where its copy is animated.
+   A still copy from the cover runner (musicindex ADR 0161 R-COVER-2 item 6) stays still there. The app does not load
+   the original to replace a still copy in these places. The large player loads the original, so the cover moves
+   there. An animated cover that loads with no copy, for example from a private feed, moves in each of these places.
 2. The decoder finds the animation from the bytes, not from the address or the header. Thus an animated WebP copy can
    replace the initial GIF in a subsequent phase with no change of the view.
 3. Each place decodes the frames at the fixed side of its view. The platform decoder keeps one frame in memory at a
@@ -93,4 +98,5 @@ A person must examine these items on a device. Report each item as open until a 
 
 1. Scroll down a long list and back. No cover goes away.
 2. Start the app again and open the same list. The covers show with no visible delay.
-3. A release with an animated GIF cover moves in its row, the page header and the player.
+3. A release with an animated GIF cover moves in the player. It also moves in its row and the page header
+   when its copy is animated.

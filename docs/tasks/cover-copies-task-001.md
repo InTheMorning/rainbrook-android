@@ -163,8 +163,8 @@ each correction and add a test that fails without it.
 
 - On Android 8.0 and 8.1 (API 26 and 27), the app has no decoder for an animated WebP. A copy is still there in a row
   and in a page header. The large player loads the original, so a GIF moves there.
-- A copy of a heavy animated cover can be still (R-COVER-2 item 6). ADR 0014 R-COVERVIEW-3 item 1 says that an
-  animated GIF moves in each visible row. R-COVER-11 item 8 gives this decision to the app ADR. The operator decides.
+- Closed on 2026-12-23. Operator choice: a still copy of a heavy animated cover (R-COVER-2 item 6) is accepted in the
+  rows, the grid cells and the page header. ADR 0014 R-COVERVIEW-3 item 1 gives the rule.
 - The app does not try the album cover when the cover of a track does not load (musicindex ADR 0021 R-ART-3 item 1).
   A track row gets one cover address from the binding.
 - An image cache answer with status 200 and invalid data stays in the disk cache. The view shows the original.

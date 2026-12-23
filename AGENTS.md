@@ -155,8 +155,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The package `cover` has the one cover loader, `CoverLoader`, made with Coil. Each screen and the system controls load
   covers through it. It has a memory cache and a disk cache in `cacheDir/covers`.
   `TrackArtwork` shows a cover in the memory cache in the first frame, and a download continues into the disk cache
-  after its view goes away (ADR 0014). An animated GIF moves in the player, the page header and the visible rows,
-  through `coil-gif`. **Remove animations**, Battery Saver, the mini player and the system controls get the first frame.
+  after its view goes away (ADR 0014). An animated cover moves in the player, through `coil-gif`. It moves in
+  the page header and the visible rows when its copy is animated. **Remove animations**, Battery Saver, the mini
+  player and the system controls get the first frame.
 - Each `Cover` has its source: index, private feed or relay. An unknown source is a private feed.
   `Cover.url` keeps the exact text of the index, because the copy address comes from that text.
 - An index cover loads from the image cache of the node, as a WebP copy of 192 or 512 pixels (musicindex ADR 0161
