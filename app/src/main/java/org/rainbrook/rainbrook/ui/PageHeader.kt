@@ -55,6 +55,13 @@ import uniffi.musicindex_ffi.LibraryItemState
 import org.rainbrook.rainbrook.page.pageBarTitle
 import uniffi.musicindex_ffi.*
 
+/** True for the actions of a header with a glow. Their buttons then have a tint plate (musicindex ADR 0131 R-ACT-14 item 1). */
+private val LocalHeaderGlow = compositionLocalOf { false }
+
+/** The glow needs a cover, and the blur needs API 31. */
+internal fun hasHeaderGlow(cover: Cover?, sdk: Int = Build.VERSION.SDK_INT): Boolean =
+    cover != null && sdk >= Build.VERSION_CODES.S
+
 /**
  * A release, artist or playlist page (musicindex ADR 0142): the top bar over a list. The first list item is the
  * header with the glow of the cover. The bar shows the title only after the header title goes under the bar
@@ -95,7 +102,9 @@ internal fun PageScaffold(
                     Column {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
                         Spacer(Modifier.height(64.dp))
-                        header(titlePlaced)
+                        CompositionLocalProvider(LocalHeaderGlow provides hasHeaderGlow(cover)) {
+                            header(titlePlaced)
+                        }
                     }
                 }
             }
@@ -275,15 +284,28 @@ private fun PageActionRow(play: PagePlay, onPlay: () -> Unit, onShuffle: () -> U
     }
 }
 
+@Composable
+private fun headerIconButtonColors(): IconButtonColors {
+    val colors = IconButtonDefaults.filledTonalIconButtonColors()
+    if (!LocalHeaderGlow.current) return colors
+    return colors.copy(containerColor = TintedButtonLook.fill(
+        dark = isSystemInDarkTheme(),
+        pressed = false,
+        plate = true,
+        below = MaterialTheme.colorScheme.background,
+    ))
+}
+
 /** A circular button with an icon and no text. Its word is the accessibility label (R-PAGEHEADER-3 item 2). */
 @Composable
 internal fun CircleButton(icon: Int, label: String, enabled: Boolean = true, onClick: () -> Unit,
     toggled: Boolean? = null, state: String? = null) {
-    FilledTonalIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp).semantics {
-        contentDescription = label
-        toggled?.let { toggleableState = ToggleableState(it) }
-        state?.let { stateDescription = it }
-    }) {
+    FilledTonalIconButton(onClick = onClick, enabled = enabled, colors = headerIconButtonColors(),
+        modifier = Modifier.size(48.dp).semantics {
+            contentDescription = label
+            toggled?.let { toggleableState = ToggleableState(it) }
+            state?.let { stateDescription = it }
+        }) {
         Icon(painterResource(icon), null)
     }
 }
@@ -323,7 +345,7 @@ internal fun ReleaseStateControl(
     // The side slot of the action row is narrower than the count and the button together, so the count is below.
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
-            FilledTonalIconButton(onClick = onClick, enabled = enabled,
+            FilledTonalIconButton(onClick = onClick, enabled = enabled, colors = headerIconButtonColors(),
                 modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
                 LibraryStateSymbol(state, Modifier.size(24.dp).alpha(if (enabled) 1f else .38f))
             }
@@ -406,7 +428,7 @@ private fun HeaderGlow(cover: Cover?, dark: Boolean, modifier: Modifier) {
     val background = MaterialTheme.colorScheme.background
     // The glow has the height of the header and stays in it. The veil ends at the page background.
     BoxWithConstraints(modifier.clipToBounds()) {
-        if (cover != null && Build.VERSION.SDK_INT >= 31) {
+        if (hasHeaderGlow(cover)) {
             TrackArtwork(cover, CoverUse.Page, side = 192, size = 700.dp, shape = RoundedCornerShape(0.dp), placeholder = {},
                 modifier = Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
                     .requiredSize(maxWidth + 160.dp, 700.dp)
