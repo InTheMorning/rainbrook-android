@@ -20,7 +20,6 @@ import uniffi.musicindex_ffi.relayArtworkUrl
 import uniffi.musicindex_ffi.stationIdentity
 import uniffi.musicindex_ffi.stationIdentityArtwork
 import uniffi.musicindex_ffi.trackLinesNowPlayingArtist
-import uniffi.musicindex_ffi.trackLinesSelect
 import uniffi.musicindex_ffi.trackLinesWithStation
 
 internal class StationIdentityState {
@@ -61,7 +60,7 @@ internal fun liveDisplayMetadata(
     .build()
 
 internal fun streamDisplayMetadata(
-    stationName: String,
+    fallbackTitle: String,
     liveItem: LiveTabRow?,
     track: TrackLines?,
     valueEnded: Boolean,
@@ -69,14 +68,15 @@ internal fun streamDisplayMetadata(
     event: RelayEvent?,
     extras: Bundle,
 ): MediaMetadata {
-    if (liveItem != null && (valueEnded || track == null)) {
-        val lines = TrackLines(liveItem.title, liveItem.feedTitle, null, null, null)
-        return liveDisplayMetadata(lines, liveItem.imageUrl, keyCoverSource(liveItem.feedGuid), extras)
+    val lines = when {
+        liveItem == null -> trackLinesWithStation(track, station, valueEnded, fallbackTitle)
+        track != null && !valueEnded -> track
+        else -> {
+            val liveLines = TrackLines(liveItem.title, liveItem.feedTitle, null, null, null)
+            return liveDisplayMetadata(liveLines, liveItem.imageUrl, keyCoverSource(liveItem.feedGuid), extras)
+        }
     }
-    val base = track ?: trackLinesSelect(null, null)
-    val lines = if (liveItem != null) base else trackLinesWithStation(base, station, valueEnded)
-    val displayLines = if (track == null && station?.title == null) lines.copy(title = stationName) else lines
-    val artwork = displayLines.artwork ?: station?.takeIf { liveItem == null }?.let(::stationIdentityArtwork)
+    val artwork = lines.artwork ?: station?.takeIf { liveItem == null }?.let(::stationIdentityArtwork)
     val artworkUrl = when (artwork) {
         is RelayArtwork.Url -> artwork.url
         is RelayArtwork.Relay -> event?.let { relayArtworkUrl(it, artwork.sha256) }
@@ -84,9 +84,9 @@ internal fun streamDisplayMetadata(
     }
     // Rainbrook ADR 0028 rule 5. The cover of a live item takes the place of the station image, as on the iPhone.
     if (liveItem != null && artworkUrl == null) {
-        return liveDisplayMetadata(displayLines, liveItem.imageUrl, keyCoverSource(liveItem.feedGuid), extras)
+        return liveDisplayMetadata(lines, liveItem.imageUrl, keyCoverSource(liveItem.feedGuid), extras)
     }
-    return liveDisplayMetadata(displayLines, artworkUrl, CoverSource.Relay, extras)
+    return liveDisplayMetadata(lines, artworkUrl, CoverSource.Relay, extras)
 }
 
 /**

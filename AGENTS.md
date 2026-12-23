@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `f6d58b8d2e768a80a252eb24eea264ae4aa9e445`.
+  The binding is at musicindex-lib `8fa68efe1c0ccee11711bdfb83bcaee0fb755d11`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
@@ -104,7 +104,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   Kotlin rule for the relay display and no Kotlin parser for ICY text, ID3 text or a playlist.
 - `player/LiveDisplay.kt` makes the shown title, artist and cover of a station and a live item from the crate lines.
   A dead block gives the station identity: its title and image show when no track plays (Rainbrook ADR 0028 rules 3 to
-  6). A live item with no track keeps its own title, feed title and cover. A track with no artist gives "Live radio" to
+  6). With no track and no title of the station identity, the crate gives the name of the station, from the argument
+  `fallbackTitle`. A live item with no track keeps its own title, feed title and cover. A track with no artist gives "Live radio" to
   the system controls only. The title bar of a live item has two lines, and **Live now** shows with the live dot at the
   live offset (Rainbrook ADR 0035 §The HLS window item 9).
 - `StationsModel` keeps the `StationList` of the crate (ADR 0008 R-LIVE-3 to R-LIVE-5). `StationStore` writes it to

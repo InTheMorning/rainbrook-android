@@ -20,8 +20,10 @@ import uniffi.musicindex_ffi.*
 @Config(sdk = [35])
 class StationMediaItemTest {
     private fun streams(vararg urls: String) = urls.map { MediaCandidate(MediaCandidateKind.ENCLOSURE, null, listOf(it)) }
+    private val stationName = "Station"
     private val stationImage = "https://image.example/station.jpg"
     private val event = parseRelayEvent("https://relay.example/event?event_id=first")
+    private val emptyRelayTrack = RelayTrackDisplay("", "", null, null, null, null, null, emptyList(), null)
 
     private fun deadBlock(title: String = "Relay station") = requireNotNull(decodeLiveValue(
         """{"title":"$title","eventGuid":"first","blockGuid":"dead","image":"$stationImage","value":{"destinations":[]}}"""
@@ -34,15 +36,15 @@ class StationMediaItemTest {
 
     private fun display(track: TrackLines? = null, ended: Boolean = false,
         identity: StationIdentity? = stationIdentity(deadBlock())) =
-        streamDisplayMetadata("Station", null, track, ended, identity, event, Bundle())
+        streamDisplayMetadata(stationName, null, track, ended, identity, event, Bundle())
 
     @Test fun deadBlockGivesTheStationTitleAndCoverWithoutATrack() {
         val metadata = display()
         assertEquals("Relay station", metadata.title)
         assertEquals(stationImage, metadata.artworkUri.toString())
         assertEquals(CoverSource.Relay, metadata.coverSource())
-        assertEquals("Station", display(identity = null).title)
-        assertEquals("Station", display(identity = stationIdentity(deadBlock("No V4V track playing"))).title)
+        assertEquals(stationName, display(identity = null).title)
+        assertEquals(stationName, display(identity = stationIdentity(deadBlock("No V4V track playing"))).title)
     }
 
     @Test fun aTrackUsesTheStationImageOnlyWhenItHasNoArtwork() {
@@ -58,7 +60,10 @@ class StationMediaItemTest {
         assertEquals("Relay station", ended.title)
         assertNull(ended.displayArtist())
         assertEquals(stationImage, ended.artworkUri.toString())
-        assertEquals(display(track, identity = null), display(track, ended = true, identity = null))
+        val untitled = display(track, ended = true, identity = stationIdentity(deadBlock("No V4V track playing")))
+        assertEquals(stationName, untitled.title)
+        assertNull(untitled.displayArtist())
+        assertEquals(stationImage, untitled.artworkUri.toString())
     }
 
     @Test fun restartingTheSameEventKeepsTheNewestIdentity() {
@@ -79,10 +84,12 @@ class StationMediaItemTest {
         val extras = requireNotNull(item.mediaMetadata.extras)
         val song = TrackLines("Song", null, RelayArtwork.Url("https://image.example/song.jpg"), null, null)
         val identity = stationIdentity(deadBlock())
-        val playing = streamDisplayMetadata("", item.liveDisplayRow(), song, false, identity, event, extras)
+        val playing = streamDisplayMetadata(row.title, item.liveDisplayRow(), song, false, identity, event, extras)
         val changed = item.buildUpon().setMediaMetadata(playing).build()
-        for ((track, ended) in listOf(null to false, song to true)) {
-            val metadata = streamDisplayMetadata("", changed.liveDisplayRow(), track, ended, identity, event,
+        val emptyLines = trackLinesSelect(emptyRelayTrack, null, row.title)
+        assertNull(emptyLines)
+        for ((track, ended) in listOf(emptyLines to false, song to true)) {
+            val metadata = streamDisplayMetadata(row.title, changed.liveDisplayRow(), track, ended, identity, event,
                 requireNotNull(changed.mediaMetadata.extras))
             assertEquals(row.title, metadata.title)
             assertEquals(row.feedTitle, metadata.displayArtist())
@@ -92,10 +99,25 @@ class StationMediaItemTest {
         }
     }
 
+    @Test fun aRelayTrackWithOnlyAnArtistUsesTheStreamTitle() {
+        val relayTrack = emptyRelayTrack.copy(artist = "Artist")
+        val row = liveRow()
+        val item = liveRowMediaItem(row)
+        val liveLines = trackLinesSelect(relayTrack, null, row.title)
+        val liveMetadata = streamDisplayMetadata(row.title, item.liveDisplayRow(), liveLines, false,
+            stationIdentity(deadBlock()), event, requireNotNull(item.mediaMetadata.extras))
+        assertEquals(row.title, liveMetadata.title)
+        assertEquals("Artist", liveMetadata.displayArtist())
+
+        val stationMetadata = display(trackLinesSelect(relayTrack, null, stationName))
+        assertEquals(stationName, stationMetadata.title)
+        assertEquals("Artist", stationMetadata.displayArtist())
+    }
+
     @Test fun aLiveTrackWithNoArtworkShowsTheCoverOfTheLiveItem() {
         val row = liveRow()
         val item = liveRowMediaItem(row)
-        val metadata = streamDisplayMetadata("", item.liveDisplayRow(), TrackLines("Song", "Artist", null, null, null),
+        val metadata = streamDisplayMetadata(row.title, item.liveDisplayRow(), TrackLines("Song", "Artist", null, null, null),
             false, stationIdentity(deadBlock()), event, requireNotNull(item.mediaMetadata.extras))
         assertEquals("Song", metadata.title)
         assertEquals("Artist", metadata.displayArtist())

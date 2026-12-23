@@ -370,7 +370,9 @@ class PlaybackService : MediaSessionService() {
             lastIcyText = text.text
             updateDisplay(player, display, DisplayEvent.IcyText(text))
             when (source) {
-                LiveSource.RELAY -> boost.icyText(text.text, display.view().relayTrack)
+                LiveSource.RELAY -> boost.icyText(
+                    text.text, display.view(streamFallbackTitle(player.currentMediaItem)).relayTrack,
+                )
                 LiveSource.SOCKET_IO -> Unit
                 null -> pendingBoostText = text.text
             }
@@ -896,7 +898,7 @@ class PlaybackService : MediaSessionService() {
         relayStation = key
         sourceEvent = event
         if (plan !is LiveValuePlan.Document) stationIdentity.selectEvent(event)
-        showTrack(player, display.view())
+        showTrack(player, display.view(streamFallbackTitle(station)))
         when (plan) {
             is LiveValuePlan.Document -> readDocument(player, display, plan.url)
             is LiveValuePlan.Event -> selectSource(player, display, plan.event.event, plan.event.source)
@@ -970,10 +972,12 @@ class PlaybackService : MediaSessionService() {
     private fun startSource(player: Player, display: DisplaySession, event: RelayEvent, selected: LiveSource) {
         source = selected
         sourceEvent = event
-        if (selected == LiveSource.RELAY) pendingBoostText?.let { boost.icyText(it, display.view().relayTrack) }
+        if (selected == LiveSource.RELAY) pendingBoostText?.let {
+            boost.icyText(it, display.view(streamFallbackTitle(player.currentMediaItem)).relayTrack)
+        }
         pendingBoostText = null
         if (selected == LiveSource.SOCKET_IO) {
-            showTrack(player, display.view())
+            showTrack(player, display.view(streamFallbackTitle(player.currentMediaItem)))
             val socket = try {
                 RelaySocketIoEventClient(RelaySocketIoConfig(event.socketIoPollingUrl, "/event", "remoteValue"))
             } catch (_: RelayException) {
@@ -1007,7 +1011,9 @@ class PlaybackService : MediaSessionService() {
                                 socketTrack = track.takeUnless { payload?.isDeadBlock == true }
                                 boost.selectedTrack(track, false)
                             }
-                            if (track != null || payload != null) showTrack(player, display.view())
+                            if (track != null || payload != null) {
+                                showTrack(player, display.view(streamFallbackTitle(player.currentMediaItem)))
+                            }
                         }
                         is RelayUpdate.Status -> {
                             socketTrigger.status(update.value)
@@ -1047,7 +1053,7 @@ class PlaybackService : MediaSessionService() {
         val result = display.update(event)
         result.waits.forEach { displayWaits.add(it.id, it.milliseconds.toLong()) }
         armDisplayWait()
-        val view = display.view()
+        val view = display.view(streamFallbackTitle(player.currentMediaItem))
         if (source != LiveSource.SOCKET_IO) boost.selectedTrack(view.relayTrack, view.valueEnded)
         showTrack(player, view)
     }
@@ -1093,7 +1099,7 @@ class PlaybackService : MediaSessionService() {
                 if (displaySession !== display) return@post
                 decodeBoostValue(update)?.let { payload ->
                     stationIdentity.accept(payload)
-                    showTrack(player, display.view())
+                    showTrack(player, display.view(streamFallbackTitle(player.currentMediaItem)))
                     val seconds = displayDelayMilliseconds(player.totalBufferedDuration / 1000.0).toDouble() / 1000.0
                     boost.payload(payload, boost.clock.seconds() + seconds, SystemClock.elapsedRealtime() / 1000.0 + seconds)
                     armBoostWait()
@@ -1171,19 +1177,25 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    // The extras store the title of a live item or the name of a station in STATION_NAME.
+    private fun streamFallbackTitle(item: MediaItem?): String =
+        item?.mediaMetadata?.extras?.getString(STATION_NAME)?.takeIf { it.isNotEmpty() }
+            ?: getString(R.string.app_name)
+
     private fun showTrack(player: Player, view: DisplayView?) {
         val item = player.currentMediaItem?.takeIf(::isStationItem) ?: return
         val current = item.mediaMetadata
         val extras = current.extras ?: return
+        val fallbackTitle = streamFallbackTitle(item)
         val track = if (view != null && source == LiveSource.SOCKET_IO) {
             val icy = lastIcyText?.takeIf { view.hasIcy }?.let(::icyTitleParse)
-            if (socketTrack != null || icy != null) trackLinesSelect(socketTrack, icy) else null
+            trackLinesSelect(socketTrack, icy, fallbackTitle)
         } else {
             view?.lines
         }
         val identity = stationIdentity.identity.takeIf { sourceEvent == stationIdentity.event }
         val metadata = streamDisplayMetadata(
-            extras.getString(STATION_NAME) ?: getString(R.string.app_name), item.liveDisplayRow(),
+            fallbackTitle, item.liveDisplayRow(),
             track, view?.valueEnded == true, identity, sourceEvent, extras,
         )
         if (metadata == current && extras.getBoolean(EXTRA_SHOWN_TRACK) &&
