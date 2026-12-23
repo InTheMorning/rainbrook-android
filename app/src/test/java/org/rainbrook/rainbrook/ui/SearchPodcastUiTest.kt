@@ -85,6 +85,19 @@ class SearchPodcastUiTest {
 
     private val podcastsScope = "Podcasts, 2 or more results"
 
+    @Test fun listFailureAlignsTextAndCallsRetry() {
+        var retries = 0
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            controller.get().setContent { MaterialTheme { ListFailure("Network error") { retries++ } } }
+            val message = compose.onNodeWithText("Network error").fetchSemanticsNode().boundsInRoot
+            val label = compose.onNodeWithText("Try Again", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertEquals(message.left, label.left, 0.5f)
+            compose.onNode(hasText("Try Again") and hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
+            assertEquals(1, retries)
+        } finally { controller.closeComposeActivity() }
+    }
+
     /** Shows the search for "homegrown". The podcast request gets [podcast]. Each other request gets no rows. */
     private fun search(podcast: HttpResult, check: (opened: MutableList<Page>) -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
@@ -185,6 +198,6 @@ class SearchPodcastUiTest {
         compose.onAllNodesWithText("This index has no podcasts.").assertCountEquals(0)
         compose.onNodeWithContentDescription("Podcasts", substring = true).performSemanticsAction(SemanticsActions.OnClick)
         await("the note") { shows("This index has no podcasts.") }
-        compose.onAllNodesWithText("Try again").assertCountEquals(0)
+        compose.onAllNodesWithText("Try Again").assertCountEquals(0)
     }
 }

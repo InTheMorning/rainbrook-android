@@ -1,6 +1,8 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -77,11 +79,20 @@ internal fun LazyListScope.recentFeedItems(
 internal fun BrowseListEnd(state: ListState, retry: () -> Unit) {
     when (state) {
         ListState.Loading -> CircularProgressIndicator(Modifier.padding(16.dp).loadingLabel())
-        is ListState.Failed -> Column(Modifier.padding(16.dp)) {
-            Text(state.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = retry) { Text(stringResource(R.string.try_again)) }
-        }
+        is ListState.Failed -> ListFailure(state.text, retry)
         else -> Unit
+    }
+}
+
+@Composable
+internal fun ListFailure(text: String, retry: () -> Unit) {
+    Column(Modifier.padding(vertical = 16.dp)) {
+        Text(text, Modifier.padding(horizontal = 16.dp).politeLiveRegion(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = retry, modifier = Modifier.heightIn(min = 48.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(stringResource(R.string.try_again))
+        }
     }
 }
 

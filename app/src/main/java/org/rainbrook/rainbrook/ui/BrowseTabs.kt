@@ -9,11 +9,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.*
@@ -136,10 +134,7 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
                 Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             } }
             earlierFailure?.let { item(key = "earlier-failure") {
-                Column(Modifier.padding(16.dp)) {
-                    Text(it.text, Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = model::retry) { Text(stringResource(R.string.try_again)) }
-                }
+                ListFailure(it.text, model::retry)
             } }
             items(items, key = { it.key }) { item ->
                 when (item) {

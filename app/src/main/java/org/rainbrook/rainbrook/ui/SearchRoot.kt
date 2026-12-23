@@ -284,7 +284,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                         }
                     } }
                     failed?.let { value -> item(key = "failure") {
-                        Column(Modifier.politeLiveRegion()) { BrowseListEnd(value) { model.retryFailed(selected) } }
+                        BrowseListEnd(value) { model.retryFailed(selected) }
                     } }
                     groups.forEach { section ->
                         when (section) {

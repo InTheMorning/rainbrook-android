@@ -194,7 +194,7 @@ class PodcastsFirstViewUiTest {
     }) {
         compose.onNodeWithContentDescription("Podcasts").performSemanticsAction(SemanticsActions.OnClick)
         await("the note") { shows(note) }
-        compose.onAllNodesWithText("Try again").assertCountEquals(0)
+        compose.onAllNodesWithText("Try Again").assertCountEquals(0)
         compose.onAllNodesWithText("Nothing is live or starting soon.").assertCountEquals(0)
         compose.onAllNodes(hasText("Podcasts") or hasContentDescription("Podcasts")).assertCountEquals(1)
     }
@@ -263,6 +263,6 @@ class PodcastsFirstViewUiTest {
     /** R-PODSEARCH-4 item 3: a 404 gives the note in the tab and no list error. */
     @Test fun aBrowse404ShowsTheNote() = browse(HttpResult(404, ByteArray(0))) { _ ->
         await("the note") { shows(note) }
-        compose.onAllNodesWithText("Try again").assertCountEquals(0)
+        compose.onAllNodesWithText("Try Again").assertCountEquals(0)
     }
 }

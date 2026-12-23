@@ -338,10 +338,7 @@ fun PublisherPageScreen(
         }) {
         if (view.state == ListState.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().loadingLabel()) }
         (view.state as? ListState.Failed)?.let { failed ->
-            item { Column(Modifier.padding(16.dp)) {
-                Text(failed.text, Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = model::retry) { Text(stringResource(R.string.try_again)) }
-            } }
+            item { ListFailure(failed.text, model::retry) }
         }
         itemsIndexed(works?.listed.orEmpty(), key = { _, work -> "listed:${work.feedGuid}" }) { _, work ->
             PublisherWorkRow(work, onPage, onSearch)
