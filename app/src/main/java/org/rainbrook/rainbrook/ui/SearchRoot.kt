@@ -2,15 +2,12 @@ package org.rainbrook.rainbrook.ui
 
 import android.net.ConnectivityManager
 import android.net.Network
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -23,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,8 +48,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -222,43 +216,14 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                 field = TextFieldValue(field.text, TextRange(field.text.length))
                 model.submit(field.text); focusManager.clearFocus(); keyboard?.hide() }),
         )
-        if (focused) {
+        if (focused && field.text.isNotBlank()) {
             val currentNames = names?.takeIf { it.first == fields.names }
             val panelRows = fieldPanelRows(fields, currentNames, stringResource(R.string.name_row_source),
                 libraryNames, stringResource(R.string.library_name_row_source))
             val namesNote = currentNames?.second?.filter?.shownNote()
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                if (field.text.isEmpty()) {
-                    item { Text(stringResource(R.string.examples), Modifier.padding(16.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall) }
-                    items(examples, key = { "example:$it" }) { example ->
-                        TextButton(onClick = {
-                            model.submit(example)
-                            focusManager.clearFocus()
-                            keyboard?.hide()
-                        }, modifier = Modifier.fillMaxWidth()) { Text(example, Modifier.fillMaxWidth()) }
-                    }
-                } else {
-                    items(panelRows, key = { it.id }) { row ->
-                        Column(Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                            model.applyRow(row.choice)?.let { edit ->
-                                field = TextFieldValue(edit.text, TextRange(edit.cursor.toInt()))
-                            }
-                        }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = row.spoken }) {
-                            Text(row.title, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleSmall)
-                            if (row.values.isNotEmpty()) Text(row.values, Modifier.clearAndSetSemantics {},
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (row.detail.isNotEmpty()) Text(row.detail, Modifier.clearAndSetSemantics {},
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    namesNote?.let { value -> item(key = "names-filter") {
-                        Text(value, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } }
-                    fields.error?.let { error -> item {
-                        Text(error, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } }
+            SearchFieldPanel(panelRows, namesNote, fields.error) { choice ->
+                model.applyRow(choice)?.let { edit ->
+                    field = TextFieldValue(edit.text, TextRange(edit.cursor.toInt()))
                 }
             }
         }

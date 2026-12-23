@@ -306,6 +306,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   From a font scale of 1.8, the text of a list row wraps and the duration is below the second line (Rainbrook ADR 0044
   item 51).
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).
+  It shows no panel for an empty field and no field rows for a term with no letters. Each row is one line (musicindex
+  ADR 0118 R-QUERY-7 items 4 and 7).
   After `artist:` and `release:`, it shows the name rows of `LibraryModel.fieldNames` first, with the source
   **Library** (musicindex ADR 0118 R-QUERY-7 item 2). After `artist:`, `release:` and `host:`, it shows name rows of
   the index with the source **Music Index**. The host

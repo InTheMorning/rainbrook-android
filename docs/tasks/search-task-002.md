@@ -142,20 +142,20 @@ and `ArtistNamesBinding(ArtistNamesList)`. Each class only maps to the events of
 - **The field panel.** It shows while the field has the focus. It is below the field and above the tabs, with a
   maximum height of 220 dp, its own scroll and the color `surfaceContainerHigh`. Android shows the suggestions of a
   search field below the field, so the panel is not at the bottom as on the iPhone.
-  - With an empty field: the heading **Examples** and one row for each of `exampleQueries(plan)`. A tap on an
-    example calls `submit(example)` and closes the panel.
+  - With an empty field or only spaces: no panel (musicindex ADR 0118 R-QUERY-7 item 4). A term with no letters gives
+    no field rows. `docs/tasks/field-panel-task-001.md` has the design of the rows.
   - With text: one row for each row of `fields.rows`, then one row for each name of `names.rows` when
     `namesPrefix == fields.names?.prefix`, then the `fields.error` text.
-  - A field row shows `token` in `titleSmall`, then `valuesText` and `description` in `bodySmall` and
-    `onSurfaceVariant`. A value row shows `word`, then `description`. A name row shows the name.
+  - Each row is one line with an ellipsis (R-QUERY-7 item 7). A field row shows `token`, then the values and the
+    example. A value row shows `word`, then `description`. A name row shows the name and its source.
   - A tap on a field row, a value row or a name row calls `model.applyRow(row.choice)`. When the result is not
     `null`, the screen sets the field to `TextFieldValue(edit.text, TextRange(edit.cursor.toInt()))`. The field keeps
     the focus, so the panel shows the next rows.
-    TalkBack reads each row as one text: the title, the values and the description, with ", " between them. The row
+    TalkBack reads each row as one text: the title, the values, the example and the description, with ", " between them. The row
     has the button role.
 - Put the row text of the panel in `search/FieldPanelRows.kt` as a function with no Compose type:
   `fieldPanelRows(fields: SearchFieldList, names: ArtistNamesView, namesPrefix: String?): List<FieldPanelRow>`.
-  `FieldPanelRow` has `id`, `title`, `values`, `detail`, `spoken` and `choice: SearchFieldChoice`. A field row and a
+  `FieldPanelRow` has `id`, `title`, `detail`, `spoken` and `choice: SearchFieldChoice`. A field row and a
   value row give `SearchFieldChoice.Row(row)`. A name row gives `SearchFieldChoice.Name(name)`. The ids are `field:TOKEN`,
   `value:TOKEN:WORD` and `name:ID`.
 
@@ -164,7 +164,6 @@ and `ArtistNamesBinding(ArtistNamesList)`. Each class only maps to the events of
 | Name | Text | Glossary |
 | --- | --- | --- |
 | `section_releases` | Releases | Shown on the iPhone. Reuse `scope_releases` if the text is the same. |
-| `examples` | Examples | Shown on the iPhone. |
 
 The crate gives the failure text and the field descriptions. No new word.
 
@@ -197,7 +196,7 @@ Visual, for a person on the emulator or a phone. The main session walks the emul
 person does them:
 
 1. The empty Search screen shows **Releases** with rows, and a row opens its release page.
-2. With the focus in an empty field, the panel shows **Examples**, and a tap on an example searches for it.
+2. With the focus in an empty field, no panel shows. The examples show in the results with no rows.
 3. The text `artist:` shows the field rows. The text `artist:ab` shows names after a short wait.
 4. A tap on the field row `artist:` writes `artist:` in the field, and the cursor stays after it. A tap on a name
    writes the name in quotes when it has a space.

@@ -9,35 +9,55 @@ class FieldPanelRowsTest {
     private val names = ArtistNamesView(FilterState.Off,
         listOf(ArtistNameListRow("name:ab", "Ab Artist", null, null)), ListState.Idle)
 
-    @Test fun fieldAndValueRowsKeepTheirTextAndChoices() {
-        val fields = fieldListRows("ar", 2u, SearchLibrary.ABSENT, plan)
+    private fun fields(text: String) = fieldListRows(text, text.length.toUInt(), SearchLibrary.ABSENT, plan)
+
+    @Test fun termsWithNoLettersHaveNoRows() {
+        for (text in listOf("", " ", "foo ")) {
+            assertTrue(fieldPanelRows(fields(text), null, "Music Index").isEmpty())
+        }
+    }
+
+    @Test fun fieldRowsShowTheValuesAndExampleAndSpeakTheDescription() {
+        val fields = fields("art")
         val row = fields.rows.first() as SearchFieldListRow.Field
-        val panel = fieldPanelRows(fields, null, "Music Index").first()
-        assertEquals("field:${row.field.token}", panel.id)
-        assertEquals(row.field.token, panel.title)
-        assertEquals(row.field.valuesText, panel.values)
-        assertEquals(row.field.description, panel.detail)
-        assertEquals("${panel.title}, ${panel.values}, ${panel.detail}", panel.spoken)
+        val panel = fieldPanelRows(fields, null, "Music Index").single()
+        assertEquals("field:artist:", panel.id)
+        assertEquals("artist:", panel.title)
+        assertEquals("${row.field.valuesText} · ${row.field.example}", panel.detail)
+        assertEquals("artist:, ${row.field.valuesText}, ${row.field.example}, ${row.field.description}", panel.spoken)
         assertEquals(SearchFieldChoice.Row(row), panel.choice)
-        val values = fieldListRows("kind:", 5u, SearchLibrary.ABSENT, plan)
-        val value = values.rows.first() as SearchFieldListRow.Value
-        val item = fieldPanelRows(values, null, "Music Index").first()
-        assertEquals("value:${value.token}:${value.value.word}", item.id)
-        assertEquals(value.value.word, item.title)
-        assertEquals("", item.values)
-        assertEquals(value.value.description, item.detail)
-        assertEquals("${item.title}, ${item.detail}", item.spoken)
-        assertEquals(SearchFieldChoice.Row(value), item.choice)
+    }
+
+    @Test fun kindWithNoValueShowsAllFixedValues() {
+        val fields = fields("kind:")
+        val rows = fieldPanelRows(fields, null, "Music Index")
+        assertTrue(rows.isNotEmpty())
+        assertEquals(fields.rows.map { SearchFieldChoice.Row(it) }, rows.map { it.choice })
+        rows.zip(fields.rows).forEach { (row, fieldRow) ->
+            val value = fieldRow as SearchFieldListRow.Value
+            assertEquals("value:kind::${value.value.word}", row.id)
+            assertEquals(value.value.word, row.title)
+            assertEquals(value.value.description, row.detail)
+            assertEquals("${row.title}, ${row.detail}", row.spoken)
+        }
+    }
+
+    @Test fun aFieldErrorShowsNoNameRows() {
+        val fields = fields("after:x")
+        val request = requireNotNull(fields("artist:ab").names)
+        val library = LibraryNameRow("Library:ab artist", "Ab Artist")
+        assertNotNull(fields.error)
+        assertTrue(fieldPanelRows(fields, request to names, "Music Index", request to listOf(library), "Library").isEmpty())
     }
 
     @Test fun namesRequireTheMatchingFieldAndPrefix() {
-        val fields = fieldListRows("artist:ab", 9u, SearchLibrary.ABSENT, plan)
+        val fields = fields("artist:ab")
         val request = requireNotNull(fields.names)
         assertFalse(fieldPanelRows(fields, request.copy(prefix = "a") to names, "Music Index").any { it.id.startsWith("name:") })
         assertFalse(fieldPanelRows(fields, null, "Music Index").any { it.id.startsWith("name:") })
         val row = fieldPanelRows(fields, request to names, "Music Index").last()
-        assertEquals(FieldPanelRow("name:name:ab", "Ab Artist", "", "Music Index", "Ab Artist, Music Index", SearchFieldChoice.Name("Ab Artist")), row)
-        val releases = fieldListRows("release:ab", 10u, SearchLibrary.ABSENT, plan)
+        assertEquals(FieldPanelRow("name:name:ab", "Ab Artist", "Music Index", "Ab Artist, Music Index", SearchFieldChoice.Name("Ab Artist")), row)
+        val releases = fields("release:ab")
         assertFalse(fieldPanelRows(releases, request to names, "Music Index").any { it.id.startsWith("name:") })
     }
 
@@ -45,7 +65,7 @@ class FieldPanelRowsTest {
         val name = "Ab Artist"
         val library = LibraryNameRow("Library:ab artist", name)
         for (text in listOf("artist:ab", "release:ab")) {
-            val fields = fieldListRows(text, text.length.toUInt(), SearchLibrary.ABSENT, plan)
+            val fields = fields(text)
             val request = requireNotNull(fields.names)
             val rows = fieldPanelRows(fields, request to names, "Music Index", request to listOf(library), "Library")
                 .filter { it.title == name }
