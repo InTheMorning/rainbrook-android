@@ -212,7 +212,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         verticalAlignment = Alignment.CenterVertically) {
                         AudioOutputButton()
                         PlayerInfoMenu(infoMenu, onInfoAction)
-                        PlayerLibraryState(libraryItem)
+                        PlayerLibraryState(libraryItem, track?.title ?: station)
                         AutoBoostHeart(onBoost)
                     }
                     // The add of the Library state control gives its failure here, as a Search row does below the row.

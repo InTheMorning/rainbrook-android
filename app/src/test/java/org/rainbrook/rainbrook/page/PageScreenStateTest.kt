@@ -69,6 +69,11 @@ class PageScreenStateTest {
         assertEquals(view.state, screen.state)
         assertEquals(view.canPlay, screen.canPlay)
         // musicindex ADR 0142 R-PAGEHEADER-1 item 3: the app shows only the items of ⋯ that it has.
-        assertEquals(listOf(PageMenuItem.FOLLOW, PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS), screen.menu)
+        assertEquals(listOf(PageMenuItem.FOLLOW, PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS, PageMenuItem.REPORT), screen.menu)
+
+        val withheldActions = PageActions(PagePlay.NONE, null, listOf(PageMenuItem.SHARE, PageMenuItem.REPORT), null, null)
+        val withheld = view.copy(isWithheld = true, rows = emptyList(),
+            header = header.copy(isExplicit = true, actions = withheldActions)).screenState(CoverSource.Index)
+        assertEquals(withheldActions, withheld.actions(PageDownloads(true, emptyList()), "en"))
     }
 }

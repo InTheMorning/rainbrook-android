@@ -185,6 +185,7 @@ fun AppFrame(
     }
     val app = context as RainbrookApplication
     val savedFilter = app.savedFilter
+    val showExplicit by savedFilter.showExplicit.collectAsState()
     val savedFilterText by savedFilter.text.collectAsState()
     val nodeFields by app.node.fields.collectAsState()
     val services by app.node.services.collectAsState()
@@ -193,7 +194,7 @@ fun AppFrame(
     val indexModels: IndexModels = viewModel(factory = viewModelFactory { initializer { IndexModels() } })
     val indexOwner = indexModels.forIndex(index)
     val searchModel: SearchModel = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        SearchModel.create(savedFilter.text, index, app.labelLanguage.tag, libraryContent::search, libraryContent::fieldNames)
+        SearchModel.create(savedFilter, index, app.labelLanguage.tag, libraryContent::search, libraryContent::fieldNames)
     } })
     LaunchedEffect(app, index, searchModel) {
         searchModel.options.collect { options ->
@@ -202,7 +203,7 @@ fun AppFrame(
     }
     val liveModel = org.rainbrook.rainbrook.live.LiveModel.shared
     DisposableEffect(liveModel, libraryContent, searchModel, savedFilter) {
-        val observation = liveModel.observe(libraryContent.views, StationsModel.shared.views, searchModel.options, savedFilter.text)
+        val observation = liveModel.observe(libraryContent.views, StationsModel.shared.views, searchModel.options, savedFilter.text, savedFilter.showExplicit, index)
         onDispose { observation.cancel() }
     }
     val libraryView by libraryContent.views.collectAsState()
@@ -224,7 +225,7 @@ fun AppFrame(
     }
     val playQueue: (PageQueue) -> Unit = { libraryContent.action(); onPlayQueue(it) }
     val pageModels: PageModels = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        PageModels.create(searchModel.options, savedFilter.text, index, app.labelLanguage.tag, libraryContent)
+        PageModels.create(searchModel.options, savedFilter, index, app.labelLanguage.tag, libraryContent)
     } })
     val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
         val items = PlaybackCenter.newItems(tracks)
@@ -280,6 +281,7 @@ fun AppFrame(
                                 nodeAddress = nodeFields.address,
                                 onNode = { nav = nav.push(Page.Node) },
                                 onAbout = { nav = nav.push(Page.About) },
+                                showExplicit = showExplicit, onShowExplicit = savedFilter::setShowExplicit,
                                 onDiagnostics = { nav = nav.push(Page.Diagnostics) },
                             )
                             Destination.Library -> LibraryRoot(library, libraryContent, lists.getValue(Destination.Library), { library = it }, { nav = nav.push(it) })
@@ -287,8 +289,12 @@ fun AppFrame(
                         is Page.Release, is Page.Playlist -> {
                             val model = pageModels.model(page)
                             val view by model.views.collectAsState()
+                            val feedGuid = when (page) {
+                                is Page.Release -> page.feedGuid
+                                is Page.Playlist -> page.feedGuid
+                            }
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
-                                { nav = nav.push(it) }, playQueue, libraryContent, (page as? Page.Release)?.feedGuid, upNext, rowModel::playlist,
+                                { nav = nav.push(it) }, playQueue, libraryContent, feedGuid, upNext, rowModel::playlist,
                                 (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) }, search, boosts)
                         }
                         // musicindex ADR 0149 R-PODSEARCH-1 item 5. The page has Download and the Auto-boost override as a release page.
@@ -298,7 +304,7 @@ fun AppFrame(
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
                                 { nav = nav.push(it) }, playQueue, libraryContent, page.feedGuid, upNext, rowModel::playlist,
-                                null, search, boosts, podcast = true, episode = page.trackGuid != null)
+                                null, search, boosts, podcast = true, episode = page.trackGuid != null, episodeGuid = page.trackGuid, episodeTitle = page.title)
                         }
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
                             onBack, { nav = nav.push(it) }, search, libraryContent, playArtistQueue, artistUpNext,
@@ -436,23 +442,25 @@ fun AppFrame(
         },
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator<Layer>()),
     )
-    CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent,
-        LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid }) {
-        NavDisplay(entries = outerEntries, onBack = onBack)
-        if (manualSheet.settingsOpen) {
-            AutoBoostSettingsSheet(boosts, walletState.summary != null, manualSheet::closeSettings)
-        } else manualSheet.state?.let { sheet ->
-            BoostSheet(sheet, PlaybackCenter.autoBoost, boosts, { manualSheet.close() }, {
-                boosts.openAutoBoost()
-                manualSheet.openSettings()
-            }, { manualSheet.send(PlaybackCenter.autoBoost) })
+    ReportContent {
+        CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent,
+            LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid }) {
+            NavDisplay(entries = outerEntries, onBack = onBack)
+            if (manualSheet.settingsOpen) {
+                AutoBoostSettingsSheet(boosts, walletState.summary != null, manualSheet::closeSettings)
+            } else manualSheet.state?.let { sheet ->
+                BoostSheet(sheet, PlaybackCenter.autoBoost, boosts, { manualSheet.close() }, {
+                    boosts.openAutoBoost()
+                    manualSheet.openSettings()
+                }, { manualSheet.send(PlaybackCenter.autoBoost) })
+            }
+            BoostOverrideSheet(boosts)
+            PlaylistPicker(libraryContent) { nav = nav.push(it) }
+            if (nav.playerOpen && upNextOpen) UpNextSheet(queue, { upNextOpen = false }, { event ->
+                val result = PlaybackCenter.queue(event)
+                if (result is QueueResult.Removed) libraryContent.removedFromUpNext(result.items)
+            }, undoPill)
         }
-        BoostOverrideSheet(boosts)
-        PlaylistPicker(libraryContent) { nav = nav.push(it) }
-        if (nav.playerOpen && upNextOpen) UpNextSheet(queue, { upNextOpen = false }, { event ->
-            val result = PlaybackCenter.queue(event)
-            if (result is QueueResult.Removed) libraryContent.removedFromUpNext(result.items)
-        }, undoPill)
     }
 }
 

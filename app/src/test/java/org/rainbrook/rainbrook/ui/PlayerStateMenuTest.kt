@@ -80,7 +80,7 @@ class PlayerStateMenuTest {
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalLibraryRows provides rows) {
-                    PlayerLibraryState(LibraryItem.Track("feed", "track"))
+                    PlayerLibraryState(LibraryItem.Track("feed", "track"), "Song title")
                 }
             }
         }

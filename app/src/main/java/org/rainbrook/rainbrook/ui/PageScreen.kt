@@ -142,6 +142,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
             PageHeaderContent(titlePlaced,
                 artwork = { PageHeaderArtwork(cover, placeholder) },
                 title = title,
+                isExplicit = release?.isExplicit == true,
                 credit = release?.artist?.takeIf { it.isNotBlank() },
                 metadata = releaseMetadataLine(release?.typeWord?.takeIf { it.isNotBlank() }?.let { storedTypeWordText(it, language) }, release?.releaseDate)
                     ?.let { PageDates.metadataText(it, locale, language) },
@@ -159,12 +160,12 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
             val track = tracks[index]
             val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
             val isNew = track.trackGuid in newTracks
-            PageSelectionRow(selection, selectable, track.trackGuid, track.title.withNewTrackLabel(isNew)) {
-                val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
+            PageSelectionRow(selection, selectable, track.trackGuid, track.title.withExplicitLabel(track.isExplicit).withNewTrackLabel(isNew)) {
+                val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(), title = track.title,
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.playlistSelection.value = listOf(track) })
                 TrackRowSlide(controls.actions, controls.run) { modifier ->
-                    ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
+                    ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit), columnText,
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) },
                             CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
@@ -229,12 +230,14 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
                 onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
                 onAutoBoost = { boosts.openOverride(target, title) },
-                autoBoostLabel = overrideLabel, onSelect = { selection.value = selection.value.start() })
+                autoBoostLabel = overrideLabel, onSelect = { selection.value = selection.value.start() },
+                report = ReportSubject(ReportKind.PODCAST, title, page.feedGuid, null))
         },
         header = { titlePlaced ->
             PageHeaderContent(titlePlaced,
                 artwork = { PageHeaderArtwork(cover, placeholder) },
                 title = title,
+                isExplicit = show?.isExplicit == true,
                 credit = show?.artist?.takeIf { it.isNotBlank() },
                 play = actions.play,
                 onPlay = { play(0) },
@@ -246,12 +249,12 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
         val columnText = numberColumnText(1..tracks.size) ?: "00"
         itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
             val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
-            PageSelectionRow(selection, selectable, track.trackGuid, track.title) {
-                val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
+            PageSelectionRow(selection, selectable, track.trackGuid, track.title.withExplicitLabel(track.isExplicit)) {
+                val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(), title = track.title,
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.playlistSelection.value = listOf(track) })
                 TrackRowSlide(controls.actions, controls.run) { modifier ->
-                    ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds), columnText,
+                    ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit), columnText,
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.Index) },
                             CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
@@ -304,7 +307,7 @@ fun PublisherPageScreen(
     }
     val rowModel = LocalLibraryRows.current
     val listed = works?.listed.orEmpty()
-    val downloads = if (page is Page.ArtistPublisher && header != null) {
+    val downloads = if (page is Page.ArtistPublisher && header != null && !view.isWithheld) {
         artistPageDownloads(library, listed.map { it.feedGuid }, complete = works != null && view.state == ListState.Idle)
     } else null
     val actions = if (downloads != null) {
@@ -327,6 +330,7 @@ fun PublisherPageScreen(
                         }
                     }
                 } else null,
+                report = if (page is Page.ArtistPublisher) ReportSubject(ReportKind.ARTIST, title, page.feedGuid, null) else null,
                 downloadWord = actions?.downloadWord, removeDownloadsWord = actions?.removeDownloadsWord,
                 onRemoveDownloads = downloads?.let {
                     { library.removePageDownloads(it.trackGuids, title, all = it.trackCount != 1u) }
@@ -334,16 +338,17 @@ fun PublisherPageScreen(
         },
         header = { titlePlaced ->
             if (header != null) PageHeaderContent(titlePlaced,
-                artwork = {
+                artwork = if (view.isWithheld) null else { {
                     if (artistArtwork != null) PageHeaderArtwork(artistArtwork, color, circle = true)
                     else PageHeaderArtwork(cover, color)
-                },
+                } },
                 title = header.title,
+                isExplicit = header.isExplicit,
                 metadata = header.metadataLine?.let { PageDates.metadataText(it, locale, stringResource(R.string.language_tag)) },
                 play = if (reading) PagePlay.NOT_AVAILABLE else header.actions.play,
                 onPlay = { withItems { onPlay(PageQueue(it, 0, CoverSource.Index, header.title)) } },
                 onShuffle = { withItems { onPlay(PageQueue(it.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, header.title)) } },
-                right = { FollowCircleButton(follow, library) },
+                right = if (view.isWithheld) null else { { FollowCircleButton(follow, library) } },
                 description = header.description,
                 below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel()) })
         }) {
@@ -363,6 +368,7 @@ fun PublisherPageScreen(
                 PublisherWorkRow(work, onPage, onSearch)
             }
         }
+        view.explicitNote?.let { note -> item { FilterNoteRow(note) } }
     }
 }
 
@@ -377,7 +383,7 @@ private fun PublisherWorkRow(work: PageWork, onPage: (Page) -> Unit, onSearch: (
     // ADR 0143 R-LINKSTATE-3 item 2: each works row has a text line, so a confirmed row is not only a filled dot.
     // The lib gives the text (R-LINKSTATE-2 item 2), and the dot of the first role.
     EntityRow(work.title, work.rowText, false, work.imageUrl, work.dot to work.hollow, null, null,
-        linkState = work.state, hasStateWord = true) {
+        linkState = work.state, hasStateWord = true, isExplicit = work.isExplicit) {
         work.target.open(onPage, onSearch)
     }
 }

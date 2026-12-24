@@ -48,7 +48,7 @@ class PageHeaderTextTest {
             PageMenu.shown(listOf(PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.SHARE, PageMenuItem.FOLLOW)))
         assertEquals(listOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.DOWNLOAD,
             PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.ADD_TO_PLAYLIST, PageMenuItem.FOLLOW,
-            PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS, PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER),
+            PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS, PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.REPORT),
             PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = true, trackCount = 8u,
                 downloads = null, language = "en", privateFeed = false).menu))
     }

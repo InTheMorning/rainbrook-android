@@ -13,12 +13,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.rememberCoroutineScope
-import android.content.ClipData
-import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -39,6 +35,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyListState
@@ -99,6 +97,8 @@ fun SettingsRoot(
     onNode: () -> Unit,
     onDiagnostics: () -> Unit,
     onAbout: () -> Unit,
+    showExplicit: Boolean = false,
+    onShowExplicit: (Boolean) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.settings)
@@ -108,25 +108,32 @@ fun SettingsRoot(
                     Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 ) {
+                    val count = group.size + if (Page.SavedFilter in group) 1 else 0
                     group.forEachIndexed { index, page ->
                         when (page) {
-                            Page.LibrarySettings -> SettingsRow(index, group.size, R.drawable.library_music_default,
+                            Page.LibrarySettings -> SettingsRow(index, count, R.drawable.library_music_default,
                                 R.string.destination_library, onLibrary,
                                 stringResource(if (downloadWhatYouAdd) R.string.auto_download_on else R.string.auto_download_off))
-                            Page.Playback -> SettingsRow(index, group.size, R.drawable.play_arrow_default,
+                            Page.Playback -> SettingsRow(index, count, R.drawable.play_arrow_default,
                                 R.string.playback, onPlayback, stringResource(R.string.playback_quality_medium))
-                            Page.SavedFilter -> SettingsRow(index, group.size, R.drawable.filter_list_default,
-                                R.string.saved_filter, onSavedFilter,
-                                savedFilterRowValue(savedFilterText) ?: stringResource(R.string.saved_filter_off))
-                            Page.Wallet -> SettingsRow(index, group.size, R.drawable.account_balance_wallet_default,
+                            Page.SavedFilter -> {
+                                SettingsRow(index, count, R.drawable.filter_list_default, R.string.saved_filter,
+                                    onSavedFilter, savedFilterRowValue(savedFilterText) ?: stringResource(R.string.saved_filter_off))
+                                Surface(shape = ListItemDefaults.segmentedShapes(index + 1, count).shape,
+                                    color = MaterialTheme.colorScheme.surfaceContainer) {
+                                    SettingsSwitchRow(stringResource(R.string.show_explicit_content), showExplicit,
+                                        icon = R.drawable.visibility_default, onChange = onShowExplicit)
+                                }
+                            }
+                            Page.Wallet -> SettingsRow(index, count, R.drawable.account_balance_wallet_default,
                                 R.string.wallet, onWallet, stringResource(walletState.rowValue))
-                            Page.Boosts -> SettingsRow(index, group.size, R.drawable.bolt_default, R.string.boosts, onBoosts,
+                            Page.Boosts -> SettingsRow(index, count, R.drawable.bolt_default, R.string.boosts, onBoosts,
                                 stringResource(if (autoBoostEnabled) R.string.auto_boost_on else R.string.auto_boost_off))
-                            Page.Node -> SettingsRow(index, group.size, R.drawable.language_default, R.string.node, onNode,
+                            Page.Node -> SettingsRow(index, count, R.drawable.language_default, R.string.node, onNode,
                                 nodeHost(nodeAddress))
-                            Page.Diagnostics -> SettingsRow(index, group.size, R.drawable.troubleshoot_default,
+                            Page.Diagnostics -> SettingsRow(index, count, R.drawable.troubleshoot_default,
                                 R.string.diagnostics, onDiagnostics)
-                            Page.About -> SettingsRow(index, group.size, R.drawable.info_default, R.string.about, onAbout)
+                            Page.About -> SettingsRow(index, count, R.drawable.info_default, R.string.about, onAbout)
                             else -> error("The Settings root has no row for $page.")
                         }
                     }
@@ -148,14 +155,17 @@ private fun SettingsRow(index: Int, count: Int, icon: Int, title: Int, onClick: 
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        leadingContent = {
-            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-        },
+        leadingContent = { SettingsIcon(icon) },
         supportingContent = value?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     ) { Text(stringResource(title)) }
+}
+
+@Composable
+private fun SettingsIcon(icon: Int) {
+    Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+        contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
 }
 
 /**
@@ -165,14 +175,13 @@ private fun SettingsRow(index: Int, count: Int, icon: Int, title: Int, onClick: 
 @Composable
 private fun VersionLine() {
     val line = BuildValues.current.versionLine
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val copy = rememberCopyText()
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         SelectionContainer(Modifier.weight(1f).testTag("versionLine")) {
             Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
         }
         TextButton(
-            onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(line, line))) } },
+            onClick = { copy(line) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("copyVersionLine"),
         ) { Text(stringResource(R.string.copy)) }
     }
@@ -271,10 +280,17 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
     }
 }
 
+/** A switch row. With [icon], the row has the space and the icon of a row of the Settings root. */
 @Composable
-private fun SettingsSwitchRow(label: String, checked: Boolean, help: String? = null, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
+private fun SettingsSwitchRow(label: String, checked: Boolean, help: String? = null, icon: Int? = null,
+    onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange)
+        .then(if (icon == null) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 10.dp)),
         verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            SettingsIcon(icon)
+            Spacer(Modifier.width(12.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(label)
             if (help != null) Text(help, style = MaterialTheme.typography.bodySmall)

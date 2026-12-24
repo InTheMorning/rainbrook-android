@@ -66,7 +66,7 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
                     items(tracks.rows, key = { it.id }) { row ->
                         EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl,
                             RowDotColor.TRACK to false, null, row.durationSecs,
-                            item = LibraryItem.Track(row.feedGuid, row.trackGuid)) { row.target.open(onPage, onSearch) }
+                            item = LibraryItem.Track(row.feedGuid, row.trackGuid), isExplicit = row.isExplicit) { row.target.open(onPage, onSearch) }
                     }
                     item(key = endKey(tracks.rows.isEmpty())) { BrowseListEnd(tracks.state, model::retryTracks) }
                 }
@@ -157,7 +157,7 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
                         .semantics { heading() }, color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.titleSmall)
                     is BrowseItem.Row -> with(item.row) {
-                        EntityRow(name, subtitle, false, imageUrl, dot to hollow, null, null, linkState = linkState, hasStateWord = true) { target.open(onPage, onSearch) }
+                        EntityRow(name, subtitle, false, imageUrl, dot to hollow, null, null, linkState = linkState, hasStateWord = true, isExplicit = isExplicit) { target.open(onPage, onSearch) }
                     }
                 }
             }

@@ -13,12 +13,14 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import uniffi.musicindex_ffi.FeedPageView
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.ListHttp
+import org.rainbrook.rainbrook.search.SavedFilterStore
 import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.ArtistRelease
 import uniffi.musicindex_ffi.FeedPageItem
@@ -51,19 +53,21 @@ class PageModels(
     private val index: String = defaultNode(),
     private val language: StateFlow<String>,
     private val savedItems: () -> SavedItems = { SavedItems(emptyList(), emptyMap()) },
+    private val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
+    private val awaitLibrary: suspend () -> Unit = {},
 ) : ViewModel() {
     companion object {
         fun create(
             options: StateFlow<NodeOptions?>,
-            savedFilter: StateFlow<String>,
+            savedFilter: SavedFilterStore,
             index: String,
             language: StateFlow<String>,
             library: LibraryContent,
         ): PageModels {
             val transport = HttpUrlConnectionTransport()
-            return PageModels(listHttp(transport), options, savedFilter, NodeOptions::artistNewest,
+            return PageModels(listHttp(transport), options, savedFilter.text, NodeOptions::artistNewest,
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, index, language, library::savedItems)
+                ProcessLifecycleOwner.get().lifecycle, index, language, library::savedItems, savedFilter.showExplicit, library::awaitLoaded)
         }
     }
 
@@ -90,16 +94,18 @@ class PageModels(
             else -> null
         } ?: error("This page has no feed model")
         FeedPageModel(open, http, options, clock, viewModelScope, events, io,
-            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, savedItems = savedItems)
+            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, savedItems = savedItems,
+            showExplicit = showExplicit, awaitLibrary = awaitLibrary)
     } as FeedPageModel
 
-    suspend fun readRelease(feedGuid: String, group: MediumGroup, ready: (FeedPageView) -> Boolean): FeedPageView =
-        read(FeedPageEvent.Open(FeedPageKind.RELEASE, feedGuid, null, group), ready)
+    suspend fun readRelease(feedGuid: String, group: MediumGroup, showAll: Boolean = false, ready: (FeedPageView) -> Boolean): FeedPageView =
+        read(FeedPageEvent.Open(FeedPageKind.RELEASE, feedGuid, null, group), showAll, ready)
 
     /** Reads the page of [open], for example an open of `libraryAddPageOpen`, until [ready]. */
-    suspend fun read(open: FeedPageEvent.Open, ready: (FeedPageView) -> Boolean): FeedPageView {
+    suspend fun read(open: FeedPageEvent.Open, showAll: Boolean = true, ready: (FeedPageView) -> Boolean): FeedPageView {
         val model = FeedPageModel(open, http, options, clock,
-            viewModelScope, events, io, initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, savedItems = savedItems)
+            viewModelScope, events, io, initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, savedItems = savedItems,
+            showExplicit = if (showAll) MutableStateFlow(true) else showExplicit, awaitLibrary = awaitLibrary)
         reads.add(model)
         return try {
             model.views.first(ready)
@@ -127,7 +133,7 @@ class PageModels(
 
     fun artistName(page: Page.ArtistName): ArtistNamePageModel = models.getOrPut(page) {
         ArtistNamePageModel(page.key, http, options, savedFilter, artistNewest, clock, viewModelScope, events, io,
-            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language)
+            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, showExplicit = showExplicit)
     } as ArtistNamePageModel
 
     fun close(pages: List<Any>) {

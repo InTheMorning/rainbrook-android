@@ -22,6 +22,7 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
+import org.rainbrook.rainbrook.library.pageDownloadItems
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
@@ -36,11 +37,18 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     onOpen: (Page) -> Unit, onPlay: (PageQueue) -> Unit, library: LibraryContent, feedGuid: String?,
     onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit,
     onPlaylist: (List<FeedPageItem>, FeedPageView?) -> Unit, follow: Follow? = null, onSearch: (String) -> Unit,
-    boosts: BoostSettingsModel, podcast: Boolean = false, episode: Boolean = false) {
+    boosts: BoostSettingsModel, podcast: Boolean = false, episode: Boolean = false, episodeGuid: String? = null, episodeTitle: String? = null) {
     // [podcast] marks a show page or an episode page. Its items read the page in the group podcast. The header of a
     // show page adds the show as a release (musicindex ADR 0149 open point 4). The header of an episode page has no
     // Library button.
     val locale = labelLocale()
+    val reportKind = when {
+        episode -> ReportKind.EPISODE
+        podcast -> ReportKind.PODCAST
+        state.header?.kind == PageKind.PUBLIC_PLAYLIST -> ReportKind.PLAYLIST
+        else -> ReportKind.RELEASE
+    }
+    val withheld = state.source?.isWithheld == true
     val rowGroup = if (podcast) MediumGroup.PODCAST else null
     val libraryGuid = feedGuid.takeUnless { episode }
     val containsFeed by remember(library, libraryGuid) { library.containsFeed(libraryGuid.orEmpty()) }.collectAsState(false)
@@ -57,11 +65,24 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     val target = feedGuid?.let { BoostOverrideTarget.Release(it) }
     val choice = boostState.overrides.firstOrNull { it.target == target }?.choice
     val tracks = state.rows.map { it.item }
+    val reportTitle = if (episode) tracks.firstOrNull { it?.trackGuid == episodeGuid }?.title ?: episodeTitle else null
     val newTracks = library.views.collectAsState().value.lists.new.trackGuids()
     library.downloads?.revision?.collectAsState()?.value
     val trackCount = state.rows.size.toUInt()
+    val hiddenCount = state.source?.hiddenCount ?: 0u
     val complete = state.state == ListState.Idle && tracks.all { it != null } &&
-        (state.source?.release?.trackCount ?: trackCount.toULong()) == trackCount.toULong()
+        (state.source?.release?.trackCount ?: trackCount.toULong()) == trackCount.toULong() + hiddenCount.toULong()
+    val download: (() -> Unit)? = if (rowModel == null) null else {
+        {
+            if (header?.kind != PageKind.RELEASE || feedGuid == null) {
+                state.queue().forEach { rowModel.download(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
+            } else if (hiddenCount > 0u && !episode) {
+                rowModel.downloadShown(LibraryItem.Release(feedGuid, rowGroup), state.source, state.queue())
+            } else {
+                pageDownloadItems(feedGuid, rowGroup, episode, state.queue()).forEach(rowModel::download)
+            }
+        }
+    }
     val actions = header?.let {
         val downloads = library.pageDownloads(tracks.map { track ->
             track?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
@@ -95,18 +116,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> state.queueFromStart()?.let { onUpNext(it.items, place) } },
                 { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),
-                onDownload = when {
-                    header?.kind == PageKind.PUBLIC_PLAYLIST && rowModel != null -> {
-                        { state.queue().forEach { item ->
-                            rowModel.download(LibraryItem.Track(item.feedGuid, item.trackGuid, item.group))
-                        } }
-                    }
-                    feedGuid != null && header?.kind == PageKind.RELEASE && rowModel != null -> {
-                        { org.rainbrook.rainbrook.library.pageDownloadItems(feedGuid, rowGroup, episode, state.queue())
-                            .forEach(rowModel::download) }
-                    }
-                    else -> null
-                },
+                onDownload = download,
                 downloadWord = actions?.downloadWord, removeDownloadsWord = actions?.removeDownloadsWord,
                 onRemoveDownloads = {
                     library.removePageDownloads(tracks.mapNotNull { it?.trackGuid }, header?.title.orEmpty(), all = trackCount != 1u)
@@ -117,11 +127,14 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 autoBoostLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice, stringResource(R.string.language_tag)),
                 onSelect = { selection.value = selection.value.start() },
                 follow = releaseFollow, library = library,
+                report = header?.let { ReportSubject(reportKind, reportTitle ?: it.title, feedGuid,
+                    if (episode) episodeGuid else null) },
                 reverse = pageReverseItem(kind, state.rows.size.toUInt(), reversed, stringResource(R.string.language_tag)), onReverse = { reversed = !reversed })
         },
         header = { titlePlaced ->
             if (header != null) PageHeaderContent(titlePlaced,
-                artwork = { PageHeaderArtwork(cover, entity) },
+                artwork = if (withheld) null else { { PageHeaderArtwork(cover, entity) } },
+                isExplicit = header.isExplicit,
                 title = header.title,
                 credit = header.subtitle?.text,
                 creditState = header.subtitle?.state,
@@ -168,8 +181,8 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
             val playing = playsNow(track?.feedGuid, track?.trackGuid)
             val play = { state.queueFrom(row)?.let(onPlay); Unit }
             val label = if (manyReleases) listOfNotNull(row.title, row.artist).joinToString(", ") else row.title
-            PageSelectionRow(selection, selectable, row.id.toString(), label.withNewTrackLabel(isNew)) {
-                val controls = if (track != null && item != null) trackRowControls(item, playable = true,
+            PageSelectionRow(selection, selectable, row.id.toString(), label.withExplicitLabel(row.isExplicit).withNewTrackLabel(isNew)) {
+                val controls = if (track != null && item != null) trackRowControls(item, playable = true, title = row.title,
                     upNext = { onUpNext(listOf(track), it) },
                     playlist = { onPlaylist(listOf(track), state.source) },
                     add = {
@@ -180,10 +193,10 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                     if (controls != null) LibraryTrackMenu(row.title, controls.actions, controls.run)
                 }
                 TrackRowSlide(controls?.actions, { controls?.run?.invoke(it) }) { modifier ->
-                    if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs),
+                    if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs, row.isExplicit),
                         row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
                         enabled = track != null, isNew = isNew, more = more, modifier = modifier, onClick = play)
-                    else ReleaseTrackRow(TrackRowText.release(index + 1, row.title, row.durationSecs), columnText, playing,
+                    else ReleaseTrackRow(TrackRowText.release(index + 1, row.title, row.durationSecs, row.isExplicit), columnText, playing,
                         { edge -> PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, edge.value.toInt(), entity) },
                         item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, isNew = isNew, more = more,
                         modifier = modifier, onClick = play)
@@ -191,6 +204,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
             }
         }
         // musicindex ADR 0142 R-PAGEHEADER-4: the date and the total time under the last row.
+        state.source?.explicitNote?.let { note -> item { FilterNoteRow(note) } }
         pageFooter(state.footer?.date?.let { PageDates.date(it, locale) }, state.footer?.total)
     }
 }
@@ -238,7 +252,9 @@ internal fun TrackActionMenu(
         DropdownMenu(expanded, onDismissRequest = close) {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 val textColor = MenuDefaults.itemColors().textColor
-                actions.menu.forEach { item ->
+                val report = actions.menu.lastOrNull { it.action == TrackRowAction.REPORT }
+                val menu = actions.menu.filterNot { it.action == TrackRowAction.REPORT }
+                menu.forEach { item ->
                     DropdownMenuItem(
                         text = { Text(item.label) },
                         leadingIcon = { Icon(painterResource(item.action.glyph().drawable), null, tint = textColor) },
@@ -249,6 +265,14 @@ internal fun TrackActionMenu(
                     )
                 }
                 extraItems(close)
+                if (report != null) DropdownMenuItem(
+                    text = { Text(report.label) },
+                    leadingIcon = { Icon(painterResource(report.action.glyph().drawable), null, tint = textColor) },
+                    onClick = {
+                        close()
+                        onAction(report.action)
+                    },
+                )
             }
         }
     }

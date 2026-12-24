@@ -295,4 +295,6 @@
     <string name="boost_no_track">No boost. No V4V track plays.</string>
     <string name="support">Support</string>
     <string name="licenses_load_error">The licenses could not load. Return to About.</string>
+    <string name="show_explicit_content">Show explicit content</string>
+    <string name="explicit_content_mark">Explicit</string>
 </resources>

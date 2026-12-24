@@ -37,17 +37,17 @@ internal fun AudioOutputButton() {
 /**
  * The Library state control of the player row (Rainbrook ADR 0048 items 39 and 51). With no song, it shows the state
  * Not in Library with no tap, as the iPhone does. A tap opens a menu in each state (musicindex ADR 0126 R-LIBRARY-6).
- * The crate gives the tap and the entries.
+ * The crate gives the tap and the entries. [title] is the shown title of the song.
  */
 @Composable
-internal fun PlayerLibraryState(item: LibraryItem.Track?) {
+internal fun PlayerLibraryState(item: LibraryItem.Track?, title: String) {
     val control = rememberRowState(item, ::playerItemTap)
     val state = control.state
     if (item == null || state == null || control.model == null) {
         LibraryStateIcon(LibraryItemState.NotInLibrary, null)
         return
     }
-    val controls = trackRowControls(item, playable = true, place = TrackRowPlace.PLAYER, control = control)
+    val controls = trackRowControls(item, playable = true, title = title, place = TrackRowPlace.PLAYER, control = control)
     Box {
         LibraryStateIcon(state, control.click, playerItemTap(state))
         TrackActionMenu(control.menu, { control.menu = false }, controls.actions, controls.run)

@@ -68,6 +68,7 @@ class LibraryContent(
     catalog: Flow<Pair<String, NodeOptions?>> = options.map { initialIndex to it },
     private val language: StateFlow<String>,
     publicPlaylists: StateFlow<Boolean> = MutableStateFlow(true),
+    showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
     companion object {
         fun create(context: Context, savedFilter: SavedFilterStore, node: NodeCenter,
@@ -92,7 +93,7 @@ class LibraryContent(
                 initialIndex = node.index,
                 catalog = combine(node.services.map { it.index }.distinctUntilChanged(), options) { index, known ->
                     index to known?.takeIf { it.first == index }?.second
-                }, language = language, publicPlaylists = savedFilter.publicPlaylists)
+                }, language = language, publicPlaylists = savedFilter.publicPlaylists, showExplicit = savedFilter.showExplicit)
         }
     }
 
@@ -124,6 +125,7 @@ class LibraryContent(
     private var removalNumber = 0uL
     private var pillTimer: Job? = null
     val views = runner.views
+    internal suspend fun awaitLoaded() = loaded.await()
     internal fun savedItems() = model.savedItems()
     // A node change or a model replacement can give the same view.
     private val fieldNamesRevision = MutableStateFlow(0L)
@@ -162,14 +164,16 @@ class LibraryContent(
             }
             var index = initialIndex
             var indexConfigured = false
-            combine(savedFilter, catalog, publicPlaylists) { text, node, on -> Triple(text, node, on) }
-                .collect { (text, selection, on) ->
+            combine(savedFilter, catalog, publicPlaylists, showExplicit) { text, selection, on, show ->
+                Triple(selection, on, catalogFilter(text, selection.second, show))
+            }.distinctUntilChanged()
+                .collect { (selection, on, filter) ->
                     val (base, node) = selection
                     val filterEvents = buildList {
                         add(LibraryEvent.PublicPlaylistsFilter(on))
                         if (node != null) add(LibraryEvent.NodeOptions(node))
                         // The filter applies to public playlists and the followed feeds of the Live tab.
-                        add(LibraryEvent.Filter(catalogFilter(text, node)))
+                        add(LibraryEvent.Filter(filter))
                     }
                     if (index != base) {
                         runner.replace(http) {

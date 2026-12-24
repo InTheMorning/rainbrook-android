@@ -46,6 +46,18 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     fun download(item: LibraryItem) {
         if (library.tracks(item).isNotEmpty()) library.downloadStored(item) else add(item, download = true)
     }
+
+    /**
+     * Downloads a release page with hidden tracks. The shown page gives the tracks, because a second read of the page
+     * gives the hidden tracks also (musicindex ADR 0164).
+     */
+    fun downloadShown(item: LibraryItem.Release, source: FeedPageView?, shown: List<FeedPageItem>) {
+        clearFailure()
+        if (library.tracks(item).isNotEmpty()) library.downloadStored(item)
+        else if (source == null || !library.add(item.addTarget, source, download = true)) {
+            addTracks(shown, source, download = true)
+        }
+    }
     val views = library.views
     private val mutableFailure = MutableStateFlow<RowFailure?>(null)
     val failure = mutableFailure.asStateFlow()
@@ -93,7 +105,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     /** The crate gives one release page for each feed and group (musicindex ADR 0149 R-PODSEARCH-5). */
     private suspend fun releasePages(items: List<FeedPageItem>, source: FeedPageView?) =
         libraryAddTrackPageOpens(items).filterIsInstance<FeedPageEvent.Open>().map { open ->
-            source?.takeIf { it.opens(open) } ?: pages.read(open, ::loaded)
+            source?.takeIf { it.opens(open) } ?: pages.read(open, ready = ::loaded)
         }
 
     /**
@@ -115,7 +127,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                     missing.size == 1 -> missing.single().let { item ->
                         val target = LibraryAddTarget.Track(item.feedGuid, item.trackGuid, item.group)
                         val open = libraryAddPageOpen(target) as? FeedPageEvent.Open ?: throw LibraryAddException.UnplayableRelease()
-                        when (val added = libraryAddItems(target, source?.takeIf { it.opens(open) } ?: pages.read(open, ::loaded))) {
+                        when (val added = libraryAddItems(target, source?.takeIf { it.opens(open) } ?: pages.read(open, ready = ::loaded))) {
                             is uniffi.musicindex_ffi.LibraryAddItems.Tracks -> added.tracks
                             is uniffi.musicindex_ffi.LibraryAddItems.Release -> throw LibraryAddException.UnplayableRelease()
                         }
@@ -163,7 +175,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                     it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid && uniffi.musicindex_ffi.isPrivateKey(it.feedGuid)
                 }.takeIf { it.isNotEmpty() }
             }
-            val page = if (stored == null) pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC, ::loaded) else null
+            val page = if (stored == null) pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC, showAll = true, ready = ::loaded) else null
             val tracks = if (stored != null) {
                 val items = stored.map(LibraryTrack::playItem)
                 if (item is LibraryItem.Release) items.filter(FeedPageItem::isPlayable) else items

@@ -76,6 +76,7 @@ fun ArtistNameScreen(
                         }
                     }
                 },
+                report = ReportSubject(ReportKind.ARTIST, page.name, null, null),
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
                 onRemoveDownloads = {
                     library.removePageDownloads(downloads.trackGuids, page.name, all = downloads.trackCount != 1u)

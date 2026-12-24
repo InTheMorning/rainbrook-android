@@ -50,6 +50,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
     val view by live.views.collectAsState()
     var error by rememberSaveable(stateSaver = StationErrorSaver) { mutableStateOf<StationError?>(null) }
     LaunchedEffect(model, live) {
+        library.awaitLoaded()
         val content = library.views.value
         live.open(content.followedFeeds)
     }
@@ -192,7 +193,7 @@ private fun LiveItemLabel(row: LiveTabRow, modifier: Modifier, onClick: () -> Un
                     MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
                 }
             },
-            headlineContent = { Text(row.title) },
+            headlineContent = { ExplicitTitle(row.title, row.isExplicit) },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.feedTitle?.let { Text(it) }
@@ -257,7 +258,7 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
         var adding by remember(row.id) { mutableStateOf(false) }
         Column {
             if (row.section == LiveTabSection.RECENTLY_LIVE) {
-                RecentFeedRowContent(row.feedGuid, row.title, row.feedTitle, false, row.imageUrl, onPage)
+                RecentFeedRowContent(row.feedGuid, row.title, row.feedTitle, false, row.imageUrl, onPage, isExplicit = row.isExplicit)
             } else Row(verticalAlignment = Alignment.CenterVertically) {
                 // The iPhone LiveStationAddRow: the label plays the row, and Add is at the end of the same line.
                 LiveItemLabel(row, Modifier.weight(1f)) {

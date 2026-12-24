@@ -147,7 +147,9 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
     onAutoBoost: (() -> Unit)? = null, autoBoostLabel: String = stringResource(R.string.auto_boost), onSelect: (() -> Unit)? = null,
     reverse: PageReverseItem? = null, onReverse: (() -> Unit)? = null,
     downloadWord: String? = null, removeDownloadsWord: String? = null, onRemoveDownloads: (() -> Unit)? = null,
-    follow: Follow? = null, library: LibraryContent? = null) {
+    follow: Follow? = null, library: LibraryContent? = null, report: ReportSubject? = null) {
+    val reportContent = LocalReportContent.current
+    val language = stringResource(R.string.language_tag)
     var showLinks by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     if (showLinks) {
@@ -158,6 +160,8 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
     }
     items.forEach { item ->
         when (item) {
+            PageMenuItem.REPORT -> if (report != null) DropdownMenuItem(text = { Text(reportLabel(language)) },
+                onClick = { close(); reportContent(report) })
             PageMenuItem.SELECT -> if (onSelect != null) DropdownMenuItem(text = { Text(stringResource(R.string.select)) },
                 onClick = { close(); onSelect() })
             // musicindex ADR 0054 R-LIST-14: the text "Reverse", a check in the reversed order, the pressed state and
@@ -217,7 +221,7 @@ internal fun ReleaseFollowMenuItem(follow: Follow, library: LibraryContent, clos
 @Composable
 internal fun PageHeaderContent(
     titlePlaced: (LayoutCoordinates) -> Unit,
-    artwork: @Composable () -> Unit,
+    artwork: (@Composable () -> Unit)?,
     title: String,
     credit: String? = null,
     onCredit: (() -> Unit)? = null,
@@ -229,14 +233,17 @@ internal fun PageHeaderContent(
     right: (@Composable () -> Unit)? = null,
     description: String? = null,
     below: @Composable () -> Unit = {},
+    isExplicit: Boolean = false,
 ) {
     val dark = isSystemInDarkTheme()
     val muted = SuiteColors.value("text-muted", dark)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        artwork()
-        Spacer(Modifier.height(16.dp))
-        Text(title, Modifier.onGloballyPositioned(titlePlaced).padding(horizontal = 16.dp).semantics { heading() },
+        if (artwork != null) {
+            artwork()
+            Spacer(Modifier.height(16.dp))
+        }
+        ExplicitTitle(title, isExplicit, Modifier.onGloballyPositioned(titlePlaced).padding(horizontal = 16.dp).semantics { heading() },
             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center, color = SuiteColors.value("text", dark))
         credit?.let { text ->

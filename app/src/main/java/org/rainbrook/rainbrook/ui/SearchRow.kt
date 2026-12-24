@@ -61,7 +61,7 @@ internal fun RowDuration(seconds: Long, style: TextStyle, color: Color = Color.U
 @Composable
 fun SearchRow(row: SearchListRow, onClick: () -> Unit) {
     EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, row.dot to row.hollow,
-        row.typeWord, row.durationSecs, item = row.libraryItem(), linkState = row.linkState, onClick = onClick)
+        row.typeWord, row.durationSecs, item = row.libraryItem(), isExplicit = row.isExplicit, linkState = row.linkState, onClick = onClick)
 }
 
 @Composable
@@ -82,10 +82,11 @@ fun EntityRow(
     playable: Boolean = true,
     artwork: EntityCoverArt? = null,
     titleMaxLines: Int? = null,
+    isExplicit: Boolean = false,
     onClick: (() -> Unit)?,
 ) {
     val control = rememberRowState(item)
-    val controls = (item as? LibraryItem.Track)?.let { trackRowControls(it, playable, control = control) }
+    val controls = (item as? LibraryItem.Track)?.let { trackRowControls(it, playable, control = control, title = title) }
     TrackRowSlide(controls?.actions, { controls?.run?.invoke(it) }) { modifier ->
         Column {
             EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs,
@@ -93,7 +94,7 @@ fun EntityRow(
                 stateClick = control.click, stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource,
                 privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord,
                 more = controls?.let { { LibraryTrackMenu(title, it.actions, it.run) } },
-                artwork = artwork, titleMaxLines = titleMaxLines, onClick = onClick)
+                artwork = artwork, titleMaxLines = titleMaxLines, isExplicit = isExplicit, onClick = onClick)
             RowFailureText(item, 80.dp)
         }
     }
@@ -191,6 +192,7 @@ internal fun EntityRowContent(
     more: (@Composable () -> Unit)? = null,
     artwork: EntityCoverArt? = null,
     titleMaxLines: Int? = null,
+    isExplicit: Boolean = false,
     onClick: (() -> Unit)?,
 ) {
     val selecting = LocalSelecting.current
@@ -258,7 +260,7 @@ internal fun EntityRowContent(
                 rowMore?.invoke()
             }
         } } else duration.takeUnless { wraps },
-    ) { Text(title, maxLines = titleMaxLines ?: lines, overflow = TextOverflow.Ellipsis) }
+    ) { ExplicitTitle(title, isExplicit, maxLines = titleMaxLines ?: lines) }
 }
 
 /** The page of a Library record. A show of the group podcast opens the podcast page (musicindex ADR 0149 R-PODSEARCH-1). */
@@ -304,7 +306,7 @@ fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, matchedTrack: S
     EntityRow(text?.title ?: row.title, subtitle, false, row.artworkUrl, RowDotColor.FEED to false,
         storedTypeWordText(row.typeWord, language), null, item = LibraryItem.Release(row.feedGuid, row.group),
         coverSource = keyCoverSource(row.feedGuid),
-        privateMark = text?.mark, onClick = onClick)
+        privateMark = text?.mark, isExplicit = row.isExplicit, onClick = onClick)
 }
 
 @Composable
@@ -315,7 +317,7 @@ fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: (() -> Uni
     EntityRow(text?.title ?: row.title, text?.secondLine ?: storedTrackSecondLine(row, language), false, row.artworkUrl,
         RowDotColor.TRACK to false, typeWord, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group),
         coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark,
-        playable = row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), onClick = onClick)
+        playable = row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), isExplicit = row.isExplicit, onClick = onClick)
 }
 
 /**
@@ -332,15 +334,17 @@ private fun storedTrackSecondLine(row: uniffi.musicindex_ffi.LibraryTrack, langu
     listOfNotNull(storedTrackCredit(row, language), row.releaseTitle).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** The TalkBack label of a release in a selection: the title and the second line of its row. */
+@Composable
 internal fun releaseLabel(row: uniffi.musicindex_ffi.LibraryRelease, language: String): String {
     val text = privateReleaseText(row, language)
-    return listOf(text?.title ?: row.title, text?.secondLine ?: row.artist).filter { it.isNotEmpty() }.joinToString(", ")
+    return listOf((text?.title ?: row.title).withExplicitLabel(row.isExplicit), text?.secondLine ?: row.artist).filter { it.isNotEmpty() }.joinToString(", ")
 }
 
 /** The TalkBack label of a track in a selection: the title and the artist of its row. */
+@Composable
 internal fun trackLabel(row: uniffi.musicindex_ffi.LibraryTrack, language: String): String {
     val text = privateTrackText(row, language)
-    return listOfNotNull(text?.title ?: row.title, storedTrackCredit(row, language)).filter { it.isNotEmpty() }.joinToString(", ")
+    return listOfNotNull((text?.title ?: row.title).withExplicitLabel(row.isExplicit), storedTrackCredit(row, language)).filter { it.isNotEmpty() }.joinToString(", ")
 }
 
 /**
@@ -355,10 +359,10 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ((
     val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
     val title = text?.title ?: row.title
     val playlists = LocalPlaylistContent.current
-    val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(),
+    val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), title = title,
         playlist = { playlists?.playlistSelection?.value = listOf(row) })
     TrackRowSlide(controls.actions, controls.run) { modifier ->
-        PlaylistTrackRow(TrackRowText.playlist(title, artist, row.durationSeconds), row.artworkUrl,
+        PlaylistTrackRow(TrackRowText.playlist(title, artist, row.durationSeconds, row.isExplicit), row.artworkUrl,
             keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
             playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
             more = { LibraryTrackMenu(title, controls.actions, controls.run) }, modifier = modifier,

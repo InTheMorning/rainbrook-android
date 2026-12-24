@@ -35,21 +35,20 @@ internal fun SearchFieldPanel(
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)
         .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         items(rows, key = { it.id }) { row ->
+            val spoken = if (row.isExplicit) "${row.title.withExplicitLabel(true)}, ${row.detail}" else row.spoken
             val isName = row.choice is SearchFieldChoice.Name
             Row(
                 Modifier.fillMaxWidth().clickable(role = Role.Button) { onChoice(row.choice) }
                     .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clearAndSetSemantics { contentDescription = row.spoken },
+                    .clearAndSetSemantics { contentDescription = spoken },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    row.title,
+                ExplicitTitle(
+                    row.title, row.isExplicit,
                     if (isName) Modifier.weight(1f, fill = false) else Modifier,
                     style = MaterialTheme.typography.titleSmall,
-                    softWrap = false,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 if (row.detail.isNotEmpty()) {
                     Text(

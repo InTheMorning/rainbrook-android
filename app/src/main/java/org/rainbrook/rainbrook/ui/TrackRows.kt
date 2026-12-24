@@ -41,7 +41,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
@@ -60,13 +59,16 @@ val LocalPlayingTrack = compositionLocalOf<Pair<String, String>?> { null }
  * The text of a track row (musicindex ADR 0141). A release row has a number and no artist. A playlist row has no
  * number, and its second line is "artist · duration" (R-TRACKROW-3).
  */
-data class TrackRowText(val number: Int?, val title: String, val artist: String?, val durationSeconds: Long?) {
+data class TrackRowText(val number: Int?, val title: String, val artist: String?, val durationSeconds: Long?,
+    val isExplicit: Boolean = false) {
     val duration: String? get() = durationSeconds?.let { playTimeText(it.toDouble()) }
     val secondLine: String? get() = listOfNotNull(artist?.takeIf { it.isNotBlank() }, duration).joinToString(" · ").ifEmpty { null }
 
     companion object {
-        fun release(number: Int, title: String, durationSeconds: Long?) = TrackRowText(number, title, null, durationSeconds)
-        fun playlist(title: String, artist: String?, durationSeconds: Long?) = TrackRowText(null, title, artist, durationSeconds)
+        fun release(number: Int, title: String, durationSeconds: Long?, isExplicit: Boolean = false) =
+            TrackRowText(number, title, null, durationSeconds, isExplicit)
+        fun playlist(title: String, artist: String?, durationSeconds: Long?, isExplicit: Boolean = false) =
+            TrackRowText(null, title, artist, durationSeconds, isExplicit)
     }
 }
 
@@ -163,9 +165,9 @@ internal fun ReleaseTrackRow(
             Box(Modifier.clearNewTrackText(isNew)) { NumberColumn(text.number, columnText, playing, secondaryColor) }
             artwork(RELEASE_TRACK_COVER_SIZE)
             Column(Modifier.weight(1f).clearNewTrackText(isNew)) {
-                Text(text.title, style = MaterialTheme.typography.bodyLarge,
+                ExplicitTitle(text.title, text.isExplicit, style = MaterialTheme.typography.bodyLarge,
                     color = if (playing) MaterialTheme.colorScheme.primary else titleColor,
-                    maxLines = if (wraps) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = if (wraps) Int.MAX_VALUE else 2)
                 if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp).loadingLabel(), strokeWidth = 2.dp)
                 else text.durationSeconds?.let { RowDuration(it, MaterialTheme.typography.bodySmall, secondaryColor) }
             }
@@ -221,9 +223,13 @@ internal fun PlaylistTrackRow(
             }
             Column(Modifier.weight(1f).clearNewTrackText(isNew)) {
                 // A line breaks only at a space, so the row with its controls does not cut a word.
-                WordWrapText(text.title, style = MaterialTheme.typography.bodyLarge,
-                    color = if (playing) MaterialTheme.colorScheme.primary else titleColor,
-                    maxLines = if (wraps) Int.MAX_VALUE else 2)
+                val titleStyle = MaterialTheme.typography.bodyLarge
+                val shownColor = if (playing) MaterialTheme.colorScheme.primary else titleColor
+                val lines = if (wraps) Int.MAX_VALUE else 2
+                ExplicitTitle(text.title, text.isExplicit, style = titleStyle, color = shownColor, maxLines = lines) { titleModifier, onEnd ->
+                    WordWrapText(text.title, titleModifier, style = titleStyle, color = shownColor, maxLines = lines,
+                        onLastLineEnd = onEnd)
+                }
                 privateMark?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondaryColor) }
                 // A long second line wraps, and the duration stays in view (R-TRACKROW-3 item 1.2).
                 text.secondLine?.let { line ->
@@ -250,20 +256,13 @@ internal fun PlaylistTrackRow(
 internal fun privateRowMark(feedGuid: String): String? =
     if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) uniffi.musicindex_ffi.privateFeedRowMark(stringResource(R.string.language_tag)) else null
 
-internal class TrackRowControls(actions: TrackRowActions, val run: (TrackRowAction) -> Unit) {
-    val actions = actions.copy(
-        menu = actions.menu.filterNot { it.action == TrackRowAction.REPORT },
-        leading = actions.leading.filterNot { it.action == TrackRowAction.REPORT },
-        leadingFull = actions.leadingFull?.takeUnless { it == TrackRowAction.REPORT },
-        trailing = actions.trailing.filterNot { it.action == TrackRowAction.REPORT },
-        trailingFull = actions.trailingFull?.takeUnless { it == TrackRowAction.REPORT },
-    )
-}
+internal class TrackRowControls(val actions: TrackRowActions, val run: (TrackRowAction) -> Unit)
 
 @Composable
 internal fun trackRowControls(
     item: LibraryItem.Track,
     playable: Boolean,
+    title: String,
     place: TrackRowPlace = TrackRowPlace.LIST,
     control: RowStateControl = rememberRowState(item),
     upNext: (UpNextPlace) -> Unit = { control.model?.upNext(item, it) },
@@ -276,6 +275,7 @@ internal fun trackRowControls(
     val privateFeed = keyCoverSource(item.feedGuid) == CoverSource.PrivateFeed
     val actions = trackRowActions(TrackRowInput(place, requireNotNull(control.state), LocalSelecting.current,
         playable, privateFeed), stringResource(R.string.language_tag))
+    val report = LocalReportContent.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     return TrackRowControls(actions) { action ->
@@ -294,7 +294,7 @@ internal fun trackRowControls(
             TrackRowAction.DOWNLOAD -> download()
             TrackRowAction.REMOVE_DOWNLOAD -> control.model?.removeDownload(item)
             TrackRowAction.MARK_HEARD -> markHeard()
-            TrackRowAction.REPORT -> Unit
+            TrackRowAction.REPORT -> report(item.reportSubject(title))
             TrackRowAction.REMOVE_FROM_PLAYLIST, TrackRowAction.REMOVE_FROM_UP_NEXT -> removeFromPlace()
         }
     }
@@ -311,7 +311,7 @@ private fun Modifier.newTrackLabel(isNew: Boolean, text: TrackRowText, playing: 
     if (!isNew) return this
     val label = listOfNotNull(
         if (playing) stringResource(R.string.now_playing) else text.number?.toString(),
-        text.title,
+        text.title.withExplicitLabel(text.isExplicit),
         privateMark,
         text.artist?.takeIf { it.isNotBlank() },
         text.durationSeconds?.let { playTimeSpoken(it.toDouble(), stringResource(R.string.language_tag)) },

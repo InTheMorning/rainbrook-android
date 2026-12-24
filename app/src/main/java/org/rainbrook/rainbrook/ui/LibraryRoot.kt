@@ -92,6 +92,8 @@ import uniffi.musicindex_ffi.FeedPageEvent
 import uniffi.musicindex_ffi.FeedPageKind
 import uniffi.musicindex_ffi.NewRow
 import uniffi.musicindex_ffi.NewRowKind
+import uniffi.musicindex_ffi.ReportKind
+import uniffi.musicindex_ffi.ReportSubject
 import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.TrackRowActions
 import uniffi.musicindex_ffi.TrackRowPlace
@@ -262,7 +264,7 @@ fun LibraryRoot(
             }
             // ADR 0013 R-NAV-13 item 4: the View menu selects rows or a grid of two tiles on each line.
             fun <T> LazyListScope.entries(lines: List<LibraryLine<T>>, id: (T) -> String,
-                label: (T) -> String, row: @Composable (T) -> Unit, tile: @Composable (T) -> Unit) {
+                label: @Composable (T) -> String, row: @Composable (T) -> Unit, tile: @Composable (T) -> Unit) {
                 lines.forEach { line ->
                     heading(line.heading)
                     item(key = line.key) {
@@ -341,7 +343,7 @@ fun LibraryRoot(
                     entries(artistLines, { it.id }, { it.title }, { row ->
                         val artwork = remember(row, releasesById) { EntityArtworkInput.libraryArtist(row, releasesById).resolve() }
                         EntityRow(row.title, null, false, null, row.linkState?.let { RowDotColor.ARTIST to row.hollow },
-                            row.typeWord, null, linkState = row.linkState, artwork = artwork) {
+                            row.typeWord, null, linkState = row.linkState, artwork = artwork, isExplicit = row.isExplicit) {
                             openArtist(row.route, onPage)
                         }
                     }, { row ->
@@ -355,7 +357,7 @@ fun LibraryRoot(
                     PodcastView.SHOWS -> {
                         items(podcasts.shows, key = { it.feedGuid }) { show ->
                             EntityRow(show.title, show.artist, false, show.artworkUrl, null, null, null,
-                                entity = RowDotColor.FEED) {
+                                entity = RowDotColor.FEED, isExplicit = show.isExplicit) {
                                 onPage(Page.LibraryShow(show.feedGuid, show.title))
                             }
                         }
@@ -398,7 +400,7 @@ fun LibraryRoot(
                         }
                         items(playlistFollowRows(sections, section), key = { it.id }) { row ->
                             EntityRow(row.title, row.note, false, row.artworkUrl, row.curator?.dot(), row.curator?.label, null,
-                                titleMaxLines = 2.takeIf { row.route.kind != FollowKind.CURATOR }) {
+                                isExplicit = row.isExplicit, titleMaxLines = 2.takeIf { row.route.kind != FollowKind.CURATOR }) {
                                 onPage(if (row.route.kind == FollowKind.CURATOR) Page.Curator(row.route.key, row.route.name)
                                     else Page.Playlist(row.route.key, row.route.name))
                             }
@@ -578,12 +580,22 @@ private fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: LibraryT
         val item = LibraryItem.Track(open.feedGuid, requireNotNull(open.trackGuid), open.group)
         val playlists = LocalPlaylistContent.current
         trackRowControls(item, track?.let { it.audioUrl.isNotBlank() || it.candidates.isNotEmpty() } == true,
-            place = TrackRowPlace.NEW,
+            place = TrackRowPlace.NEW, title = row.title,
             playlist = { if (track != null) playlists?.playlistSelection?.value = listOf(track) },
             markHeard = { onHeard(row.id) })
     } else {
-        TrackRowControls(TrackRowActions(row.menu, emptyList(), null, row.menu, TrackRowAction.MARK_HEARD)) {
-            onHeard(row.id)
+        val report = LocalReportContent.current
+        // A report has no kind for a curator (musicindex ADR 0164 R-EXPLICIT-6).
+        val kind = when (row.kind) {
+            NewRowKind.RELEASE -> ReportKind.RELEASE
+            NewRowKind.PLAYLIST -> ReportKind.PLAYLIST
+            else -> null
+        }
+        val menu = if (kind == null) row.menu.filterNot { it.action == TrackRowAction.REPORT } else row.menu
+        val slide = row.menu.filter { it.action == TrackRowAction.MARK_HEARD }
+        TrackRowControls(TrackRowActions(menu, emptyList(), null, slide, TrackRowAction.MARK_HEARD)) { action ->
+            if (action != TrackRowAction.REPORT) onHeard(row.id)
+            else if (kind != null) report(ReportSubject(kind, row.title, open.feedGuid, null))
         }
     }
     val entity = when (row.kind) {
@@ -592,10 +604,11 @@ private fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: LibraryT
         NewRowKind.PLAYLIST, NewRowKind.CURATOR -> RowDotColor.PLAYLIST
     }
     val placeholder = EntityColors.color(entity, isSystemInDarkTheme())
+    val spoken = row.accessibilityLabel.replaceFirst(row.title, row.title.withExplicitLabel(row.isExplicit))
     TrackRowSlide(controls.actions, controls.run) { modifier ->
         ListItem(
             modifier = modifier.clickable(role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = row.accessibilityLabel },
+                .semantics { contentDescription = spoken },
             leadingContent = {
                 TrackArtwork(row.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page,
                     size = 48.dp, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) }
@@ -608,7 +621,10 @@ private fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: LibraryT
             },
         ) {
             Column(Modifier.clearAndSetSemantics {}) {
-                WordWrapText(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+                ExplicitTitle(row.title, row.isExplicit, style = MaterialTheme.typography.bodyLarge, maxLines = 2) { titleModifier, onEnd ->
+                    WordWrapText(row.title, titleModifier, style = MaterialTheme.typography.bodyLarge, maxLines = 2,
+                        onLastLineEnd = onEnd)
+                }
                 WordWrapText(row.subtitle, style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

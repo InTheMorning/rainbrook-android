@@ -8,7 +8,6 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,6 +18,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -41,15 +42,16 @@ class SearchModel(
     private val base: String = defaultNode(),
     private val fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>> = { _, _ -> flowOf(emptyList()) },
     private val language: StateFlow<String>,
+    private val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
     companion object {
-        fun create(savedFilter: StateFlow<String>, index: String, language: StateFlow<String>, onLibrarySearch: (String) -> Unit,
+        fun create(savedFilter: SavedFilterStore, index: String, language: StateFlow<String>, onLibrarySearch: (String) -> Unit,
             fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>>,
         ): SearchModel {
             val transport = HttpUrlConnectionTransport()
             return SearchModel(listHttp(transport),
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter, index, fieldNames, language)
+                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter.text, index, fieldNames, language, savedFilter.showExplicit)
         }
     }
 
@@ -70,9 +72,9 @@ class SearchModel(
         viewModelScope, events, io, language)
     val podcasts = podcastsRunner.views
     private var podcastsOpened = false
-    private var podcastsFilter: ListFilter = noSavedFilter
+    private var podcastsFilter: ListFilter? = null
     private var tracksOpened = false
-    private var tracksFilter: ListFilter = noSavedFilter
+    private var tracksFilter: ListFilter? = null
     private val tabsState = MutableStateFlow<List<BrowseTab>>(org.rainbrook.rainbrook.search.browseTabs(null))
     val browseTabs: StateFlow<List<BrowseTab>> = tabsState.asStateFlow()
     private var namesRunner: ListRunner<ArtistNamesEvent, ArtistNamesView>? = null
@@ -88,7 +90,7 @@ class SearchModel(
     private val browseState = MutableStateFlow(tabsState.value.first())
     val browseTab = browseState.asStateFlow()
     val browseFilter = savedFilter
-    private var recentFilter: ListFilter = noSavedFilter
+    private var recentFilter: ListFilter? = null
     val recent = recentRunner.views
     private val namesState = MutableStateFlow<Pair<SearchNameRequest, ArtistNamesView>?>(null)
     val names = namesState.asStateFlow()
@@ -147,16 +149,8 @@ class SearchModel(
             podcastsRunner.pause()
         }
         lifecycle.addObserver(observer)
-        val optionsStarted = CompletableDeferred<Unit>()
-        val waitForFilter = savedFilter.value.trim().isNotEmpty()
-        if (!waitForFilter) {
-            recentRunner.send(RecentFeedsEvent.Filter(noSavedFilter))
-            podcastsRunner.send(RecentFeedsEvent.Filter(noSavedFilter))
-        }
-        tracksRunner.send(RecentTracksEvent.Filter(noSavedFilter))
         viewModelScope.launch {
             val loaded = withContext(io) {
-                optionsStarted.complete(Unit)
                 try {
                     val result = runInterruptible { indexHttp(nodeOptionsUrl(base), null, optionsAbort) }
                     nodeOptions(result.status.toUShort(), result.body)
@@ -175,38 +169,34 @@ class SearchModel(
                 viewModelScope, events, io, language)
             runner = current
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
-            var lastSent = savedFilter.value
-            sendFilter(lastSent, loaded)
+            var lastSent = catalogFilter(savedFilter.value, loaded, showExplicit.value)
+            sendFilter(lastSent)
+            recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
+            if (tracksOpened) tracksRunner.send(RecentTracksEvent.Open)
+            if (podcastsOpened) podcastsRunner.send(RecentFeedsEvent.Open(podcastQuery))
             artistBrowsers.values.forEach { it.configure(loaded) }
-            if (waitForFilter) recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
             pending.forEach(current::send)
             pending.clear()
             rowNeed?.let(current::need)
             launch {
-                savedFilter.collect { text ->
-                    if (text != lastSent) {
-                        sendFilter(text, loaded)
-                        lastSent = text
+                combine(savedFilter, showExplicit) { text, show -> catalogFilter(text, loaded, show) }
+                    .distinctUntilChanged().collect { filter ->
+                    if (filter != lastSent) {
+                        sendFilter(filter)
+                        lastSent = filter
                     }
                 }
             }
             current.views.collect { viewState.value = it }
-        }
-        viewModelScope.launch {
-            optionsStarted.await()
-            if (!waitForFilter) {
-                recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
-            }
         }
     }
 
     fun onText(value: String, cursor: Int = value.length) = change(value, cursor, false)
     fun submit(value: String) = change(value, value.length, true)
 
-    private fun sendFilter(text: String, options: NodeOptions) {
-        val filter = catalogFilter(text, options)
+    private fun sendFilter(filter: ListFilter) {
         runner?.send(SearchListEvent.Filter(filter))
-        // The recent list can open before options load. An unchanged filter must not open its first page again.
+        // An unchanged filter must not open the first page of a list again.
         if (filter != recentFilter) {
             recentRunner.send(RecentFeedsEvent.Filter(filter))
             recentFilter = filter
@@ -219,7 +209,7 @@ class SearchModel(
             podcastsRunner.send(RecentFeedsEvent.Filter(filter))
             podcastsFilter = filter
         }
-        if (namesRequest?.token != "host:") namesRunner?.send(ArtistNamesEvent.Filter(filter))
+        namesRunner?.send(ArtistNamesEvent.Filter(if (namesRequest?.token == "host:") filter.copy(text = "") else filter))
         artistBrowsers.values.forEach { it.filter(filter) }
     }
 
@@ -258,12 +248,9 @@ class SearchModel(
                 namesRunner = current
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
                 current.send({
-                    buildList {
-                        if (request.token != "host:") {
-                            add(ArtistNamesEvent.Filter(catalogFilter(savedFilter.value, options)))
-                        }
-                        add(ArtistNamesEvent.Open(request.prefix))
-                    }
+                    val filter = catalogFilter(savedFilter.value, options, showExplicit.value)
+                    listOf(ArtistNamesEvent.Filter(if (request.token == "host:") filter.copy(text = "") else filter),
+                        ArtistNamesEvent.Open(request.prefix))
                 })
                 current.views.collect { namesState.value = request to it }
             }
@@ -338,11 +325,11 @@ class SearchModel(
         artistBrowser(shown)?.open()
         if (shown == BrowseTab.TRACKS && !tracksOpened) {
             tracksOpened = true
-            tracksRunner.send(RecentTracksEvent.Open)
+            if (runner != null) tracksRunner.send(RecentTracksEvent.Open)
         }
         if (shown == BrowseTab.PODCASTS && !podcastsOpened) {
             podcastsOpened = true
-            podcastsRunner.send(RecentFeedsEvent.Open(podcastQuery))
+            if (runner != null) podcastsRunner.send(RecentFeedsEvent.Open(podcastQuery))
         }
     }
 

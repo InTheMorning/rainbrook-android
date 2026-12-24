@@ -234,11 +234,11 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                     else Modifier.animateItem()), shadowElevation = if (lifted) 8.dp else 0.dp) {
                     val isNew = track.trackGuid in newTracks
                     val mark = privateRowMark(track.feedGuid)
-                    val label = listOfNotNull(track.title, storedTrackCredit(track, language), mark).joinToString(", ").withNewTrackLabel(isNew)
+                    val label = listOfNotNull(track.title.withExplicitLabel(track.isExplicit), storedTrackCredit(track, language), mark).joinToString(", ").withNewTrackLabel(isNew)
                     PageSelectionRow(selection, selectable, entry.id, label) {
                         val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
                         val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
-                            place = TrackRowPlace.PLAYLIST,
+                            place = TrackRowPlace.PLAYLIST, title = track.title,
                             upNext = { onUpNext(listOf(items[index]), it) },
                             playlist = { library.playlistSelection.value = listOf(track) },
                             download = {
@@ -249,7 +249,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                             removeFromPlace = { library.removePlaylistEntry(page.id, entry) })
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TrackRowSlide(controls.actions, controls.run, Modifier.weight(1f)) { modifier ->
-                                PlaylistTrackRow(TrackRowText.playlist(track.title, storedTrackCredit(track, language), track.durationSeconds),
+                                PlaylistTrackRow(TrackRowText.playlist(track.title, storedTrackCredit(track, language), track.durationSeconds, track.isExplicit),
                                     track.artworkUrl, keyCoverSource(track.feedGuid),
                                     EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
                                     playsNow(track.feedGuid, track.trackGuid), item, privateMark = mark, isNew = isNew,

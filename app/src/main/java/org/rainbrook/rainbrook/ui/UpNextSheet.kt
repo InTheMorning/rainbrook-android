@@ -145,7 +145,7 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                         val moveDown = stringResource(R.string.move_down)
                         val reorder = stringResource(R.string.reorder)
                         val controls = trackRowControls(LibraryItem.Track(item.feedGuid, item.trackGuid, item.group),
-                            playable = item.audioUrl.isNotBlank() || item.candidates.isNotEmpty(), place = TrackRowPlace.UP_NEXT,
+                            playable = item.audioUrl.isNotBlank() || item.candidates.isNotEmpty(), place = TrackRowPlace.UP_NEXT, title = item.title,
                             removeFromPlace = { onEvent(QueueEvent.RemoveUpNext(listOf(index.toUInt()))) })
                         val moves = buildList {
                             if (index > 0) add(CustomAccessibilityAction(moveUp) {
@@ -203,7 +203,7 @@ internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, mergeD
         TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp,
             shape = MaterialTheme.shapes.small)
         Column(Modifier.weight(1f)) {
-            Text(item.title, maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+            ExplicitTitle(item.title, item.isExplicit, maxLines = if (wraps) Int.MAX_VALUE else 1)
             item.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis) }

@@ -27,6 +27,8 @@ class FeedPageModel(
     index: String = defaultNode(),
     language: StateFlow<String>,
     private val savedItems: () -> SavedItems = { SavedItems(emptyList(), emptyMap()) },
+    private val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
+    awaitLibrary: suspend () -> Unit = {},
 ) : OpenPage {
     constructor(kind: FeedPageKind, feedGuid: String, http: ListHttp, options: StateFlow<NodeOptions?>, clock: () -> Long,
         scope: CoroutineScope, events: CoroutineDispatcher, io: CoroutineDispatcher, language: StateFlow<String>, initiallyPaused: Boolean = false) :
@@ -41,18 +43,29 @@ class FeedPageModel(
         if (initiallyPaused) runner.pause()
         val known = options.value
         if (known != null) runner.send(FeedPageEvent.NodeOptions(known))
-        openPage()
         optionsWait = if (known == null) scope.launch(events) {
             runner.send(FeedPageEvent.NodeOptions(options.filterNotNull().first()))
         } else null
     }
 
-    private fun openPage() = runner.send({ listOf(FeedPageEvent.ExplicitItems(show = true, saved = savedItems()), open) })
+    private val explicitUpdates = scope.launch(events) {
+        awaitLibrary()
+        var shown = showExplicit.value
+        runner.dispatch { listOf(explicitItems(shown), open) }
+        showExplicit.collect { show ->
+            if (show != shown) {
+                runner.dispatch { listOf(explicitItems(show)) }
+                shown = show
+            }
+        }
+    }
 
-    fun retry() = openPage()
+    private fun explicitItems(show: Boolean) = FeedPageEvent.ExplicitItems(show, savedItems())
+    fun retry() = runner.send({ listOf(explicitItems(showExplicit.value), open) })
     override fun pause() = runner.pause()
     override fun resume() = runner.resume()
     override fun close() {
+        explicitUpdates.cancel()
         optionsWait?.cancel()
         runner.send(FeedPageEvent.Closed)
         // The serial dispatcher processes Closed before it closes the binding.
@@ -77,7 +90,7 @@ suspend fun readFeedTitle(
     timeoutMs: Long = 30_000,
 ): String? {
     val model = FeedPageModel(FeedPageEvent.Open(FeedPageKind.RELEASE, feedGuid, null, group), http, MutableStateFlow(null), clock, scope,
-        events, io, index = index, language = language)
+        events, io, index = index, language = language, showExplicit = MutableStateFlow(true))
     return try {
         withTimeoutOrNull(timeoutMs) {
             model.views.first { it.state is ListState.Failed || it.header != null }.header?.title

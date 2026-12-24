@@ -1,0 +1,73 @@
+package org.rainbrook.rainbrook.ui
+
+import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.BuildValues
+import org.rainbrook.rainbrook.about.AboutLinks
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import uniffi.musicindex_ffi.ReportKind
+import uniffi.musicindex_ffi.ReportMessage
+import uniffi.musicindex_ffi.ReportSubject
+import uniffi.musicindex_ffi.reportMessage
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "en")
+class ReportContentTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun intentEncodesTheSubjectAndBody() {
+        val subject = "Café & tea? #1\nSecond line"
+        val message = ReportMessage(subject, "Title: $subject")
+        val intent = reportIntent(message)
+        val uri = requireNotNull(intent.data)
+        assertEquals(Intent.ACTION_SENDTO, intent.action)
+        assertEquals("mailto", uri.scheme)
+        val fields = uri.encodedSchemeSpecificPart.substringAfter('?').split('&')
+        assertEquals(AboutLinks.REPORT_ADDRESS, uri.encodedSchemeSpecificPart.substringBefore('?'))
+        assertEquals(listOf("subject=${message.subject}", "body=${message.text}"), fields.map(Uri::decode))
+        assertEquals(null, uri.fragment)
+    }
+
+    @Test fun theDialogCopiesTheAddressAndMessageWhenEmailIsUnavailable() {
+        val subject = ReportSubject(ReportKind.TRACK, "Café & tea?", "feed", "track")
+        val message = requireNotNull(reportMessage(subject, BuildValues.current.version.orEmpty(), "en"))
+        compose.setContent {
+            val original = LocalContext.current
+            val noEmail = object : ContextWrapper(original) {
+                override fun startActivity(intent: Intent) { throw ActivityNotFoundException() }
+            }
+            CompositionLocalProvider(LocalContext provides noEmail) {
+                ReportContent {
+                    val report = LocalReportContent.current
+                    TextButton(onClick = { report(subject) }) { Text("Report") }
+                }
+            }
+        }
+        compose.onNodeWithText("Report").performClick()
+        compose.onNodeWithText(AboutLinks.REPORT_ADDRESS, substring = true).assertExists()
+        compose.onNodeWithText("Copy").performClick()
+        compose.runOnIdle {
+            val clipboard = RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
+            val text = clipboard.primaryClip?.getItemAt(0)?.text.toString()
+            assertEquals("${AboutLinks.REPORT_ADDRESS}\n\n${message.subject}\n\n${message.text}", text)
+        }
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText(AboutLinks.REPORT_ADDRESS, substring = true).assertDoesNotExist()
+    }
+}

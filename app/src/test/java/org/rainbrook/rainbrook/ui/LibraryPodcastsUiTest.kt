@@ -190,11 +190,11 @@ class LibraryPodcastsUiTest {
         val library = openLibrary()
         tab("Podcasts").performClick()
         tab("Shows").assertIsSelected()
-        assertRowOrder("2 Minutes", "10 Minutes", "Ada's Show", "beta Talk")
+        assertRowOrder("2 Minutes", "10 Minutes", "Ada's Show", "beta Talk, Explicit")
         tab("Episodes").performClick()
         await { library.views.value.lists.podcasts.view == PodcastView.EPISODES }
         tab("Episodes").assertIsSelected()
-        assertRowOrder("P one", "A one", "B two", "B one", "A two", "C one", "A undated", "B undated")
+        assertRowOrder("P one", "A one, Explicit", "B two", "B one", "A two", "C one", "A undated", "B undated")
         tab("Releases").performClick()
         tab("Podcasts").performClick()
         tab("Episodes").assertIsSelected()
@@ -203,11 +203,11 @@ class LibraryPodcastsUiTest {
     @Test fun showOpensInTheLibraryStackWithItsSavedEpisodes() {
         openLibrary()
         tab("Podcasts").performClick()
-        compose.onNodeWithText("beta Talk").performClick()
+        compose.onNodeWithText("beta Talk, Explicit").performClick()
         val page = Page.LibraryShow("show-b", "beta Talk")
         assertEquals(listOf(Page.Root(Destination.Library), page), nav.stacks.getValue(Destination.Library))
         assertEquals(nav, NavState.decode(nav.encode()))
-        compose.onNodeWithText("beta Talk").assertExists()
+        compose.onNodeWithText("beta Talk, Explicit").assertExists()
         assertRowOrder("B two", "B one", "B undated")
         compose.onNodeWithText("A one").assertDoesNotExist()
     }

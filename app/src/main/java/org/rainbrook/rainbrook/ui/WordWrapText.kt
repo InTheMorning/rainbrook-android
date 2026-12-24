@@ -51,6 +51,7 @@ internal fun WordWrapText(
     color: Color = Color.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
     spoken: String = text,
+    onLastLineEnd: (Float) -> Unit = {},
 ) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier.clearAndSetSemantics { this.text = AnnotatedString(spoken) }) {
@@ -60,8 +61,9 @@ internal fun WordWrapText(
             else wordLines(text, width, maxLines) { measurer.measure(it, style, softWrap = false).size.width }
         }
         Column {
-            lines.forEach { line ->
-                Text(line, style = style, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            lines.forEachIndexed { index, line ->
+                Text(line, style = style, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { if (index == lines.lastIndex) onLastLineEnd(it.size.width.toFloat()) })
             }
         }
     }

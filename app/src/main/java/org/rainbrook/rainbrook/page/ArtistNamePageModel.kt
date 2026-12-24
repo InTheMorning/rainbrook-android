@@ -7,6 +7,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -27,6 +28,7 @@ class ArtistNamePageModel(
     initiallyPaused: Boolean = false,
     index: String = defaultNode(),
     language: StateFlow<String>,
+    showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
 ) : OpenPage {
     private val open = RecentFeedsEvent.Open(RecentFeedsQuery(key, "music", null))
     private val runner = ListRunner(RecentFeedsBinding(RecentFeedsList(index)),
@@ -44,15 +46,14 @@ class ArtistNamePageModel(
                 supportedState.value = false
                 return@launch
             }
-            var lastSent = savedFilter.value
-            runner.send(RecentFeedsEvent.Filter(catalogFilter(lastSent, loaded)))
-            runner.send(open)
+            var lastSent = catalogFilter(savedFilter.value, loaded, showExplicit.value)
+            runner.send({ listOf(RecentFeedsEvent.Filter(lastSent), open) })
             // The serial dispatcher opens the list before the screen can show its empty state.
             launch(events) { supportedState.value = true }
-            savedFilter.collect { text ->
-                if (text != lastSent) {
-                    runner.send(RecentFeedsEvent.Filter(catalogFilter(text, loaded)))
-                    lastSent = text
+            combine(savedFilter, showExplicit) { text, show -> catalogFilter(text, loaded, show) }.collect { filter ->
+                if (filter != lastSent) {
+                    runner.send(RecentFeedsEvent.Filter(filter))
+                    lastSent = filter
                 }
             }
         }

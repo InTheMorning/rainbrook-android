@@ -13,6 +13,7 @@ data class FieldPanelRow(
     val detail: String,
     val spoken: String,
     val choice: SearchFieldChoice,
+    val isExplicit: Boolean = false,
 )
 
 fun fieldPanelRows(
@@ -42,12 +43,12 @@ fun fieldPanelRows(
     // musicindex ADR 0112 R-QUERY-19 items 2 and 3: each name row states its source, and equal names stay two rows.
     if (fields.error == null && libraryNames != null && libraryNames.first == fields.names) {
         libraryNames.second.forEach { row ->
-            add(FieldPanelRow(row.id, row.name, librarySource, "${row.name}, $librarySource", SearchFieldChoice.Name(row.name)))
+            add(FieldPanelRow(row.id, row.name, librarySource, "${row.name}, $librarySource", SearchFieldChoice.Name(row.name), row.isExplicit))
         }
     }
     if (fields.error == null && names != null && names.first == fields.names) {
         names.second.rows.forEach { row ->
-            add(FieldPanelRow("name:${row.id}", row.name, source, "${row.name}, $source", SearchFieldChoice.Name(row.name)))
+            add(FieldPanelRow("name:${row.id}", row.name, source, "${row.name}, $source", SearchFieldChoice.Name(row.name), row.isExplicit))
         }
     }
 }

@@ -512,6 +512,39 @@ class LibraryRowModelTest {
         assertEquals(requests.toString(), 2, requests.size)
     }
 
+    /** The Download entry of a page with a hidden track must not add that track (musicindex ADR 0164). */
+    @Test fun downloadOfAPageWithAHiddenTrackAddsTheReleaseWithTheShownTracks() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
+        val pages = PageModels({ url, body, _ ->
+            HttpResult(200, if (body == null) musicAnswer(url, null) else JSONObject(String(musicAnswer(url, body))).apply {
+                val rows = getJSONArray("data")
+                (0 until rows.length()).map(rows::getJSONObject).single { it.getString("track_guid") == "a" }
+                    .getJSONObject("track").put("explicit", true)
+            }.toString().toByteArray())
+        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
+        val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+        try {
+            runCurrent()
+            val page = pages.model(org.rainbrook.rainbrook.navigation.Page.Release("f", "Title"))
+            runCurrent()
+            val view = page.views.value
+            assertEquals(1u, view.hiddenCount)
+            row.downloadShown(LibraryItem.Release("f"), view, view.rows.mapNotNull { it.item })
+            runCurrent()
+            assertNull(row.failure.value)
+            assertEquals(listOf("f"), library.views.value.releases.map { it.feedGuid })
+            assertEquals(listOf("b"), library.views.value.allTracks.map { it.trackGuid })
+        } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun pageSelectionWithNoItemCandidateUsesThePageRow() = runTest {
         val items = listOf(pageItem("f", "a"), pageItem("f", "b")).map { it.copy(candidates = emptyList()) }
         val (requests, tracks) = addSelection(items, repeat = false)

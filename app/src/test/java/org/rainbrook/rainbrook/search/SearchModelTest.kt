@@ -33,6 +33,7 @@ class SearchModelTest {
         onLibrarySearch: (String) -> Unit = {},
         savedFilter: StateFlow<String> = MutableStateFlow(""),
         index: String = base,
+        showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
         get: (String) -> HttpResult = { HttpResult(200, empty) },
         fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>> = { _, _ -> flowOf(emptyList()) },
         check: TestScope.(SearchModel, Owner) -> Unit,
@@ -43,7 +44,7 @@ class SearchModelTest {
         owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
         val model = SearchModel({ url, _, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
-            owner.lifecycle, onLibrarySearch, savedFilter, index, fieldNames, language = MutableStateFlow("en"))
+            owner.lifecycle, onLibrarySearch, savedFilter, index, fieldNames, language = MutableStateFlow("en"), showExplicit = showExplicit)
         store.put("search", model)
         try { check(model, owner) } finally {
             store.clear()
@@ -547,6 +548,26 @@ class SearchModelTest {
             val scopes = model.views.value.scopes
             assertTrue(scopes.first { it.scope == SearchListScope.PODCASTS }.state is ListState.Failed)
             assertTrue(scopes.filter { it.scope != SearchListScope.PODCASTS }.all { it.state == ListState.Idle })
+        }
+    }
+
+    @Test fun explicitFilterAppliesToTheFirstRecentRequestWithNoSavedText() = runTest {
+        val urls = mutableListOf<String>()
+        val show = MutableStateFlow(false)
+        val options = """{"list_filters":{"feeds/recent":{"feed":["not_explicit"]}}}""".toByteArray()
+        withModel(showExplicit = show, get = { url ->
+            urls.add(url)
+            HttpResult(200, if (url == nodeOptionsUrl(base)) options else empty)
+        }) { _, _ ->
+            runCurrent()
+            val first = urls.filter { it.contains("/feeds/recent") }
+            assertEquals(1, first.size)
+            assertTrue(first.single().contains("not_explicit=true"))
+            show.value = true
+            runCurrent()
+            val recent = urls.filter { it.contains("/feeds/recent") }
+            assertEquals(2, recent.size)
+            assertFalse(recent.last().contains("not_explicit"))
         }
     }
 

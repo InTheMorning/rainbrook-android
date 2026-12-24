@@ -23,6 +23,7 @@ data class PageScreenState(
     val menu: List<PageMenuItem> get() = PageMenu.shown(header?.actions?.menu.orEmpty())
 
     fun actions(downloads: PageDownloads, language: String): PageActions? = header?.let {
+        if (source?.isWithheld == true) return it.actions
         val hasItems = rows.any { row -> row.item != null }
         val count = rows.size.toUInt()
         val hasFunding = it.fundingLinks.isNotEmpty()

@@ -4,6 +4,7 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.navigation.Page
 
 object AboutLinks {
+    const val REPORT_ADDRESS = "privacy@musicindex.org"
     const val PRIVACY_POLICY = "https://musicindex.org/rainbrook/privacy"
     const val SUPPORT = "https://musicindex.org/rainbrook/support"
     const val SOURCE_CODE = "https://github.com/InTheMorning/rainbrook-android"

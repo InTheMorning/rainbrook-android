@@ -36,6 +36,15 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   **Each boost** has no **App name** field. Each boost sends the fixed name of `boostDefaultAppName`, and the footer
   tells that the receivers get the message and the name. The boost sheet has a footer below **Message**
   (musicindex ADR 0145 R-ABOUT-5 and R-ABOUT-6).
+- **Show explicit content** follows **Saved filter** in Settings. The switch is off by default. `SavedFilterStore` keeps the
+  switch value in its own key. The binding uses this value and the node capabilities for catalog requests. Some rows from
+  the live node have no explicit flag. The Library keeps its saved items.
+- `ExplicitTitle` shows a boxed **E** after a title with the explicit flag. TalkBack reads **Explicit** after the
+  title. Library release, artist and track tiles have no mark. A withheld page uses the binding header and actions.
+  It shows the title, the mark and the binding note. The page has no artwork area.
+- **Report This Content** is the last item of the applicable page and row menus (musicindex ADR 0164).
+  `ReportContent` opens an email draft with the text from the binding. If the phone has no email app, a dialog
+  shows the address and the message with **Copy** and **Close**.
 - The Settings root ends with the footer and the version line of musicindex ADR 0083 R-VERSION-4, with **Copy**
   (ADR 0013 R-NAV-7 item 3). The Gradle task `writeBuildValues` writes the version, the git revision and the build
   time at each build. It reads `RAINBROOK_GIT_REVISION` and `RAINBROOK_BUILT_AT` from the environment, then as

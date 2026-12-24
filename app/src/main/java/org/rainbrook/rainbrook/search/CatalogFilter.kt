@@ -4,13 +4,18 @@ import uniffi.musicindex_ffi.FilterFields
 import uniffi.musicindex_ffi.ListFilter
 import uniffi.musicindex_ffi.NodeOptions
 
-/**
- * The filter of a catalog list before the node options arrive and with no saved text. A list with no filter hides the
- * explicit items. The app shows them until it has the toggle of musicindex ADR 0164. The node fields have no use here,
- * and one value for all nodes prevents a second request for the same first page.
- */
-val noSavedFilter = ListFilter(text = "", fields = FilterFields(emptyMap(), emptyMap()), showExplicit = true)
+private val emptyFilterFields = FilterFields(emptyMap(), emptyMap())
 
-fun catalogFilter(text: String, options: NodeOptions?): ListFilter =
-    if (options == null || text.isBlank()) noSavedFilter
-    else ListFilter(text = text, fields = options.filterFields, showExplicit = true)
+/** The filter before the node options arrive and with no saved text. */
+val noSavedFilter = ListFilter(text = "", fields = emptyFilterFields, showExplicit = false)
+
+/**
+ * The filter of a catalog list. The node fields are in the filter only when the list has a use for them, so a list
+ * that shows all items has one value for each node.
+ */
+fun catalogFilter(text: String, options: NodeOptions?, showExplicit: Boolean = false): ListFilter =
+    ListFilter(
+        text = if (options == null || text.isBlank()) "" else text,
+        fields = if (showExplicit && text.isBlank()) emptyFilterFields else options?.filterFields ?: emptyFilterFields,
+        showExplicit = showExplicit,
+    )

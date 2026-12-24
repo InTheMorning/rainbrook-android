@@ -25,10 +25,12 @@ class LiveModel(
     io: CoroutineDispatcher,
     private val lifecycle: Lifecycle,
     language: StateFlow<String>,
+    private var index: String? = null,
 ) {
     private val runner = ListRunner(binding, http, clock, scope, events, io, language)
     val views = runner.views
     private var opened = false
+    private var filterReady = index == null
     private var feeds: List<String> = emptyList()
     private var stationFeeds: List<String> = emptyList()
     private var observation: Job? = null
@@ -50,9 +52,13 @@ class LiveModel(
 
     fun open(feeds: List<String>) {
         if (opened) return
-        refresh?.cancel()
         opened = true
         this.feeds = feeds
+        if (filterReady) sendOpen()
+    }
+
+    private fun sendOpen() {
+        refresh?.cancel()
         runner.send({
             buildList {
                 store.read()?.let { add(LiveTabEvent.Segment(it, clock().toULong(), unixSeconds())) }
@@ -75,8 +81,10 @@ class LiveModel(
     }
 
     fun observe(library: StateFlow<LibraryView>, stations: StateFlow<StationListView>,
-        options: StateFlow<NodeOptions?>, savedFilter: StateFlow<String>): Job {
+        options: StateFlow<NodeOptions?>, savedFilter: StateFlow<String>,
+        showExplicit: StateFlow<Boolean> = MutableStateFlow(false), base: String? = null): Job {
         observation?.cancel()
+        if (base != index) filterReady = false
         val job = scope.launch(events) {
             launch {
                 library.map { it.followedFeeds }.distinctUntilChanged().collect { feeds ->
@@ -91,13 +99,21 @@ class LiveModel(
                 }
             }
             launch {
-                combine(options, savedFilter) { node, text -> catalogFilter(text, node) }
-                    .distinctUntilChanged().collect { value ->
-                        if (value != filter) {
-                            filter = value
-                            runner.send(LiveTabEvent.Filter(value))
-                        }
+                combine(options, savedFilter, showExplicit) { node, text, show ->
+                    if (node == null && base != null) null else catalogFilter(text, node, show)
+                }.filterNotNull().distinctUntilChanged().collect { value ->
+                    val changed = value != filter
+                    filter = value
+                    val ready = filterReady
+                    filterReady = true
+                    if (base != null && base != index) {
+                        changeIndex(base)
+                        index = base
+                    } else {
+                        if (changed) runner.send(LiveTabEvent.Filter(value))
+                        if (!ready && opened) sendOpen()
                     }
+                }
             }
         }
         observation = job
@@ -123,7 +139,6 @@ class LiveModel(
     private suspend fun changeIndex(index: String) {
         refresh?.cancel()
         runner.replace(http) {
-            filter = noSavedFilter
             val binding = LiveTabBinding(LiveTabList(index), unixSeconds)
             binding to buildList {
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) add(binding.paused())
@@ -155,19 +170,11 @@ class LiveModel(
             val app = context.applicationContext as RainbrookApplication
             val node = app.node
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-            var index = node.index
+            val index = node.index
             shared = LiveModel(LiveTabBinding(LiveTabList(index), unixSeconds),
                 LiveSegmentStore.create(context), listHttp(HttpUrlConnectionTransport()), SystemClock::elapsedRealtime,
                 unixSeconds, scope,
-                Dispatchers.Main.immediate, Dispatchers.IO, ProcessLifecycleOwner.get().lifecycle, app.labelLanguage.tag)
-            scope.launch {
-                node.services.map { it.index }.distinctUntilChanged().collect {
-                    if (index != it) {
-                        shared.changeIndex(it)
-                        index = it
-                    }
-                }
-            }
+                Dispatchers.Main.immediate, Dispatchers.IO, ProcessLifecycleOwner.get().lifecycle, app.labelLanguage.tag, index)
         }
     }
 }

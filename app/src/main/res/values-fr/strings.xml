@@ -284,4 +284,6 @@
     <string name="boost_no_track">Aucun boost. Aucune piste V4V n’est en cours de lecture.</string>
     <string name="support">Assistance</string>
     <string name="licenses_load_error">Impossible de charger les licences. Revenez à À propos.</string>
+    <string name="show_explicit_content">Afficher le contenu explicite</string>
+    <string name="explicit_content_mark">Explicite</string>
 </resources>
