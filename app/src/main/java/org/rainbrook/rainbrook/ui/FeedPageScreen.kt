@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -217,6 +219,11 @@ internal fun LibraryTrackMenu(
     }
 }
 
+/**
+ * The menu of a track. Its end edge is at the end edge of its button. The usual menu starts at the start edge and moves
+ * only when it does not fit, so its position changes with the length of the words. The opposite layout direction gives
+ * the menu the end edge, and the entries keep the direction of the screen.
+ */
 @Composable
 internal fun TrackActionMenu(
     expanded: Boolean,
@@ -225,19 +232,25 @@ internal fun TrackActionMenu(
     onAction: (TrackRowAction) -> Unit,
     extraItems: @Composable (close: () -> Unit) -> Unit = {},
 ) {
-    DropdownMenu(expanded, onDismissRequest = close) {
-        val textColor = MenuDefaults.itemColors().textColor
-        actions.menu.forEach { item ->
-            DropdownMenuItem(
-                text = { Text(item.label) },
-                leadingIcon = { Icon(painterResource(item.action.glyph().drawable), null, tint = textColor) },
-                onClick = {
-                    close()
-                    onAction(item.action)
-                },
-            )
+    val direction = LocalLayoutDirection.current
+    val opposite = if (direction == LayoutDirection.Ltr) LayoutDirection.Rtl else LayoutDirection.Ltr
+    CompositionLocalProvider(LocalLayoutDirection provides opposite) {
+        DropdownMenu(expanded, onDismissRequest = close) {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                val textColor = MenuDefaults.itemColors().textColor
+                actions.menu.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text(item.label) },
+                        leadingIcon = { Icon(painterResource(item.action.glyph().drawable), null, tint = textColor) },
+                        onClick = {
+                            close()
+                            onAction(item.action)
+                        },
+                    )
+                }
+                extraItems(close)
+            }
         }
-        extraItems(close)
     }
 }
 

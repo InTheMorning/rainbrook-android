@@ -1,12 +1,22 @@
 package org.rainbrook.rainbrook.ui
 
+import android.view.WindowManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -29,7 +39,11 @@ import org.rainbrook.rainbrook.page.PageModels
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import uniffi.musicindex_ffi.NodeOptions
+import uniffi.musicindex_ffi.TrackRowAction
+import uniffi.musicindex_ffi.TrackRowActions
+import uniffi.musicindex_ffi.TrackRowItem
 import uniffi.musicindex_ffi.nodeOptions
 
 /** The state icon of the player opens a menu, and the tap alone does no action (musicindex ADR 0126 R-LIBRARY-6). */
@@ -80,5 +94,31 @@ class PlayerStateMenuTest {
         compose.waitForIdle()
         assertTrue("The entry must read the page for the add", pageReads.get() > 0)
         compose.onNodeWithText("Download").assertDoesNotExist()
+    }
+
+    /** The right edge of the menu window on a screen of 360 dp, with the icon at the position of the player row. */
+    private fun menuRightEdge(label: String): Int =
+        (compose.onNodeWithText(label).fetchSemanticsNode().root as ViewRootForTest).view.rootView.let {
+            (it.layoutParams as WindowManager.LayoutParams).x + it.width
+        }
+
+    // The native graphics mode gives the real width of the words.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test @Config(sdk = [35], qualifiers = "en-rUS-w360dp-h780dp")
+    fun aShortAndALongMenuHaveTheSameEndEdge() {
+        var label by mutableStateOf("Add")
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.padding(start = 192.dp, top = 600.dp).size(48.dp)) {
+                    val item = TrackRowItem(TrackRowAction.ADD_TO_LIBRARY, label, false)
+                    TrackActionMenu(true, {}, TrackRowActions(listOf(item), emptyList(), null, emptyList(), null), {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        val short = menuRightEdge("Add")
+        compose.runOnIdle { label = "Remove from Library now" }
+        compose.waitForIdle()
+        assertEquals(short, menuRightEdge("Remove from Library now"))
     }
 }
