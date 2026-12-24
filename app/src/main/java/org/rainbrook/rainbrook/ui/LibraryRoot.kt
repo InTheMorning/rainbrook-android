@@ -144,6 +144,7 @@ fun LibraryRoot(
     onState: (LibraryState) -> Unit,
     onPage: (Page) -> Unit,
 ) {
+    val language = stringResource(R.string.language_tag)
     val view by content.views.collectAsState()
     val rows = view.lists
     val tracksByGuid = if (state.segment == LibrarySegment.New && rows.new.count > 0u)
@@ -317,7 +318,7 @@ fun LibraryRoot(
                     }
                 }
                 LibrarySegment.Releases -> {
-                    entries(releaseLines, { it.feedGuid }, ::releaseLabel,
+                    entries(releaseLines, { it.feedGuid }, { releaseLabel(it, language) },
                         { row -> LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } },
                         { row -> LibraryReleaseTile(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } })
                     // R-NAV-13 item 6: Add Private Feed… is the last row of Releases. It does not show in the selection.
@@ -327,7 +328,7 @@ fun LibraryRoot(
                     showNote(releases.isEmpty(), R.string.note_releases, R.string.no_release_matches_filter)
                 }
                 LibrarySegment.Tracks -> {
-                    entries(trackLines, { it.trackGuid }, ::trackLabel,
+                    entries(trackLines, { it.trackGuid }, { trackLabel(it, language) },
                         { row ->
                             val page = libraryTrackPage(row, view)
                             LibraryTracksSegmentRow(row, page?.let { { onPage(it) } })
@@ -373,7 +374,7 @@ fun LibraryRoot(
                     sections.sections.forEach { section ->
                         item { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(playlistsSectionTitle(section), Modifier.weight(1f).semantics { heading() },
+                            Text(playlistsSectionTitle(section, stringResource(R.string.language_tag)), Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.titleMedium)
                             if (section == PlaylistsSection.YOURS) TextButton(onClick = { content.playlistDraft = emptyList(); onPage(Page.NewPlaylist) }) {
                                 Icon(painterResource(R.drawable.add_default), null)

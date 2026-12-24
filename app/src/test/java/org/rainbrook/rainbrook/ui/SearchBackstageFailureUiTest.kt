@@ -118,11 +118,11 @@ class SearchBackstageFailureUiTest {
             if (retrying) onRetry?.invoke(url)
             response(url, failedScope.takeUnless { retrying })
         },
-            System::currentTimeMillis, Dispatchers.Main, Dispatchers.Main, lifecycle)
+            System::currentTimeMillis, Dispatchers.Main, Dispatchers.Main, lifecycle, language = MutableStateFlow("en"))
         store.put("search", model)
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> throw IOException("No network in the test") },
             System::currentTimeMillis, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") })
+            MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") }, language = MutableStateFlow("en"))
         store.put("library", library)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {

@@ -36,7 +36,7 @@ class StationMediaItemTest {
 
     private fun display(track: TrackLines? = null, ended: Boolean = false,
         identity: StationIdentity? = stationIdentity(deadBlock())) =
-        streamDisplayMetadata(stationName, null, track, ended, identity, event, Bundle())
+        streamDisplayMetadata(stationName, null, track, ended, identity, event, Bundle(), "en")
 
     @Test fun deadBlockGivesTheStationTitleAndCoverWithoutATrack() {
         val metadata = display()
@@ -80,17 +80,17 @@ class StationMediaItemTest {
 
     @Test fun liveItemRestoresItsOwnLinesAndCoverAfterAValueEnd() {
         val row = liveRow()
-        val item = liveRowMediaItem(row)
+        val item = liveRowMediaItem(row, "en")
         val extras = requireNotNull(item.mediaMetadata.extras)
         val song = TrackLines("Song", null, RelayArtwork.Url("https://image.example/song.jpg"), null, null)
         val identity = stationIdentity(deadBlock())
-        val playing = streamDisplayMetadata(row.title, item.liveDisplayRow(), song, false, identity, event, extras)
+        val playing = streamDisplayMetadata(row.title, item.liveDisplayRow(), song, false, identity, event, extras, "en")
         val changed = item.buildUpon().setMediaMetadata(playing).build()
         val emptyLines = trackLinesSelect(emptyRelayTrack, null, row.title)
         assertNull(emptyLines)
         for ((track, ended) in listOf(emptyLines to false, song to true)) {
             val metadata = streamDisplayMetadata(row.title, changed.liveDisplayRow(), track, ended, identity, event,
-                requireNotNull(changed.mediaMetadata.extras))
+                requireNotNull(changed.mediaMetadata.extras), "en")
             assertEquals(row.title, metadata.title)
             assertEquals(row.feedTitle, metadata.displayArtist())
             assertEquals(row.feedTitle, metadata.artist)
@@ -102,10 +102,10 @@ class StationMediaItemTest {
     @Test fun aRelayTrackWithOnlyAnArtistUsesTheStreamTitle() {
         val relayTrack = emptyRelayTrack.copy(artist = "Artist")
         val row = liveRow()
-        val item = liveRowMediaItem(row)
+        val item = liveRowMediaItem(row, "en")
         val liveLines = trackLinesSelect(relayTrack, null, row.title)
         val liveMetadata = streamDisplayMetadata(row.title, item.liveDisplayRow(), liveLines, false,
-            stationIdentity(deadBlock()), event, requireNotNull(item.mediaMetadata.extras))
+            stationIdentity(deadBlock()), event, requireNotNull(item.mediaMetadata.extras), "en")
         assertEquals(row.title, liveMetadata.title)
         assertEquals("Artist", liveMetadata.displayArtist())
 
@@ -116,9 +116,9 @@ class StationMediaItemTest {
 
     @Test fun aLiveTrackWithNoArtworkShowsTheCoverOfTheLiveItem() {
         val row = liveRow()
-        val item = liveRowMediaItem(row)
+        val item = liveRowMediaItem(row, "en")
         val metadata = streamDisplayMetadata(row.title, item.liveDisplayRow(), TrackLines("Song", "Artist", null, null, null),
-            false, stationIdentity(deadBlock()), event, requireNotNull(item.mediaMetadata.extras))
+            false, stationIdentity(deadBlock()), event, requireNotNull(item.mediaMetadata.extras), "en")
         assertEquals("Song", metadata.title)
         assertEquals("Artist", metadata.displayArtist())
         assertEquals(row.imageUrl, metadata.artworkUri.toString())
@@ -126,7 +126,7 @@ class StationMediaItemTest {
     }
 
     @Test fun anIcecastStreamThatMedia3ReportsAsLiveIsNotHls() {
-        val icecast = liveRowMediaItem(liveRow())
+        val icecast = liveRowMediaItem(liveRow(), "en")
         val hls = icecast.buildUpon().setLiveConfiguration(
             MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(30_000).build()).build()
         fun player(item: MediaItem, seekable: Boolean) = Proxy.newProxyInstance(Player::class.java.classLoader,
@@ -149,7 +149,7 @@ class StationMediaItemTest {
         assertEquals("Live radio", metadata.artist)
         assertNull(metadata.displayArtist())
         val station = stationMediaItem(StationPlay("station", streams("https://stream.example/live"), emptyList(), null),
-            "Station")
+            "Station", "en")
         assertEquals("Live radio", station.mediaMetadata.artist)
     }
 
@@ -183,7 +183,7 @@ class StationMediaItemTest {
 
     @Test fun deletingTheLoadedStationStopsAndUndoDoesNotPlay() {
         val row = stationRow(streams("https://stream.example/live"), null)
-        val player = StationPlayer(launchStationItem(row))
+        val player = StationPlayer(launchStationItem(row, "en"))
         syncLoadedStation(player.player, emptyList(), false) {}
         syncLoadedStation(player.player, listOf(row), false) {}
         assertNull(player.item)
@@ -200,7 +200,7 @@ class StationMediaItemTest {
 
     @Test fun stationEditChangesTheRelayKeyAndNameWithoutChangingTheStream() {
         val row = stationRow(streams("https://stream.example/live"), "https://relay.example/event?event_id=old")
-        val item = launchStationItem(row)
+        val item = launchStationItem(row, "en")
         val player = StationPlayer(item)
         val edited = row.copy(name = "New name", trackInfo = "https://relay.example/event?event_id=new",
             candidates = streams("https://other.example/live"))
@@ -214,7 +214,7 @@ class StationMediaItemTest {
 
     @Test fun typedStationItemGivesRelayEventAndKeepsStreamAndName() {
         val address = "https://api.musicindex.org/v1/liveitems/DFnUwDM1mzcljaF4pI9Q6w"
-        val item = stationMediaItem(StationPlay("typed", streams("https://stream.example/live"), emptyList(), address), "Station")
+        val item = stationMediaItem(StationPlay("typed", streams("https://stream.example/live"), emptyList(), address), "Station", "en")
         assertTrue(isStationItem(item))
         assertEquals("https://stream.example/live", item.localConfiguration!!.uri.toString())
         assertEquals("Station", item.mediaMetadata.title)
@@ -224,13 +224,13 @@ class StationMediaItemTest {
 
     @Test fun stationItemKeepsEachStreamAndPlaysTheFirst() {
         val candidates = streams("https://stream.example/a", "https://stream.example/b")
-        val item = stationMediaItem(StationPlay("feed", candidates, emptyList(), null), "Feed")
+        val item = stationMediaItem(StationPlay("feed", candidates, emptyList(), null), "Feed", "en")
         assertEquals("https://stream.example/a", item.localConfiguration!!.uri.toString())
         assertEquals(candidates, itemCandidates(item))
     }
 
     @Test fun feedStationItemGivesNoRelayEventAfterMetadataChange() {
-        val item = stationMediaItem(StationPlay("feed", streams("https://stream.example/live"), emptyList(), null), "Feed")
+        val item = stationMediaItem(StationPlay("feed", streams("https://stream.example/live"), emptyList(), null), "Feed", "en")
         val extras = Bundle(item.mediaMetadata.extras).apply { putBoolean("shown", true) }
         val changed = item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setTitle("Song").setExtras(extras).build()).build()
         assertTrue(isStationItem(changed))
@@ -242,7 +242,7 @@ class StationMediaItemTest {
         val row = LiveTabRow(MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
             "feed", "Live show", "Feed", "https://image.example/cover.jpg", null, null,
             "https://stream.example/live", streams("https://stream.example/live"), emptyList(), true, true)
-        val item = liveRowMediaItem(row)
+        val item = liveRowMediaItem(row, "en")
         assertEquals("live:item", item.mediaId)
         assertEquals(row.streamUrl, item.localConfiguration!!.uri.toString())
         assertEquals(row.title, item.mediaMetadata.title)
@@ -258,11 +258,11 @@ class StationMediaItemTest {
         val row = LiveTabRow(MediumGroup.PODCAST, "live", false, "item", LiveTabSection.LIVE_NOW,
             "feed", "Live show", "Feed", null, null, null,
             "https://stream.example/live", streams("https://stream.example/live"), emptyList(), true, true)
-        val source = playingShowSource(liveRowMediaItem(row))
+        val source = playingShowSource(liveRowMediaItem(row, "en"))
         assertEquals("feed", source.liveFeedGuid)
         assertEquals(MediumGroup.PODCAST, source.liveGroup)
         assertEquals("Feed", source.liveItemTitle)
-        val station = stationMediaItem(StationPlay("station", streams("https://stream.example/live"), emptyList(), null), "Radio")
+        val station = stationMediaItem(StationPlay("station", streams("https://stream.example/live"), emptyList(), null), "Radio", "en")
         assertNull(playingShowSource(station).liveFeedGuid)
     }
 
@@ -270,10 +270,10 @@ class StationMediaItemTest {
         val values = listOf(
             LiveValueTag("https://relay.example.org/event?event_id=abc", "socket.io"),
             LiveValueTag("https://relay.example.org/v1/liveitems/abc", "musicindex"))
-        val station = stationMediaItem(StationPlay("feed", streams("https://stream.example/live"), values, null), "Feed")
+        val station = stationMediaItem(StationPlay("feed", streams("https://stream.example/live"), values, null), "Feed", "en")
         val row = LiveTabRow(MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
             "feed", "Live show", "Feed", null, null, null, "https://stream.example/live", streams("https://stream.example/live"), values, true, true)
-        listOf(station, liveRowMediaItem(row)).forEach { item ->
+        listOf(station, liveRowMediaItem(row, "en")).forEach { item ->
             assertEquals(values, stationLiveValues(item))
             val changed = item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setTitle("Song").build()).build()
             assertEquals(values, stationLiveValues(changed))
@@ -281,7 +281,7 @@ class StationMediaItemTest {
     }
 
     @Test fun missingAndUnequalListsGiveNoLiveValues() {
-        val item = stationMediaItem(StationPlay("feed", streams("https://stream.example/live"), emptyList(), null), "Feed")
+        val item = stationMediaItem(StationPlay("feed", streams("https://stream.example/live"), emptyList(), null), "Feed", "en")
         assertEquals(emptyList<LiveValueTag>(), stationLiveValues(item))
         assertFalse(item.mediaMetadata.extras!!.containsKey(LIVE_VALUE_URIS))
         assertFalse(item.mediaMetadata.extras!!.containsKey(LIVE_VALUE_PROTOCOLS))
@@ -300,7 +300,7 @@ class StationMediaItemTest {
 
     @Test fun emptyOrRefusedAddressGivesNoRelayEvent() {
         listOf("", "not an address").forEach { address ->
-            val item = stationMediaItem(StationPlay("typed", streams("https://stream.example/live"), emptyList(), address), "Station")
+            val item = stationMediaItem(StationPlay("typed", streams("https://stream.example/live"), emptyList(), address), "Station", "en")
             assertNull(address, stationRelayEvent(item))
         }
     }

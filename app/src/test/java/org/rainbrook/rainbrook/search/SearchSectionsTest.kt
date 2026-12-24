@@ -21,8 +21,8 @@ class SearchSectionsTest {
     @Test fun libraryPrecedesReleasesTracksAndPublishers() {
         val library = LibraryModel().use { model ->
             model.update(LibraryEvent.Load(java.io.File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
-            model.update(LibraryEvent.Search(model.view().releases.first().title))
-            model.view().lists.search
+            model.update(LibraryEvent.Search(model.view("en").releases.first().title))
+            model.view("en").lists.search
         }
         assertTrue(library.isNotEmpty())
         assertEquals(listOf(

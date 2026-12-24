@@ -135,7 +135,7 @@ class PageSelectionUiTest {
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
         val track = FeedPageItem(MediumGroup.MUSIC, "feed", "one", "Playable", "Artist", null, "https://audio.example/one", emptyList(), 30)
         val header = FeedPageHeader(PageKind.RELEASE, "Release", null, null, null, null, null, emptyList(),
-            pageActions(PageKind.RELEASE, true, false, 10u))
+            pageActions(PageKind.RELEASE, true, false, 10u, language = "en"))
         val state = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
             FeedPageRow(0u, "Playable", false, "Artist", false, 30, null, false, track, 0u),
             FeedPageRow(1u, "Unavailable", false, null, false, null, null, false, null, null)), ListState.Idle, true, false)
@@ -161,7 +161,7 @@ class PageSelectionUiTest {
         val context = RuntimeEnvironment.getApplication()
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
         fun header(count: Int) = FeedPageHeader(PageKind.PUBLIC_PLAYLIST, "Mix", null, null, null, null, null, emptyList(),
-            pageActions(PageKind.PUBLIC_PLAYLIST, true, false, count.toUInt()))
+            pageActions(PageKind.PUBLIC_PLAYLIST, true, false, count.toUInt(), language = "en"))
         fun state(count: Int) = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header(count), (1..count).map { number ->
             val track = FeedPageItem(MediumGroup.MUSIC, "feed", "t$number", "Song $number", "Artist", null, "https://audio.example/$number", emptyList(), 30)
             FeedPageRow(number.toULong(), "Song $number", false, "Artist", false, 30, null, false, track, number.toULong())
@@ -319,7 +319,7 @@ class PageSelectionUiTest {
         val scope = CoroutineScope(Dispatchers.Main)
         val page = Page.ArtistName("name:ada", "Ada")
         val model = ArtistNamePageModel(page.key, { _, _, _ -> HttpResult(200, body) }, MutableStateFlow(options),
-            MutableStateFlow(""), { true }, { 0L }, scope, Dispatchers.Main, Dispatchers.Main)
+            MutableStateFlow(""), { true }, { 0L }, scope, Dispatchers.Main, Dispatchers.Main, language = MutableStateFlow("en"))
         try {
             await { model.views.value.rows.size == feedGuids.size }
             val menu = showMenu(library) {
@@ -403,7 +403,7 @@ class PageSelectionUiTest {
 
     private fun feedState(kind: PageKind, tracks: List<LibraryTrack>): PageScreenState {
         val header = FeedPageHeader(kind, "Feed page", null, null, null, null, null, emptyList(),
-            pageActions(kind, true, false, tracks.size.toUInt()))
+            pageActions(kind, true, false, tracks.size.toUInt(), language = "en"))
         val rows = tracks.mapIndexed { index, track ->
             val item = FeedPageItem(track.group, track.feedGuid, track.trackGuid, track.title, track.artist,
                 null, track.audioUrl, track.candidates, track.durationSeconds)
@@ -418,7 +418,7 @@ class PageSelectionUiTest {
     private fun showMenu(library: LibraryContent, content: @Composable () -> Unit): AutoCloseable {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val pages = PageModels({ _, _, _ -> error("Unexpected request") }, MutableStateFlow(null), MutableStateFlow(""),
-            { false }, { 0L }, Dispatchers.Main, Dispatchers.Main, lifecycle)
+            { false }, { 0L }, Dispatchers.Main, Dispatchers.Main, lifecycle, language = MutableStateFlow("en"))
         val rows = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue action") }
         store.put("pages", pages)
         store.put("rows", rows)
@@ -464,7 +464,7 @@ class PageSelectionUiTest {
         LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty(if (privateRelease) "musicindex.iphonePrivateLibrary" else "musicindex.iphoneLibrary"))).readBytes(), null))
             // No cover address, so the test sends no cover request.
-            val release = seed.view().releases.first().let { release ->
+            val release = seed.view("en").releases.first().let { release ->
                 val group = if (asPodcast) MediumGroup.PODCAST else release.group
                 release.copy(artworkUrl = null, group = group,
                     tracks = release.tracks.map { it.copy(artworkUrl = null, group = group) })
@@ -482,7 +482,7 @@ class PageSelectionUiTest {
         return LibraryContent(files, { _, _, _ -> throw IOException("No network in the test") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
             MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") },
-            downloads = downloads,
+            downloads = downloads, language = MutableStateFlow("en")
         ).also { store.put("library", it) }
     }
 }

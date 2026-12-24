@@ -102,11 +102,11 @@ class SearchPodcastUiTest {
     private fun search(podcast: HttpResult, check: (opened: MutableList<Page>) -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val model = SearchModel({ url, _, _ -> if (PodcastSearchCase.isPodcast(url)) podcast else HttpResult(200, empty) },
-            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle)
+            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle, language = MutableStateFlow("en"))
         store.put("search", model)
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> throw IOException("No network in the test") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") })
+            MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") }, language = MutableStateFlow("en"))
         store.put("library", library)
         val opened = mutableListOf<Page>()
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()

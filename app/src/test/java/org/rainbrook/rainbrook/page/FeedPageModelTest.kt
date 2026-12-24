@@ -32,7 +32,7 @@ class FeedPageModelTest {
             val model = FeedPageModel(FeedPageKind.RELEASE, "f", { url, body, _ ->
                 requests.add(url to body)
                 HttpResult(200, cases.answer(if (requests.size == 1) { if (batch) 2 else 1 } else { if (batch) 3 else requests.size }))
-            }, MutableStateFlow<NodeOptions?>(options(batch)), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+            }, MutableStateFlow<NodeOptions?>(options(batch)), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
             runCurrent()
             assertEquals(if (batch) 2 else 3, requests.size)
             assertNull(requests.first().second)
@@ -64,7 +64,7 @@ class FeedPageModelTest {
                 started.countDown()
                 answer.get(5, TimeUnit.SECONDS)
             } else HttpResult(200, cases.answer(3))
-        }, options, { testScheduler.currentTime }, backgroundScope, dispatcher, Dispatchers.IO)
+        }, options, { testScheduler.currentTime }, backgroundScope, dispatcher, Dispatchers.IO, language = MutableStateFlow("en"))
         try {
             runCurrent()
             assertTrue(started.await(5, TimeUnit.SECONDS))
@@ -100,7 +100,7 @@ class FeedPageModelTest {
                 2 -> HttpResult(503, byteArrayOf())
                 else -> HttpResult(200, cases.answer(5))
             }
-        }, MutableStateFlow<NodeOptions?>(options(true)), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, MutableStateFlow<NodeOptions?>(options(true)), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runCurrent()
         val failed = model.views.value
         assertTrue(failed.state is ListState.Failed)
@@ -126,7 +126,7 @@ class FeedPageModelTest {
         val model = FeedPageModel(FeedPageKind.RELEASE, "f", { _, _, _ ->
             calls++
             HttpResult(500, byteArrayOf())
-        }, options, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, options, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runCurrent()
         model.close()
         runCurrent()
@@ -145,7 +145,7 @@ class FeedPageModelTest {
                 shared.value = options(false)
                 HttpResult(200, cases.answer(2))
             } else HttpResult(200, cases.answer(3))
-        }, shared, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, shared, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runCurrent()
         assertEquals(2, bodies.size)
         assertNotNull(bodies.last())
@@ -160,7 +160,7 @@ class FeedPageModelTest {
         val model = FeedPageModel(FeedPageKind.ARTIST_PUBLISHER, "pub", { _, _, _ ->
             requests++
             HttpResult(200, cases.answer(requests))
-        }, MutableStateFlow<NodeOptions?>(options(false)), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, MutableStateFlow<NodeOptions?>(options(false)), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runCurrent()
         assertEquals(2, requests)
         val works = requireNotNull(model.views.value.works)

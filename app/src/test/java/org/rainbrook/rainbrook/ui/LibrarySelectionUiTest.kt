@@ -124,7 +124,7 @@ class LibrarySelectionUiTest {
         LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
             // No cover address, so the test sends no cover request.
-            val release = seed.view().releases.first().let { release ->
+            val release = seed.view("en").releases.first().let { release ->
                 release.copy(artworkUrl = null, tracks = release.tracks.map { it.copy(artworkUrl = null) })
             }
             LibraryModel().use { model ->
@@ -139,7 +139,7 @@ class LibrarySelectionUiTest {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         return LibraryContent(files, { _, _, _ -> throw IOException("No network in the test") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") },
+            MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") }, language = MutableStateFlow("en")
         ).also { store.put("library", it) }
     }
 }

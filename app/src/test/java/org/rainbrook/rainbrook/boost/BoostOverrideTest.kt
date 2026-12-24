@@ -110,23 +110,24 @@ class BoostOverrideStoreTest {
 
     @Test fun labelsUseTheResourcesAndSingularUnit() {
         val resources = RuntimeEnvironment.getApplication().resources
-        assertEquals("Auto-boost: 250 sats", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(250)))
-        assertEquals("Auto-boost: 5,000 sats", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(5000)))
-        assertEquals("Auto-boost: 1 sat", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(1)))
-        assertEquals("Auto-boost", boostOverrideMenuLabel(resources, null))
+        assertEquals("Auto-boost: 250 sats", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(250), "en"))
+        assertEquals("Auto-boost: 5,000 sats", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(5000), "en"))
+        assertEquals("Auto-boost: 1 sat", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(1), "en"))
+        assertEquals("Auto-boost", boostOverrideMenuLabel(resources, null, "en"))
     }
 
     @Test
     @Config(qualifiers = "en")
     fun satsTextUsesEnglishResources() {
         val resources = RuntimeEnvironment.getApplication().resources
-        assertEquals("1 sat", boostSatsText(resources, 1))
-        assertEquals("5,000 sats", boostSatsText(resources, 5_000))
+        val language = resources.getString(org.rainbrook.rainbrook.R.string.language_tag)
+        assertEquals("1 sat", boostSatsText(1, language))
+        assertEquals("5,000 sats", boostSatsText(5_000, language))
     }
 
     @Test fun neverUsesTheCompleteOffLabel() {
         val resources = RuntimeEnvironment.getApplication().resources
-        assertEquals("Auto-boost: Off", boostOverrideMenuLabel(resources, BoostOverrideChoice.Never))
+        assertEquals("Auto-boost: Off", boostOverrideMenuLabel(resources, BoostOverrideChoice.Never, "en"))
     }
 }
 

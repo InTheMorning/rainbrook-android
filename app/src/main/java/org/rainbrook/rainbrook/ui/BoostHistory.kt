@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -84,7 +83,7 @@ fun BoostHistoryList(
                             BoostEntryKind.AUTO -> R.string.boost_history_auto
                             BoostEntryKind.MANUAL -> R.string.boost_history_manual
                         }))
-                        Text(boostSatsText(LocalResources.current, entry.amountSats), Modifier.padding(start = 8.dp))
+                        Text(boostSatsText(entry.amountSats, tag), Modifier.padding(start = 8.dp))
                     }
                     val result = boostEntryResult(entry)
                     HistoryResult(boostHistoryEntryMark(result), boostHistoryResultWords(entry, tag), historyResultColor(result))

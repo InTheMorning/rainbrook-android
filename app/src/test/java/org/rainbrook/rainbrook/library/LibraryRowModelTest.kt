@@ -23,11 +23,11 @@ class LibraryRowModelTest {
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
         val options = MutableStateFlow<NodeOptions?>(null)
         val pages = PageModels({ _, _, _ -> error("No index request was expected.") }, options,
-            MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val files = LibraryFiles(temporary.newFolder())
         files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes())
         val library = LibraryContent(files, { _, _, _ -> error("No Library request was expected.") },
-            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle, MutableStateFlow(""), options)
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle, MutableStateFlow(""), options, language = MutableStateFlow("en"))
         val queued = mutableListOf<List<FeedPageItem>>()
         val row = LibraryRowModel(library, pages) { tracks, _ -> queued.add(tracks) }
         val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
@@ -82,11 +82,11 @@ class LibraryRowModelTest {
             val pages = PageModels({ url, body, _ ->
                 requests.add(url)
                 HttpResult(200, musicAnswer(url, body))
-            }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
             val files = LibraryFiles(temporary.newFolder())
             val library = LibraryContent(files, { _, _, _ -> error("Unexpected Library request") },
                 { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-                MutableStateFlow(""), options)
+                MutableStateFlow(""), options, language = MutableStateFlow("en"))
             val queued = mutableListOf<Pair<List<FeedPageItem>, UpNextPlace>>()
             val row = LibraryRowModel(library, pages) { tracks, place -> queued.add(tracks to place) }
             val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
@@ -154,10 +154,10 @@ class LibraryRowModelTest {
                 batch.getJSONArray("data").getJSONObject(1).getJSONObject("track").put("enclosure_type", "video/webm")
                 HttpResult(200, batch.toString().toByteArray())
             }
-        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), options)
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
         val queued = mutableListOf<List<FeedPageItem>>()
         val row = LibraryRowModel(library, pages) { tracks, _ -> queued.add(tracks) }
         val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
@@ -193,10 +193,10 @@ class LibraryRowModelTest {
                     feed.getJSONObject("data").put("tracks", org.json.JSONArray())
                     HttpResult(200, feed.toString().toByteArray())
                 } else HttpResult(200, musicAnswer(url, body))
-            }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
             val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
                 { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-                MutableStateFlow(""), options)
+                MutableStateFlow(""), options, language = MutableStateFlow("en"))
             val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue action") }
             val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
             val item = if (mode == "missing-track") LibraryItem.Track("f", "missing") else LibraryItem.Release("f")
@@ -248,10 +248,10 @@ class LibraryRowModelTest {
             val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
             val requests = mutableListOf<String>()
             val pages = PageModels({ url, _, _ -> requests.add(url); podcastStep(url) }, options, MutableStateFlow(""),
-                { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+                { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
             val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
                 { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-                MutableStateFlow(""), options)
+                MutableStateFlow(""), options, language = MutableStateFlow("en"))
             val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
             val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
             try {
@@ -287,10 +287,10 @@ class LibraryRowModelTest {
         val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
         val requests = mutableListOf<String>()
         val pages = PageModels({ url, _, _ -> requests.add(url); podcastStep(url) }, options, MutableStateFlow(""),
-            { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), options)
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
         val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
         val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
         try {
@@ -326,10 +326,10 @@ class LibraryRowModelTest {
         val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
         val requests = mutableListOf<String>()
         val pages = PageModels({ url, _, _ -> requests.add(url); podcastStep(url) }, options, MutableStateFlow(""),
-            { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), options)
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
         val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
         val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
         try {
@@ -356,10 +356,10 @@ class LibraryRowModelTest {
         val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
         val requests = mutableListOf<String>()
         val pages = PageModels({ url, _, _ -> requests.add(url); podcastStep(url) }, options, MutableStateFlow(""),
-            { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), options)
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
         val queued = mutableListOf<List<FeedPageItem>>()
         val row = LibraryRowModel(library, pages) { tracks, _ -> queued.add(tracks) }
         val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
@@ -392,10 +392,10 @@ class LibraryRowModelTest {
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
         val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
         val pages = PageModels({ url, _, _ -> podcastStep(url) }, options, MutableStateFlow(""), { false },
-            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), options)
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
         val store = ViewModelStore().apply { put("pages", pages); put("library", library) }
         try {
             runCurrent()
@@ -429,10 +429,10 @@ class LibraryRowModelTest {
             val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{}".toByteArray()))
             val requests = mutableListOf<String>()
             val pages = PageModels({ url, _, _ -> requests.add(url); podcastStep(url) }, options, MutableStateFlow(""),
-                { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+                { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
             val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
                 { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-                MutableStateFlow(""), options)
+                MutableStateFlow(""), options, language = MutableStateFlow("en"))
             val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
             val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
             try {
@@ -480,10 +480,10 @@ class LibraryRowModelTest {
         val pages = PageModels({ url, body, _ ->
             requests.add(url)
             HttpResult(200, musicAnswer(url, body))
-        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), options)
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
         val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
         val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
         try {

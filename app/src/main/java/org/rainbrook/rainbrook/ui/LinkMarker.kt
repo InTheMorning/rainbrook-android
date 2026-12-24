@@ -18,13 +18,13 @@ internal data class LinkMarkerPresentation(val marker: LinkMarker, val label: St
 
 // The word after the credit dot is the lib row text with no role word, for example "role from the release"
 // (musicindex ADR 0143 R-LINKSTATE-2 item 2).
-internal fun creditStateLabel(state: LinkState?): String? =
-    state?.takeUnless { it == LinkState.CONFIRMED || it == LinkState.NAME }?.let { linkRowText(it, "") }
+internal fun creditStateLabel(state: LinkState?, language: String): String? =
+    state?.takeUnless { it == LinkState.CONFIRMED || it == LinkState.NAME }?.let { linkRowText(it, "", language) }
 
-internal fun linkMarkerPresentation(state: LinkState?, hollow: Boolean?, hasTypeWord: Boolean): LinkMarkerPresentation {
+internal fun linkMarkerPresentation(state: LinkState?, hollow: Boolean?, hasTypeWord: Boolean, language: String): LinkMarkerPresentation {
     if (state != null) {
-        val view = linkStateView(state)
-        return LinkMarkerPresentation(view.marker, view.label, view.helpText, if (hasTypeWord) null else creditStateLabel(state))
+        val view = linkStateView(state, language)
+        return LinkMarkerPresentation(view.marker, view.label, view.helpText, if (hasTypeWord) null else creditStateLabel(state, language))
     }
     return LinkMarkerPresentation(when (hollow) {
         true -> LinkMarker.HOLLOW

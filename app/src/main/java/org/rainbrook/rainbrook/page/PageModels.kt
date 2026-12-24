@@ -47,13 +47,14 @@ class PageModels(
     private val io: CoroutineDispatcher,
     @SuppressLint("StaticFieldLeak") private val lifecycle: Lifecycle,
     private val index: String = defaultNode(),
+    private val language: StateFlow<String>,
 ) : ViewModel() {
     companion object {
-        fun create(options: StateFlow<NodeOptions?>, savedFilter: StateFlow<String>, index: String): PageModels {
+        fun create(options: StateFlow<NodeOptions?>, savedFilter: StateFlow<String>, index: String, language: StateFlow<String>): PageModels {
             val transport = HttpUrlConnectionTransport()
             return PageModels(listHttp(transport), options, savedFilter, NodeOptions::artistNewest,
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, index)
+                ProcessLifecycleOwner.get().lifecycle, index, language)
         }
     }
 
@@ -80,7 +81,7 @@ class PageModels(
             else -> null
         } ?: error("This page has no feed model")
         FeedPageModel(open, http, options, clock, viewModelScope, events, io,
-            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index)
+            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language)
     } as FeedPageModel
 
     suspend fun readRelease(feedGuid: String, group: MediumGroup, ready: (FeedPageView) -> Boolean): FeedPageView =
@@ -89,7 +90,7 @@ class PageModels(
     /** Reads the page of [open], for example an open of `libraryAddPageOpen`, until [ready]. */
     suspend fun read(open: FeedPageEvent.Open, ready: (FeedPageView) -> Boolean): FeedPageView {
         val model = FeedPageModel(open, http, options, clock,
-            viewModelScope, events, io, initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index)
+            viewModelScope, events, io, initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language)
         reads.add(model)
         return try {
             model.views.first(ready)
@@ -117,7 +118,7 @@ class PageModels(
 
     fun artistName(page: Page.ArtistName): ArtistNamePageModel = models.getOrPut(page) {
         ArtistNamePageModel(page.key, http, options, savedFilter, artistNewest, clock, viewModelScope, events, io,
-            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index)
+            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language)
     } as ArtistNamePageModel
 
     fun close(pages: List<Any>) {

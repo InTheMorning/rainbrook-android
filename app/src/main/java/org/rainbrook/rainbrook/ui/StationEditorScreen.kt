@@ -1,5 +1,8 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.station.StationErrorSaver
+import uniffi.musicindex_ffi.stationErrorText
+import uniffi.musicindex_ffi.StationError
 import java.util.UUID
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -28,7 +31,7 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
     var stream by rememberSaveable { mutableStateOf(station?.candidates?.flatMap { it.sources }?.firstOrNull().orEmpty()) }
     var alternate by rememberSaveable { mutableStateOf(station?.candidates?.flatMap { it.sources }?.getOrNull(1).orEmpty()) }
     var trackInfo by rememberSaveable { mutableStateOf(station?.trackInfo.orEmpty()) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by rememberSaveable(stateSaver = StationErrorSaver) { mutableStateOf<StationError?>(null) }
     var saving by remember { mutableStateOf(false) }
     var errorCount by rememberSaveable { mutableIntStateOf(0) }
     val fieldsScroll = rememberScrollState()
@@ -58,7 +61,7 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
                 })
             Column(Modifier.weight(1f).verticalScroll(fieldsScroll).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                error?.let { Text(it, Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.error) }
+                error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)), Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.station_name)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
                 StationUrlField(stream, { stream = it }, R.string.station_stream, R.string.station_stream_example)

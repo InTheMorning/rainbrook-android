@@ -29,7 +29,7 @@ class FeedPageBindingTest {
         val runner = ListRunner(FeedPageBinding(FeedPage("https://node.example")), { url, _, _ ->
             urls.add(url)
             answer(url)
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runner.send(FeedPageEvent.Open(FeedPageKind.RELEASE, "f", null, MediumGroup.MUSIC))
         runCurrent()
         val view = runner.views.value
@@ -52,7 +52,7 @@ class FeedPageBindingTest {
                     if (network) throw IOException("test network failure")
                     HttpResult(500, byteArrayOf())
                 } else answer(url)
-            }, MutableStateFlow<NodeOptions?>(null), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+            }, MutableStateFlow<NodeOptions?>(null), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
             runCurrent()
             assertTrue(model.views.value.state is ListState.Failed)
             assertEquals(1, calls)
@@ -71,7 +71,7 @@ class FeedPageBindingTest {
         val model = FeedPageModel(FeedPageKind.PUBLIC_PLAYLIST, "f", { _, _, _ ->
             calls++
             HttpResult(500, byteArrayOf())
-        }, MutableStateFlow<NodeOptions?>(null), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, initiallyPaused = true)
+        }, MutableStateFlow<NodeOptions?>(null), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, initiallyPaused = true, language = MutableStateFlow("en"))
         runCurrent()
         assertEquals(0, calls)
         model.resume()

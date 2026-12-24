@@ -9,7 +9,7 @@ class FieldPanelRowsTest {
     private val names = ArtistNamesView(FilterState.Off,
         listOf(ArtistNameListRow("name:ab", "Ab Artist", null, null)), ListState.Idle)
 
-    private fun fields(text: String) = fieldListRows(text, text.length.toUInt(), SearchLibrary.ABSENT, plan)
+    private fun fields(text: String) = fieldListRows(text, text.length.toUInt(), SearchLibrary.ABSENT, plan, "en")
 
     @Test fun termsWithNoLettersHaveNoRows() {
         for (text in listOf("", " ", "foo ")) {

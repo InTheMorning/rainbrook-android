@@ -31,7 +31,7 @@ class PageQueueTest {
 
     @Test fun eachPageQueueCarriesThePageTitle() {
         val header = FeedPageHeader(PageKind.RELEASE, "Release title", null, null, null, null, null, emptyList(),
-            pageActions(PageKind.RELEASE, true, false, 0u))
+            pageActions(PageKind.RELEASE, true, false, 0u, language = "en"))
         val second = row(7u, 1u)
         val view = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Idle, header, null, null, listOf(row(8u, 0u), second), true)
         val state = view.screenState(CoverSource.Index)
@@ -69,7 +69,7 @@ class PageQueueTest {
     @Test fun aPageWithOnlyRefusedItemsKeepsThemForPlaylistsAndDownloads() {
         val refused = refused(row(0u, 0u))
         val header = FeedPageHeader(PageKind.RELEASE, "Release", null, null, null, null, null, emptyList(),
-            pageActions(PageKind.RELEASE, true, false, 1u))
+            pageActions(PageKind.RELEASE, true, false, 1u, language = "en"))
         val view = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Idle, header, null, null,
             listOf(refused), true)
         val state = view.screenState(CoverSource.Index)
@@ -78,7 +78,7 @@ class PageQueueTest {
         assertNull(state.shuffledQueue(7))
         assertEquals(listOf(refused.item), state.queue())
         assertEquals(refused.item, state.queueFrom(refused)?.items?.single())
-        val actions = requireNotNull(state.actions(PageDownloads(true, listOf(LibraryItemState.InLibrary))))
+        val actions = requireNotNull(state.actions(PageDownloads(true, listOf(LibraryItemState.InLibrary)), "en"))
         assertEquals(PagePlay.NOT_AVAILABLE, actions.play)
         assertFalse(PageMenuItem.PLAY_NEXT in actions.menu)
         assertFalse(PageMenuItem.ADD_TO_QUEUE in actions.menu)

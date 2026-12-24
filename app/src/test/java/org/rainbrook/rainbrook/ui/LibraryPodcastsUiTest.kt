@@ -290,7 +290,7 @@ class LibraryPodcastsUiTest {
         """.trimIndent().toByteArray())
         LibraryModel().use { model ->
             model.update(LibraryEvent.Load(stored, null))
-            val episode = model.view().lists.podcasts.episodes.first()
+            val episode = model.view("en").lists.podcasts.episodes.first()
             PlaylistsModel().use { playlists ->
                 val effects = playlists.update(PlaylistsEvent.Create("playlist", "Saved for later",
                     listOf(PersonalPlaylistEntry("entry", episode)), 0uL))
@@ -300,7 +300,7 @@ class LibraryPodcastsUiTest {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val library = LibraryContent(files, { _, _, _ -> throw IOException("The test has no network.") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null), undoTime = { UndoPillTime.UntilNextAction })
+            MutableStateFlow(""), MutableStateFlow(null), undoTime = { UndoPillTime.UntilNextAction }, language = MutableStateFlow("en"))
         store.put("library", library)
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
@@ -316,7 +316,7 @@ class LibraryPodcastsUiTest {
                                 val track = FeedPageItem(MediumGroup.MUSIC, page.feedGuid, "mt1", "A Song", "Ada",
                                     null, "https://audio.example/one", emptyList(), 30)
                                 val header = FeedPageHeader(PageKind.RELEASE, page.title, null, null, null, null, null,
-                                    emptyList(), pageActions(PageKind.RELEASE, true, false, 1u))
+                                    emptyList(), pageActions(PageKind.RELEASE, true, false, 1u, language = "en"))
                                 val pageState = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
                                     FeedPageRow(0u, track.title, false, "Ada", false, 30, null, false, track, 0u)),
                                     ListState.Idle, true, false)

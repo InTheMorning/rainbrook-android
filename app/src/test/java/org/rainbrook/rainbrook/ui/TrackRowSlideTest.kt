@@ -102,7 +102,7 @@ class TrackRowSlideTest {
             TrackRowPlace.PLAYLIST to LibraryItemState.InLibrary,
             TrackRowPlace.UP_NEXT to LibraryItemState.InLibrary,
         ).flatMap { (place, state) ->
-            val actions = trackRowActions(TrackRowInput(place, state, false, true, false))
+            val actions = trackRowActions(TrackRowInput(place, state, false, true, false), "en")
             actions.leading + actions.trailing
         }.distinctBy { it.action }
 
@@ -139,7 +139,7 @@ class TrackRowSlideTest {
     }
 
     private fun show(place: TrackRowPlace = TrackRowPlace.LIST, selecting: Boolean = false) {
-        val actions = trackRowActions(TrackRowInput(place, LibraryItemState.NotInLibrary, selecting, true, false))
+        val actions = trackRowActions(TrackRowInput(place, LibraryItemState.NotInLibrary, selecting, true, false), "en")
         compose.setContent {
             MaterialTheme {
                 TrackRowSlide(actions, { sent.add(it) }) { modifier ->

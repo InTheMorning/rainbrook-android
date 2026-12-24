@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.player
 
+import kotlinx.coroutines.flow.StateFlow
+import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.*
 import org.rainbrook.rainbrook.station.StationsModel
 import android.content.Context
@@ -71,7 +73,8 @@ object PlaybackCenter {
             logger = ::log,
             walletText = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallet.read().uri } },
             pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name },
-            readFeedTitle = feedTitleReader(indexBase),
+            readFeedTitle = feedTitleReader(indexBase, application?.labelLanguage?.tag
+                ?: MutableStateFlow(context.getString(R.string.language_tag))),
             indexBase = indexBase,
             fetchPlayFeed = ::fetchPlayFeed,
             readTrackValue = ::readTrackValue,
@@ -131,11 +134,11 @@ object PlaybackCenter {
     }
 
     /** Reads the index feed title of a song feed through the release page model (musicindex ADR 0146). */
-    private fun feedTitleReader(indexBase: () -> String): suspend (String, MediumGroup) -> String? {
+    private fun feedTitleReader(indexBase: () -> String, language: StateFlow<String>): suspend (String, MediumGroup) -> String? {
         val http = listHttp(HttpUrlConnectionTransport())
         val scope = CoroutineScope(SupervisorJob())
         val events = Dispatchers.Default.limitedParallelism(1)
-        return { guid, group -> readFeedTitle(guid, group, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO, indexBase()) }
+        return { guid, group -> readFeedTitle(guid, group, http, SystemClock::elapsedRealtime, scope, events, Dispatchers.IO, indexBase(), language) }
     }
 
     /** Gets the answer of the feed read of a queue play. The model gives the body to the lib decode. */

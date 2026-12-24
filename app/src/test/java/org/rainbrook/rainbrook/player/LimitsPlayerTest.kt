@@ -60,7 +60,7 @@ class LimitsPlayerTest {
                 var released = false
                 val driver = LimitsDriver(
                     now = { now }, post = { _, _ -> }, remove = {},
-                    release = { engine.stop(); released = true }, fail = { fail(it) }, pathSatisfied = { false },
+                    release = { engine.stop(); released = true }, fail = { fail(it.name) }, pathSatisfied = { false },
                 )
                 driver.use {
                     driver.pause()
@@ -92,7 +92,7 @@ class LimitsPlayerTest {
             post = { task, _ -> pending.add(task) },
             remove = { pending.remove(it) },
             release = { engine.stop() },
-            fail = { fail(it) },
+            fail = { fail(it.name) },
             pathSatisfied = { false },
         )
         try {

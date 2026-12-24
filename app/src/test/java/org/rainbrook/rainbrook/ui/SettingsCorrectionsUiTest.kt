@@ -72,7 +72,7 @@ class SettingsCorrectionsUiTest {
         })
         val editor = SavedFilterEditor(store)
         compose.setContent { MaterialTheme { SavedFilterScreen(editor) {} } }
-        val errors = savedFilterCheck(invalidFilter).errors
+        val errors = savedFilterCheck(invalidFilter, "en").errors
         assertTrue(errors.isNotEmpty())
         errors.forEach { compose.onNodeWithText(it).assertExists() }
     }

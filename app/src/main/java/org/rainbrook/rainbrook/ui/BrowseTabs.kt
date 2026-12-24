@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,6 +24,7 @@ import uniffi.musicindex_ffi.*
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
+    val language = stringResource(R.string.language_tag)
     val tab by model.browseTab.collectAsState()
     val tabs by model.browseTabs.collectAsState()
     val tracks by model.tracks.collectAsState()
@@ -32,7 +35,7 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
     val recent by model.recent.collectAsState()
     val filter by model.browseFilter.collectAsState()
     val artistState = rememberSaveableStateHolder()
-    Tray(tabs, tab, label = { browseTabTitle(it) }, onSelect = model::selectBrowse,
+    Tray(tabs, tab, label = { browseTabTitle(it, language) }, onSelect = model::selectBrowse,
         modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp), fitLabels = true)
     when (tab) {
         BrowseTab.RELEASES -> {

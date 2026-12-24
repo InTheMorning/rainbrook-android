@@ -12,24 +12,24 @@ class PrivateLibraryRowsTest {
     @Test fun privateSourcesSelectStoredPagesAndPrivateCovers() {
         LibraryModel().use { library ->
             library.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes(), null))
-            val release = library.view().releases.single()
+            val release = library.view("en").releases.single()
             val track = release.tracks.single()
             assertEquals(Page.PrivateRelease(release.feedGuid, release.title), libraryReleasePage(release.feedGuid, release.title, release.group))
             assertEquals(CoverSource.PrivateFeed, keyCoverSource(release.feedGuid))
             assertEquals(CoverSource.PrivateFeed, keyCoverSource(track.feedGuid))
-            assertEquals("Private", privateReleaseRow(release).mark)
-            assertEquals("Private", privateTrackRow(track).mark)
+            assertEquals("Private", privateReleaseRow(release, "en").mark)
+            assertEquals("Private", privateTrackRow(track, "en").mark)
         }
     }
 
     @Test fun aSavedPrivateTrackOpensOnlyWhileTheFeedHasStoredTracks() {
         LibraryModel().use { source ->
             source.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes(), null))
-            val track = source.view().allTracks.single()
+            val track = source.view("en").allTracks.single()
             LibraryModel().use { library ->
-                assertNull(libraryTrackPage(track, library.view()))
+                assertNull(libraryTrackPage(track, library.view("en")))
                 library.update(LibraryEvent.AddTrack(track))
-                val view = library.view()
+                val view = library.view("en")
                 assertTrue(view.releases.isEmpty())
                 assertEquals(Page.PrivateRelease(track.feedGuid, track.releaseTitle), libraryTrackPage(track, view))
                 assertEquals(listOf(track.trackGuid), privateReleaseTracks(view, track.feedGuid).map { it.trackGuid })
@@ -40,10 +40,10 @@ class PrivateLibraryRowsTest {
     @Test fun artistDownloadTracksIncludeSingleTracksOfListedReleases() {
         LibraryModel().use { source ->
             source.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
-            val track = source.view().allTracks.first()
+            val track = source.view("en").allTracks.first()
             LibraryModel().use { library ->
                 library.update(LibraryEvent.AddTrack(track))
-                val view = library.view()
+                val view = library.view("en")
                 assertTrue(view.releases.isEmpty())
                 assertEquals(listOf(track.trackGuid), artistPageTracks(view, listOf(track.feedGuid)).map { it.trackGuid })
                 assertTrue(artistPageTracks(view, listOf("other-feed")).isEmpty())
@@ -60,7 +60,7 @@ class PrivateLibraryRowsTest {
     @Test fun indexKeysKeepIndexCoversAndRoutes() {
         LibraryModel().use { library ->
             library.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes(), null))
-            val release = library.view().releases.single()
+            val release = library.view("en").releases.single()
             assertEquals(CoverSource.Index, keyCoverSource(null))
             assertEquals(Page.Release("feed", "Release"), libraryReleasePage("feed", "Release", MediumGroup.MUSIC))
             assertNotEquals(Page.Release(release.feedGuid, release.title), libraryReleasePage(release.feedGuid, release.title, release.group))
@@ -71,11 +71,11 @@ class PrivateLibraryRowsTest {
     @Test fun aStoredTrackWithNoArtistShowsTheCreditOfTheCrate() {
         LibraryModel().use { library ->
             library.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes(), null))
-            val track = library.view().releases.single().tracks.single()
+            val track = library.view("en").releases.single().tracks.single()
             val song = track.copy(group = MediumGroup.MUSIC, medium = "music", artist = "")
-            assertEquals("Unknown artist", storedTrackCredit(song))
-            assertEquals("Ada", storedTrackCredit(song.copy(artist = "Ada")))
-            assertNull(storedTrackCredit(song.copy(group = MediumGroup.PODCAST)))
+            assertEquals("Unknown artist", storedTrackCredit(song, "en"))
+            assertEquals("Ada", storedTrackCredit(song.copy(artist = "Ada"), "en"))
+            assertNull(storedTrackCredit(song.copy(group = MediumGroup.PODCAST), "en"))
         }
     }
 }

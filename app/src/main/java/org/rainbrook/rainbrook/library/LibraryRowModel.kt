@@ -157,9 +157,9 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         viewModelScope.launch {
             val stored = when (item) {
                 is LibraryItem.Release -> library.views.value.releases.find { it.feedGuid == item.feedGuid }
-                    ?.takeIf { uniffi.musicindex_ffi.privateReleaseRow(it).isPrivate }?.tracks
+                    ?.takeIf { uniffi.musicindex_ffi.isPrivateKey(it.feedGuid) }?.tracks
                 is LibraryItem.Track -> library.views.value.allTracks.filter {
-                    it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid && uniffi.musicindex_ffi.privateTrackRow(it).isPrivate
+                    it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid && uniffi.musicindex_ffi.isPrivateKey(it.feedGuid)
                 }.takeIf { it.isNotEmpty() }
             }
             val page = if (stored == null) pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC, ::loaded) else null

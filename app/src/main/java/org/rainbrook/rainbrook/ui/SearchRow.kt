@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import uniffi.musicindex_ffi.storedTypeWordText
 import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.playTimeSpoken
 import uniffi.musicindex_ffi.playTimeText
@@ -50,8 +51,9 @@ internal fun wrapsRowText(): Boolean = LocalDensity.current.fontScale >= WRAPPED
 
 @Composable
 internal fun RowDuration(seconds: Long, style: TextStyle, color: Color = Color.Unspecified) {
+    val spoken = playTimeSpoken(seconds.toDouble(), stringResource(R.string.language_tag))
     Text(playTimeText(seconds.toDouble()), style = style, color = color, maxLines = 1, softWrap = false,
-        modifier = Modifier.semantics { contentDescription = playTimeSpoken(seconds.toDouble()) })
+        modifier = Modifier.semantics { contentDescription = spoken })
 }
 
 @Composable
@@ -191,7 +193,8 @@ internal fun EntityRowContent(
     val selecting = LocalSelecting.current
     val state = state.takeUnless { selecting }
     val rowMore = more.takeUnless { selecting }
-    val shownTypeWord = typeWord ?: linkMarkerPresentation(linkState, dot?.second, hasStateWord).word
+    val language = stringResource(R.string.language_tag)
+    val shownTypeWord = typeWord ?: linkMarkerPresentation(linkState, dot?.second, hasStateWord, language).word
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
     val wraps = wrapsRowText()
     val lines = if (wraps) Int.MAX_VALUE else 1
@@ -215,7 +218,7 @@ internal fun EntityRowContent(
             Column {
                 privateMark?.let { Text(it) }
                 val rowDot: @Composable (Modifier) -> Unit = { modifier ->
-                    val presentation = linkMarkerPresentation(linkState, dot?.second, hasStateWord)
+                    val presentation = linkMarkerPresentation(linkState, dot?.second, hasStateWord, language)
                     if (color != null) LinkStateMarker(presentation, color, modifier)
                 }
                 if (wraps) Column {
@@ -269,13 +272,13 @@ internal fun libraryTrackPage(row: LibraryTrack, view: LibraryView?): Page? {
 }
 
 /** The crate texts of a private release row, or null for a public release. */
-internal fun privateReleaseText(row: uniffi.musicindex_ffi.LibraryRelease) = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
-    try { uniffi.musicindex_ffi.privateReleaseRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
+internal fun privateReleaseText(row: uniffi.musicindex_ffi.LibraryRelease, language: String) = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
+    try { uniffi.musicindex_ffi.privateReleaseRow(row, language) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
 } else null
 
 /** The crate texts of a private track row, or null for a public track. */
-internal fun privateTrackText(row: uniffi.musicindex_ffi.LibraryTrack) = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
-    try { uniffi.musicindex_ffi.privateTrackRow(row) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
+internal fun privateTrackText(row: uniffi.musicindex_ffi.LibraryTrack, language: String) = if (keyCoverSource(row.feedGuid) == CoverSource.PrivateFeed) {
+    try { uniffi.musicindex_ffi.privateTrackRow(row, language) } catch (_: uniffi.musicindex_ffi.LibraryBindingException) { null }
 } else null
 
 /** The library state icon of a release, with the item actions and Remove from Library in its menu. */
@@ -291,19 +294,23 @@ internal fun EntityStateIcon(item: LibraryItem) {
 
 @Composable
 fun LibraryReleaseRow(row: uniffi.musicindex_ffi.LibraryRelease, matchedTrack: String? = null, onClick: () -> Unit) {
-    val text = privateReleaseText(row)
+    val language = stringResource(R.string.language_tag)
+    val text = privateReleaseText(row, language)
     val subtitle = listOfNotNull((text?.secondLine ?: row.artist).takeIf { it.isNotEmpty() },
         matchedTrack?.let { stringResource(R.string.library_matched_track, it) }).joinToString(" · ")
     EntityRow(text?.title ?: row.title, subtitle, false, row.artworkUrl, RowDotColor.FEED to false,
-        row.typeWord, null, item = LibraryItem.Release(row.feedGuid, row.group), coverSource = keyCoverSource(row.feedGuid),
+        storedTypeWordText(row.typeWord, language), null, item = LibraryItem.Release(row.feedGuid, row.group),
+        coverSource = keyCoverSource(row.feedGuid),
         privateMark = text?.mark, onClick = onClick)
 }
 
 @Composable
 fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: (() -> Unit)?) {
-    val text = privateTrackText(row)
-    EntityRow(text?.title ?: row.title, text?.secondLine ?: storedTrackSecondLine(row), false, row.artworkUrl,
-        RowDotColor.TRACK to false, if (text == null) row.typeWord else null, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group),
+    val language = stringResource(R.string.language_tag)
+    val text = privateTrackText(row, language)
+    val typeWord = if (text == null) storedTypeWordText(row.typeWord, language) else null
+    EntityRow(text?.title ?: row.title, text?.secondLine ?: storedTrackSecondLine(row, language), false, row.artworkUrl,
+        RowDotColor.TRACK to false, typeWord, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group),
         coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark,
         playable = row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), onClick = onClick)
 }
@@ -312,25 +319,25 @@ fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: (() -> Uni
  * The credit of a stored track. The crate gives the text for a track with no artist (musicindex ADR 0122
  * R-CLIENT-3 item 1). An episode with no author has no credit.
  */
-internal fun storedTrackCredit(row: uniffi.musicindex_ffi.LibraryTrack): String? =
+internal fun storedTrackCredit(row: uniffi.musicindex_ffi.LibraryTrack, language: String): String? =
     uniffi.musicindex_ffi.trackCreditLine(
         if (row.group == uniffi.musicindex_ffi.MediumGroup.PODCAST) "podcast" else row.medium,
-        row.artist.ifEmpty { null })?.text
+        row.artist.ifEmpty { null }, language)?.text
 
 /** The credit and the release title of a stored track. */
-private fun storedTrackSecondLine(row: uniffi.musicindex_ffi.LibraryTrack): String =
-    listOfNotNull(storedTrackCredit(row), row.releaseTitle).filter { it.isNotEmpty() }.joinToString(" · ")
+private fun storedTrackSecondLine(row: uniffi.musicindex_ffi.LibraryTrack, language: String): String =
+    listOfNotNull(storedTrackCredit(row, language), row.releaseTitle).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** The TalkBack label of a release in a selection: the title and the second line of its row. */
-internal fun releaseLabel(row: uniffi.musicindex_ffi.LibraryRelease): String {
-    val text = privateReleaseText(row)
+internal fun releaseLabel(row: uniffi.musicindex_ffi.LibraryRelease, language: String): String {
+    val text = privateReleaseText(row, language)
     return listOf(text?.title ?: row.title, text?.secondLine ?: row.artist).filter { it.isNotEmpty() }.joinToString(", ")
 }
 
 /** The TalkBack label of a track in a selection: the title and the artist of its row. */
-internal fun trackLabel(row: uniffi.musicindex_ffi.LibraryTrack): String {
-    val text = privateTrackText(row)
-    return listOfNotNull(text?.title ?: row.title, storedTrackCredit(row)).filter { it.isNotEmpty() }.joinToString(", ")
+internal fun trackLabel(row: uniffi.musicindex_ffi.LibraryTrack, language: String): String {
+    val text = privateTrackText(row, language)
+    return listOfNotNull(text?.title ?: row.title, storedTrackCredit(row, language)).filter { it.isNotEmpty() }.joinToString(", ")
 }
 
 /**
@@ -339,8 +346,9 @@ internal fun trackLabel(row: uniffi.musicindex_ffi.LibraryTrack): String {
  */
 @Composable
 fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: (() -> Unit)?) {
-    val text = privateTrackText(row)
-    val artist = storedTrackCredit(row)
+    val language = stringResource(R.string.language_tag)
+    val text = privateTrackText(row, language)
+    val artist = storedTrackCredit(row, language)
     val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
     val title = text?.title ?: row.title
     val playlists = LocalPlaylistContent.current

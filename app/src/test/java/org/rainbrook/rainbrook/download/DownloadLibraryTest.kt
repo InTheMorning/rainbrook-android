@@ -34,7 +34,7 @@ class DownloadLibraryTest {
         val files = LibraryFiles(temporary.newFolder())
         val tracks = LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
-            val first = seed.view().allTracks.first()
+            val first = seed.view("en").allTracks.first()
             listOf(first, first.copy(trackGuid = "queued-track"))
         }
         LibraryModel().use { model ->
@@ -45,7 +45,7 @@ class DownloadLibraryTest {
         center.start()
         val library = LibraryContent(files, { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null), downloads = center)
+            MutableStateFlow(""), MutableStateFlow(null), downloads = center, language = MutableStateFlow("en"))
         val store = ViewModelStore().apply { put("library", library) }
         val (running, queued) = tracks.map { it.trackGuid }
         try {
@@ -79,8 +79,8 @@ class DownloadLibraryTest {
         LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
             LibraryModel().use { model ->
-                LibraryBinding(model, files).update(seed.view().releases.map { LibraryEvent.AddRelease(it) } +
-                    seed.view().singleTracks.map { LibraryEvent.AddTrack(it) })
+                LibraryBinding(model, files).update(seed.view("en").releases.map { LibraryEvent.AddRelease(it) } +
+                    seed.view("en").singleTracks.map { LibraryEvent.AddTrack(it) })
             }
         }
         val downloadFiles = DownloadFiles(temporary.newFolder())
@@ -89,7 +89,7 @@ class DownloadLibraryTest {
         center.start(); runCurrent()
         val library = LibraryContent(files, { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null), downloads = center)
+            MutableStateFlow(""), MutableStateFlow(null), downloads = center, language = MutableStateFlow("en"))
         val store = ViewModelStore().apply { put("library", library) }
         try {
             runCurrent()
@@ -118,7 +118,7 @@ class DownloadLibraryTest {
             assertTrue(library.views.value.allTracks.any { it.trackGuid == track.trackGuid })
             library.removeTrack(track.trackGuid); runCurrent()
             FeedPage("https://example.com").use { page ->
-                assertTrue(library.add(LibraryAddTarget.Tracks(listOf(track)), page.view(), download = true))
+                assertTrue(library.add(LibraryAddTarget.Tracks(listOf(track)), page.view("en"), download = true))
             }
             runCurrent()
             assertTrue(library.views.value.allTracks.any { it.trackGuid == track.trackGuid })

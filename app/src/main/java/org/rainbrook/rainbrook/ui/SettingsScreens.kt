@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.wallet.text
+import uniffi.musicindex_ffi.nwcKeysendWarning
 import androidx.lifecycle.viewmodel.initializer
 import android.content.Intent
 import androidx.compose.foundation.rememberScrollState
@@ -197,6 +199,10 @@ fun DiagnosticsScreen(onBack: () -> Unit, onPlaybackLog: () -> Unit) {
 @Composable
 fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
     val state by editor.state.collectAsState()
+    val language = stringResource(R.string.language_tag)
+    val check = state.feedback(language)
+    val errors = check?.errors.orEmpty()
+    val warnings = check?.warnings.orEmpty()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val example = stringResource(R.string.saved_filter_example)
@@ -215,7 +221,7 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(16.dp).semantics { contentDescription = example },
                 singleLine = true,
                 placeholder = { Text(example) },
-                isError = state.errors.isNotEmpty(),
+                isError = errors.isNotEmpty(),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
                     autoCorrectEnabled = false,
@@ -231,12 +237,12 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
                 }),
             )
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.errors.forEach { error ->
+                errors.forEach { error ->
                     Text(error, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
                 // The warning color with an icon, so the color is not the only sign (musicindex ADR 0068 R-STATUS-1).
                 val warningColor = SuiteColors.warning(isSystemInDarkTheme())
-                state.warnings.forEach { warning ->
+                warnings.forEach { warning ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(
                             painterResource(R.drawable.warning_default),
@@ -323,7 +329,7 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
                             .selectable(selected == action, role = Role.RadioButton, onClick = { PlaybackCenter.setEndAction(action) }),
                             verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected == action, onClick = null)
-                            Text(queueEndActionLabel(action), Modifier.padding(start = 16.dp))
+                            Text(queueEndActionLabel(action, stringResource(R.string.language_tag)), Modifier.padding(start = 16.dp))
                         }
                     }
                 }
@@ -377,6 +383,7 @@ fun walletModel(create: () -> org.rainbrook.rainbrook.wallet.WalletModel): org.r
 @Composable
 fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -> Unit) {
     val state by model.state.collectAsState()
+    val language = stringResource(R.string.language_tag)
     val context = LocalContext.current
     var confirming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var scanning by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -441,8 +448,8 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
                             modifier = Modifier.size(20.dp).loadingLabel(), strokeWidth = 2.dp)
                         Text(stringResource(R.string.wallet_test), if (state.testing) Modifier.padding(start = 8.dp) else Modifier)
                     }
-                    state.testText?.let { Text(it, Modifier.padding(16.dp).politeLiveRegion(), style = MaterialTheme.typography.bodyMedium) }
-                    state.keysendWarning?.let {
+                    state.testResult?.let { Text(it.text(language), Modifier.padding(16.dp).politeLiveRegion(), style = MaterialTheme.typography.bodyMedium) }
+                    state.testedMethods?.let { nwcKeysendWarning(it, language) }?.let {
                         val warningColor = SuiteColors.warning(isSystemInDarkTheme())
                         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(painterResource(R.drawable.warning_default), stringResource(R.string.warning), tint = warningColor)
@@ -451,7 +458,7 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
                     }
                 }
                 state.error?.let {
-                    Text(it, Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.error)
+                    Text(it.text(language), Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.error)
                 }
                 if (cameraDenied) Text(stringResource(R.string.wallet_camera_access), Modifier.padding(16.dp).politeLiveRegion(),
                     color = MaterialTheme.colorScheme.error)
@@ -473,7 +480,7 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
         }
     }
     if (scanning) org.rainbrook.rainbrook.wallet.QrScanner(
-        error = state.scanError,
+        error = state.scanError?.text(language),
         onText = { text ->
             model.connectScanned(text) { scanning = false }.await()
         },

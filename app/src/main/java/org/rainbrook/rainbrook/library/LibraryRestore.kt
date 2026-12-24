@@ -2,7 +2,11 @@ package org.rainbrook.rainbrook.library
 
 import uniffi.musicindex_ffi.*
 
-fun restoreEvents(before: LibraryView, now: LibraryView): List<LibraryEvent> {
+internal data class LibraryBeforeRemoval(val releases: List<LibraryRelease>, val singleTracks: List<LibraryTrack>) {
+    constructor(view: LibraryView) : this(view.releases, view.singleTracks)
+}
+
+internal fun restoreEvents(before: LibraryBeforeRemoval, now: LibraryView): List<LibraryEvent> {
     val currentReleases = now.releases.associateBy { it.feedGuid }
     val earlierReleases = before.releases.map { it.feedGuid }.toSet()
     val releases = before.releases.map { currentReleases[it.feedGuid] ?: it } +

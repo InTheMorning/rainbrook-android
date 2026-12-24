@@ -12,7 +12,7 @@ class LimitsDriver(
     private val post: (Runnable, Long) -> Unit,
     private val remove: (Runnable) -> Unit,
     private val release: () -> Unit,
-    private val fail: (String) -> Unit,
+    private val fail: (LimitsAction) -> Unit,
     private val pathSatisfied: () -> Boolean,
     private val onChimeAllowed: (Boolean) -> Unit = {},
 ) : AutoCloseable {
@@ -43,11 +43,10 @@ class LimitsDriver(
         if (view.chimeAllowed != chimeBefore) onChimeAllowed(view.chimeAllowed)
         actions.forEach { action ->
             when (action) {
-                LimitsAction.ReleaseAtPauseLimit -> release()
-                is LimitsAction.StopAtDropLimit -> fail(action.message)
-                is LimitsAction.FailAtStallBudget -> fail(action.message)
+                LimitsAction.RELEASE_AT_PAUSE_LIMIT -> release()
+                LimitsAction.STOP_AT_DROP_LIMIT, LimitsAction.FAIL_AT_STALL_BUDGET -> fail(action)
                 // The view after the update controls the chime. A drop end can also give StartChime (brief part C item 7).
-                LimitsAction.StartChime, LimitsAction.StopChime -> Unit
+                LimitsAction.START_CHIME, LimitsAction.STOP_CHIME -> Unit
             }
         }
         view.nextDeadline?.let { post(deadline, ceil((it - now()).coerceAtLeast(0.0) * 1000).toLong()) }

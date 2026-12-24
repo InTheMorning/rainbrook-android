@@ -99,13 +99,13 @@ fun stationLiveValues(item: MediaItem): List<LiveValueTag> {
  * The item starts at the first source of the crate sequence. The service steps to the next source after a failure
  * (musicindex ADR 0150 R-SOURCEORDER-2).
  */
-fun stationMediaItem(play: StationPlay, name: String): MediaItem {
+fun stationMediaItem(play: StationPlay, name: String, language: String): MediaItem {
     val first = streamSource(play.candidates, play.candidates.firstOrNull()?.sources?.firstOrNull().orEmpty()).uri
     return MediaItem.Builder()
     .setMediaId(play.id)
     .setUri(first)
     .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(first.toUri()).build())
-    .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist(trackLinesDefaultNowPlayingArtist()).setExtras(Bundle().apply {
+    .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist(trackLinesDefaultNowPlayingArtist(language)).setExtras(Bundle().apply {
         putBoolean(STATION_ITEM, true)
         putString(STATION_NAME, name)
         putCandidates(play.candidates)
@@ -139,7 +139,7 @@ fun stationRelayEvent(item: MediaItem): RelayEvent? = item.mediaMetadata.extras?
     ?.takeIf { it.isNotBlank() }
     ?.let { address -> try { parseRelayEvent(address) } catch (_: RelayParseException) { null } }
 
-fun liveRowMediaItem(row: LiveTabRow): MediaItem {
+fun liveRowMediaItem(row: LiveTabRow, language: String): MediaItem {
     val first = streamSource(row.candidates, requireNotNull(row.streamUrl)).uri
     return MediaItem.Builder()
     .setMediaId("live:" + row.id)
@@ -156,7 +156,7 @@ fun liveRowMediaItem(row: LiveTabRow): MediaItem {
             putString(LIVE_IMAGE, row.imageUrl)
             putLiveValues(row.liveValues)
             putCandidates(row.candidates)
-        }))
+        }, language))
     .build()
 }
 
@@ -181,8 +181,8 @@ const val LAUNCH_ITEM = "org.rainbrook.rainbrook.LAUNCH_ITEM"
  * The stored station that the app shows at its start, with no playback (Rainbrook ADR 0034 §Persistence).
  * The play control starts it through the station list, as for a station that the listener selects.
  */
-fun launchStationItem(row: StationRow): MediaItem {
-    val item = stationMediaItem(StationPlay(row.id, row.candidates, row.liveValues, row.trackInfo), row.name)
+fun launchStationItem(row: StationRow, language: String): MediaItem {
+    val item = stationMediaItem(StationPlay(row.id, row.candidates, row.liveValues, row.trackInfo), row.name, language)
     val extras = Bundle(item.mediaMetadata.extras).apply { putBoolean(LAUNCH_ITEM, true) }
     return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }

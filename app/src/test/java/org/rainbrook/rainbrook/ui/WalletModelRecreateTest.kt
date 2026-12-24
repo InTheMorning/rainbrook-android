@@ -22,6 +22,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.rainbrook.rainbrook.wallet.text
 import uniffi.musicindex_ffi.NwcCipher
 import uniffi.musicindex_ffi.NwcSession
 import uniffi.musicindex_ffi.NwcSessionEffect
@@ -79,15 +80,15 @@ class WalletModelRecreateTest {
 
         driver.gate.complete(Unit)
         shadowOf(Looper.getMainLooper()).idle()
-        val text = nwcConnectedText(driver.result.alias, driver.result.methods.size.toUInt())
-        assertEquals(text, first.state.value.testText)
-        assertEquals(nwcKeysendWarning(driver.result.methods), first.state.value.keysendWarning)
+        val text = nwcConnectedText(driver.result.alias, driver.result.methods.size.toUInt(), "en")
+        assertEquals(text, first.state.value.testResult?.text("en"))
+        assertEquals(nwcKeysendWarning(driver.result.methods, "en"), first.state.value.testedMethods?.let { nwcKeysendWarning(it, "en") })
 
         controller.recreate()
         content(controller.get())
         assertSame(first, model)
-        assertEquals(text, first.state.value.testText)
-        assertEquals(nwcKeysendWarning(driver.result.methods), first.state.value.keysendWarning)
+        assertEquals(text, first.state.value.testResult?.text("en"))
+        assertEquals(nwcKeysendWarning(driver.result.methods, "en"), first.state.value.testedMethods?.let { nwcKeysendWarning(it, "en") })
         assertEquals(1, created)
         assertEquals(1, driver.calls)
         controller.closeComposeActivity()

@@ -29,7 +29,7 @@ class PrivateFeedLibraryTest {
         val store = ViewModelStore()
         val library = LibraryContent(files, { _, _, _ -> error("No index request was expected.") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
-            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null), privateHttp = http)
+            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null), privateHttp = http, language = MutableStateFlow("en"))
         store.put("library", library)
         try { runCurrent(); block(library) } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
     }
@@ -42,15 +42,15 @@ class PrivateFeedLibraryTest {
         }) { library ->
             assertNull(library.addPrivateFeed("  https://example.org/private.xml  "))
             val release = library.views.value.releases.single()
-            assertTrue(privateReleaseRow(release).isPrivate)
-            assertNotNull(privateReleaseRow(release).mark)
+            assertTrue(privateReleaseRow(release, "en").isPrivate)
+            assertNotNull(privateReleaseRow(release, "en").mark)
             assertEquals("Example show", release.title)
             assertEquals("Episode one", release.tracks.single().title)
             assertNotEquals(release.feedGuid, release.tracks.single().trackGuid)
-            assertTrue(privateTrackRow(release.tracks.single()).isPrivate)
+            assertTrue(privateTrackRow(release.tracks.single(), "en").isPrivate)
             LibraryModel().use { restored ->
                 restored.update(LibraryEvent.Load(LibraryFiles(temporary.root).readLibrary(), null))
-                assertEquals(release, restored.view().releases.single())
+                assertEquals(release, restored.view("en").releases.single())
             }
         }
     }

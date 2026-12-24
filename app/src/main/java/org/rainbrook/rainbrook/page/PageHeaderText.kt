@@ -30,9 +30,9 @@ object PageDates {
         format(unixSecs, if (part == PageDatePart.YEAR) "y" else "yMMM", locale, zone)
 
     /** The metadata line with the date of the reader, for example "Playlist · updated Dec 2025". */
-    fun metadataText(line: PageMetadataLine, locale: Locale,
+    fun metadataText(line: PageMetadataLine, locale: Locale, language: String,
         zone: TimeZone = TimeZone.getDefault()): String? =
-        pageMetadataText(line, line.date?.let { part(it.unixSecs, it.part, locale, zone) }).ifEmpty { null }
+        pageMetadataText(line, line.date?.let { part(it.unixSecs, it.part, locale, zone) }, language).ifEmpty { null }
 
     private fun format(unixSecs: Long, skeleton: String, locale: Locale, zone: TimeZone): String {
         val format = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale)

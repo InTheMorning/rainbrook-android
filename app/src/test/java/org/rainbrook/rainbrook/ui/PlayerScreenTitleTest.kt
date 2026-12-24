@@ -94,7 +94,7 @@ class PlayerScreenTitleTest {
         fun status(dropping: Boolean, pathSatisfied: Boolean) = playerScreen(PlayerScreenInput(
             PlaybackState.Connecting, true, waitingForNetwork(dropping, pathSatisfied),
             TransportSource.ICECAST_STATION, null, null, null,
-        )).status
+        ), "en").status
         assertEquals("Waiting for the network", status(dropping = true, pathSatisfied = false))
         assertNull(status(dropping = true, pathSatisfied = true))
         assertNull(status(dropping = false, pathSatisfied = false))
@@ -116,7 +116,7 @@ class PlayerScreenTitleTest {
     }
 
     @Test fun theLiveItemTitleBarUsesTheItemFromTheMediaExtras() {
-        val item = liveRowMediaItem(liveRow)
+        val item = liveRowMediaItem(liveRow, "en")
         withLivePlayer(requireNotNull(item.liveDisplayRow()), showLiveDot = true) { nodes ->
             val title = nodes.single { "Feed title" in it.texts() }
             val subtitle = nodes.single { "Live item title" in it.texts() }
@@ -131,7 +131,7 @@ class PlayerScreenTitleTest {
     }
 
     @Test fun aLiveItemWithoutAFeedTitleHasOneTitleLine() {
-        val item = liveRowMediaItem(liveRow.copy(feedTitle = null))
+        val item = liveRowMediaItem(liveRow.copy(feedTitle = null), "en")
         withLivePlayer(requireNotNull(item.liveDisplayRow()), showLiveDot = false) { nodes ->
             val texts = nodes.flatMap { it.texts() }
             assertEquals(1, texts.count { it == "Live item title" })

@@ -23,7 +23,7 @@ class ArtistNamePageModelTest {
         val filter = MutableStateFlow("")
         var requests = 0
         val model = ArtistNamePageModel("name:a", { _, _, _ -> requests++; HttpResult(500, byteArrayOf()) },
-            options, filter, { false }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+            options, filter, { false }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runCurrent()
         assertNull(model.supported.value)
         assertEquals(0, requests)
@@ -45,7 +45,7 @@ class ArtistNamePageModelTest {
         val filter = MutableStateFlow("-host:example.com")
         val model = ArtistNamePageModel("name:a", { url, _, _ -> urls.add(url); HttpResult(200, page(false)) },
             MutableStateFlow<NodeOptions?>(options()), filter, { true }, { testScheduler.currentTime },
-            backgroundScope, dispatcher, dispatcher)
+            backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runCurrent()
         assertEquals(true, model.supported.value)
         assertEquals(1, urls.size)
@@ -87,7 +87,7 @@ class ArtistNamePageModelTest {
                 else -> HttpResult(200, rows(false, "", "d"))
             }
         }, MutableStateFlow<NodeOptions?>(options()), MutableStateFlow(""), { true },
-            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runCurrent()
         assertEquals(1, urls.size)
         assertEquals(listOf("a", "b"), model.views.value.rows.map { it.feedGuid })
@@ -114,7 +114,7 @@ class ArtistNamePageModelTest {
                 else -> HttpResult(200, page(false))
             }
         }, MutableStateFlow<NodeOptions?>(options()), MutableStateFlow(""), { true },
-            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         val need = model.needRows(null)
         runCurrent()
         assertEquals(3, urls.size)

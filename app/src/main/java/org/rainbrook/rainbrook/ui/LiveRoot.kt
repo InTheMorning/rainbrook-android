@@ -1,5 +1,8 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.station.StationErrorSaver
+import uniffi.musicindex_ffi.stationErrorText
+import uniffi.musicindex_ffi.StationError
 import java.net.URI
 import java.text.DateFormat
 import java.util.Date
@@ -45,7 +48,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
     stationPlays: Boolean = false) {
     val stations by model.views.collectAsState()
     val view by live.views.collectAsState()
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by rememberSaveable(stateSaver = StationErrorSaver) { mutableStateOf<StationError?>(null) }
     LaunchedEffect(model, live) {
         val content = library.views.value
         live.open(content.followedFeeds)
@@ -157,8 +160,8 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                     Text(stringResource(R.string.live_empty), Modifier.padding(16.dp))
                 }
             }
-            error?.let { text -> item {
-                Text(text, Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            error?.let { code -> item {
+                Text(stationErrorText(code, stringResource(R.string.language_tag)), Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.error)
             } }
         }
@@ -250,7 +253,7 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
     if (rows.isEmpty()) return
     liveHeading(title)
     items(rows, key = { liveRowKey(title, it) }) { row ->
-        var error by remember(row.id) { mutableStateOf<String?>(null) }
+        var error by remember(row.id) { mutableStateOf<StationError?>(null) }
         var adding by remember(row.id) { mutableStateOf(false) }
         Column {
             if (row.section == LiveTabSection.RECENTLY_LIVE) {
@@ -274,7 +277,7 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
                         if (row.added) Modifier else Modifier.clearAndSetSemantics {})
                 }
             }
-            error?.let { Text(it, Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)), Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.error) }
         }
     }

@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.search
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -18,6 +19,34 @@ class ListRunnerTest {
     private fun list() = SearchList("https://node.example", nodeOptions(0u, byteArrayOf()).list.copy(podcasts = false))
     private val empty = """{"data":[],"pagination":{"has_more":false},"meta":{"api_version":"v1","node_pubkey":"node"}}""".toByteArray()
 
+    @Test fun languageChangePublishesAViewWithoutAnEventOrRequest() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val language = MutableStateFlow("en")
+        val tags = mutableListOf<String>()
+        val original = SearchListBinding(list())
+        val binding = object : ListBinding<SearchListEvent, SearchListView> by original {
+            override fun view(language: String): SearchListView {
+                tags.add(language)
+                return original.view(language).copy(filter = FilterState.TooManyExclusions(language))
+            }
+
+            override fun update(event: SearchListEvent): List<ListEffect> =
+                error("A language change must not send an event")
+        }
+        val runner = ListRunner(binding, { _, _, _ -> error("A language change must not send a request") },
+            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language)
+        runCurrent()
+        assertEquals(FilterState.TooManyExclusions("en"), runner.views.value.filter)
+
+        language.value = "fr"
+        runCurrent()
+
+        assertEquals("fr", tags.last())
+        assertEquals(FilterState.TooManyExclusions("fr"), runner.views.value.filter)
+        runner.close()
+        runCurrent()
+    }
+
     @Test fun sendsEffectUrlsAndPublishesTheCaseRows() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val steps = searchCaseSteps("one page of each request gives the rows of each scope")
@@ -32,7 +61,7 @@ class ListRunnerTest {
             urls.add(url)
             val request = (0 until effects.length()).first { effects.getJSONObject(it).getString("url") == url } + 1L
             HttpResult(200, responses.getValue(request))
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runner.send(SearchListEvent.Open("rain"))
         runCurrent()
         assertEquals((0 until effects.length()).map { effects.getJSONObject(it).getString("url") }, urls)
@@ -49,7 +78,7 @@ class ListRunnerTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         var calls = 0
         val runner = ListRunner(SearchListBinding(list()), { _, _, _ -> calls++; HttpResult(200, empty) },
-            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runner.send(SearchListEvent.AppPaused)
         runner.send(SearchListEvent.Open("rain"))
         runner.send(SearchListEvent.LoadMore(SearchListScope.TRACKS))
@@ -77,7 +106,7 @@ class ListRunnerTest {
         val runner = ListRunner(SearchListBinding(list()), { url, _, _ ->
             calls++
             HttpResult(200, if (url.contains("type=feed") && calls <= 3) page else empty)
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runner.send(SearchListEvent.Open("rain"))
         runCurrent()
         assertEquals(3, calls)
@@ -99,7 +128,7 @@ class ListRunnerTest {
         val runner = ListRunner(SearchListBinding(list()), { url, _, _ ->
             calls++
             if (calls <= 3 && url.contains("type=feed")) HttpResult(429, empty, "5") else HttpResult(200, empty)
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runner.send(SearchListEvent.Open("rain"))
         runCurrent()
         assertEquals(3, calls)
@@ -118,7 +147,7 @@ class ListRunnerTest {
     @Test fun ioFailureBecomesNetworkFailed() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val runner = ListRunner(SearchListBinding(list()), { _, _, _ -> throw IOException("offline") },
-            { 0 }, backgroundScope, dispatcher, dispatcher)
+            { 0 }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runner.send(SearchListEvent.Open("rain"))
         runCurrent()
         assertTrue(runner.views.value.scopes.all { it.state is ListState.Failed })
@@ -138,7 +167,7 @@ class ListRunnerTest {
             try { release.await(5, TimeUnit.SECONDS) } catch (_: InterruptedException) { }
             finished.countDown()
             HttpResult(200, empty)
-        }, { 0 }, backgroundScope, dispatcher, Dispatchers.IO)
+        }, { 0 }, backgroundScope, dispatcher, Dispatchers.IO, language = MutableStateFlow("en"))
         try {
             runner.send(SearchListEvent.Open("rain"))
             runCurrent()
@@ -327,7 +356,7 @@ class ListRunnerTest {
                 if (posts.size == 1) HttpResult(429, byteArrayOf(), "1")
                 else HttpResult(200, steps.getJSONObject(5).getJSONObject("event").body())
             }
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         runner.send(feedEvent(steps.getJSONObject(0).getJSONObject("event")))
         runner.send(feedEvent(steps.getJSONObject(1).getJSONObject("event")))
         runCurrent()
@@ -406,7 +435,7 @@ class ListRunnerTest {
                     val effects = binding.update(searchEvent(step.getJSONObject("event")))
                     assertEquals(context, jsonValue(step.getJSONArray("effects")), jsonValue(JSONArray(effects.map(::searchEffect))))
                     checkNeeds(binding, step, context)
-                    val view = list.view()
+                    val view = list.view("en")
                     checkSearchView(view, step, options.podcasts, context)
                     val rows = view.scopes.flatMap { it.rows } + view.publishers +
                         view.all.releases + view.all.tracks + view.all.publishers + view.all.podcasts.orEmpty()
@@ -618,7 +647,7 @@ class ListRunnerTest {
                 try { request.answer.get(5, TimeUnit.SECONDS) } catch (error: java.util.concurrent.ExecutionException) {
                     throw error.cause!!
                 }
-            }, { now }, backgroundScope, dispatcher, Dispatchers.IO)
+            }, { now }, backgroundScope, dispatcher, Dispatchers.IO, language = MutableStateFlow("en"))
             fun settle(predicate: () -> Boolean) {
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
                 do {

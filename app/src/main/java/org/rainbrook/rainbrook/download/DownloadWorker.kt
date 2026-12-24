@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.download
 
+import org.rainbrook.rainbrook.RainbrookApplication
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -98,7 +99,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             NotificationManager.IMPORTANCE_LOW))
         val notification = NotificationCompat.Builder(applicationContext, "downloads")
             .setSmallIcon(R.drawable.download_default).setContentTitle(applicationContext.getString(R.string.download))
-            .setContentText(libraryItemWord(LibraryItemState.Downloading(fraction ?: 0.0)))
+            .setContentText(libraryItemWord(LibraryItemState.Downloading(fraction ?: 0.0),
+                (applicationContext as RainbrookApplication).labelLanguage.tag.value))
             .setOngoing(true).setProgress(100, ((fraction ?: 0.0) * 100).toInt(), fraction == null).build()
         return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(id.hashCode(), notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             else ForegroundInfo(id.hashCode(), notification)

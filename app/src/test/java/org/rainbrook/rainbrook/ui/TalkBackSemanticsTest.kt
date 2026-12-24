@@ -79,9 +79,9 @@ class TalkBackSemanticsTest {
     @Test fun stationEditorShowsTheErrorBeforeTheFirstField() {
         val scope = CoroutineScope(Dispatchers.Main.immediate)
         val store = StationStore(MemoryStationValues())
-        val model = StationsModel(store.load("https://node.example"), store, { _, _, _ ->
+        val model = StationsModel(store.load("https://node.example", "en"), store, { _, _, _ ->
             error("No HTTP request was expected")
-        }, { 0L }, scope, Dispatchers.Main.immediate, Dispatchers.Main.immediate)
+        }, { 0L }, scope, Dispatchers.Main.immediate, Dispatchers.Main.immediate, language = MutableStateFlow("en"))
         try {
             withContent({ StationEditorScreen(null, model) {} }) { nodes ->
                 val fields = nodes().filter { it.config.contains(SemanticsProperties.EditableText) }
@@ -108,12 +108,12 @@ class TalkBackSemanticsTest {
         val scope = CoroutineScope(Dispatchers.Main.immediate)
         val store = StationStore(MemoryStationValues())
         var reads = 0
-        val list = store.load("https://node.example")
+        val list = store.load("https://node.example", "en")
         list.update(StationEvent.AddFeed("station", "feed", MediumGroup.MUSIC, "live", "Station", null))
         val model = StationsModel(list, store, { _, _, _ ->
             reads++
             HttpResult(404, byteArrayOf())
-        }, { 0L }, scope, Dispatchers.Main.immediate, Dispatchers.Main.immediate)
+        }, { 0L }, scope, Dispatchers.Main.immediate, Dispatchers.Main.immediate, language = MutableStateFlow("en"))
         val live = mutableStateOf(true)
         val segment = mutableStateOf(LiveSegment.MY_STATIONS)
         try {
@@ -161,7 +161,7 @@ class TalkBackSemanticsTest {
     private fun library(lifecycle: Lifecycle): LibraryContent {
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> throw IOException("No network in the test") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") })
+            MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") }, language = MutableStateFlow("en"))
         store.put("library", library)
         return library
     }
@@ -401,7 +401,7 @@ class TalkBackSemanticsTest {
         val empty = """{"data":[],"pagination":{"has_more":false,"cursor":null,"limit":200},"meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
         val model = SearchModel({ url, _, _ ->
             if (PodcastSearchCase.isPodcast(url)) HttpResult(200, PodcastSearchCase.body) else HttpResult(200, empty)
-        }, { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, owner)
+        }, { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, owner, language = MutableStateFlow("en"))
         store.put("search", model)
         val library = library(owner)
         withContent({

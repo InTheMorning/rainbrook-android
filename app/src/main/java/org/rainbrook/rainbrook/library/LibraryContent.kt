@@ -65,10 +65,11 @@ class LibraryContent(
     private val automaticDownload: () -> Boolean = { false },
     initialIndex: String = defaultNode(),
     catalog: Flow<Pair<String, NodeOptions?>> = options.map { initialIndex to it },
+    private val language: StateFlow<String>,
 ) : ViewModel() {
     companion object {
         fun create(context: Context, savedFilter: StateFlow<String>, node: NodeCenter,
-            options: StateFlow<Pair<String, NodeOptions>?>,
+            options: StateFlow<Pair<String, NodeOptions>?>, language: StateFlow<String>,
             restoreUpNext: (List<IndexedQueueItem>) -> Unit,
             restoreStation: (StationDeletion) -> Unit = {}): LibraryContent {
             val transport = HttpUrlConnectionTransport()
@@ -89,13 +90,13 @@ class LibraryContent(
                 initialIndex = node.index,
                 catalog = combine(node.services.map { it.index }.distinctUntilChanged(), options) { index, known ->
                     index to known?.takeIf { it.first == index }?.second
-                })
+                }, language = language)
         }
     }
 
     private var model = LibraryModel.withBaseUrl(initialIndex)
     private var binding = LibraryBinding(model, files, unixSeconds)
-    private val runner = ListRunner(binding, http, clock, viewModelScope, events, io)
+    private val runner = ListRunner(binding, http, clock, viewModelScope, events, io, language)
     private val playlistsModel = PlaylistsModel()
     private val playlistState = MutableStateFlow(playlistsModel.view())
     val playlists = playlistState.asStateFlow()
@@ -109,7 +110,7 @@ class LibraryContent(
     private val pillState = MutableStateFlow<Pill?>(null)
     val pill: StateFlow<Pill?> = pillState.asStateFlow()
     private sealed interface Kept {
-        data class Library(val view: LibraryView) : Kept
+        data class Library(val items: LibraryBeforeRemoval) : Kept
         data class Heard(val rowId: String) : Kept
         data class Playlists(val snapshot: PlaylistsSnapshot) : Kept
         data class UpNext(val items: List<IndexedQueueItem>) : Kept
@@ -141,6 +142,9 @@ class LibraryContent(
     }
 
     init {
+        viewModelScope.launch(events) {
+            language.collect { pillState.value = pillModel.view(language.value).pill }
+        }
         viewModelScope.launch {
             val bytes = withContext(io) { Triple(files.readLibrary(), files.readFollows(), files.readPlaylists()) }
             withContext(events) { playlistsModel.update(PlaylistsEvent.Load(bytes.third)); publishPlaylists() }
@@ -158,7 +162,7 @@ class LibraryContent(
             combine(savedFilter, catalog) { text, (base, node) -> Triple(text, base, node) }.collect { (text, base, node) ->
                 if (index != base) {
                     runner.replace(http) {
-                        val previous = binding.view()
+                        val previous = binding.view(language.value)
                         binding.update(LibraryEvent.AppPaused)
                         val library = files.readLibrary()
                         val follows = files.readFollows()
@@ -382,7 +386,7 @@ class LibraryContent(
                         updatePill(PillEvent.Removed(++removalNumber, it, undoTime(), clock().toULong()), after)
                         val remaining = after.allTracks.map { it.trackGuid }.toSet()
                         markDownloads(before.allTracks.filterNot { it.trackGuid in remaining }.map { it.trackGuid }, before)
-                        kept = Kept.Library(before)
+                        kept = Kept.Library(LibraryBeforeRemoval(before))
                     }
                 }
             }
@@ -392,7 +396,7 @@ class LibraryContent(
     private fun updatePill(event: PillEvent, now: LibraryView): List<LibraryEvent> {
         val end = pillModel.update(event)
         val restore = if (end is UndoEnd.PutBack) when (val value = kept) {
-            is Kept.Library -> restoreEvents(value.view, now)
+            is Kept.Library -> restoreEvents(value.items, now)
             is Kept.Heard -> listOf(LibraryEvent.UndoMarkHeard(value.rowId))
             is Kept.Playlists -> {
                 savePlaylistChange { playlistsModel.restore(value.snapshot) }
@@ -419,7 +423,7 @@ class LibraryContent(
             stoppedDownloads = emptyList()
             kept = null
         }
-        pillState.value = pillModel.view().pill
+        pillState.value = pillModel.view(language.value).pill
         pillTimer?.cancel()
         pillTimer = pillState.value?.endsAtMs?.let { at ->
             viewModelScope.launch(events) {

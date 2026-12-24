@@ -344,7 +344,7 @@ class AutoBoostModelTest {
         val feed = requireNotNull(found.feed)
         assertEquals(Triple("https://example.org/band", "npub1test", "https://example.org/feed.xml"),
             Triple(feed.websiteUrl, feed.npub, feed.feedUrl))
-        val menu = found.menu("Queue track", null)
+        val menu = found.menu("Queue track", null, "en")
         assertTrue(menu.active)
         assertEquals(listOf("Song: Queue track", "Now playing: Queue track"), menu.groups.map { it.title })
         assertEquals(listOf("Listing on musicindex.org", "Website: example.org", "Nostr", "RSS feed", "Copy RSS URL"),
@@ -352,7 +352,7 @@ class AutoBoostModelTest {
 
         val missing = playInfoWithFeed(feedAnswer(status = 404))
         assertNull(missing.feed)
-        assertEquals(listOf("Listing on musicindex.org"), missing.menu("Queue track", null).groups[1].entries.map { it.label })
+        assertEquals(listOf("Listing on musicindex.org"), missing.menu("Queue track", null, "en").groups[1].entries.map { it.label })
     }
 
     @Test fun playInfoGivesThePlayTheRelayTrackAndTheValueEndToTheSupportLinkCall() = runTest {
@@ -385,7 +385,7 @@ class AutoBoostModelTest {
         model.selectedTrack(track, false)
         val playing = model.playInfo.value
         assertEquals(PlayInfo(TrackSong("feed", "item", "Song", MediumGroup.MUSIC), null, null, listOf(link)), playing)
-        assertEquals(listOf("Song: Song", "Support links"), playing.menu("Song", null).groups.map { it.title })
+        assertEquals(listOf("Song: Song", "Support links"), playing.menu("Song", null, "en").groups.map { it.title })
         model.selectedTrack(track, true)
         assertEquals(emptyList<RelaySupportLink>(), model.playInfo.value.supportLinks)
     }
@@ -435,7 +435,7 @@ class AutoBoostModelTest {
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this)
         assertEquals(PlayInfo.NONE, model.playInfo.value)
         val station = InfoMenuStation("Test Radio", StationKind.Typed, "https://example.org/stream")
-        val menu = playInfoWithFeed(feedAnswer()).menu("Queue track", station)
+        val menu = playInfoWithFeed(feedAnswer()).menu("Queue track", station, "en")
         assertEquals(listOf("Song: Queue track", "Now playing: Queue track", "Station: Test Radio"), menu.groups.map { it.title })
         assertEquals(listOf("Copy Stream URL", "Edit Station"), menu.groups[2].entries.map { it.label })
     }
@@ -465,7 +465,7 @@ class AutoBoostModelTest {
         val bytes = File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes()
         val track = LibraryModel().use { library ->
             library.update(LibraryEvent.Load(bytes, null))
-            library.view().allTracks.single()
+            library.view("en").allTracks.single()
         }
         val item = queueTrack(track.group).copy(feedGuid = track.feedGuid, trackGuid = track.trackGuid)
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
@@ -574,7 +574,7 @@ class AutoBoostModelTest {
         val bytes = File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes()
         val saved = LibraryModel().use { library ->
             library.update(LibraryEvent.Load(bytes, null))
-            library.view().allTracks.single()
+            library.view("en").allTracks.single()
         }
         settings.oncePerSongEachDay = false
         var calls = 0

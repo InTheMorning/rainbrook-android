@@ -82,7 +82,7 @@ class LibraryPageCorrectionsTest {
         val files = LibraryFiles(temporary.root)
         LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
-            val release = seed.view().releases.first()
+            val release = seed.view("en").releases.first()
             val track = release.tracks.first().copy(title = "Matching song", artworkUrl = null)
             LibraryModel().use { model ->
                 LibraryBinding(model, files).update(LibraryEvent.AddRelease(release.copy(artworkUrl = null, tracks = listOf(track))))
@@ -116,7 +116,7 @@ class LibraryPageCorrectionsTest {
                 privateHttp = {
                     requests.incrementAndGet()
                     throw IOException("Network failed")
-                }).also { store.put("library", it) }
+                }, language = MutableStateFlow("en")).also { store.put("library", it) }
         }
         compose.setContent {
             MaterialTheme { LibraryRoot(LibraryState(LibrarySegment.Releases), library, rememberLazyListState(), {}, {}) }
@@ -203,13 +203,13 @@ class LibraryPageCorrectionsTest {
 
     private fun open(files: LibraryFiles, filter: String = ""): LibraryContent = compose.runOnUiThread {
         LibraryContent(files, { _, _, _ -> error("Unexpected request") }, { 0 }, { 1800000000 },
-            Dispatchers.Main.immediate, Dispatchers.Main.immediate, owner.lifecycle, MutableStateFlow(filter))
+            Dispatchers.Main.immediate, Dispatchers.Main.immediate, owner.lifecycle, MutableStateFlow(filter), language = MutableStateFlow("en"))
             .also { store.put("library", it) }
     }
 
     private fun privateTrack(): LibraryTrack = LibraryModel().use { model ->
         model.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes(), null))
-        model.view().allTracks.single().copy(artworkUrl = null)
+        model.view("en").allTracks.single().copy(artworkUrl = null)
     }
 
     private fun savePlaylist(files: LibraryFiles, name: String, tracks: List<LibraryTrack>) {

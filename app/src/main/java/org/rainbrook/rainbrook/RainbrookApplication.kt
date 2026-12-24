@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook
 
 import android.app.Application
+import android.content.res.Configuration
 import org.rainbrook.rainbrook.node.NodeCenter
 import org.rainbrook.rainbrook.node.NodeStore
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
@@ -20,17 +21,24 @@ import uniffi.musicindex_ffi.StationEvent
 
 class RainbrookApplication : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val labelLanguage by lazy { LabelLanguage(getString(R.string.language_tag)) }
     val node by lazy { NodeCenter(NodeStore.create(this), HttpUrlConnectionTransport()) }
     val savedFilter by lazy { SavedFilterStore.create(this) }
     val libraryOptions = MutableStateFlow<Pair<String, NodeOptions>?>(null)
     val libraryContent by lazy {
-        LibraryContent.create(this, savedFilter.text, node, libraryOptions,
+        LibraryContent.create(this, savedFilter.text, node, libraryOptions, labelLanguage.tag,
             restoreUpNext = { PlaybackCenter.queue(QueueEvent.RestoreUpNext(it)) },
             restoreStation = { StationsModel.shared.send(StationEvent.Restore(it)) })
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        labelLanguage.update(getString(R.string.language_tag))
+    }
+
     override fun onCreate() {
         super.onCreate()
+        labelLanguage.update(getString(R.string.language_tag))
         scope.launch { node.refreshAtStart() }
         DownloadCenter.get(this)
     }

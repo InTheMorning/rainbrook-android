@@ -28,7 +28,7 @@ class TrackActionsCasesTest {
                 input.getBoolean("selecting"),
                 input.getBoolean("playable"),
                 input.getBoolean("private_feed"),
-            ))
+            ), "en")
             assertEquals(name, readItems(expected.getJSONArray("menu")), actual.menu)
             assertEquals(name, readItems(expected.getJSONArray("leading")), actual.leading)
             assertEquals(name, readItems(expected.getJSONArray("trailing")), actual.trailing)

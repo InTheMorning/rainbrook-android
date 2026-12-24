@@ -40,15 +40,16 @@ class SearchModel(
     private val savedFilter: StateFlow<String> = MutableStateFlow(""),
     private val base: String = defaultNode(),
     private val fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>> = { _, _ -> flowOf(emptyList()) },
+    private val language: StateFlow<String>,
 ) : ViewModel() {
     companion object {
-        fun create(savedFilter: StateFlow<String>, index: String, onLibrarySearch: (String) -> Unit,
+        fun create(savedFilter: StateFlow<String>, index: String, language: StateFlow<String>, onLibrarySearch: (String) -> Unit,
             fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>>,
         ): SearchModel {
             val transport = HttpUrlConnectionTransport()
             return SearchModel(listHttp(transport),
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter, index, fieldNames)
+                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter, index, fieldNames, language)
         }
     }
 
@@ -60,13 +61,13 @@ class SearchModel(
     private val pending = ArrayDeque<SearchListEvent>()
     private var rowNeed: RowNeed? = null
     private val recentRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), indexHttp, clock,
-        viewModelScope, events, io)
+        viewModelScope, events, io, language)
     private val tracksRunner = ListRunner(RecentTracksBinding(RecentTracksList(base)), indexHttp, clock,
-        viewModelScope, events, io)
+        viewModelScope, events, io, language)
     val tracks = tracksRunner.views
     // musicindex ADR 0149 R-PODSEARCH-4: the browse tab Podcasts reads the recent shows in the group podcast.
     private val podcastsRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), indexHttp, clock,
-        viewModelScope, events, io)
+        viewModelScope, events, io, language)
     val podcasts = podcastsRunner.views
     private var podcastsOpened = false
     private var podcastsFilter: ListFilter? = null
@@ -77,8 +78,8 @@ class SearchModel(
     private var namesRunner: ListRunner<ArtistNamesEvent, ArtistNamesView>? = null
     private val browseInitiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     private val artistBrowsers = mapOf(
-        BrowseTab.ARTISTS to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, browseInitiallyPaused),
-        BrowseTab.BACKSTAGE to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, browseInitiallyPaused) { url, options ->
+        BrowseTab.ARTISTS to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, language, browseInitiallyPaused),
+        BrowseTab.BACKSTAGE to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, language, browseInitiallyPaused) { url, options ->
             ArtistBrowseList.backstage(url, options.artistNewest, options.browseAgreedRoleOtherThan)
         },
     )
@@ -96,13 +97,14 @@ class SearchModel(
     private val textState = MutableStateFlow("")
     val text = textState.asStateFlow()
     private var cursor = 0
-    private val fieldsState = MutableStateFlow(fieldListRows("", 0u, SearchLibrary.ABSENT, defaults.list.plan))
+    private val fieldsState = MutableStateFlow(fieldListRows("", 0u, SearchLibrary.ABSENT, defaults.list.plan, language.value))
     val fields = fieldsState.asStateFlow()
     private val delayState = MutableStateFlow(false)
     val typingDelay = delayState.asStateFlow()
     private val openedState = MutableStateFlow<String?>(null)
     val openedText = openedState.asStateFlow()
-    private val viewState = MutableStateFlow(SearchList(base, defaults.list).use { it.view() })
+    private fun firstView() = SearchList(base, defaults.list).use { it.view(language.value) }
+    private val viewState = MutableStateFlow(firstView())
     val views = viewState.asStateFlow()
     private var typing: Job? = null
     private var naming: Job? = null
@@ -133,6 +135,12 @@ class SearchModel(
     }
 
     init {
+        viewModelScope.launch {
+            language.collect {
+                updateFields()
+                if (runner == null) viewState.value = firstView()
+            }
+        }
         if (browseInitiallyPaused) {
             recentRunner.pause()
             tracksRunner.pause()
@@ -163,7 +171,7 @@ class SearchModel(
             updateFields()
             updateNames()
             val current = ListRunner(SearchListBinding(SearchList(base, loaded.list)), indexHttp, clock,
-                viewModelScope, events, io)
+                viewModelScope, events, io, language)
             runner = current
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
             var lastSent = savedFilter.value
@@ -216,7 +224,7 @@ class SearchModel(
 
     private fun updateFields() {
         fieldsState.value = fieldListRows(textState.value, cursor.toUInt(), SearchLibrary.ABSENT,
-            (optionsState.value ?: defaults).list.plan)
+            (optionsState.value ?: defaults).list.plan, language.value)
     }
 
     private fun updateNames(textChanged: Boolean = false) {
@@ -245,7 +253,7 @@ class SearchModel(
                     "host:" -> ArtistNamesList.hosts(base)
                     else -> ArtistNamesList(base)
                 }
-                val current = ListRunner(ArtistNamesBinding(list), indexHttp, clock, viewModelScope, events, io)
+                val current = ListRunner(ArtistNamesBinding(list), indexHttp, clock, viewModelScope, events, io, language)
                 namesRunner = current
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
                 current.send({

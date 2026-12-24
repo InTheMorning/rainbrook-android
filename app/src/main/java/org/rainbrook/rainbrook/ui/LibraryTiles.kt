@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
+import uniffi.musicindex_ffi.storedTypeWordText
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -84,7 +86,7 @@ internal fun LibraryTile(
     stateIcon: @Composable () -> Unit = {},
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
-    val marker = linkMarkerPresentation(linkState, hollow, typeWord != null)
+    val marker = linkMarkerPresentation(linkState, hollow, typeWord != null, stringResource(R.string.language_tag))
     val shownTypeWord = typeWord ?: marker.word
     val lines = if (trackControls == null && wrapsRowText()) Int.MAX_VALUE else 2
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
@@ -130,7 +132,7 @@ internal fun LibraryTile(
                             color = if (typeWord == null) secondary else Color.Unspecified)
                     } else {
                         val seconds = durationSecs.toDouble()
-                        val spoken = playTimeSpoken(seconds)
+                        val spoken = playTimeSpoken(seconds, stringResource(R.string.language_tag))
                         Text("$word · ${playTimeText(seconds)}",
                             typeModifier.semantics { contentDescription = "$word, $spoken" },
                             style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -150,26 +152,26 @@ internal fun LibraryTile(
 /** The tile of a release. The state icon has the menu of the release row. */
 @Composable
 internal fun LibraryReleaseTile(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> Unit) {
-    val text = privateReleaseText(row)
+    val text = privateReleaseText(row, stringResource(R.string.language_tag))
     val item = LibraryItem.Release(row.feedGuid, row.group)
     LibraryTile(text?.title ?: row.title, text?.secondLine ?: row.artist,
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.FEED, false,
-        row.typeWord, onClick, privateMark = text?.mark, releaseDate = row.releaseDate,
+        storedTypeWordText(row.typeWord, stringResource(R.string.language_tag)), onClick, privateMark = text?.mark, releaseDate = row.releaseDate,
         item = item) { EntityStateIcon(item) }
 }
 
 @Composable
 internal fun LibraryTrackTile(row: LibraryTrack, onClick: () -> Unit) {
-    val text = privateTrackText(row)
+    val text = privateTrackText(row, stringResource(R.string.language_tag))
     val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
     val playlists = LocalPlaylistContent.current
     val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(),
         playlist = { playlists?.playlistSelection?.value = listOf(row) })
-    val subtitle = listOfNotNull(storedTrackCredit(row), row.releaseTitle)
+    val subtitle = listOfNotNull(storedTrackCredit(row, stringResource(R.string.language_tag)), row.releaseTitle)
         .filter { it.isNotBlank() }.joinToString(" · ")
     LibraryTile(text?.title ?: row.title, subtitle,
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.TRACK, false,
-        itemTypeWord(row.medium), onClick, privateMark = text?.mark,
+        itemTypeWord(row.medium, stringResource(R.string.language_tag)), onClick, privateMark = text?.mark,
         durationSecs = row.durationSeconds, item = item,
         trackControls = controls)
 }

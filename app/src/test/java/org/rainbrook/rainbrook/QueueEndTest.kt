@@ -134,8 +134,12 @@ class QueueEndTest {
                 assertEquals(Player.STATE_IDLE, player.playbackState)
                 assertFalse(player.playWhenReady)
                 assertNull(player.playerError)
-                assertEquals(PlaybackState.Failed("Rainbrook has no audio that it can play for this item."),
-                    playbackState(player, session.sessionExtras))
+                val extras = session.sessionExtras
+                val code = extras.getString(PlaybackService.LOAD_ERROR)
+                assertEquals(PlaybackService.LOAD_ERROR_UNPLAYABLE_ITEM, code)
+                assertEquals(PlaybackState.Failed(""), playbackState(player, extras))
+                val message = RuntimeEnvironment.getApplication().getString(requireNotNull(playbackLoadErrorResource(code)))
+                assertEquals("Rainbrook has no audio that it can play for this item.", message)
             }
 
             player.play()

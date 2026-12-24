@@ -43,7 +43,7 @@ class SearchModelTest {
         owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
         val model = SearchModel({ url, _, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
-            owner.lifecycle, onLibrarySearch, savedFilter, index, fieldNames)
+            owner.lifecycle, onLibrarySearch, savedFilter, index, fieldNames, language = MutableStateFlow("en"))
         store.put("search", model)
         try { check(model, owner) } finally {
             store.clear()
@@ -621,7 +621,7 @@ class SearchModelTest {
         val urls = mutableListOf<String>()
         val store = ViewModelStore()
         val model = SearchModel({ url, _, _ -> urls.add(url); HttpResult(200, empty) },
-            { testScheduler.currentTime }, dispatcher, io, owner.lifecycle)
+            { testScheduler.currentTime }, dispatcher, io, owner.lifecycle, language = MutableStateFlow("en"))
         store.put("search", model)
         try {
             runCurrent()
@@ -655,7 +655,7 @@ class SearchModelTest {
             val edit = model.applyRow(SearchFieldChoice.Row(row))!!
             assertEquals("rain artist: kind:album", edit.text)
             assertEquals(12u, edit.cursor)
-            assertEquals(fieldListRows(edit.text, 12u, SearchLibrary.ABSENT, model.options.value!!.list.plan), model.fields.value)
+            assertEquals(fieldListRows(edit.text, 12u, SearchLibrary.ABSENT, model.options.value!!.list.plan, "en"), model.fields.value)
             model.onText("\"rain storm\"", 5)
             val before = model.fields.value
             assertNull(before.edit)

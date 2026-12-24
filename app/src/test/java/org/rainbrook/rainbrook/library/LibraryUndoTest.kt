@@ -34,13 +34,13 @@ class LibraryUndoTest {
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
             LibraryModel().use { model ->
                 val binding = LibraryBinding(model, files)
-                binding.update(seed.view().releases.map { LibraryEvent.AddRelease(it) } +
-                    seed.view().singleTracks.map { LibraryEvent.AddTrack(it) })
+                binding.update(seed.view("en").releases.map { LibraryEvent.AddRelease(it) } +
+                    seed.view("en").singleTracks.map { LibraryEvent.AddTrack(it) })
             }
         }
         val library = LibraryContent(files, { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null), { time }, restoreUpNext)
+            MutableStateFlow(""), MutableStateFlow(null), { time }, restoreUpNext, language = MutableStateFlow("en"))
         val store = ViewModelStore().apply { put("library", library) }
         try {
             runCurrent()
@@ -142,7 +142,7 @@ class LibraryUndoTest {
     @Test fun backgroundDiscardsUndoAndNextActionHidesUntimedPill() = runTest {
         withLibrary(UndoPillTime.UntilNextAction) { library, files, owner ->
             val release = library.views.value.releases.first()
-            val page = FeedPage("https://node.example").use { it.view() }
+            val page = FeedPage("https://node.example").use { it.view("en") }
             library.removeRelease(release.feedGuid)
             runCurrent()
             assertNotNull(library.pill.value)
@@ -189,7 +189,7 @@ class LibraryUndoTest {
             runCurrent()
             val number = requireNotNull(library.pill.value?.undo)
             val added = before.singleTracks.first().copy(trackGuid = "new-single")
-            val page = FeedPage("https://node.example").use { it.view() }
+            val page = FeedPage("https://node.example").use { it.view("en") }
             library.add(LibraryAddTarget.Tracks(listOf(added)), page)
             library.undo(number)
             runCurrent()

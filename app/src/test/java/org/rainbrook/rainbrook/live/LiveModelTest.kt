@@ -45,7 +45,7 @@ class LiveModelTest {
         val store = Store(stored)
         val binding = Recording(LiveTabBinding(LiveTabList("https://node.example")) { 1000000 })
         val model = LiveModel(binding, store, { url, _, _ -> HttpResult(200, body(url)) },
-            { testScheduler.currentTime }, { 1000000 }, backgroundScope, dispatcher, dispatcher, owner.lifecycle)
+            { testScheduler.currentTime }, { 1000000 }, backgroundScope, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         try { check(model, store, binding, owner) } finally {
             model.close()
             runCurrent()
@@ -109,7 +109,7 @@ class LiveModelTest {
                 if (effect is ListEffect.Send) pending.addAll(list.update(
                     LiveTabEvent.Response(effect.request, 200u, null, body(effect.url), 0u)))
             }
-            val view = list.view()
+            val view = list.view("en")
             assertEquals(LiveSegment.MY_STATIONS, view.segment)
             assertEquals(listOf("a"), view.liveNow.map { it.id })
             assertEquals(listOf("b"), view.startingSoon.map { it.id })
@@ -126,12 +126,12 @@ class LiveModelTest {
                 override fun read(key: String): String? = null
                 override fun write(json: String, selected: String?) { storedStations = json }
             })
-            val stations = StationsModel(store.load("https://node.example"), store,
+            val stations = StationsModel(store.load("https://node.example", "en"), store,
                 { _, _, _ -> error("Add must not send HTTP") }, { testScheduler.currentTime },
-                backgroundScope, dispatcher, dispatcher)
+                backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
             val library = LibraryModel.withBaseUrl("https://node.example")
             try {
-                model.observe(MutableStateFlow(library.view()), stations.views,
+                model.observe(MutableStateFlow(library.view("en")), stations.views,
                     MutableStateFlow(null), MutableStateFlow(""))
                 model.open(emptyList())
                 runCurrent()
@@ -161,8 +161,8 @@ class LiveModelTest {
         withModel(LiveSegment.MY_STATIONS) { model, _, binding, _ ->
             LibraryModel.withBaseUrl("https://node.example").use { library ->
                 StationList("https://node.example").use { stations ->
-                    val content = MutableStateFlow(library.view())
-                    model.observe(content, MutableStateFlow(stations.view()), MutableStateFlow(null), MutableStateFlow(""))
+                    val content = MutableStateFlow(library.view("en"))
+                    model.observe(content, MutableStateFlow(stations.view("en")), MutableStateFlow(null), MutableStateFlow(""))
                     model.open(emptyList())
                     runCurrent()
                     content.value = content.value.copy(followedFeeds = listOf("f"), follows = listOf(

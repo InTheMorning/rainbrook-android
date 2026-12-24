@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.search
 
 import org.junit.Assert.*
 import org.junit.Test
+import uniffi.musicindex_ffi.savedFilterCheck
 
 class SavedFilterStoreTest {
     private class MemoryStore(initial: String? = null) : TextStore {
@@ -23,8 +24,8 @@ class SavedFilterStoreTest {
     @Test fun errorsKeepThePreviousTextWithoutWriting() {
         val memory = MemoryStore("-host:wavlake.com")
         val store = SavedFilterStore(memory)
-        val check = store.save("rain")
-        assertFalse(check.errors.isEmpty())
+        assertFalse(store.save("rain"))
+        assertFalse(savedFilterCheck("rain", "en").errors.isEmpty())
         assertEquals(0, memory.writes)
         assertEquals("-host:wavlake.com", memory.read())
         assertEquals("-host:wavlake.com", store.text.value)
@@ -34,12 +35,13 @@ class SavedFilterStoreTest {
         val memory = MemoryStore()
         val store = SavedFilterStore(memory)
         val text = "  -host:wavlake.com  "
-        val check = store.save(text)
+        assertTrue(store.save(text))
+        val check = savedFilterCheck(text, "en")
         assertTrue(check.errors.isEmpty())
         assertTrue(check.warnings.isEmpty())
         assertEquals(text, memory.read())
         assertEquals(text, store.text.value)
-        assertTrue(store.save("").errors.isEmpty())
+        assertTrue(store.save(""))
         assertEquals("", memory.read())
         assertEquals("", store.text.value)
         assertEquals(2, memory.writes)
@@ -48,7 +50,8 @@ class SavedFilterStoreTest {
     @Test fun warningsPermitTheSave() {
         val memory = MemoryStore()
         val store = SavedFilterStore(memory)
-        val check = store.save("-host:wavlake")
+        assertTrue(store.save("-host:wavlake"))
+        val check = savedFilterCheck("-host:wavlake", "en")
         assertTrue(check.errors.isEmpty())
         assertFalse(check.warnings.isEmpty())
         assertEquals("-host:wavlake", memory.read())

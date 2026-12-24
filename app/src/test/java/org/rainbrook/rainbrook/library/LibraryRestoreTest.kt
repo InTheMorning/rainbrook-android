@@ -15,7 +15,7 @@ class LibraryRestoreTest {
 
     private fun fixture(): LibraryView = LibraryModel().use {
         it.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
-        it.view()
+        it.view("en")
     }
 
     private fun release(seed: LibraryRelease, suffix: String) = seed.copy(feedGuid = "release-$suffix",
@@ -32,7 +32,7 @@ class LibraryRestoreTest {
                     val releases = listOf(seed.releases.first(), release(seed.releases.first(), "second"))
                     val tracks = seed.singleTracks + seed.singleTracks.first().copy(trackGuid = "third-single")
                     binding.update(releases.map { LibraryEvent.AddRelease(it) } + tracks.map { LibraryEvent.AddTrack(it) })
-                    val before = model.view()
+                    val before = model.view("en")
                     val original = files.readLibrary()
                     binding.update(when (kind) {
                         "release" -> LibraryEvent.RemoveRelease(releases.first().feedGuid)
@@ -44,7 +44,7 @@ class LibraryRestoreTest {
                     if (addLater) binding.update(listOf(LibraryEvent.AddRelease(laterRelease), LibraryEvent.AddTrack(laterTrack)))
                     temporary.root.toPath().fileSystem.newWatchService().use { watcher ->
                         libraryFolder.toPath().register(watcher, ENTRY_CREATE)
-                        binding.update(restoreEvents(before, model.view()))
+                        binding.update(restoreEvents(LibraryBeforeRemoval(before), model.view("en")))
                         val events = mutableListOf<java.nio.file.WatchEvent<*>>()
                         var key = watcher.poll(1, TimeUnit.SECONDS)
                         while (key != null) {
@@ -56,8 +56,8 @@ class LibraryRestoreTest {
                             events.filter { it.context().toString().endsWith(".tmp") }.sumOf { it.count() })
                     }
                     if (addLater) {
-                        assertEquals(releases + laterRelease, model.view().releases)
-                        assertEquals(tracks + laterTrack, model.view().singleTracks)
+                        assertEquals(releases + laterRelease, model.view("en").releases)
+                        assertEquals(tracks + laterTrack, model.view("en").singleTracks)
                         LibraryModel().use { expected ->
                             expected.update(LibraryEvent.Load(original, null))
                             expected.update(LibraryEvent.AddRelease(laterRelease))
@@ -75,10 +75,10 @@ class LibraryRestoreTest {
         LibraryModel().use { model ->
             val release = seed.releases.first()
             model.update(LibraryEvent.AddRelease(release))
-            val before = model.view()
+            val before = model.view("en")
             model.update(LibraryEvent.AddRelease(release.copy(title = "New title")))
-            val now = model.view()
-            assertTrue(restoreEvents(before, now).isEmpty())
+            val now = model.view("en")
+            assertTrue(restoreEvents(LibraryBeforeRemoval(before), now).isEmpty())
         }
     }
 }

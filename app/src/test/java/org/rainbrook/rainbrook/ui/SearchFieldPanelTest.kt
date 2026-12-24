@@ -60,9 +60,9 @@ class SearchFieldPanelTest {
         val longText = "A long text that cannot fit on one line at this width and font scale"
         val name = FieldPanelRow("name", longText, "Music Index", "$longText, Music Index", SearchFieldChoice.Name(longText))
         val plan = nodeOptions(0u, ByteArray(0)).list.plan
-        val field = fieldPanelRows(fieldListRows("art", 3u, SearchLibrary.ABSENT, plan), null, "Music Index").single()
+        val field = fieldPanelRows(fieldListRows("art", 3u, SearchLibrary.ABSENT, plan, "en"), null, "Music Index").single()
             .copy(detail = "Artist names. $longText")
-        val value = fieldPanelRows(fieldListRows("kind:", 5u, SearchLibrary.ABSENT, plan), null, "Music Index").first()
+        val value = fieldPanelRows(fieldListRows("kind:", 5u, SearchLibrary.ABSENT, plan, "en"), null, "Music Index").first()
             .copy(detail = "A release. $longText")
         val rows = listOf(name, field, value)
 

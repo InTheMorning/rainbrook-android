@@ -21,15 +21,31 @@ import kotlinx.coroutines.sync.withLock
 import org.rainbrook.rainbrook.R
 import uniffi.musicindex_ffi.*
 
-// The screen state contains only the summary and the texts of the binding.
+sealed interface WalletError {
+    data object Storage : WalletError
+    data object Scan : WalletError
+    data class Connection(val error: NwcException) : WalletError
+
+    fun text(language: String): String = when (this) {
+        Storage -> nwcStorageFailureText(language)
+        Scan -> nwcNotAWalletConnectionText(language)
+        is Connection -> nwcErrorText(error, language)
+    }
+}
+
+fun NwcTestResult.text(language: String): String = when (this) {
+    is NwcTestResult.Success -> nwcConnectedText(alias, methods.size.toUInt(), language)
+    is NwcTestResult.Failure -> nwcTestFailureText(failure, language)
+}
+
 data class WalletState(
     val summary: NwcWalletSummary? = null,
-    val error: String? = null,
+    val error: WalletError? = null,
     val busy: Boolean = true,
-    val scanError: String? = null,
+    val scanError: WalletError? = null,
     val testing: Boolean = false,
-    val testText: String? = null,
-    val keysendWarning: String? = null,
+    val testResult: NwcTestResult? = null,
+    val testedMethods: List<String>? = null,
 ) {
     val rowValue: Int get() = if (summary == null) R.string.wallet_not_connected else R.string.wallet_connected
 }
@@ -55,7 +71,7 @@ class WalletModel(
     private fun clearTest() {
         testJob?.cancel()
         testJob = null
-        mutableState.value = mutableState.value.copy(testing = false, testText = null, keysendWarning = null)
+        mutableState.value = mutableState.value.copy(testing = false, testResult = null, testedMethods = null)
     }
 
     fun test() = scope.launch(dispatcher) {
@@ -63,16 +79,16 @@ class WalletModel(
         val uri = mutex.withLock {
             if (mutableState.value.testing || mutableState.value.summary == null) return@launch
             val read = try { secrets.read() } catch (_: Exception) {
-                mutableState.value = mutableState.value.copy(error = nwcStorageFailureText())
+                mutableState.value = mutableState.value.copy(error = WalletError.Storage)
                 return@launch
             }
             if (read.failed) {
-                mutableState.value = WalletState(error = nwcStorageFailureText(), busy = false)
+                mutableState.value = WalletState(error = WalletError.Storage, busy = false)
                 return@launch
             }
             if (read.uri == null) return@launch
             testJob = job
-            mutableState.value = mutableState.value.copy(testing = true, testText = null)
+            mutableState.value = mutableState.value.copy(testing = true, testResult = null)
             read.uri
         }
         try {
@@ -80,13 +96,11 @@ class WalletModel(
             mutex.withLock {
                 currentCoroutineContext().ensureActive()
                 if (result is NwcSessionEffect.TestFinished) {
-                    mutableState.value = when (val outcome = result.result) {
-                        is NwcTestResult.Success -> mutableState.value.copy(
-                            testText = nwcConnectedText(outcome.alias, outcome.methods.size.toUInt()),
-                            keysendWarning = nwcKeysendWarning(outcome.methods),
-                        )
-                        is NwcTestResult.Failure -> mutableState.value.copy(testText = nwcTestFailureText(outcome.failure))
-                    }
+                    mutableState.value = mutableState.value.copy(
+                        testResult = result.result,
+                        testedMethods = (result.result as? NwcTestResult.Success)?.methods
+                            ?: mutableState.value.testedMethods,
+                    )
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -110,7 +124,7 @@ class WalletModel(
             mutableState.value = try {
                 val read = secrets.read()
                 when {
-                    read.failed -> WalletState(error = nwcStorageFailureText(), busy = false)
+                    read.failed -> WalletState(error = WalletError.Storage, busy = false)
                     read.uri == null -> WalletState(busy = false)
                     else -> WalletState(summary = nwcWalletSummary(read.uri), busy = false)
                 }
@@ -118,7 +132,7 @@ class WalletModel(
                 try { secrets.delete() } catch (_: Exception) {
                     // The screen must show the storage error if deletion fails.
                 }
-                WalletState(error = nwcStorageFailureText(), busy = false)
+                WalletState(error = WalletError.Storage, busy = false)
             }
         }
     }
@@ -142,9 +156,9 @@ class WalletModel(
             parseNwcUri(text)
         } catch (error: NwcException) {
             mutableState.value = if (fromScanner) {
-                mutableState.value.copy(scanError = nwcNotAWalletConnectionText(), busy = false)
+                mutableState.value.copy(scanError = WalletError.Scan, busy = false)
             } else {
-                mutableState.value.copy(error = nwcErrorText(error), busy = false)
+                mutableState.value.copy(error = WalletError.Connection(error), busy = false)
             }
             return false
         }
@@ -154,7 +168,7 @@ class WalletModel(
             secrets.write(connection.uri)
             mutableState.value = WalletState(summary = summary, busy = false)
         } catch (_: Exception) {
-            mutableState.value = mutableState.value.copy(error = nwcStorageFailureText(), busy = false)
+            mutableState.value = mutableState.value.copy(error = WalletError.Storage, busy = false)
         }
         return true
     }
@@ -167,7 +181,7 @@ class WalletModel(
                 secrets.delete()
                 WalletState(busy = false)
             } catch (_: Exception) {
-                mutableState.value.copy(error = nwcStorageFailureText(), busy = false)
+                mutableState.value.copy(error = WalletError.Storage, busy = false)
             }
         }
     }

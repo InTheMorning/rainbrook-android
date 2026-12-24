@@ -46,7 +46,10 @@ class WalletModelTest {
         model.connect(invalid).join()
         assertEquals(canonical, store.read().uri)
         assertEquals(before, model.state.value.summary)
-        assertEquals(nwcErrorText(error), model.state.value.error)
+        val code = model.state.value.error as WalletError.Connection
+        assertEquals(error::class, code.error::class)
+        assertEquals(nwcErrorText(error, "en"), code.text("en"))
+        assertTrue(code.text("fr").isNotEmpty())
         val secret = invalid.substringAfter("secret=").substringBefore('&')
         assertFalse(model.state.value.toString().lowercase().contains(secret.lowercase()))
         assertFalse(model.state.value.toString().contains(invalid))
@@ -77,7 +80,8 @@ class WalletModelTest {
         val uri = store.read().uri
         val invalid = uriCase("https scheme")
         assertFalse(model.connectScanned(invalid) { fail("Invalid text must not close the scanner.") }.await())
-        assertEquals(before.copy(scanError = nwcNotAWalletConnectionText()), model.state.value)
+        assertEquals(before.copy(scanError = WalletError.Scan), model.state.value)
+        assertEquals(nwcNotAWalletConnectionText("en"), model.state.value.scanError?.text("en"))
         assertEquals(uri, store.read().uri)
         assertFalse(model.state.value.toString().contains(invalid))
         model.clearScanError()
@@ -121,7 +125,8 @@ class WalletModelTest {
         val model = WalletModel(store, this, StandardTestDispatcher(testScheduler))
         model.load().join()
         assertNull(model.state.value.summary)
-        assertEquals(nwcStorageFailureText(), model.state.value.error)
+        assertEquals(WalletError.Storage, model.state.value.error)
+        assertEquals(nwcStorageFailureText("en"), model.state.value.error?.text("en"))
         assertEquals(R.string.wallet_not_connected, model.state.value.rowValue)
     }
 
@@ -154,18 +159,18 @@ class WalletModelTest {
         model.connect(validUri()).join()
         model.test().join()
         val success = driver.result as NwcTestResult.Success
-        assertEquals(nwcConnectedText(success.alias, success.methods.size.toUInt()), model.state.value.testText)
-        val warning = nwcKeysendWarning(success.methods)
+        assertEquals(nwcConnectedText(success.alias, success.methods.size.toUInt(), "en"), model.state.value.testResult?.text("en"))
+        val warning = nwcKeysendWarning(success.methods, "en")
         assertNotNull(warning)
-        assertEquals(warning, model.state.value.keysendWarning)
+        assertEquals(warning, model.state.value.testedMethods?.let { nwcKeysendWarning(it, "en") })
         driver.result = NwcTestResult.Failure(NwcTestFailure.Timeout)
         model.test().join()
-        assertEquals(nwcTestFailureText(NwcTestFailure.Timeout), model.state.value.testText)
-        assertEquals(warning, model.state.value.keysendWarning)
+        assertEquals(nwcTestFailureText(NwcTestFailure.Timeout, "en"), model.state.value.testResult?.text("en"))
+        assertEquals(warning, model.state.value.testedMethods?.let { nwcKeysendWarning(it, "en") })
         assertFalse(model.state.value.testing)
         driver.result = NwcTestResult.Success(null, listOf("get_info", "pay_keysend"), NwcCipher.NIP44_V2)
         model.test().join()
-        assertNull(model.state.value.keysendWarning)
+        assertNull(model.state.value.testedMethods?.let { nwcKeysendWarning(it, "en") })
     }
 
     @Test fun testDoesNotStartWithoutAWalletOrDuringAnotherTestAndDisconnectCancels() = runTest {
@@ -184,8 +189,8 @@ class WalletModelTest {
         running.join()
         assertTrue(driver.cancelled)
         assertFalse(model.state.value.testing)
-        assertNull(model.state.value.testText)
-        assertNull(model.state.value.keysendWarning)
+        assertNull(model.state.value.testResult?.text("en"))
+        assertNull(model.state.value.testedMethods?.let { nwcKeysendWarning(it, "en") })
     }
 
     @Test fun loadConnectScanAndDisconnectClearBothTexts() = runTest {
@@ -195,16 +200,16 @@ class WalletModelTest {
         model.connect(validUri()).join()
         repeat(4) { operation ->
             model.test().join()
-            assertNotNull(model.state.value.testText)
-            assertNotNull(model.state.value.keysendWarning)
+            assertNotNull(model.state.value.testResult?.text("en"))
+            assertNotNull(model.state.value.testedMethods?.let { nwcKeysendWarning(it, "en") })
             when (operation) {
                 0 -> model.load().join()
                 1 -> model.connect(validUri()).join()
                 2 -> model.connectScanned(validUri()).await()
                 3 -> model.disconnect().join()
             }
-            assertNull(model.state.value.testText)
-            assertNull(model.state.value.keysendWarning)
+            assertNull(model.state.value.testResult?.text("en"))
+            assertNull(model.state.value.testedMethods?.let { nwcKeysendWarning(it, "en") })
         }
     }
 
@@ -218,7 +223,7 @@ class WalletModelTest {
         model.connect(validUri()).join()
         running.join()
         assertTrue(driver.cancelled)
-        assertNull(model.state.value.testText)
+        assertNull(model.state.value.testResult?.text("en"))
         assertFalse(model.state.value.testing)
     }
 
@@ -231,7 +236,7 @@ class WalletModelTest {
     @Test fun writeFailureShowsOnlyTheStorageText() = runTest {
         val model = WalletModel(FailedSecrets(), this, StandardTestDispatcher(testScheduler))
         model.connect(validUri()).join()
-        assertEquals(WalletState(error = nwcStorageFailureText(), busy = false), model.state.value)
+        assertEquals(WalletState(error = WalletError.Storage, busy = false), model.state.value)
     }
 
     @Test fun deleteFailureKeepsTheSummaryAndShowsTheStorageText() = runTest {
@@ -245,13 +250,14 @@ class WalletModelTest {
         val summary = model.state.value.summary
         model.disconnect().join()
         assertEquals(summary, model.state.value.summary)
-        assertEquals(nwcStorageFailureText(), model.state.value.error)
+        assertEquals(WalletError.Storage, model.state.value.error)
+        assertEquals(nwcStorageFailureText("en"), model.state.value.error?.text("en"))
     }
 
     @Test fun unexpectedReadFailureDoesNotStopTheModel() = runTest {
         val model = WalletModel(FailedSecrets(), this, StandardTestDispatcher(testScheduler))
         model.load().join()
-        assertEquals(WalletState(error = nwcStorageFailureText(), busy = false), model.state.value)
+        assertEquals(WalletState(error = WalletError.Storage, busy = false), model.state.value)
     }
 
     @Test fun walletStackIsSaved() {

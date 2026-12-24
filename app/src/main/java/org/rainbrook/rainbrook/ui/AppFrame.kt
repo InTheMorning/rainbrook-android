@@ -187,7 +187,7 @@ fun AppFrame(
     val indexModels: IndexModels = viewModel(factory = viewModelFactory { initializer { IndexModels() } })
     val indexOwner = indexModels.forIndex(index)
     val searchModel: SearchModel = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        SearchModel.create(savedFilter.text, index, libraryContent::search, libraryContent::fieldNames)
+        SearchModel.create(savedFilter.text, index, app.labelLanguage.tag, libraryContent::search, libraryContent::fieldNames)
     } })
     LaunchedEffect(app, index, searchModel) {
         searchModel.options.collect { options ->
@@ -218,7 +218,7 @@ fun AppFrame(
     }
     val playQueue: (PageQueue) -> Unit = { libraryContent.action(); onPlayQueue(it) }
     val pageModels: PageModels = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        PageModels.create(searchModel.options, savedFilter.text, index)
+        PageModels.create(searchModel.options, savedFilter.text, index, app.labelLanguage.tag)
     } })
     val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
         val items = PlaybackCenter.newItems(tracks)
@@ -398,8 +398,9 @@ fun AppFrame(
                         val liveView by liveModel.views.collectAsState()
                         val playingStation = mediaId?.takeIf { stationSource && !it.startsWith("live:") }
                             ?.let { id -> stationView.rows.find { it.id == id } }
-                        val infoMenu = remember(playInfo, playingStation, track?.title, station) {
-                            playInfo.menu(track?.title ?: station, playingStation?.let(::infoMenuStation))
+                        val language = stringResource(R.string.language_tag)
+                        val infoMenu = remember(playInfo, playingStation, track?.title, station, language) {
+                            playInfo.menu(track?.title ?: station, playingStation?.let(::infoMenuStation), language)
                         }
                         val uriHandler = LocalUriHandler.current
                         val clipboard = LocalClipboard.current

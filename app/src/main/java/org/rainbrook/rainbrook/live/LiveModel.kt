@@ -24,8 +24,9 @@ class LiveModel(
     private val events: CoroutineDispatcher,
     io: CoroutineDispatcher,
     private val lifecycle: Lifecycle,
+    language: StateFlow<String>,
 ) {
-    private val runner = ListRunner(binding, http, clock, scope, events, io)
+    private val runner = ListRunner(binding, http, clock, scope, events, io, language)
     val views = runner.views
     private var opened = false
     private var feeds: List<String> = emptyList()
@@ -102,7 +103,7 @@ class LiveModel(
         return job
     }
 
-    fun add(row: LiveTabRow, stations: StationsModel, onError: (String) -> Unit = {}, after: () -> Unit = {}) {
+    fun add(row: LiveTabRow, stations: StationsModel, onError: (StationError) -> Unit = {}, after: () -> Unit = {}) {
         stations.send(StationEvent.AddFeed(UUID.randomUUID().toString(), row.feedGuid, row.group,
             row.id, row.title, row.imageUrl), onError) { after() }
     }
@@ -149,13 +150,14 @@ class LiveModel(
         fun initialize(context: Context) {
             if (::shared.isInitialized) return
             val unixSeconds = { System.currentTimeMillis() / 1000 }
-            val node = (context.applicationContext as RainbrookApplication).node
+            val app = context.applicationContext as RainbrookApplication
+            val node = app.node
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             var index = node.index
             shared = LiveModel(LiveTabBinding(LiveTabList(index), unixSeconds),
                 LiveSegmentStore.create(context), listHttp(HttpUrlConnectionTransport()), SystemClock::elapsedRealtime,
                 unixSeconds, scope,
-                Dispatchers.Main.immediate, Dispatchers.IO, ProcessLifecycleOwner.get().lifecycle)
+                Dispatchers.Main.immediate, Dispatchers.IO, ProcessLifecycleOwner.get().lifecycle, app.labelLanguage.tag)
             scope.launch {
                 node.services.map { it.index }.distinctUntilChanged().collect {
                     if (index != it) {

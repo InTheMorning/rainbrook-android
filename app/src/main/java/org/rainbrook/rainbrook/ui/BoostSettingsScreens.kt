@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -208,4 +207,4 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
 }
 
 @Composable
-private fun boostSatsText(sats: Long): String = boostSatsText(LocalResources.current, sats)
+private fun boostSatsText(sats: Long): String = boostSatsText(sats, stringResource(R.string.language_tag))

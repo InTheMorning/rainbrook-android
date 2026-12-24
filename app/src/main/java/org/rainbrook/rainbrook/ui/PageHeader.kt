@@ -201,7 +201,7 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
 internal fun ReleaseFollowMenuItem(follow: Follow, library: LibraryContent, close: () -> Unit) {
     val selected by remember(library, follow) { library.isFollowed(follow) }.collectAsState(false)
     DropdownMenuItem(
-        text = { Text(pageFollowWord(selected)) },
+        text = { Text(pageFollowWord(selected, stringResource(R.string.language_tag))) },
         trailingIcon = if (selected) { { Icon(painterResource(R.drawable.check_default), null) } } else null,
         onClick = {
             close()
@@ -240,9 +240,10 @@ internal fun PageHeaderContent(
             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center, color = SuiteColors.value("text", dark))
         credit?.let { text ->
+            val stateLabel = creditStateLabel(creditState, stringResource(R.string.language_tag))
             Text(buildAnnotatedString {
                 append(text)
-                creditStateLabel(creditState)?.let { label ->
+                stateLabel?.let { label ->
                     withStyle(SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant)) { append(" · $label") }
                 }
             }, Modifier.padding(horizontal = 16.dp).then(if (onCredit != null)

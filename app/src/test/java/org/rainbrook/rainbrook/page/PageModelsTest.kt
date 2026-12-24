@@ -36,7 +36,7 @@ class PageModelsTest {
             val guid = if (body == null) url.substringAfter("/feeds/").substringBefore("?")
                 else org.json.JSONObject(body).getJSONArray("tracks").getJSONObject(0).getString("feed_guid")
             HttpResult(200, response.toString().replace("\"feed_guid\":\"f\"", "\"feed_guid\":\"$guid\"").toByteArray())
-        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val store = ViewModelStore()
         store.put("pages", holder)
         try {
@@ -72,7 +72,7 @@ class PageModelsTest {
             val step = if (url.contains("/tracks/")) 2 else 1
             HttpResult(200, steps.getJSONObject(step).getJSONObject("event").getJSONObject("body").toString().toByteArray())
         }, MutableStateFlow(nodeOptions(200u, "{}".toByteArray())), MutableStateFlow(""), { false },
-            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val store = ViewModelStore()
         store.put("pages", holder)
         try {
@@ -104,7 +104,7 @@ class PageModelsTest {
         val urls = mutableListOf<String>()
         val holder = PageModels({ url, _, _ -> urls.add(url); HttpResult(500, byteArrayOf()) },
             MutableStateFlow<NodeOptions?>(nodeOptions(200u, "{\"capabilities\":[\"track_batch\"]}".toByteArray())),
-            MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val store = ViewModelStore()
         store.put("pages", holder)
         try {
@@ -151,7 +151,7 @@ class PageModelsTest {
         val filter = MutableStateFlow("")
         val urls = mutableListOf<String>()
         val holder = PageModels({ url, _, _ -> urls.add(url); HttpResult(500, byteArrayOf()) },
-            options, filter, { true }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            options, filter, { true }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val store = ViewModelStore()
         store.put("pages", holder)
         try {
@@ -204,7 +204,7 @@ class PageModelsTest {
         val options = MutableStateFlow<NodeOptions?>(null)
         val requests = mutableListOf<String>()
         val holder = PageModels({ url, _, _ -> requests.add(url); HttpResult(404, byteArrayOf()) },
-            options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle)
+            options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
         val store = ViewModelStore().apply { put("pages", holder) }
         try {
             val cancelled = backgroundScope.launch { holder.readRelease("cancelled", MediumGroup.MUSIC) { it.state is ListState.Failed } }

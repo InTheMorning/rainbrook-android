@@ -26,10 +26,11 @@ class ArtistNamePageModel(
     io: CoroutineDispatcher,
     initiallyPaused: Boolean = false,
     index: String = defaultNode(),
+    language: StateFlow<String>,
 ) : OpenPage {
     private val open = RecentFeedsEvent.Open(RecentFeedsQuery(key, "music", null))
     private val runner = ListRunner(RecentFeedsBinding(RecentFeedsList(index)),
-        http, clock, scope, events, io)
+        http, clock, scope, events, io, language)
     val views = runner.views
     private val supportedState = MutableStateFlow<Boolean?>(null)
     val supported = supportedState.asStateFlow()

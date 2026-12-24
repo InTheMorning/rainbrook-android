@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.search
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
@@ -15,7 +16,7 @@ class ArtistBrowseModelTest {
         val model = ArtistBrowseModel("https://node.example", { url, _, _ ->
             urls.add(url)
             HttpResult(200, """{"data":[],"pagination":{"has_more":false}}""".toByteArray())
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         try {
             model.open()
             runCurrent()

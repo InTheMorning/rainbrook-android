@@ -48,10 +48,10 @@ internal fun MediaMetadata.displayArtist(): String? {
 }
 
 internal fun liveDisplayMetadata(
-    lines: TrackLines, artworkUrl: String?, coverSource: CoverSource, extras: Bundle,
+    lines: TrackLines, artworkUrl: String?, coverSource: CoverSource, extras: Bundle, language: String,
 ): MediaMetadata = MediaMetadata.Builder()
     .setTitle(lines.title)
-    .setArtist(trackLinesNowPlayingArtist(lines))
+    .setArtist(trackLinesNowPlayingArtist(lines, language))
     .setArtworkUri(artworkUrl?.toUri())
     .setExtras(Bundle(extras).apply {
         putAll(coverExtras(coverSource))
@@ -67,13 +67,14 @@ internal fun streamDisplayMetadata(
     station: StationIdentity?,
     event: RelayEvent?,
     extras: Bundle,
+    language: String,
 ): MediaMetadata {
     val lines = when {
         liveItem == null -> trackLinesWithStation(track, station, valueEnded, fallbackTitle)
         track != null && !valueEnded -> track
         else -> {
             val liveLines = TrackLines(liveItem.title, liveItem.feedTitle, null, null, null)
-            return liveDisplayMetadata(liveLines, liveItem.imageUrl, keyCoverSource(liveItem.feedGuid), extras)
+            return liveDisplayMetadata(liveLines, liveItem.imageUrl, keyCoverSource(liveItem.feedGuid), extras, language)
         }
     }
     val artwork = lines.artwork ?: station?.takeIf { liveItem == null }?.let(::stationIdentityArtwork)
@@ -84,9 +85,9 @@ internal fun streamDisplayMetadata(
     }
     // Rainbrook ADR 0028 rule 5. The cover of a live item takes the place of the station image, as on the iPhone.
     if (liveItem != null && artworkUrl == null) {
-        return liveDisplayMetadata(lines, liveItem.imageUrl, keyCoverSource(liveItem.feedGuid), extras)
+        return liveDisplayMetadata(lines, liveItem.imageUrl, keyCoverSource(liveItem.feedGuid), extras, language)
     }
-    return liveDisplayMetadata(lines, artworkUrl, CoverSource.Relay, extras)
+    return liveDisplayMetadata(lines, artworkUrl, CoverSource.Relay, extras, language)
 }
 
 /**

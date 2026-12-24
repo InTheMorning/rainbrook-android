@@ -18,9 +18,9 @@ internal class MemoryStationValues : StationValues {
 class StationStoreTest {
     @Test fun newInstallGetsEmptyListAndWritesNothing() {
         val values = MemoryStationValues()
-        StationStore(values).load("https://node.example").use { list ->
-            assertTrue(list.view().rows.isEmpty())
-            assertNull(list.view().selected)
+        StationStore(values).load("https://node.example", "en").use { list ->
+            assertTrue(list.view("en").rows.isEmpty())
+            assertNull(list.view("en").selected)
         }
         assertEquals(0, values.writes)
     }
@@ -29,8 +29,8 @@ class StationStoreTest {
         val values = MemoryStationValues()
         values.values[StationStore.STATIONS] = "invalid"
         var reported = false
-        StationStore(values) { reported = true }.load("https://node.example").use {
-            assertTrue(it.view().rows.isEmpty())
+        StationStore(values) { reported = true }.load("https://node.example", "en").use {
+            assertTrue(it.view("en").rows.isEmpty())
             assertTrue(reported)
             assertEquals("invalid", values.values[StationStore.STATIONS])
             assertEquals(0, values.writes)

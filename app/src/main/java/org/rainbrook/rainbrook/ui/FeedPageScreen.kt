@@ -64,7 +64,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
         val downloads = library.pageDownloads(tracks.map { track ->
             track?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
         }, complete)
-        state.actions(downloads)
+        state.actions(downloads, stringResource(R.string.language_tag))
     }
     val menu = PageMenu.shown(actions?.menu.orEmpty())
     val releaseFollow = if (!podcast && feedGuid != null && header?.kind == PageKind.RELEASE)
@@ -112,10 +112,10 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 onAutoBoost = if (target != null && header?.kind == PageKind.RELEASE) {
                     { boosts.openOverride(target, header.title) }
                 } else null,
-                autoBoostLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice),
+                autoBoostLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice, stringResource(R.string.language_tag)),
                 onSelect = { selection.value = selection.value.start() },
                 follow = releaseFollow, library = library,
-                reverse = pageReverseItem(kind, state.rows.size.toUInt(), reversed), onReverse = { reversed = !reversed })
+                reverse = pageReverseItem(kind, state.rows.size.toUInt(), reversed, stringResource(R.string.language_tag)), onReverse = { reversed = !reversed })
         },
         header = { titlePlaced ->
             if (header != null) PageHeaderContent(titlePlaced,
@@ -124,7 +124,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 credit = header.subtitle?.text,
                 creditState = header.subtitle?.state,
                 onCredit = header.subtitle?.link?.let { link -> { link.open(onOpen, onSearch) } },
-                metadata = header.metadataLine?.let { PageDates.metadataText(it, locale) },
+                metadata = header.metadataLine?.let { PageDates.metadataText(it, locale, stringResource(R.string.language_tag)) },
                 play = actions?.play ?: PagePlay.NOT_AVAILABLE,
                 onPlay = { state.queueFromStart()?.let(onPlay) },
                 onShuffle = { state.shuffledQueue(Random.nextLong())?.let(onPlay) },

@@ -211,7 +211,7 @@ private fun event(v: JSONObject, root: File): LibraryEvent = when (v.getString("
     "follow" -> LibraryEvent.Follow(follow(v.getJSONObject("follow")))
     "unfollow" -> LibraryEvent.Unfollow(kind(v.getString("kind")), v.getString("key"))
     "sort" -> LibraryEvent.Sort(libraryList(v.getString("list")), sort(v.getString("sort")))
-    "saved_filter" -> LibraryEvent.SavedFilter(v.getString("text"))
+    "public_playlists_filter" -> LibraryEvent.PublicPlaylistsFilter(v.getBoolean("on"))
     "search" -> LibraryEvent.Search(v.getString("text"))
     "search_message" -> LibraryEvent.SearchMessage(v.getBoolean("shown"))
     "closed" -> LibraryEvent.Closed
@@ -264,7 +264,7 @@ private fun obj(v: LibraryListsView): JSONObject = JSONObject().apply {
     put("public_rows", JSONArray(v.publicRows.map(::obj)))
     put("tracks", JSONArray(v.tracks.map(::obj))); put("artists", JSONArray(v.artists.map(::obj)))
     put("sections", JSONArray(v.sections.map { rows -> JSONArray(rows.map { JSONObject().put("letter", it.letter).put("ids", JSONArray(it.ids)) }) }))
-    put("missing", JSONArray(v.missing)); put("search", JSONArray(v.search.map(::obj))); put("search_missing", JSONArray(v.searchMissing))
+    put("search", JSONArray(v.search.map(::obj)))
     put("needs_facts", v.needsFacts); put("missing_feed_guids", JSONArray(v.missingFeedGuids))
 }
 class LibraryCasesTest {
@@ -280,7 +280,7 @@ class LibraryCasesTest {
             LibraryModel.withBaseUrl("https://node.example").use { model ->
                 for ((index, step) in c.getJSONArray("steps").objects().withIndex()) {
                     val effects = JSONArray(model.update(event(step.getJSONObject("event"), requireNotNull(file.parentFile))).map(::obj))
-                    val v = model.view()
+                    val v = model.view("en")
                     val actual = JSONObject().put("releases", JSONArray(v.releases.map(::obj)))
                         .put("singleTracks", JSONArray(v.singleTracks.map(::obj))).put("follows", JSONArray(v.follows.map(::obj)))
                         .put("allTracks", JSONArray(v.allTracks.map(::obj)))
@@ -294,7 +294,7 @@ class LibraryCasesTest {
                     if (step.getJSONObject("view").has("has_artist_facts")) {
                         actual.put("has_artist_facts", v.hasArtistFacts).put("artist_facts_read_at", v.artistFactsReadAt ?: JSONObject.NULL)
                             .put("artist_facts_state", state(v.artistFactsState)).put("has_public_data", v.hasPublicData)
-                            .put("curator_filter", filterState(v.curatorFilter)).put("public_filter", filterState(v.publicFilter))
+                            .put("public_filter", filterState(v.publicFilter))
                     }
                     val expected = step.getJSONObject("view")
                     expected.optJSONObject("lists")?.let { lists ->
@@ -328,7 +328,7 @@ class LibraryCasesTest {
         LibraryModel.withBaseUrl("https://node.example").use { model ->
             PlaylistsModel().use { playlists ->
                 case.getJSONArray("steps").objects().forEach { model.update(event(it.getJSONObject("event"), root)) }
-                val view = model.view()
+                val view = model.view("en")
                 val sections = playlistsSections(playlists.snapshot(), view, view.lists.sorts[LibrarySegment.Playlists.listIndex])
                 val notes = sections.publicRows.associate { it.follow.key to it.note }
                 assertEquals(mapOf("p2" to null, "p1" to "Real Curator"), notes)
@@ -382,7 +382,7 @@ private fun page(script: JSONObject): FeedPageView = FeedPage("https://node.exam
         val body = response.optJSONObject("body") ?: response
         effects = page.update(FeedPageEvent.Response(request.request, response.optInt("status", 200).toUShort(), null, body.toString().toByteArray(), 0u))
     }
-    val view = page.view()
+    val view = page.view("en")
     if (script.has("end_state")) {
         val actual = when (view.state) {
             is ListState.Loading -> "loading"
@@ -459,7 +459,7 @@ class LibraryCompatibilityTest {
         val json = JSONObject(String(bytes))
         LibraryModel().use { model ->
             model.update(LibraryEvent.Load(bytes, null))
-            val view = model.view()
+            val view = model.view("en")
             assertEquals(json.getJSONArray("releases").objects().map { it.getString("feedGuid") },
                 view.releases.map { it.feedGuid })
             assertEquals(json.getJSONArray("singleTracks").objects().map { it.getString("trackGuid") },

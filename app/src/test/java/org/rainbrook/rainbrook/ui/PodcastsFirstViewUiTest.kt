@@ -135,7 +135,7 @@ class PodcastsFirstViewUiTest {
     private fun library(lifecycle: Lifecycle) = LibraryContent(LibraryFiles(temporary.newFolder()),
         { _, _, _ -> throw IOException("No network in the test") }, { System.currentTimeMillis() }, { 1_800_000_000 },
         Dispatchers.Main, Dispatchers.Main, lifecycle, MutableStateFlow(""), MutableStateFlow(null),
-        privateHttp = { throw IOException("No network in the test") }).also { store.put("library", it) }
+        privateHttp = { throw IOException("No network in the test") }, language = MutableStateFlow("en")).also { store.put("library", it) }
 
     private fun liveBody(url: String) = javaClass.getResourceAsStream("/live/" + when {
         "view=upcoming" in url -> "upcoming"
@@ -149,12 +149,12 @@ class PodcastsFirstViewUiTest {
     private fun live(http: ListHttp, stationPlays: Boolean = false, prepare: (StationList) -> Unit = {}, check: () -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val stationStore = StationStore(MemoryStationValues())
-        val stations = StationsModel(stationStore.load("https://node.example").also(prepare), stationStore,
+        val stations = StationsModel(stationStore.load("https://node.example", "en").also(prepare), stationStore,
             { _, _, _ -> throw IOException("No network in the test") }, { System.currentTimeMillis() }, scope,
-            Dispatchers.Main, Dispatchers.IO)
+            Dispatchers.Main, Dispatchers.IO, language = MutableStateFlow("en"))
         val unixSeconds = { System.currentTimeMillis() / 1000 }
         val live = LiveModel(LiveTabBinding(LiveTabList("https://node.example"), unixSeconds), NoSegment, http,
-            { System.currentTimeMillis() }, unixSeconds, scope, Dispatchers.Main, Dispatchers.IO, lifecycle)
+            { System.currentTimeMillis() }, unixSeconds, scope, Dispatchers.Main, Dispatchers.IO, lifecycle, language = MutableStateFlow("en"))
         val library = library(lifecycle)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
@@ -235,7 +235,7 @@ class PodcastsFirstViewUiTest {
     private fun browse(podcasts: HttpResult, check: (opened: MutableList<Page>) -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val model = SearchModel({ url, _, _ -> if ("/podcast/v1/feeds/recent" in url) podcasts else HttpResult(200, empty) },
-            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle)
+            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle, language = MutableStateFlow("en"))
         store.put("search", model)
         val library = library(lifecycle)
         val opened = mutableListOf<Page>()

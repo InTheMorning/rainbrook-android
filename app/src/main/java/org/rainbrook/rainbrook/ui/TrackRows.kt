@@ -228,7 +228,7 @@ internal fun PlaylistTrackRow(
                 // A long second line wraps, and the duration stays in view (R-TRACKROW-3 item 1.2).
                 text.secondLine?.let { line ->
                     val spoken = listOfNotNull(text.artist?.takeIf { it.isNotBlank() },
-                        text.durationSeconds?.let { playTimeSpoken(it.toDouble()) }).joinToString(", ")
+                        text.durationSeconds?.let { playTimeSpoken(it.toDouble(), stringResource(R.string.language_tag)) }).joinToString(", ")
                     WordWrapText(line, style = MaterialTheme.typography.bodyMedium, color = secondaryColor, spoken = spoken)
                 }
             }
@@ -246,8 +246,9 @@ internal fun PlaylistTrackRow(
     }
 }
 
+@Composable
 internal fun privateRowMark(feedGuid: String): String? =
-    if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) uniffi.musicindex_ffi.privateFeedRowMark() else null
+    if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) uniffi.musicindex_ffi.privateFeedRowMark(stringResource(R.string.language_tag)) else null
 
 internal class TrackRowControls(val actions: TrackRowActions, val run: (TrackRowAction) -> Unit)
 
@@ -266,7 +267,7 @@ internal fun trackRowControls(
 ): TrackRowControls {
     val privateFeed = keyCoverSource(item.feedGuid) == CoverSource.PrivateFeed
     val actions = trackRowActions(TrackRowInput(place, requireNotNull(control.state), LocalSelecting.current,
-        playable, privateFeed))
+        playable, privateFeed), stringResource(R.string.language_tag))
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     return TrackRowControls(actions) { action ->
@@ -304,7 +305,7 @@ private fun Modifier.newTrackLabel(isNew: Boolean, text: TrackRowText, playing: 
         text.title,
         privateMark,
         text.artist?.takeIf { it.isNotBlank() },
-        text.durationSeconds?.let { playTimeSpoken(it.toDouble()) },
+        text.durationSeconds?.let { playTimeSpoken(it.toDouble(), stringResource(R.string.language_tag)) },
     ).joinToString(", ").withNewTrackLabel(true)
     return semantics { contentDescription = label }
 }

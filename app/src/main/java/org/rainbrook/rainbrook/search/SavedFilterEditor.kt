@@ -3,21 +3,26 @@ package org.rainbrook.rainbrook.search
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import uniffi.musicindex_ffi.SavedFilterCheck
 import uniffi.musicindex_ffi.savedFilterCheck
 
 /** The state of the saved filter page (ADR 0005 R-FILTER-2). */
 data class SavedFilterEditorState(
     val text: String,
-    val errors: List<String> = emptyList(),
-    val warnings: List<String> = emptyList(),
-)
+    val check: FilterCheckDisplay = FilterCheckDisplay.NONE,
+) {
+    fun feedback(language: String): SavedFilterCheck? = when (check) {
+        FilterCheckDisplay.NONE -> null
+        FilterCheckDisplay.ERRORS -> savedFilterCheck(text, language).copy(warnings = emptyList())
+        FilterCheckDisplay.ALL -> savedFilterCheck(text, language)
+    }
+}
+
+enum class FilterCheckDisplay { NONE, ERRORS, ALL }
 
 /** Edits the saved filter text. The page saves on Done and when it closes. */
 class SavedFilterEditor(private val store: SavedFilterStore) {
-    private val stateFlow = MutableStateFlow(store.text.value.let { text ->
-        val check = savedFilterCheck(text)
-        SavedFilterEditorState(text, errors = check.errors)
-    })
+    private val stateFlow = MutableStateFlow(SavedFilterEditorState(store.text.value, FilterCheckDisplay.ERRORS))
     val state: StateFlow<SavedFilterEditorState> = stateFlow.asStateFlow()
 
     /** Sets the field text and removes the shown errors and warnings (item 6). */
@@ -31,9 +36,9 @@ class SavedFilterEditor(private val store: SavedFilterStore) {
      */
     fun save(): Boolean {
         val text = stateFlow.value.text.trim()
-        val check = store.save(text)
-        stateFlow.value = SavedFilterEditorState(text, check.errors, check.warnings)
-        return check.errors.isEmpty()
+        val saved = store.save(text)
+        stateFlow.value = SavedFilterEditorState(text, FilterCheckDisplay.ALL)
+        return saved
     }
 }
 

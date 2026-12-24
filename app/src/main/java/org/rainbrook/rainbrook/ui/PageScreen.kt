@@ -54,7 +54,7 @@ fun PageScreen(page: Page, onBack: () -> Unit, library: LibraryContent) {
 private fun AddPrivateFeedScreen(library: LibraryContent, onBack: () -> Unit) {
     var url by rememberSaveable { mutableStateOf("") }
     var operation by remember { mutableStateOf<Job?>(null) }
-    var failure by remember { mutableStateOf<String?>(null) }
+    var failure by rememberSaveable { mutableStateOf<PrivateFeedFetchError?>(null) }
     val scope = rememberCoroutineScope()
     val back = { operation?.cancel(); onBack() }
     BackHandler(onBack = back)
@@ -73,10 +73,10 @@ private fun AddPrivateFeedScreen(library: LibraryContent, onBack: () -> Unit) {
             operation = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     val error = library.addPrivateFeed(url)
-                    if (error == null) onBack() else failure = privateFeedErrorText(error)
+                    if (error == null) onBack() else failure = error
                 } catch (error: CancellationException) { throw error
-                } catch (_: IOException) { failure = privateFeedErrorText(PrivateFeedFetchError.NETWORK)
-                } catch (_: LibraryBindingException) { failure = privateFeedErrorText(PrivateFeedFetchError.UNREADABLE)
+                } catch (_: IOException) { failure = PrivateFeedFetchError.NETWORK
+                } catch (_: LibraryBindingException) { failure = PrivateFeedFetchError.UNREADABLE
                 } finally { operation = null }
             }
             operation?.start()
@@ -86,9 +86,9 @@ private fun AddPrivateFeedScreen(library: LibraryContent, onBack: () -> Unit) {
             else Text(stringResource(R.string.live_add))
         }
     }
-    failure?.let { text ->
-        AlertDialog(onDismissRequest = { failure = null }, title = { Text(privateFeedAlertTitle()) },
-            text = { Text(text) }, confirmButton = {
+    failure?.let { error ->
+        AlertDialog(onDismissRequest = { failure = null }, title = { Text(privateFeedAlertTitle(stringResource(R.string.language_tag))) },
+            text = { Text(privateFeedErrorText(error, stringResource(R.string.language_tag))) }, confirmButton = {
                 TextButton(onClick = { failure = null }) { Text(stringResource(android.R.string.ok)) }
             })
     }
@@ -100,6 +100,7 @@ internal fun privateReleaseTracks(view: LibraryView, feedGuid: String): List<Lib
 @Composable
 fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onBack: () -> Unit,
     onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
+    val language = stringResource(R.string.language_tag)
     val view by library.views.collectAsState()
     val rowModel = LocalLibraryRows.current
     val newTracks = view.lists.new.trackGuids()
@@ -115,7 +116,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = tracks.isNotEmpty())
     val trackCount = tracks.size.toUInt()
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads)
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads, language = language)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = (release?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl)?.let { Cover(it, CoverSource.PrivateFeed) }
@@ -136,15 +137,15 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
                 onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
                 onSelect = { selection.value = selection.value.start() },
-                reverse = pageReverseItem(PageKind.RELEASE, tracks.size.toUInt(), reversed), onReverse = { reversed = !reversed })
+                reverse = pageReverseItem(PageKind.RELEASE, tracks.size.toUInt(), reversed, language), onReverse = { reversed = !reversed })
         },
         header = { titlePlaced ->
             PageHeaderContent(titlePlaced,
                 artwork = { PageHeaderArtwork(cover, placeholder) },
                 title = title,
                 credit = release?.artist?.takeIf { it.isNotBlank() },
-                metadata = releaseMetadataLine(release?.typeWord?.takeIf { it.isNotBlank() }, release?.releaseDate)
-                    ?.let { PageDates.metadataText(it, locale) },
+                metadata = releaseMetadataLine(release?.typeWord?.takeIf { it.isNotBlank() }?.let { storedTypeWordText(it, language) }, release?.releaseDate)
+                    ?.let { PageDates.metadataText(it, locale, language) },
                 play = actions.play,
                 onPlay = { play(0) },
                 onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.PrivateFeed, title)) },
@@ -178,13 +179,14 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         }
         // musicindex ADR 0142 R-PAGEHEADER-4: the date, the count and the total time under the last row.
         if (tracks.isNotEmpty()) pageFooter(release?.releaseDate?.let { PageDates.date(it, locale) },
-            pageTotalText(tracks.map { it.durationSeconds }))
+            pageTotalText(tracks.map { it.durationSeconds }, language = language))
     }
 }
 
 @Composable
 fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: BoostSettingsModel, onBack: () -> Unit,
     onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
+    val language = stringResource(R.string.language_tag)
     val view by library.views.collectAsState()
     val show = view.lists.podcasts.shows.find { it.feedGuid == page.feedGuid }
     val episodes by remember(library, page.feedGuid) { library.showEpisodes(page.feedGuid) }.collectAsState(null)
@@ -203,14 +205,14 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = episodes != null)
     val trackCount = tracks.size.toUInt()
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads)
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads, language = language)
     val menu = PageMenu.shown(actions.menu)
     val cover = show?.artworkUrl?.let { Cover(it, CoverSource.Index) }
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val target = BoostOverrideTarget.Release(page.feedGuid)
     val boostState by boosts.state.collectAsState()
     val choice = boostState.overrides.firstOrNull { it.target == target }?.choice
-    val overrideLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice)
+    val overrideLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice, language)
     val selection = rememberPageSelection(page.feedGuid)
     val selectable = tracks.map { it.trackGuid }.toSet()
     val selected = tracks.filter { it.trackGuid in selection.value.selected }
@@ -263,7 +265,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                 }
             }
         }
-        if (tracks.isNotEmpty()) pageFooter(null, pageTotalText(tracks.map { it.durationSeconds }))
+        if (tracks.isNotEmpty()) pageFooter(null, pageTotalText(tracks.map { it.durationSeconds }, language = language))
     }
 }
 
@@ -311,7 +313,7 @@ fun PublisherPageScreen(
     } else null
     val actions = if (downloads != null) {
         pageActions(PageKind.ARTIST, listed.isNotEmpty(), !header?.fundingLinks.isNullOrEmpty(),
-            downloads.trackCount, downloads.states)
+            downloads.trackCount, downloads.states, language = stringResource(R.string.language_tag))
     } else header?.actions
     val menu = PageMenu.shown(actions?.menu.orEmpty())
     val title = header?.title ?: follow.name
@@ -341,7 +343,7 @@ fun PublisherPageScreen(
                     else PageHeaderArtwork(cover, color)
                 },
                 title = header.title,
-                metadata = header.metadataLine?.let { PageDates.metadataText(it, locale) },
+                metadata = header.metadataLine?.let { PageDates.metadataText(it, locale, stringResource(R.string.language_tag)) },
                 play = if (reading) PagePlay.NOT_AVAILABLE else header.actions.play,
                 onPlay = { withItems { onPlay(PageQueue(it, 0, CoverSource.Index, header.title)) } },
                 onShuffle = { withItems { onPlay(PageQueue(it.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, header.title)) } },

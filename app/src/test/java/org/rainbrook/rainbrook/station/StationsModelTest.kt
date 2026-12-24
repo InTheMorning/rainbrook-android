@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.station
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -25,8 +26,8 @@ class StationsModelTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val values = MemoryStationValues()
         val store = StationStore(values)
-        val model = StationsModel(store.load("https://node.example"), store,
-            { _, _, _ -> HttpResult(200, feed) }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        val model = StationsModel(store.load("https://node.example", "en"), store,
+            { _, _, _ -> HttpResult(200, feed) }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         model.send(StationEvent.AddTyped("first", "First", "https://first.example/live", "", ""))
         model.send(StationEvent.AddFeed("feed", "f", MediumGroup.PODCAST, "live", "Feed", null))
         model.send(StationEvent.AddTyped("last", "Last", "https://last.example/live", "", ""))
@@ -42,7 +43,7 @@ class StationsModelTest {
         model.send(StationEvent.Restore(deletion!!))
         runCurrent()
         assertEquals(before, model.views.value)
-        store.load("https://node.example").use { assertEquals(before, it.view()) }
+        store.load("https://node.example", "en").use { assertEquals(before, it.view("en")) }
         model.close()
         runCurrent()
     }
@@ -51,9 +52,9 @@ class StationsModelTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = StationStore(MemoryStationValues())
         val urls = mutableListOf<String>()
-        val model = StationsModel(store.load("https://node.example"), store,
+        val model = StationsModel(store.load("https://node.example", "en"), store,
             { url, _, _ -> urls.add(url); HttpResult(200, feed) },
-            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         model.send(StationEvent.AddTyped("typed", "Typed", "https://typed.example/live", "", ""))
         model.send(StationEvent.AddFeed("feed", "f", MediumGroup.PODCAST, "live", "Feed", null))
         var superseded = false
@@ -80,14 +81,14 @@ class StationsModelTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = StationStore(MemoryStationValues())
         var requests = 0
-        val model = StationsModel(store.load("https://node.example"), store, { _, _, _ ->
+        val model = StationsModel(store.load("https://node.example", "en"), store, { _, _, _ ->
             requests++
             when (requests) {
                 1 -> HttpResult(429, byteArrayOf(), "1")
                 2 -> HttpResult(200, feed)
                 else -> throw IOException("test failure")
             }
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
         var played: StationPlay? = null
         model.play("feed", { played = it })
@@ -107,10 +108,10 @@ class StationsModelTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = StationStore(MemoryStationValues())
         var requests = 0
-        val model = StationsModel(store.load("https://node.example"), store, { _, _, _ ->
+        val model = StationsModel(store.load("https://node.example", "en"), store, { _, _, _ ->
             requests++
             HttpResult(429, byteArrayOf(), "1")
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
         model.open()
         runCurrent()
@@ -134,12 +135,12 @@ class StationsModelTest {
         val started = CountDownLatch(1)
         val aborted = CountDownLatch(1)
         Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { io ->
-            val model = StationsModel(store.load("https://node.example"), store, { _, _, abort ->
+            val model = StationsModel(store.load("https://node.example", "en"), store, { _, _, abort ->
                 abort.register { aborted.countDown() }
                 started.countDown()
                 aborted.await(5, TimeUnit.SECONDS)
                 throw IOException("Request stopped")
-            }, { testScheduler.currentTime }, backgroundScope, events, io)
+            }, { testScheduler.currentTime }, backgroundScope, events, io, language = MutableStateFlow("en"))
             try {
                 model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
                 model.open()
@@ -159,10 +160,10 @@ class StationsModelTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = StationStore(MemoryStationValues())
         var requests = 0
-        val model = StationsModel(store.load("https://node.example"), store, { _, _, _ ->
+        val model = StationsModel(store.load("https://node.example", "en"), store, { _, _, _ ->
             requests++
             if (requests == 1) HttpResult(429, byteArrayOf(), "1") else HttpResult(200, feed)
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
         var played: StationPlay? = null
         model.play("feed", { played = it })
@@ -181,14 +182,16 @@ class StationsModelTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val values = MemoryStationValues()
         val store = StationStore(values)
-        val model = StationsModel(store.load("https://node.example"), store,
+        val model = StationsModel(store.load("https://node.example", "en"), store,
             { _, _, _ -> error("No HTTP request was expected") },
-            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         var error: StationError? = null
         val before = values.values.toMap()
-        model.send(StationEvent.AddTyped("bad", "Invalid", "", "", "")) { error = it.error }
+        model.send(StationEvent.AddTyped("bad", "Invalid", "", "", ""), onError = { error = it })
         runCurrent()
-        assertNotNull(error)
+        val code = requireNotNull(error)
+        assertTrue(code is StationError.Stream)
+        assertTrue(stationErrorText(code, "fr").isNotEmpty())
         assertEquals(before, values.values)
         assertEquals(0, values.writes)
         model.close()
@@ -198,10 +201,10 @@ class StationsModelTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = StationStore(MemoryStationValues())
         var requests = 0
-        val model = StationsModel(store.load("https://node.example"), store, { _, _, _ ->
+        val model = StationsModel(store.load("https://node.example", "en"), store, { _, _, _ ->
             requests++
             if (requests == 1) HttpResult(404, byteArrayOf()) else HttpResult(200, feed)
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
         model.open()
         runCurrent()

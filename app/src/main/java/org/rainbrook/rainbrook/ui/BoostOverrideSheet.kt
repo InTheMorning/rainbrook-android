@@ -21,16 +21,16 @@ import uniffi.musicindex_ffi.BoostOverrideChoice
 import uniffi.musicindex_ffi.CountUnit
 import uniffi.musicindex_ffi.boostCountText
 
-internal fun boostOverrideMenuLabel(resources: Resources, choice: BoostOverrideChoice?): String = when (choice) {
+internal fun boostOverrideMenuLabel(resources: Resources, choice: BoostOverrideChoice?, language: String): String = when (choice) {
     null -> resources.getString(R.string.auto_boost)
     BoostOverrideChoice.Never -> resources.getString(R.string.boost_override_menu_off)
     is BoostOverrideChoice.Amount -> resources.getString(R.string.boost_override_menu,
-        boostSatsText(resources, choice.sats))
+        boostSatsText(choice.sats, language))
 }
 
 /** The count text of the binding, for example "5,000 sats" (lib `boostCountText`). */
-internal fun boostSatsText(resources: Resources, sats: Long): String =
-    boostCountText(sats, CountUnit.SAT, resources.getString(R.string.language_tag))
+internal fun boostSatsText(sats: Long, language: String): String =
+    boostCountText(sats, CountUnit.SAT, language)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

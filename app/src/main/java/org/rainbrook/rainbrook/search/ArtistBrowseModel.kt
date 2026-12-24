@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import uniffi.musicindex_ffi.*
@@ -15,6 +16,7 @@ class ArtistBrowseModel(
     private val scope: CoroutineScope,
     private val events: CoroutineDispatcher,
     private val io: CoroutineDispatcher,
+    private val language: StateFlow<String>,
     initiallyPaused: Boolean = false,
     private val createList: (String, NodeOptions) -> ArtistBrowseList = { url, options ->
         ArtistBrowseList(url, options.artistNewest)
@@ -34,7 +36,7 @@ class ArtistBrowseModel(
     fun configure(options: NodeOptions) {
         if (runner != null) return
         val current = ListRunner(ArtistBrowseBinding(createList(base, options)),
-            http, clock, scope, events, io)
+            http, clock, scope, events, io, language)
         runner = current
         if (paused) current.pause()
         current.send(ArtistBrowseEvent.Filter(filter))

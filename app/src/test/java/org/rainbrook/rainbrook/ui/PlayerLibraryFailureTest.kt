@@ -51,10 +51,10 @@ class PlayerLibraryFailureTest {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
         val pages = PageModels({ _, _, _ -> HttpResult(404, byteArrayOf()) }, options, MutableStateFlow(""), { false },
-            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle)
+            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle, language = MutableStateFlow("en"))
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> throw IOException("No network in the test") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
-            MutableStateFlow(""), options)
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
         val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue action") }
         store.put("pages", pages); store.put("library", library); store.put("row", row)
         row.add(item)

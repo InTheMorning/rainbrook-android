@@ -33,7 +33,7 @@ class LibraryContentTest {
         val filter = MutableStateFlow("")
         val model = LibraryContent(files, { _, _, _ -> error("No request was expected") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
-            owner.lifecycle, filter, options)
+            owner.lifecycle, filter, options, language = MutableStateFlow("en"))
         store.put("library", model)
         try {
             runCurrent()
@@ -92,7 +92,7 @@ class LibraryContentTest {
         val store = ViewModelStore()
         val model = LibraryContent(LibraryFiles(temporary.root), { _, _, _ -> HttpResult(200, "{}".toByteArray()) },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
-            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null))
+            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null), language = MutableStateFlow("en"))
         store.put("library", model)
         try {
             val follow = Follow(FollowKind.CURATOR, "café", "Curator")
@@ -132,7 +132,7 @@ class LibraryContentTest {
             urls.add(url)
             HttpResult(200, """{"data":[],"pagination":{"has_more":false}}""".toByteArray())
         }, { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
-            owner.lifecycle, MutableStateFlow(""), initialIndex = initial, catalog = catalog)
+            owner.lifecycle, MutableStateFlow(""), initialIndex = initial, catalog = catalog, language = MutableStateFlow("en"))
         store.put("library", model)
         try {
             runCurrent()
@@ -173,7 +173,7 @@ class LibraryContentTest {
             HttpResult(200, "{\"data\":[],\"pagination\":{\"has_more\":false}}".toByteArray())
         }, { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
             owner.lifecycle, MutableStateFlow(""), MutableStateFlow(nodeOptions(200u,
-                """{"capabilities":["playlist_links"],"include_params":{"feed_list":["link_facts"]}}""".toByteArray())))
+                """{"capabilities":["playlist_links"],"include_params":{"feed_list":["link_facts"]}}""".toByteArray())), language = MutableStateFlow("en"))
         store.put("library", model)
         try {
             model.shown(LibrarySegment.Playlists)
@@ -206,7 +206,7 @@ class LibraryContentTest {
         val restored = mutableListOf<StationDeletion>()
         val model = LibraryContent(LibraryFiles(temporary.root), { _, _, _ -> HttpResult(200, "{}".toByteArray()) },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
-            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null), restoreStation = { restored.add(it) })
+            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null), restoreStation = { restored.add(it) }, language = MutableStateFlow("en"))
         store.put("library", model)
         try {
             StationList("https://node.example").use { stations ->
@@ -237,7 +237,7 @@ class LibraryContentTest {
         val files = LibraryFiles(temporary.root)
         val tracks = LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
-            seed.view().releases.first().tracks.take(2)
+            seed.view("en").releases.first().tracks.take(2)
         }
         assertEquals(2, tracks.size)
         val owner = Owner()
@@ -245,7 +245,7 @@ class LibraryContentTest {
         val store = ViewModelStore()
         val model = LibraryContent(files, { _, _, _ -> error("No request was expected") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
-            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null))
+            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null), language = MutableStateFlow("en"))
         store.put("library", model)
         try {
             runCurrent()

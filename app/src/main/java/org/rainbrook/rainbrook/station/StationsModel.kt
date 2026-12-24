@@ -2,12 +2,14 @@ package org.rainbrook.rainbrook.station
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.compose.runtime.saveable.listSaver
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.RainbrookApplication
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
@@ -23,11 +25,12 @@ class StationsModel(
     scope: CoroutineScope,
     events: CoroutineDispatcher,
     io: CoroutineDispatcher,
+    private val language: StateFlow<String>,
 ) {
     private var completion: ((StationResult) -> Unit)? = null
     private var pendingPlay: Pair<String, (StationPlay) -> Unit>? = null
     private var shown = false
-    private fun binding() = StationListBinding(list, store, clock) { event, result ->
+    private fun binding() = StationListBinding(list, store, clock, language) { event, result ->
         result.play?.let { play ->
             pendingPlay?.takeIf { it.first == play.id }?.let { pending ->
                 pendingPlay = null
@@ -38,7 +41,7 @@ class StationsModel(
         val pending = pendingPlay
         if (pending != null && (event is StationEvent.Response || event is StationEvent.NetworkFailed ||
                 event is StationEvent.Delete)) {
-            val row = list.view().rows.find { it.id == pending.first }
+            val row = list.view(language.value).rows.find { it.id == pending.first }
             if (row == null || row.state == StationState.OffAir || row.state is StationState.Failed) {
                 pendingPlay = null
                 closeWhenHidden()
@@ -46,14 +49,14 @@ class StationsModel(
         }
         completion?.invoke(result)
     }
-    private val runner = ListRunner(binding(), http, clock, scope, events, io)
+    private val runner = ListRunner(binding(), http, clock, scope, events, io, language)
     val views = runner.views
     val selected: StationRow? get() = views.value.rows.find { it.id == views.value.selected }
 
-    fun send(event: StationEvent, onError: (String) -> Unit = {}, after: (StationResult) -> Unit = {}) {
+    fun send(event: StationEvent, onError: (StationError) -> Unit = {}, after: (StationResult) -> Unit = {}) {
         runner.send({
             completion = { result ->
-                result.error?.let { onError(stationErrorText(it)) }
+                result.error?.let(onError)
                 after(result)
             }
             listOf(event)
@@ -85,8 +88,8 @@ class StationsModel(
     fun close() = runner.close { pendingPlay = null; completion = null }
 
     private suspend fun changeIndex(index: String) = runner.replace(http) {
-        store.save(list)
-        list = store.load(index)
+        store.save(list, language.value)
+        list = store.load(index, language.value)
         binding() to buildList {
             if (shown) add(StationEvent.Open(clock().toULong()))
             pendingPlay?.let { add(StationEvent.Play(it.first, clock().toULong())) }
@@ -99,12 +102,14 @@ class StationsModel(
         fun initialize(context: Context) {
             if (::shared.isInitialized) return
             val store = StationStore.create(context)
-            val node = (context.applicationContext as RainbrookApplication).node
+            val app = context.applicationContext as RainbrookApplication
+            val node = app.node
+            val language = app.labelLanguage.tag
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             var index = node.index
-            shared = StationsModel(store.load(index), store,
+            shared = StationsModel(store.load(index, language.value), store,
                 listHttp(HttpUrlConnectionTransport()), SystemClock::elapsedRealtime,
-                scope, Dispatchers.Main.immediate, Dispatchers.IO)
+                scope, Dispatchers.Main.immediate, Dispatchers.IO, language)
             scope.launch {
                 node.services.map { it.index }.distinctUntilChanged().collect {
                     if (index != it) {
@@ -116,3 +121,27 @@ class StationsModel(
         }
     }
 }
+
+
+internal val StationErrorSaver = listSaver<StationError?, String>(
+    save = { error ->
+        when (error) {
+            is StationError.Stream -> listOf("stream", error.error.name)
+            is StationError.AlternateStream -> listOf("alternate", error.error.name)
+            StationError.SameStreams -> listOf("same")
+            StationError.TrackInfo -> listOf("track_info")
+            StationError.ListFull -> listOf("full")
+            null -> emptyList()
+        }
+    },
+    restore = { saved ->
+        when (saved.firstOrNull()) {
+            "stream" -> StationError.Stream(AddressError.valueOf(saved[1]))
+            "alternate" -> StationError.AlternateStream(AddressError.valueOf(saved[1]))
+            "same" -> StationError.SameStreams
+            "track_info" -> StationError.TrackInfo
+            "full" -> StationError.ListFull
+            else -> null
+        }
+    },
+)

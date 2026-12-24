@@ -18,7 +18,7 @@ class LimitsDriverTest {
             post = { task, delay -> tasks[task] = now + delay / 1000.0 },
             remove = { tasks.remove(it) },
             release = { calls.add("release") },
-            fail = { calls.add(it) },
+            fail = { calls.add(it.name) },
             pathSatisfied = { path },
             onChimeAllowed = { chimeCalls.add(now to it) },
         )
@@ -97,7 +97,7 @@ class LimitsDriverTest {
         val clock = Clock()
         val expected = PlaybackLimits().use { model ->
             model.update(LimitsEvent.DropStart(0.0))
-            model.update(LimitsEvent.Time(300.0)).filterIsInstance<LimitsAction.StopAtDropLimit>().single().message
+            model.update(LimitsEvent.Time(300.0)).single { it == LimitsAction.STOP_AT_DROP_LIMIT }.name
         }
         clock.driver.use { driver ->
             driver.dropStart()
@@ -127,7 +127,7 @@ class LimitsDriverTest {
         val expected = PlaybackLimits().use { model ->
             model.update(LimitsEvent.DropStart(0.0))
             (1..60).flatMap { model.update(LimitsEvent.Second(it.toDouble(), true)) }
-                .filterIsInstance<LimitsAction.FailAtStallBudget>().single().message
+                .single { it == LimitsAction.FAIL_AT_STALL_BUDGET }.name
         }
         clock.driver.use { driver ->
             driver.dropStart()

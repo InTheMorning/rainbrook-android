@@ -36,8 +36,8 @@ data class PlayInfo(
     val feed: PlayFeed?,
     val supportLinks: List<RelaySupportLink>,
 ) {
-    fun menu(trackTitle: String, station: InfoMenuStation?): InfoMenuState =
-        infoMenuState(InfoMenuInput(song, trackTitle, feedGuid, feed, supportLinks, station))
+    fun menu(trackTitle: String, station: InfoMenuStation?, language: String): InfoMenuState =
+        infoMenuState(InfoMenuInput(song, trackTitle, feedGuid, feed, supportLinks, station), language)
 
     /** The Library item of the player Library state control: the same song as the menu (ADR 0048 item 51). */
     val libraryItem: LibraryItem.Track?

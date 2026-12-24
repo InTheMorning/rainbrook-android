@@ -73,11 +73,11 @@ class PlaybackService : MediaSessionService() {
         private val networkReturns = MutableStateFlow(0L)
         internal val artworkNetworkReturns = networkReturns.asStateFlow()
         const val TARGET_DURATION = "org.rainbrook.rainbrook.TARGET_DURATION"
-        const val LIMIT_RELEASED = "org.rainbrook.rainbrook.LIMIT_RELEASED"
-        const val LIMIT_MESSAGE = "org.rainbrook.rainbrook.LIMIT_MESSAGE"
+        const val LIMIT_ACTION = "org.rainbrook.rainbrook.LIMIT_ACTION"
         /** The load error of an item with no audio from each source (musicindex ADR 0150 R-SOURCEORDER-2). */
         const val LOAD_ERROR = "org.rainbrook.rainbrook.LOAD_ERROR"
-        const val LOAD_ERROR_NO_AUDIO = "no audio"
+        const val LOAD_ERROR_NO_AUDIO = "NO_AUDIO"
+        const val LOAD_ERROR_UNPLAYABLE_ITEM = "UNPLAYABLE_ITEM"
         private const val TAG = "Rainbrook"
         /** The HLS buffer of ADR 0020, the default of 30 seconds. The app has no HLS buffer setting. */
         private const val HLS_LIVE_OFFSET_MILLISECONDS = 30_000L
@@ -112,8 +112,7 @@ class PlaybackService : MediaSessionService() {
     private var limitStopPending = false
     private var limitPausePending = false
     private var limitsMediaId: String? = null
-    private var released = false
-    private var limitMessage: String? = null
+    private var limitAction: LimitsAction? = null
     private var dropping = false
         set(value) {
             if (field == value) return
@@ -395,8 +394,8 @@ class PlaybackService : MediaSessionService() {
             now = { SystemClock.elapsedRealtime() / 1000.0 },
             post = { task, delay -> handler.postDelayed(task, delay) },
             remove = { handler.removeCallbacks(it) },
-            release = { stopAtLimit(true, null) },
-            fail = { if (!recoverySource()) stopAtLimit(false, it) },
+            release = { stopAtLimit(LimitsAction.RELEASE_AT_PAUSE_LIMIT) },
+            fail = { if (!recoverySource()) stopAtLimit(it) },
             pathSatisfied = { networkPathSatisfied },
             onChimeAllowed = { chimeAllowed = it; updateChime() },
         )
@@ -432,7 +431,7 @@ class PlaybackService : MediaSessionService() {
             setQueueItem(item, (saved.resumeSeconds * 1000).toLong())
         }
         when (val shown = launchShownFor(PlaybackCenter.lastSource, stations, null, saved.current != null)) {
-            is LaunchShown.Station -> stations.find { it.id == shown.id }?.let { player.setMediaItem(launchStationItem(it)) }
+            is LaunchShown.Station -> stations.find { it.id == shown.id }?.let { player.setMediaItem(launchStationItem(it, language)) }
             LaunchShown.QueueItem -> showQueueItem()
             // The queue item shows while the activity waits for the first read of the Live tab.
             LaunchShown.WaitForLive -> { showQueueItem(); PlaybackCenter.waitsForLive = true }
@@ -493,7 +492,7 @@ class PlaybackService : MediaSessionService() {
                 engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
                     .setMaxAudioBitrate(stream.maximumBitrate ?: Int.MAX_VALUE).build()
                 engine.setMediaItem(playbackItem(stationMediaItem(
-                    StationPlay(current.id, current.candidates, current.liveValues, current.trackInfo), current.name), stream))
+                    StationPlay(current.id, current.candidates, current.liveValues, current.trackInfo), current.name, language), stream))
                 engine.prepare()
                 engine.play()
             }
@@ -503,7 +502,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun beforePlay() {
         driver.time()
-        seekAfterLimitRelease(engine, released)
+        seekAfterLimitRelease(engine, limitAction == LimitsAction.RELEASE_AT_PAUSE_LIMIT)
     }
 
     private fun updateChime() {
@@ -541,29 +540,29 @@ class PlaybackService : MediaSessionService() {
     private fun targetDuration(): Double =
         (engine.currentManifest as? HlsManifest)?.mediaPlaylist?.targetDurationUs?.div(1_000_000.0) ?: 0.0
 
+    private val language: String get() = (application as RainbrookApplication).labelLanguage.tag.value
+
     private fun publishTargetDuration() = publishSessionExtras()
 
     private fun publishSessionExtras() {
         session?.setSessionExtras(Bundle().apply {
             putDouble(TARGET_DURATION, targetDuration())
             putBoolean(WAITING_FOR_NETWORK, waitingForNetwork(dropping, networkPathSatisfied))
-            putBoolean(LIMIT_RELEASED, released)
-            limitMessage?.let { putString(LIMIT_MESSAGE, it) }
+            limitAction?.let { putString(LIMIT_ACTION, it.name) }
             val error = if (engine.currentMediaItem?.isUnplayableQueueItem() == true) {
-                getString(R.string.unplayable_queue_item)
+                LOAD_ERROR_UNPLAYABLE_ITEM
             } else loadError
             error?.let { putString(LOAD_ERROR, it) }
         })
     }
 
     private fun clearLimitsExtras() {
-        released = false
-        limitMessage = null
+        limitAction = null
         loadError = null
         publishSessionExtras()
     }
 
-    private fun stopAtLimit(release: Boolean, message: String?) {
+    private fun stopAtLimit(action: LimitsAction) {
         endSourceOrder()
         playedPhase = false
         dropping = false
@@ -577,8 +576,7 @@ class PlaybackService : MediaSessionService() {
         } finally {
             driverAction = false
         }
-        released = release
-        limitMessage = message
+        limitAction = action
         publishSessionExtras()
     }
 
@@ -691,7 +689,7 @@ class PlaybackService : MediaSessionService() {
     private fun playStation() {
         val selected = StationsModel.shared.selected ?: return
         StationsModel.shared.play(selected.id, { play ->
-            val item = stationMediaItem(play, StationsModel.shared.views.value.rows.find { it.id == play.id }?.name.orEmpty())
+            val item = stationMediaItem(play, StationsModel.shared.views.value.rows.find { it.id == play.id }?.name.orEmpty(), language)
             val url = item.localConfiguration?.uri?.toString() ?: return@play
             resolver.execute {
                 val stream = StreamResolver.resolve(url, MasterPlaylistReader.read(url),
@@ -1196,7 +1194,7 @@ class PlaybackService : MediaSessionService() {
         val identity = stationIdentity.identity.takeIf { sourceEvent == stationIdentity.event }
         val metadata = streamDisplayMetadata(
             fallbackTitle, item.liveDisplayRow(),
-            track, view?.valueEnded == true, identity, sourceEvent, extras,
+            track, view?.valueEnded == true, identity, sourceEvent, extras, language,
         )
         if (metadata == current && extras.getBoolean(EXTRA_SHOWN_TRACK) &&
             metadata.displayArtist() == current.displayArtist() && metadata.coverSource() == current.coverSource()) return

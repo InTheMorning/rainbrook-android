@@ -22,13 +22,13 @@ data class PageScreenState(
     /** The items of ⋯ that this app shows (musicindex ADR 0142 R-PAGEHEADER-1 item 3). */
     val menu: List<PageMenuItem> get() = PageMenu.shown(header?.actions?.menu.orEmpty())
 
-    fun actions(downloads: PageDownloads): PageActions? = header?.let {
+    fun actions(downloads: PageDownloads, language: String): PageActions? = header?.let {
         val hasItems = rows.any { row -> row.item != null }
         val count = rows.size.toUInt()
         val hasFunding = it.fundingLinks.isNotEmpty()
-        val actions = pageActions(it.kind, hasItems, hasFunding, count, downloads)
+        val actions = pageActions(it.kind, hasItems, hasFunding, count, downloads, language)
         if (canPlay == hasItems) actions else {
-            val playback = pageActions(it.kind, canPlay, hasFunding, count, downloads)
+            val playback = pageActions(it.kind, canPlay, hasFunding, count, downloads, language)
             actions.copy(play = playback.play, menu = actions.menu.filterNot { item ->
                 item == PageMenuItem.PLAY_NEXT || item == PageMenuItem.ADD_TO_QUEUE
             })

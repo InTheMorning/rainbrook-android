@@ -12,6 +12,8 @@ import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import uniffi.musicindex_ffi.LimitsAction
+import uniffi.musicindex_ffi.playbackStatusText
 import uniffi.musicindex_ffi.PlaybackState
 import uniffi.musicindex_ffi.TransportSource
 
@@ -38,12 +40,23 @@ class PlaybackStateTest {
         }
     }
 
-    @Test fun sessionExtrasGiveReleasedAndTheBindingFailure() {
-        val extras = Bundle().apply { putBoolean(PlaybackService.LIMIT_RELEASED, true) }
+    @Test fun theReleaseCodeRequiresAnIdlePlayer() {
+        val extras = Bundle().apply { putString(PlaybackService.LIMIT_ACTION, LimitsAction.RELEASE_AT_PAUSE_LIMIT.name) }
         assertEquals(PlaybackState.Released, playbackState(player(Player.STATE_IDLE, false), extras))
         assertEquals(PlaybackState.Paused, playbackState(player(Player.STATE_READY, false), extras))
-        extras.putString(PlaybackService.LIMIT_MESSAGE, "binding message")
-        assertEquals(PlaybackState.Failed("binding message"), playbackState(player(Player.STATE_IDLE, true), extras))
+    }
+
+    @Test fun sessionLimitCodesGiveTheirPlaybackStates() {
+        val idle = player(Player.STATE_IDLE, false)
+        val states = mapOf(
+            LimitsAction.RELEASE_AT_PAUSE_LIMIT to PlaybackState.Released,
+            LimitsAction.STOP_AT_DROP_LIMIT to PlaybackState.FailedAtDropLimit,
+            LimitsAction.FAIL_AT_STALL_BUDGET to PlaybackState.FailedAtStallBudget,
+        )
+        for ((action, state) in states) {
+            val extras = Bundle().apply { putString(PlaybackService.LIMIT_ACTION, action.name) }
+            assertEquals(state, playbackState(idle, extras))
+        }
     }
 
     @Test fun aPlayRequestConnectsOrPlays() {
@@ -54,10 +67,14 @@ class PlaybackStateTest {
     @Test fun aPlayerErrorAndALoadErrorGiveTheReadableTextAndNotTheCodeName() {
         val error = PlaybackException("No audio", null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
         val failed = playbackState(player(Player.STATE_IDLE, true, error)) as PlaybackState.Failed
-        assertEquals("Cannot play the stream", failed.message)
-        assertFalse(failed.message.contains(error.errorCodeName))
+        assertEquals("", failed.message)
+        val text = requireNotNull(playbackStatusText(failed, "en"))
+        assertEquals("Cannot play the stream", text)
+        assertFalse(text.contains(error.errorCodeName))
         val extras = Bundle().apply { putString(PlaybackService.LOAD_ERROR, PlaybackService.LOAD_ERROR_NO_AUDIO) }
-        assertEquals(PlaybackState.Failed("Cannot play the stream"), playbackState(player(Player.STATE_IDLE, true), extras))
+        val loadFailure = playbackState(player(Player.STATE_IDLE, true), extras)
+        assertEquals(failed, loadFailure)
+        assertEquals("Cannot play the stream", playbackStatusText(loadFailure, "en"))
     }
 
     @Test fun theMediaButtonsUseTheSlotsOfTheSource() {

@@ -92,7 +92,7 @@ class EntityArtworkUiTest {
                 }
             }
             HttpResult(200, body.toString().toByteArray())
-        }, MutableStateFlow(options()), { 0L }, scope, main, main)
+        }, MutableStateFlow(options()), { 0L }, scope, main, main, language = MutableStateFlow("en"))
         try {
             val library = library()
             show { PublisherPageScreen(Page.ArtistPublisher("pub", "Kiza G"), model, {}, {}, {}, library,
@@ -111,7 +111,7 @@ class EntityArtworkUiTest {
         val body = """{"meta":{"api_version":"v1","node_pubkey":"node"},"data":[$rows],
             "pagination":{"has_more":false}}""".toByteArray()
         val model = ArtistNamePageModel("name:ada", { _, _, _ -> HttpResult(200, body) },
-            MutableStateFlow(options()), MutableStateFlow(""), { true }, { 0L }, scope, main, main)
+            MutableStateFlow(options()), MutableStateFlow(""), { true }, { 0L }, scope, main, main, language = MutableStateFlow("en"))
         try {
             val library = library()
             show { ArtistNameScreen(Page.ArtistName("name:ada", "Ada"), model, {}, {}, library,
@@ -203,7 +203,7 @@ class EntityArtworkUiTest {
         val stored = File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes()
         LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(stored, null))
-            val release = seed.view().releases.first()
+            val release = seed.view("en").releases.first()
             val track = release.tracks.first()
             val entries = listOf("a", "b").map { id ->
                 PersonalPlaylistEntry(id, track.copy(feedGuid = id, trackGuid = id, artworkUrl = image(id)))
@@ -225,6 +225,6 @@ class EntityArtworkUiTest {
         }
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
         return LibraryContent(files, { _, _, _ -> failed }, { 0L }, { 1_800_000_000L }, main, main,
-            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null)).also { store.put("library", it) }
+            owner.lifecycle, MutableStateFlow(""), MutableStateFlow(null), language = MutableStateFlow("en")).also { store.put("library", it) }
     }
 }

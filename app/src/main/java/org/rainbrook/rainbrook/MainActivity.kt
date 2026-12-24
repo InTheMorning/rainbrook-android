@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook
 
+import androidx.compose.ui.res.stringResource
 import org.rainbrook.rainbrook.cover.*
 import org.rainbrook.rainbrook.player.*
 import org.rainbrook.rainbrook.station.StationsModel
@@ -13,9 +14,12 @@ import org.rainbrook.rainbrook.page.PageQueue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -33,7 +37,12 @@ class MainActivity : ComponentActivity() {
     private var state: PlaybackState by mutableStateOf(PlaybackState.Stopped)
     private var source by mutableStateOf(TransportSource.ICECAST_STATION)
     private var duration by mutableStateOf<Double?>(null)
-    private var screen by mutableStateOf(screenFor(null))
+    private var waitingForNetwork by mutableStateOf(false)
+    private var position by mutableStateOf<Double?>(null)
+    private var windowDuration by mutableStateOf<Double?>(null)
+    private var targetDuration by mutableStateOf(0.0)
+    private var loadErrorResource by mutableStateOf<Int?>(null)
+    private val language: String get() = (application as RainbrookApplication).labelLanguage.tag.value
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -79,6 +88,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) readPlayerIntent(intent)
         setContent {
             RainbrookTheme {
+                val tag = stringResource(R.string.language_tag)
+                val loadErrorText = loadErrorResource?.let { stringResource(it) }
+                // The position changes at each update. Only a changed screen view draws the frame again.
+                val screen by remember(tag, loadErrorText) {
+                    derivedStateOf(structuralEqualityPolicy()) { screenFor(tag, loadErrorText) }
+                }
                 AppFrame(
                     station = station,
                     state = screen,
@@ -95,7 +110,7 @@ class MainActivity : ComponentActivity() {
                     onPlayerRequestHandled = { playerRequest = false },
                     onStation = ::play,
                     onLiveRow = ::playLiveRow,
-                    onMainAction = ::onMainAction,
+                    onMainAction = { onMainAction(screen.control) },
                     onPlayQueue = ::playQueue,
                     liveItem = liveItem,
                     atLiveOffset = liveAtOffset,
@@ -126,7 +141,10 @@ class MainActivity : ComponentActivity() {
             if (future.isCancelled) return@addListener
             val connected = runCatching { future.get() }.getOrElse {
                 state = PlaybackState.Failed(it.message.orEmpty())
-                screen = screenFor(null)
+                loadErrorResource = null
+                windowDuration = null
+                position = null
+                waitingForNetwork = false
                 return@addListener
             }
             controller = connected
@@ -157,7 +175,7 @@ class MainActivity : ComponentActivity() {
             val rows = liveNowRows(org.rainbrook.rainbrook.live.LiveModel.shared.views.value)
             val shown = launchShownFor(PlaybackCenter.lastSource, StationsModel.shared.views.value.rows, rows, saved.current != null)
             if (shown == LaunchShown.WaitForLive) return
-            if (shown is LaunchShown.LiveItem) rows?.find { it.id == shown.id }?.let { player.setMediaItem(liveRowMediaItem(it)) }
+            if (shown is LaunchShown.LiveItem) rows?.find { it.id == shown.id }?.let { player.setMediaItem(liveRowMediaItem(it, language)) }
         }
         PlaybackCenter.waitsForLive = false
     }
@@ -174,28 +192,36 @@ class MainActivity : ComponentActivity() {
         source = transportSource(player)
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
             ?: PlaybackCenter.queue.value.current?.takeIf { transportSeekRange(source) == SeekRange.ITEM }?.durationSeconds
-        screen = screenFor(player, extras)
+        waitingForNetwork = extras?.getBoolean(PlaybackService.WAITING_FOR_NETWORK) == true
+        loadErrorResource = if (player.playerError == null && state is PlaybackState.Failed) {
+            playbackLoadErrorResource(extras?.getString(PlaybackService.LOAD_ERROR))
+        } else null
+        position = player.currentPosition.takeIf { it != C.TIME_UNSET }?.div(1000.0)
+        windowDuration = hlsWindowDuration(player)
+        targetDuration = extras?.getDouble(PlaybackService.TARGET_DURATION) ?: 0.0
+        liveAtOffset = liveItem != null && windowDuration?.let { hlsWindow(it, targetDuration) }
+            .use { atLiveOffset(isHlsItem(player), it, position) }
         val metadata = player.mediaMetadata
         track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_SHOWN_TRACK) == true) {
             metadata.shownTrack().let { if (stationSource) it.copy(artist = metadata.displayArtist()) else it }
         } else null
     }
 
-    private fun screenFor(player: Player?, extras: Bundle? = null): PlayerScreenView {
-        val window = player?.let { hlsWindow(it, extras?.getDouble(PlaybackService.TARGET_DURATION) ?: 0.0) }
-        return try {
-            val position = player?.currentPosition?.takeIf { it != C.TIME_UNSET }?.div(1000.0)
-            if (player != null) {
-                liveAtOffset = liveItem != null && atLiveOffset(isHlsItem(player), window, position)
-            }
-            playerScreen(PlayerScreenInput(state, true, extras?.getBoolean(PlaybackService.WAITING_FOR_NETWORK) == true,
-                source, window, position, duration))
-        } finally { window?.close() }
+    private fun screenFor(language: String, loadErrorText: String?): PlayerScreenView {
+        val shownState = (state as? PlaybackState.Failed)?.let { failure ->
+            PlaybackState.Failed(loadErrorText ?: failure.message.ifEmpty {
+                playbackStatusText(failure, language).orEmpty()
+            })
+        } ?: state
+        return windowDuration?.let { hlsWindow(it, targetDuration) }.use { window ->
+            playerScreen(PlayerScreenInput(shownState, true, waitingForNetwork,
+                source, window, position, duration), language)
+        }
     }
 
-    private fun onMainAction() {
+    private fun onMainAction(control: MainControl) {
         val player = controller ?: return
-        when (screen.control) {
+        when (control) {
             MainControl.STOP -> player.stop()
             MainControl.PAUSE -> player.pause()
             MainControl.PLAY -> {
@@ -260,7 +286,7 @@ class MainActivity : ComponentActivity() {
     private fun playLiveRow(row: LiveTabRow) {
         val player = controller ?: return
         station = row.title
-        player.setMediaItem(liveRowMediaItem(row))
+        player.setMediaItem(liveRowMediaItem(row, language))
         player.prepare()
         player.play()
     }
@@ -268,7 +294,7 @@ class MainActivity : ComponentActivity() {
     private fun play(play: StationPlay) {
         val player = controller ?: return
         station = StationsModel.shared.views.value.rows.find { it.id == play.id }?.name.orEmpty()
-        player.setMediaItem(stationMediaItem(play, station))
+        player.setMediaItem(stationMediaItem(play, station, language))
         player.prepare()
         player.play()
     }

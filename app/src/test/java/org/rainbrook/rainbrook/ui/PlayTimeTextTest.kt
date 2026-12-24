@@ -16,7 +16,7 @@ class PlayTimeTextTest {
     @Test fun spokenExamples() {
         mapOf(65.0 to "1 minute 5 seconds", 1.0 to "1 second", 0.0 to "0 seconds",
             3725.0 to "1 hour 2 minutes 5 seconds", 120.0 to "2 minutes", Double.NaN to "0 seconds").forEach { (seconds, expected) ->
-            assertEquals(expected, playTimeSpoken(seconds))
+            assertEquals(expected, playTimeSpoken(seconds, "en"))
         }
     }
 }

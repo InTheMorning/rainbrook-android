@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,10 +49,11 @@ fun ArtistNameScreen(
     val rowModel = LocalLibraryRows.current
     val complete = !view.hasMore && view.state == ListState.Idle
     val downloads = artistPageDownloads(library, view.rows.map { it.feedGuid }, complete)
-    val actions = pageActions(PageKind.ARTIST, canPlay, false, downloads.trackCount, downloads.states)
+    val actions = pageActions(PageKind.ARTIST, canPlay, false, downloads.trackCount, downloads.states, language = stringResource(R.string.language_tag))
     // The node gives no release count. The page knows the count only after the last page of the list.
     val count = view.rows.size.toLong().takeIf { complete }
-    val metadata = PageDates.metadataText(artistMetadataLine(count), labelLocale())
+    val language = stringResource(R.string.language_tag)
+    val metadata = PageDates.metadataText(artistMetadataLine(count, language), labelLocale(), language)
     val artwork = remember(view.rows) {
         EntityArtworkInput.namedArtist(view.rows.map { it.imageUrl }).resolve()
     }

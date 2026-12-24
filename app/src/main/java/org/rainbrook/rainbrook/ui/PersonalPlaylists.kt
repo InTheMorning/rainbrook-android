@@ -154,6 +154,7 @@ private fun LibraryTrack.playItem() = FeedPageItem(group, feedGuid, trackGuid, t
 @Composable
 fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent, onBack: () -> Unit,
     onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
+    val language = stringResource(R.string.language_tag)
     val view by library.playlists.collectAsState()
     val playlist = view.playlists.find { it.id == page.id }
     val list = rememberLazyListState()
@@ -173,7 +174,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = playlist != null)
     val trackCount = entries.size.toUInt()
-    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, trackCount, downloads)
+    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, trackCount, downloads, language = language)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     val artwork = remember(playlist) {
@@ -215,7 +216,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
             PageHeaderContent(titlePlaced,
                 artwork = { PageHeaderArtwork(artwork, placeholder) },
                 title = title,
-                metadata = PageDates.metadataText(playlistMetadataLine(null), labelLocale()),
+                metadata = PageDates.metadataText(playlistMetadataLine(null, language), labelLocale(), language),
                 play = actions.play,
                 onPlay = { play(0) },
                 onShuffle = { queue(items.inShuffleOrder(Random.nextLong()), 0)?.let(onPlay) })
@@ -233,7 +234,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                     else Modifier.animateItem()), shadowElevation = if (lifted) 8.dp else 0.dp) {
                     val isNew = track.trackGuid in newTracks
                     val mark = privateRowMark(track.feedGuid)
-                    val label = listOfNotNull(track.title, storedTrackCredit(track), mark).joinToString(", ").withNewTrackLabel(isNew)
+                    val label = listOfNotNull(track.title, storedTrackCredit(track, language), mark).joinToString(", ").withNewTrackLabel(isNew)
                     PageSelectionRow(selection, selectable, entry.id, label) {
                         val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
                         val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
@@ -248,7 +249,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                             removeFromPlace = { library.removePlaylistEntry(page.id, entry) })
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TrackRowSlide(controls.actions, controls.run, Modifier.weight(1f)) { modifier ->
-                                PlaylistTrackRow(TrackRowText.playlist(track.title, storedTrackCredit(track), track.durationSeconds),
+                                PlaylistTrackRow(TrackRowText.playlist(track.title, storedTrackCredit(track, language), track.durationSeconds),
                                     track.artworkUrl, keyCoverSource(track.feedGuid),
                                     EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
                                     playsNow(track.feedGuid, track.trackGuid), item, privateMark = mark, isNew = isNew,
@@ -280,7 +281,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 }
             }
             // musicindex ADR 0142 R-PAGEHEADER-4: the count and the total time under the last row.
-            pageFooter(null, pageTotalText(entries.map { it.track.durationSeconds }))
+            pageFooter(null, pageTotalText(entries.map { it.track.durationSeconds }, language = language))
         }
     }
 }

@@ -100,7 +100,7 @@ class LibraryTrackTileTest {
     private fun tile() = compose.onNodeWithTag("library-tile")
 
     private fun menuLabels() = trackRowActions(
-        TrackRowInput(TrackRowPlace.LIST, LibraryItemState.NotInLibrary, false, true, false),
+        TrackRowInput(TrackRowPlace.LIST, LibraryItemState.NotInLibrary, false, true, false), "en"
     ).menu.map { it.label }
 
     private val track = LibraryTrack(

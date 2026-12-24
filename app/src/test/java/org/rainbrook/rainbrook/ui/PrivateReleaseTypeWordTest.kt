@@ -21,13 +21,13 @@ import uniffi.musicindex_ffi.*
 class PrivateReleaseTypeWordTest {
     private fun release(): LibraryRelease = LibraryModel().use { library ->
         library.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes(), null))
-        library.view().releases.single()
+        library.view("en").releases.single()
     }
 
     @Test fun secondLineOfAPrivateReleaseHasNoTypeWord() {
         val release = release()
         assertTrue(release.typeWord.isNotEmpty())
-        assertFalse(privateReleaseRow(release).secondLine.contains(release.typeWord))
+        assertFalse(privateReleaseRow(release, "en").secondLine.contains(release.typeWord))
     }
 
     @Test fun privateReleaseRowAndTileShowTheTypeWordOnce() {

@@ -44,13 +44,20 @@ class ListRunner<E, V>(
     private val scope: CoroutineScope,
     private val events: CoroutineDispatcher,
     private val io: CoroutineDispatcher,
+    private val language: StateFlow<String>,
 ) {
-    private val state = MutableStateFlow(list.view())
+    private val state = MutableStateFlow(list.view(language.value))
     val views: StateFlow<V> = state.asStateFlow()
     private val closed = AtomicBoolean(false)
     private val jobs = mutableMapOf<Job, Abort?>()
     // Only the events dispatcher uses this value.
     private var need: RowNeed? = null
+
+    private val languageUpdates = scope.launch(events) {
+        language.collect {
+            if (!closed.get()) state.value = list.view(language.value)
+        }
+    }
 
     fun send(event: E) = sendFrom(null, event)
 
@@ -67,19 +74,19 @@ class ListRunner<E, V>(
     fun send(build: (V) -> List<E>, after: (V, V) -> Unit = { _, _ -> }) {
         scope.launch(events) {
             if (closed.get()) return@launch
-            val before = list.view()
+            val before = list.view(language.value)
             val batch = build(before)
             val effects = list.update(batch)
             if (batch.any(list::isClosed)) cancelJobs()
             effects.forEach(::perform)
             loadNeeded()
-            after(before, list.view())
+            after(before, list.view(language.value))
         }
     }
 
     suspend fun dispatch(build: (V) -> List<E>) = withContext(events) {
         if (closed.get()) return@withContext
-        list.update(build(list.view())).forEach(::perform)
+        list.update(build(list.view(language.value))).forEach(::perform)
         loadNeeded()
     }
 
@@ -112,7 +119,7 @@ class ListRunner<E, V>(
     // The views flow can skip a view, so the runner examines the need after each event and not in a collector.
     private fun loadNeeded() {
         need?.let(list::next)?.let { list.update(it).forEach(::perform) }
-        state.value = list.view()
+        state.value = list.view(language.value)
     }
 
     fun pause() = send({ listOf(list.paused()) })
@@ -167,6 +174,7 @@ class ListRunner<E, V>(
 
     fun close(after: () -> Unit = {}) {
         if (!closed.compareAndSet(false, true)) return
+        languageUpdates.cancel()
         // This scope must also close when the owner scope has been canceled.
         scope.launch(events + NonCancellable) {
             cancelJobs()
@@ -180,7 +188,7 @@ interface ListBinding<E, V> {
     fun next(need: RowNeed): E? = null
     fun update(batch: List<E>): List<ListEffect> = batch.flatMap(::update)
     fun update(event: E): List<ListEffect>
-    fun view(): V
+    fun view(language: String): V
     fun close()
     fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong): E
     fun networkFailed(request: ULong): E
@@ -196,7 +204,7 @@ class SearchListBinding(private val list: SearchList) : ListBinding<SearchListEv
         return need.end?.let { if (list.needsMore(scope, it.row, need.rows.toUInt())) SearchListEvent.LoadMore(scope) else null }
     }
     override fun update(event: SearchListEvent) = list.update(event)
-    override fun view() = list.view()
+    override fun view(language: String) = list.view(language)
     override fun close() = list.close()
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         SearchListEvent.Response(request, status, retryAfter, body, nowMs)
@@ -213,7 +221,7 @@ class RecentFeedsBinding(private val list: RecentFeedsList) : ListBinding<Recent
         return null
     }
     override fun update(event: RecentFeedsEvent) = list.update(event)
-    override fun view() = list.view()
+    override fun view(language: String) = list.view(language)
     override fun close() = list.close()
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         RecentFeedsEvent.Response(request, status, retryAfter, body, nowMs)
@@ -226,7 +234,7 @@ class RecentFeedsBinding(private val list: RecentFeedsList) : ListBinding<Recent
 
 class ArtistNamesBinding(private val list: ArtistNamesList) : ListBinding<ArtistNamesEvent, ArtistNamesView> {
     override fun update(event: ArtistNamesEvent) = list.update(event)
-    override fun view() = list.view()
+    override fun view(language: String) = list.view(language)
     override fun close() = list.close()
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         ArtistNamesEvent.Response(request, status, retryAfter, body, nowMs)
@@ -239,7 +247,7 @@ class ArtistNamesBinding(private val list: ArtistNamesList) : ListBinding<Artist
 
 class FeedPageBinding(private val page: FeedPage) : ListBinding<FeedPageEvent, FeedPageView> {
     override fun update(event: FeedPageEvent) = page.update(event)
-    override fun view() = page.view()
+    override fun view(language: String) = page.view(language)
     override fun close() = page.close()
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         FeedPageEvent.Response(request, status, retryAfter, body, nowMs)
@@ -273,7 +281,7 @@ class LibraryBinding(
         library?.let(files::saveLibrary)
         follows?.let(files::saveFollows)
     }
-    override fun view() = model.view()
+    override fun view(language: String) = model.view(language)
     override fun close() = model.close()
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         LibraryEvent.Response(request, status, retryAfter, body, nowMs)
@@ -297,7 +305,7 @@ class ArtistBrowseBinding(private val list: ArtistBrowseList) : ListBinding<Arti
         return null
     }
     override fun update(event: ArtistBrowseEvent) = list.update(event)
-    override fun view() = list.view()
+    override fun view(language: String) = list.view(language)
     override fun close() = list.close()
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         ArtistBrowseEvent.Response(request, status, retryAfter, body, nowMs)
@@ -314,7 +322,7 @@ class RecentTracksBinding(private val list: RecentTracksList) : ListBinding<Rece
         return null
     }
     override fun update(event: RecentTracksEvent) = list.update(event)
-    override fun view() = list.view()
+    override fun view(language: String) = list.view(language)
     override fun close() = list.close()
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         RecentTracksEvent.Response(request, status, retryAfter, body, nowMs)
@@ -329,6 +337,7 @@ class StationListBinding(
     private val list: StationList,
     private val store: org.rainbrook.rainbrook.station.StationStore,
     private val now: () -> Long,
+    private val language: StateFlow<String>,
     private val result: (StationEvent, StationResult) -> Unit,
 ) : ListBinding<StationEvent, StationListView> {
     override fun update(event: StationEvent): List<ListEffect> {
@@ -339,11 +348,11 @@ class StationListBinding(
             else -> event
         }
         val value = list.update(timed)
-        if (value.changed) store.save(list)
+        if (value.changed) store.save(list, language.value)
         result(timed, value)
         return value.effects
     }
-    override fun view() = list.view()
+    override fun view(language: String) = list.view(language)
     override fun close() = list.close()
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         StationEvent.Response(request, status, retryAfter, body, nowMs)
@@ -359,7 +368,7 @@ class LiveTabBinding(
     private val unixSeconds: () -> Long,
 ) : ListBinding<LiveTabEvent, LiveTabView> {
     override fun update(event: LiveTabEvent) = list.update(event)
-    override fun view() = list.view()
+    override fun view(language: String) = list.view(language)
     override fun close() { list.update(LiveTabEvent.Closed); list.close() }
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         LiveTabEvent.Response(request, status, retryAfter, body, nowMs)

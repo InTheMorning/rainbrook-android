@@ -29,7 +29,7 @@ import uniffi.musicindex_ffi.LibraryItemState
 
 /** The accessibility label of a state (musicindex ADR 0126 R-LIBRARY-3). */
 @Composable
-internal fun libraryStateLabel(state: LibraryItemState): String = uniffi.musicindex_ffi.libraryItemWord(state)
+internal fun libraryStateLabel(state: LibraryItemState): String = uniffi.musicindex_ffi.libraryItemWord(state, stringResource(R.string.language_tag))
 
 /** The name of the tap action of a state. The crate gives the action (`libraryItemTap`). */
 @Composable

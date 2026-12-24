@@ -25,13 +25,14 @@ class FeedPageModel(
     io: CoroutineDispatcher,
     initiallyPaused: Boolean = false,
     index: String = defaultNode(),
+    language: StateFlow<String>,
 ) : OpenPage {
     constructor(kind: FeedPageKind, feedGuid: String, http: ListHttp, options: StateFlow<NodeOptions?>, clock: () -> Long,
-        scope: CoroutineScope, events: CoroutineDispatcher, io: CoroutineDispatcher, initiallyPaused: Boolean = false) :
-        this(FeedPageEvent.Open(kind, feedGuid, null, MediumGroup.MUSIC), http, options, clock, scope, events, io, initiallyPaused)
+        scope: CoroutineScope, events: CoroutineDispatcher, io: CoroutineDispatcher, language: StateFlow<String>, initiallyPaused: Boolean = false) :
+        this(FeedPageEvent.Open(kind, feedGuid, null, MediumGroup.MUSIC), http, options, clock, scope, events, io, initiallyPaused, language = language)
 
     private val runner = ListRunner(FeedPageBinding(FeedPage(index)),
-        http, clock, scope, events, io)
+        http, clock, scope, events, io, language)
     val views = runner.views
     private val optionsWait: Job?
 
@@ -69,10 +70,11 @@ suspend fun readFeedTitle(
     events: CoroutineDispatcher,
     io: CoroutineDispatcher,
     index: String,
+    language: StateFlow<String>,
     timeoutMs: Long = 30_000,
 ): String? {
     val model = FeedPageModel(FeedPageEvent.Open(FeedPageKind.RELEASE, feedGuid, null, group), http, MutableStateFlow(null), clock, scope,
-        events, io, index = index)
+        events, io, index = index, language = language)
     return try {
         withTimeoutOrNull(timeoutMs) {
             model.views.first { it.state is ListState.Failed || it.header != null }.header?.title

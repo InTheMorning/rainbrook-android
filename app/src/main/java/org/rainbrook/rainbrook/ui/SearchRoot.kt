@@ -241,14 +241,14 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             Tray(scopes, selected, label = { scope ->
                 if (scope == null) stringResource(R.string.scope_all) else {
                     val part = view.scopes.first { it.scope == scope }
-                    val title = searchScopeTitle(scope)
+                    val title = searchScopeTitle(scope, stringResource(R.string.language_tag))
                     val count = part.rows.size
                     if (count == 0 && part.hasMore) title else "$title $count${if (part.hasMore) "+" else ""}"
                 }
             }, accessibilityLabel = { scope ->
                 if (scope == null) stringResource(R.string.scope_all) else {
                     val part = view.scopes.first { it.scope == scope }
-                    val title = searchScopeTitle(scope)
+                    val title = searchScopeTitle(scope, stringResource(R.string.language_tag))
                     val count = part.rows.size
                     if (count == 0 && part.hasMore) title
                     else if (part.hasMore) stringResource(R.string.scope_count_more, title, count)

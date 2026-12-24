@@ -54,7 +54,7 @@ class QueuePlayerTest {
     @Test fun beforePlayReleasesAnExpiredPauseBeforePrepareAndPlay() {
         val source = Source()
         var now = 0.0
-        LimitsDriver({ now }, { _, _ -> }, {}, { source.player.stop() }, { fail(it) }, { false }).use { driver ->
+        LimitsDriver({ now }, { _, _ -> }, {}, { source.player.stop() }, { fail(it.name) }, { false }).use { driver ->
             driver.pause()
             now = 400.0
             QueuePlayer(source.player, {}, {}, driver::time).play()
@@ -65,7 +65,7 @@ class QueuePlayerTest {
     @Test fun icecastPauseStopsAndPlayPreparesAgain() {
         val source = Source()
         source.item = stationMediaItem(
-            uniffi.musicindex_ffi.StationPlay("station", emptyList(), emptyList(), null), "Station")
+            uniffi.musicindex_ffi.StationPlay("station", emptyList(), emptyList(), null), "Station", "en")
         val player = QueuePlayer(source.player, {}, {})
         player.pause()
         player.play()
@@ -78,7 +78,7 @@ class QueuePlayerTest {
         val player = QueuePlayer(source.player, {}, {})
         player.pause()
         source.item = stationMediaItem(
-            uniffi.musicindex_ffi.StationPlay("station", emptyList(), emptyList(), null), "Station")
+            uniffi.musicindex_ffi.StationPlay("station", emptyList(), emptyList(), null), "Station", "en")
         source.live = true
         player.playWhenReady = false
         assertEquals(listOf("pause", "pause"), source.calls)

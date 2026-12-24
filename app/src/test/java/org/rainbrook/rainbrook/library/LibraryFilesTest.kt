@@ -34,8 +34,8 @@ class LibraryFilesTest {
                     else -> Unit
                 } }
             }
-            val guid = actual.view().releases.first().feedGuid
-            listOf(LibraryEvent.RemoveRelease(guid), LibraryEvent.RemoveTrack(actual.view().singleTracks.first().trackGuid))
+            val guid = actual.view("en").releases.first().feedGuid
+            listOf(LibraryEvent.RemoveRelease(guid), LibraryEvent.RemoveTrack(actual.view("en").singleTracks.first().trackGuid))
                 .forEach { event ->
                     val effects = expected.update(event)
                     binding.update(event)

@@ -14,10 +14,10 @@ class StationStore(
     private val values: StationValues,
     private val readFailed: (StationReadException) -> Unit = { Log.e("Rainbrook", "Cannot read stations", it) },
 ) {
-    fun load(baseUrl: String): StationList {
+    fun load(baseUrl: String, language: String): StationList {
         val text = values.read(STATIONS)
         if (text != null) return try {
-            StationList.read(baseUrl, text, values.read(SELECTED))
+            StationList.read(baseUrl, text, values.read(SELECTED), language)
         } catch (error: StationReadException) {
             readFailed(error)
             StationList(baseUrl)
@@ -25,7 +25,7 @@ class StationStore(
         return StationList(baseUrl)
     }
 
-    fun save(list: StationList) = values.write(list.toJson(), list.view().selected)
+    fun save(list: StationList, language: String) = values.write(list.toJson(), list.view(language).selected)
 
     companion object {
         const val STATIONS = "rainbrook.stations"
