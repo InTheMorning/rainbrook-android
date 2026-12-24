@@ -22,11 +22,9 @@ fun fieldPanelRows(
     libraryNames: Pair<SearchNameRequest, List<LibraryNameRow>>? = null,
     librarySource: String = "",
 ): List<FieldPanelRow> = buildList {
-    val emptyEdit = fields.edit?.let { it.start == it.end } == true
     fields.rows.forEach { row ->
         when (row) {
             is SearchFieldListRow.Field -> {
-                if (emptyEdit) return@forEach
                 val field = row.field
                 val detail = listOf(field.valuesText, field.example).filter { it.isNotEmpty() }.joinToString(" · ")
                 val spoken = listOf(field.token, field.valuesText, field.example, field.description)
