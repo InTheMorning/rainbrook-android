@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.boost.FakeLimit
 import org.rainbrook.rainbrook.boost.FakeOverrides
@@ -25,6 +26,7 @@ import org.rainbrook.rainbrook.boost.retryableHistoryEntry
 import org.rainbrook.rainbrook.wallet.QrScannerContent
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.*
@@ -128,6 +130,24 @@ class ManualBoostSemanticsTest {
             runBlocking { sending.join() }
             assertEquals(LiveRegionMode.Polite,
                 nodes().withText("Paid")?.config?.getOrNull(SemanticsProperties.LiveRegion))
+        }
+    }
+
+    @Test fun boostSheetShowsTheNoTrackResourceForAnOutcomeWithoutText() {
+        val target = ManualBoostTarget.Station(RelayTrackDisplay("Artist", "Song",
+            null, null, null, null, null, emptyList(), null))
+        val state = BoostSheetState(target, "100")
+        val settings = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
+        val preview = boostManualPreview(100, emptyList())
+        val text = RuntimeEnvironment.getApplication().getString(R.string.boost_no_track)
+        assertEquals("No boost. No V4V track plays.", text)
+        withContent({ BoostSheetContent(state, settings, {}, {}, {}, preview, null) }) { nodes ->
+            assertNull(nodes().withText(text))
+            runBlocking { state.send { _, _, _ -> ManualBoostOutcome(null, null) } }
+            assertEquals(LiveRegionMode.Polite,
+                nodes().withText(text)?.config?.getOrNull(SemanticsProperties.LiveRegion))
+            assertNotNull(nodes().withText("Close"))
+            assertFalse(state.canSend)
         }
     }
 

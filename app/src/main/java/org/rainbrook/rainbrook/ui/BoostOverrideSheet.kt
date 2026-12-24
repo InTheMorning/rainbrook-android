@@ -22,8 +22,7 @@ import uniffi.musicindex_ffi.boostCountText
 
 internal fun boostOverrideMenuLabel(resources: Resources, choice: BoostOverrideChoice?): String = when (choice) {
     null -> resources.getString(R.string.auto_boost)
-    BoostOverrideChoice.Never -> resources.getString(R.string.boost_override_menu,
-        resources.getString(R.string.boost_off))
+    BoostOverrideChoice.Never -> resources.getString(R.string.boost_override_menu_off)
     is BoostOverrideChoice.Amount -> resources.getString(R.string.boost_override_menu,
         boostSatsText(resources, choice.sats))
 }

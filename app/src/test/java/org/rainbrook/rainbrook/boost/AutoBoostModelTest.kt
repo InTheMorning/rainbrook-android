@@ -233,7 +233,7 @@ class AutoBoostModelTest {
         val sheet = org.rainbrook.rainbrook.ui.BoostSheetState(target, "100", payTarget = model.pinnedManualTarget(target))
         for (i in 1..9) model.payload(payload("block$i"))
         val skip = boostDecideManual(100, target, BoostPairing()) as BoostDecision.Skip
-        assertEquals(ManualBoostOutcome(boostSkipText(skip.reason) ?: "No boost. No V4V track plays.", null),
+        assertEquals(ManualBoostOutcome(boostSkipText(skip.reason), null),
             model.sendManualBoost(target, 100, ""))
         assertEquals(0, calls)
         sheet.send(model::sendManualBoost)
@@ -248,9 +248,7 @@ class AutoBoostModelTest {
         val history = FakeHistory()
         val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
             scope = CoroutineScope(Dispatchers.Unconfined), history = history, pay = { _, _ -> calls++; emptyList() })
-        val decision = boostDecideManual(100, null, BoostPairing()) as BoostDecision.Skip
-        assertEquals(ManualBoostOutcome(boostSkipText(decision.reason) ?: "No boost. No V4V track plays.", null),
-            model.sendManualBoost(null, 100, ""))
+        assertEquals(ManualBoostOutcome(null, null), model.sendManualBoost(null, 100, ""))
         model.payload(payload())
         model.selectedTrack(track(), false)
         assertEquals(ManualBoostOutcome(boostNoWalletText(), null), model.sendManualBoost(model.manualTarget.value, 100, ""))

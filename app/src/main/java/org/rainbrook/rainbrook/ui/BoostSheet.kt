@@ -29,13 +29,13 @@ class BoostSheetState(
         private set
     var sending by mutableStateOf(false)
         private set
-    private var outcome by mutableStateOf<ManualBoostOutcome?>(null)
-    val result: String? get() = outcome?.text
+    internal var outcome by mutableStateOf<ManualBoostOutcome?>(null)
+        private set
     val entryId: String? get() = outcome?.entryId
     val amount: Long? get() = boostParseAmount(amountText)
     val amountError: String? get() = if (amount == null) boostAmountRangeText() else null
-    val canSend: Boolean get() = amount != null && !sending && result == null
-    val closeLabel: Int get() = if (result == null) R.string.boost_override_cancel else R.string.close
+    val canSend: Boolean get() = amount != null && !sending && outcome == null
+    val closeLabel: Int get() = if (outcome == null) R.string.boost_override_cancel else R.string.close
 
     fun editMessage(text: String) { message = boostCutMessage(text) }
 
@@ -114,8 +114,10 @@ internal fun BoostSheetContent(
             is ManualBoostTarget.Station -> { Text(target.track.title.orEmpty()); Text(target.track.artist.orEmpty()) }
             is ManualBoostTarget.OnDemand -> { Text(target.title); Text(target.artist) }
         }
-        val result = state.result
-        if (result != null) Text(result, Modifier.politeLiveRegion()) else {
+        val outcome = state.outcome
+        if (outcome != null) {
+            Text(outcome.text ?: stringResource(R.string.boost_no_track), Modifier.politeLiveRegion())
+        } else {
             OutlinedTextField(state.amountText, { state.amountText = it }, enabled = !state.sending,
                 label = { Text(stringResource(R.string.amount)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = state.amountError != null)

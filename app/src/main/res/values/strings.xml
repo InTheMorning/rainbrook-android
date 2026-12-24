@@ -22,10 +22,9 @@
     <string name="node_checking">Checking…</string>
     <string name="node_reset">Reset to %1$s</string>
     <string name="node_saved">Saved.</string>
-    <string name="node_invalid_address">The address is not valid: %1$s.</string>
-    <string name="node_address_scheme">use the https or http scheme</string>
-    <string name="node_address_form">the base has an invalid form</string>
-    <string name="node_address_not_private">use a private IP address with http</string>
+    <string name="node_invalid_address_scheme">The address is not valid: use the https or http scheme.</string>
+    <string name="node_invalid_address_form">The address is not valid: the base has an invalid form.</string>
+    <string name="node_invalid_address_not_private">The address is not valid: use a private IP address with http.</string>
     <string name="node_invalid_list">The node gave a list that is not valid.</string>
     <string name="node_connection">Rainbrook cannot connect to the node.</string>
     <string name="node_index_status">The index answered with status %1$d.</string>
@@ -260,6 +259,7 @@
     <string name="boost_override_cancel">Cancel</string>
     <string name="boost_override_save_error">The override was not saved. Tap Save to try again.</string>
     <string name="boost_override_menu">Auto-boost: %1$s</string>
+    <string name="boost_override_menu_off">Auto-boost: Off</string>
     <string name="boost">Boost</string>
     <string name="last_boost">Last boost</string>
     <string name="amount">Amount</string>
@@ -295,6 +295,7 @@
     <string name="about_footer">Rainbrook is free software under the GNU AGPL 3.0.</string>
     <string name="boost_text_notice">The artists and podcasters that receive a boost also receive the boost message and your name.</string>
     <string name="boost_sheet_message_notice">The artists and podcasters that receive this boost also receive the message.</string>
+    <string name="boost_no_track">No boost. No V4V track plays.</string>
     <string name="support">Support</string>
     <string name="licenses_load_error">The licenses could not load. Return to About.</string>
 </resources>

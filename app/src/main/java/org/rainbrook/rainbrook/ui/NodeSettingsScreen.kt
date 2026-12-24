@@ -128,15 +128,11 @@ private fun NodeFooter(text: Int) {
 @Composable
 private fun nodeResultText(result: NodeResult): String = when (result) {
     NodeResult.Saved -> stringResource(R.string.node_saved)
-    is NodeResult.Cause.InvalidAddress -> {
-        // UniFFI can give an empty message for an address error.
-        val reason = result.error.message?.takeIf { it.isNotBlank() }?.removeSuffix(".") ?: stringResource(when (result.error) {
-            is NodeAddressException.Scheme -> R.string.node_address_scheme
-            is NodeAddressException.Form -> R.string.node_address_form
-            is NodeAddressException.NotPrivate -> R.string.node_address_not_private
-        })
-        stringResource(R.string.node_invalid_address, reason)
-    }
+    is NodeResult.Cause.InvalidAddress -> stringResource(when (result.error) {
+        is NodeAddressException.Scheme -> R.string.node_invalid_address_scheme
+        is NodeAddressException.Form -> R.string.node_invalid_address_form
+        is NodeAddressException.NotPrivate -> R.string.node_invalid_address_not_private
+    })
     NodeResult.Cause.InvalidList -> stringResource(R.string.node_invalid_list)
     NodeResult.Cause.Connection -> stringResource(R.string.node_connection)
     is NodeResult.Cause.IndexStatus -> stringResource(R.string.node_index_status, result.status)

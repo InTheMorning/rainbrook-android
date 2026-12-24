@@ -12,7 +12,7 @@ import org.rainbrook.rainbrook.player.firstSource
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.*
 
-data class ManualBoostOutcome(val text: String, val entryId: String?)
+data class ManualBoostOutcome(val text: String?, val entryId: String?)
 
 /**
  * The inputs of the player info menu that the play gives (Rainbrook ADR 0048 items 49 to 51). The lib selects the
@@ -181,7 +181,7 @@ class AutoBoostModel(
     suspend fun sendManualBoost(target: ManualBoostTarget?, amountSats: Long, message: String): ManualBoostOutcome {
         val decision = boostDecideManual(amountSats, target, pairing)
         if (decision is BoostDecision.Skip) {
-            return ManualBoostOutcome(boostSkipText(decision.reason) ?: "No boost. No V4V track plays.", null)
+            return ManualBoostOutcome(boostSkipText(decision.reason), null)
         }
         decision as BoostDecision.Pay
         val sender = BoostSender(message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())

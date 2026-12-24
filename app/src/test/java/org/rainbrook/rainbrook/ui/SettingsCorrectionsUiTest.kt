@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -49,9 +50,16 @@ class SettingsCorrectionsUiTest {
         val model = NodeSettingsModel(NodeCenter(store, HttpUrlConnectionTransport(), Dispatchers.Main) { 0 })
         models.put("node", model)
         compose.setContent { MaterialTheme { NodeSettingsScreen(model) {} } }
-        compose.onNodeWithTag("nodeAddress").performTextReplacement("ftp://node.example")
-        compose.onNodeWithTag("nodeSave").performClick()
-        compose.onNodeWithTag("nodeResult").assertExists()
+        val cases = mapOf(
+            "ftp://node.example" to "The address is not valid: use the https or http scheme.",
+            "https://node.example?query" to "The address is not valid: the base has an invalid form.",
+            "http://node.example" to "The address is not valid: use a private IP address with http.",
+        )
+        for ((address, text) in cases) {
+            compose.onNodeWithTag("nodeAddress").performTextReplacement(address)
+            compose.onNodeWithTag("nodeSave").performClick()
+            compose.onNodeWithTag("nodeResult").assertTextEquals(text)
+        }
         val root = compose.onRoot(useUnmergedTree = true).fetchSemanticsNode()
         val tags = root.tags().toList()
         assertTrue(tags.indexOf("nodeResult") in 0 until tags.indexOf("nodeAddress"))

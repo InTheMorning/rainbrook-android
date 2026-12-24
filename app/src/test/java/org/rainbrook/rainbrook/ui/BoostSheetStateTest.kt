@@ -43,7 +43,7 @@ class BoostSheetStateTest {
         answer.complete(ManualBoostOutcome("Paid", "boost-id"))
         sending.join()
         assertFalse(state.sending)
-        assertEquals("Paid", state.result)
+        assertEquals("Paid", state.outcome?.text)
         assertEquals("boost-id", state.entryId)
         assertEquals(org.rainbrook.rainbrook.R.string.close, state.closeLabel)
         state.send { _, _, _ -> error("Send already complete") }
