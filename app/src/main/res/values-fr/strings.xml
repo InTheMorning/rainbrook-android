@@ -114,6 +114,7 @@
     <string name="description_more">PLUS</string>
     <string name="close">Fermer</string>
     <string name="full_screen">Plein écran</string>
+    <string name="show_controls">Afficher les commandes</string>
     <string name="name_row_source">Music Index</string>
     <string name="names_failed">Les noms de Music Index n’ont pas pu être chargés. La prochaine modification du texte relancera la demande.</string>
     <string name="library_name_row_source">Bibliothèque</string>

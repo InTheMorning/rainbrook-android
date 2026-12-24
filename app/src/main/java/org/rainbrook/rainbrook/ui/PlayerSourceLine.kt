@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -41,7 +42,7 @@ internal fun PlayerSourceLine(selection: SourceSelection, onSelect: (SourceEntry
             SourceGroup.VERSION -> selection.versionsTitle
         }
     }
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val color = SuiteColors.value("text-muted", isSystemInDarkTheme())
     Box {
         Row(
             Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

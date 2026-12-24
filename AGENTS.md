@@ -278,7 +278,13 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   has the page **Playback log**.
 - `MainActivity` reads the picture track, picture size and first picture from the Media3 controller.
   `PlayerScreen` shows the cover until the first picture. A tap opens the video in full screen.
-  The full-screen layer stays open when the phone turns. Audio continues in the background
+  The full-screen layer stays open when the phone turns. Audio continues in the background.
+
+  The full-screen layer has the primary playback control and **Close**. It also has `PlayerSeekRow` when the item has a seek range.
+  `PlayerScreen` uses the same seek row. The controls show and hide together.
+  `VideoControls` shows them during a pause, a wait for data, a seek drag or touch exploration.
+
+  During playback, a tap on the picture shows or hides the controls. Android adjusts the three-second timeout
   (musicindex ADR 0165 R-VIDEO-1 to R-VIDEO-3).
 - `pageQueue` of the binding gives the items and the start of each queue of a feed page. For playback and **Up Next**,
   the app first removes each item that the player cannot play, but the tapped row stays. A page with no playable item

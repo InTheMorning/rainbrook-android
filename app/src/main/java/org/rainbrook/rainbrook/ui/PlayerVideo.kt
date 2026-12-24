@@ -1,26 +1,40 @@
 package org.rainbrook.rainbrook.ui
 
+import android.os.Build
 import android.view.TextureView
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeContentPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -35,11 +49,17 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.media3.session.MediaController
+import kotlinx.coroutines.delay
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.player.PlayerVideoState
+import org.rainbrook.rainbrook.player.VideoControls
 import org.rainbrook.rainbrook.player.fit
+import uniffi.musicindex_ffi.PlayerScreenView
+import uniffi.musicindex_ffi.TransportSource
+
+private const val VIDEO_CONTROLS_TIMEOUT_MS = 3000
 
 @Composable
 private fun PlayerVideo(
@@ -91,6 +111,12 @@ internal fun PlayerArtwork(
 internal fun FullScreenVideo(
     video: PlayerVideoState?,
     controller: MediaController?,
+    state: PlayerScreenView,
+    source: TransportSource,
+    duration: Double?,
+    mediaId: String?,
+    onMainAction: () -> Unit,
+    onSeek: (Double) -> Unit,
     onClose: () -> Unit,
 ) {
     Dialog(
@@ -105,16 +131,86 @@ internal fun FullScreenVideo(
             insets.hide(bars)
             onDispose { insets.show(bars) }
         }
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (video?.hasPictureTrack == true && controller != null) {
-                PlayerVideo(controller, video, Modifier.align(Alignment.Center))
+        val accessibility = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+        var touchExploration by remember(accessibility) { mutableStateOf(accessibility.isTouchExplorationEnabled) }
+        DisposableEffect(accessibility) {
+            val listener = AccessibilityManager.TouchExplorationStateChangeListener { touchExploration = it }
+            accessibility.addTouchExplorationStateChangeListener(listener)
+            touchExploration = accessibility.isTouchExplorationEnabled
+            onDispose { accessibility.removeTouchExplorationStateChangeListener(listener) }
+        }
+        var controls by remember { mutableStateOf(VideoControls()) }
+        val current = controls.withPlayback(video?.isPlaying == true, touchExploration)
+        SideEffect { controls = controls.withPlayback(video?.isPlaying == true, touchExploration) }
+        val timeout = if (Build.VERSION.SDK_INT >= 29) {
+            accessibility.getRecommendedTimeoutMillis(
+                VIDEO_CONTROLS_TIMEOUT_MS,
+                AccessibilityManager.FLAG_CONTENT_CONTROLS or AccessibilityManager.FLAG_CONTENT_TEXT,
+            )
+        } else VIDEO_CONTROLS_TIMEOUT_MS
+        LaunchedEffect(current, timeout) {
+            if (current.shouldTimeOut) {
+                delay(timeout.toLong())
+                if (controls == current) controls = current.timedOut()
             }
-            Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.size(48.dp).background(Color(0xFF222222), CircleShape),
-                ) {
-                    Icon(painterResource(R.drawable.close_default), stringResource(R.string.close), tint = Color.White)
+        }
+
+        val pictureAction = if (current.visible) {
+            Modifier.pointerInput(Unit) { detectTapGestures { controls = controls.pictureTapped() } }
+        } else {
+            Modifier.clickable(
+                interactionSource = null,
+                indication = null,
+                onClickLabel = stringResource(R.string.show_controls),
+                role = Role.Button,
+            ) { controls = controls.pictureTapped() }
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Box(Modifier.fillMaxSize().then(pictureAction)) {
+                if (video?.hasPictureTrack == true && controller != null) {
+                    PlayerVideo(controller, video, Modifier.align(Alignment.Center))
+                }
+            }
+            if (current.visible) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f))
+                    .safeContentPadding().padding(12.dp)) {
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.align(Alignment.TopEnd).size(48.dp)
+                            .background(Color(0xFF222222), CircleShape),
+                    ) {
+                        Icon(painterResource(R.drawable.close_default), stringResource(R.string.close), tint = Color.White)
+                    }
+                    FilledIconButton(
+                        onClick = {
+                            controls = controls.controlUsed()
+                            onMainAction()
+                        },
+                        enabled = state.isControlEnabled,
+                        modifier = Modifier.align(Alignment.Center).size(64.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color(0xFF222222),
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Icon(painterResource(controlIcon(state.control)), controlLabel(state.control), Modifier.size(32.dp))
+                    }
+                    PlayerSeekRow(
+                        state, source, duration, mediaId,
+                        onSeek = {
+                            controls = controls.controlUsed()
+                            onSeek(it)
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        showPlaceholder = false,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.6f),
+                        ),
+                        textColor = Color.White,
+                        onDraggingChange = { controls = controls.withDrag(it) },
+                    )
                 }
             }
         }

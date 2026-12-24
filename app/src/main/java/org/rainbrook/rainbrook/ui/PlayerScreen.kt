@@ -47,15 +47,9 @@ import kotlin.math.abs
 import uniffi.musicindex_ffi.*
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.SliderState
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.Slider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
 import androidx.media3.session.MediaController
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.player.PlayerVideoState
@@ -178,42 +172,8 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                             PlayerSourceLine(selection) { onSelectSource(current.play, it) }
                         }
                     }
-                    var draft by remember(mediaId) { mutableStateOf<Float?>(null) }
-                    val seekRow = state.seekRow
+                    PlayerSeekRow(state, source, duration, mediaId, onSeek)
                     val windowRow = state.windowRow
-                    if (transportSeekRange(source) == SeekRange.ITEM || transportHasWindow(source)) {
-                        val start = windowRow?.start?.toFloat() ?: 0f
-                        val end = windowRow?.latestPosition?.toFloat() ?: duration?.toFloat() ?: 0f
-                        val position = windowRow?.barPosition?.toFloat() ?: ((seekRow?.fraction ?: 0.0) * (duration ?: 0.0)).toFloat()
-                        val spoken = seekRow?.spokenValue ?: windowRow?.spokenBehindLive.orEmpty()
-                        val positionLabel = stringResource(R.string.position)
-                        Column(Modifier.fillMaxWidth()) {
-                            if ((seekRow != null || windowRow != null) && end > start) {
-                                val slider = remember(start, end) {
-                                    SliderState((draft ?: position).coerceIn(start, end), trackRange = start..end)
-                                }
-                                SideEffect { slider.value = (draft ?: position).coerceIn(start, end) }
-                                Slider(state = slider,
-                                    onValueChange = {
-                                        draft = it
-                                        slider.value = it
-                                    },
-                                    onValueChangeFinished = {
-                                        draft?.let { onSeek(it.toDouble()) }
-                                        draft = null
-                                    },
-                                    track = { SliderDefaults.Track(sliderState = it, drawStopIndicator = null) },
-                                    modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
-                                        contentDescription = positionLabel
-                                        if (spoken.isNotEmpty()) stateDescription = spoken
-                                    })
-                            } else Spacer(Modifier.height(48.dp))
-                            if (seekRow != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(seekRow.elapsed)
-                                Text(seekRow.remaining)
-                            } else Text(windowRow?.behindLive ?: " ")
-                        }
-                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically) {
                         val sideControls = transportPreviousNext(source)
@@ -280,5 +240,9 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
             }
         }
     }
-    if (showsFullScreen) FullScreenVideo(video, videoController) { fullScreen = false }
+    if (showsFullScreen) {
+        FullScreenVideo(video, videoController, state, source, duration, mediaId, onMainAction, onSeek) {
+            fullScreen = false
+        }
+    }
 }
