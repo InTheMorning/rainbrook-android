@@ -17,6 +17,9 @@
   are the example.
 - App session choices, open for the operator, 2026-12-11: R-PLAYLIST-3 item 2, R-PLAYLIST-4 item 2 and R-PRIVATE-2
   item 3.
+- Operator choice for the iPhone app, 2026-12-07 (Rainbrook ADR 0045 item 22): the URL of a private feed stays in the
+  Library file, and the backup of the phone contains it. This app does the same for parity. The orchestrator gave
+  this on 2026-12-24. The manifest thus sets no backup rule, and the privacy policy states the fact.
 
 ## Terms
 
