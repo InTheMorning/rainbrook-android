@@ -5,6 +5,7 @@ import coil3.network.*
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,8 +16,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.*
 import okio.Buffer
@@ -35,7 +34,7 @@ internal class CoverNetworkClient(
     private val copies: CoverCopies,
     private val copyTimeoutMillis: Long,
 ) : NetworkClient {
-    private val pages = Semaphore(6)
+    private val pages = CoverPermits()
 
     override suspend fun <T> executeRequest(request: NetworkRequest, block: suspend (NetworkResponse) -> T): T {
         if (request.extras[cacheOnlyKey] == true) throw IOException("The cover is missing from the cache.")
@@ -48,7 +47,7 @@ internal class CoverNetworkClient(
         return if (request.extras[useKey] == CoverUse.Playback) {
             load()
         } else {
-            pages.withPermit { load() }
+            pages.withPermit(request.extras[earlyLoadKey]) { load() }
         }
     }
 
@@ -96,6 +95,51 @@ internal class CoverNetworkClient(
         } finally {
             cancel.cancel()
         }
+    }
+}
+
+internal class CoverPermits {
+    private val lock = Any()
+    private var available = 6
+    private val visible = ArrayDeque<CancellableContinuation<Unit>>()
+    private val early = ArrayDeque<CancellableContinuation<Unit>>()
+
+    suspend fun <T> withPermit(load: EarlyLoad?, download: suspend () -> T): T {
+        acquire(load != null)
+        try {
+            if (load != null) load.started = true
+            return download()
+        } finally {
+            release()
+        }
+    }
+
+    private suspend fun acquire(earlyLoad: Boolean) = suspendCancellableCoroutine { waiter ->
+        val queue = if (earlyLoad) early else visible
+        val granted = synchronized(lock) {
+            if (available > 0) {
+                available--
+                true
+            } else {
+                queue.addLast(waiter)
+                false
+            }
+        }
+        if (granted) grant(waiter)
+        else waiter.invokeOnCancellation { synchronized(lock) { queue.remove(waiter) } }
+    }
+
+    private fun release() {
+        val waiter = synchronized(lock) {
+            (visible.removeFirstOrNull() ?: early.removeFirstOrNull()).also {
+                if (it == null) available++
+            }
+        }
+        if (waiter != null) grant(waiter)
+    }
+
+    private fun grant(waiter: CancellableContinuation<Unit>) {
+        waiter.resume(Unit, onCancellation = { _, _, _ -> release() })
     }
 }
 

@@ -47,6 +47,7 @@ import uniffi.musicindex_ffi.playTimeText
 
 // ADR 0013 R-NAV-13 item 4: the Tiles view shows two columns of equal width with 16 dp between them.
 internal val TILE_SPACING = 16.dp
+internal val TILE_HORIZONTAL_PADDING = 16.dp
 
 /**
  * One line of the tile grid. Each tile gets the width of its column. When the line has one tile, the second column
@@ -54,7 +55,7 @@ internal val TILE_SPACING = 16.dp
  */
 @Composable
 internal fun LibraryTileRow(tiles: List<@Composable () -> Unit>) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = TILE_SPACING / 2),
+    Row(Modifier.fillMaxWidth().padding(horizontal = TILE_HORIZONTAL_PADDING, vertical = TILE_SPACING / 2),
         horizontalArrangement = Arrangement.spacedBy(TILE_SPACING), verticalAlignment = Alignment.Top) {
         tiles.forEach { tile -> Box(Modifier.weight(1f)) { tile() } }
         repeat(2 - tiles.size) { Spacer(Modifier.weight(1f)) }

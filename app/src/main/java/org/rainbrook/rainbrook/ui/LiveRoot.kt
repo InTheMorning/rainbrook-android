@@ -54,6 +54,21 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
         onDispose { live.hide() }
     }
     StationListWhileVisible(model, view.segment)
+    val segment = if (view.segment == LiveSegment.MUSIC) view.music else view.podcasts
+    val earlyRows = if (view.segment == LiveSegment.MY_STATIONS) {
+        remember(stations.rows, view.liveNow, view.startingSoon, view.recentlyLive) {
+            stations.rows.filter { it.kind is StationKind.Feed }.map { station ->
+                earlyCoverRow(station.id) { station.rowCover() }
+            } + liveEarlyRows(R.string.live_now, view.liveNow) +
+                liveEarlyRows(R.string.live_starting_soon, view.startingSoon) +
+                liveEarlyRows(R.string.live_recently_live, view.recentlyLive)
+        }
+    } else {
+        remember(segment.liveNow, segment.startingSoon) {
+            liveEarlyRows(R.string.live_now, segment.liveNow) +
+                liveEarlyRows(R.string.live_starting_soon, segment.startingSoon)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.destination_live)
         Tray(view.segments, view.segment, label = { segment ->
@@ -63,6 +78,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                 LiveSegment.PODCASTS -> R.string.live_podcasts
             })
         }, onSelect = live::select, modifier = Modifier.padding(horizontal = 16.dp))
+        EarlyCovers(listState, earlyRows)
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             if (view.segment == LiveSegment.MY_STATIONS) {
                 item { Text(stringResource(R.string.stations), Modifier.padding(16.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium) }
@@ -82,7 +98,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                             }
                         },
                         leadingContent = if (feed != null) ({
-                            TrackArtwork(item.imageUrl?.let { Cover(it, keyCoverSource(feed.feedGuid)) },
+                            TrackArtwork(item.rowCover(),
                                 CoverUse.Page, size = 48.dp)
                         }) else null,
                         trailingContent = {
@@ -129,7 +145,6 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                 liveRows(R.string.live_starting_soon, view.startingSoon, false, live, model, onPlay, onPage)
                 liveRows(R.string.live_recently_live, view.recentlyLive, false, live, model, onPlay, onPage)
             } else {
-                val segment = if (view.segment == LiveSegment.MUSIC) view.music else view.podcasts
                 liveStatus(segment.filter, segment.state, live::retry)
                 // musicindex ADR 0140 R-LIVETAB-1 item 4: a node with no podcasts gives the note in place of the rows.
                 segment.note?.let { note -> item(key = "note") {
@@ -169,7 +184,7 @@ private fun LiveItemLabel(row: LiveTabRow, modifier: Modifier, onClick: () -> Un
         ListItem(
             modifier = Modifier.weight(1f),
             leadingContent = {
-                TrackArtwork(row.imageUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, CoverUse.Page, size = 48.dp,
+                TrackArtwork(row.rowCover(), CoverUse.Page, size = 48.dp,
                     shape = MaterialTheme.shapes.small) {
                     MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
                 }
@@ -213,11 +228,27 @@ private fun LazyListScope.liveStatus(filter: FilterState, state: ListState, retr
     item { BrowseListEnd(state, retry) }
 }
 
+private fun StationRow.rowCover(): Cover? {
+    val feed = kind as? StationKind.Feed ?: return null
+    return imageUrl?.let { Cover(it, keyCoverSource(feed.feedGuid)) }
+}
+
+private fun LiveTabRow.rowCover() = imageUrl?.let { Cover(it, keyCoverSource(feedGuid)) }
+
+private fun liveRowKey(title: Int, row: LiveTabRow) = "live:$title:${row.feedGuid}:${row.id}"
+
+private fun liveEarlyRows(title: Int, rows: List<LiveTabRow>) = rows.map { row ->
+    earlyCoverRow(liveRowKey(title, row)) {
+        if (row.section == LiveTabSection.RECENTLY_LIVE) row.imageUrl?.let { Cover(it, CoverSource.Index) }
+        else row.rowCover()
+    }
+}
+
 private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd: Boolean,
     live: LiveModel, stations: StationsModel, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit) {
     if (rows.isEmpty()) return
     liveHeading(title)
-    items(rows, key = { "live:$title:${it.feedGuid}:${it.id}" }) { row ->
+    items(rows, key = { liveRowKey(title, it) }) { row ->
         var error by remember(row.id) { mutableStateOf<String?>(null) }
         var adding by remember(row.id) { mutableStateOf(false) }
         Column {

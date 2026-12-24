@@ -17,7 +17,9 @@
   and grid cells.
 - Revised: 2026-12-23. Operator choice: a still copy of a heavy animated cover is accepted in the list rows, the grid
   cells and the page header (R-COVERVIEW-3 item 1).
-- Task: [cover-display-001](../tasks/cover-display-task-001.md)
+- Revised: 2026-12-24. R-COVERVIEW-4 is new. It applies musicindex ADR 0161 R-COVER-11 item 11.
+- Tasks: [cover-display-001](../tasks/cover-display-task-001.md),
+  [early-covers-001](../tasks/early-covers-task-001.md)
 
 ## Context
 
@@ -66,7 +68,23 @@ showed only the first frame in each place.
 6. The library is `io.coil-kt.coil3:coil-gif` at the Coil version of the build. It has the license Apache-2.0 and
    comes from Maven Central, so ADR 0002 R-FDROID-2 holds.
 
+### R-COVERVIEW-4: Covers load early in a list
+
+musicindex ADR 0161 R-COVER-11 item 11 owns the rule. An **early load** gets the copy of a cover before its row is
+visible. These items tell how this app applies the rule.
+
+1. Each list and grid with covers uses `EarlyCovers`. A line of tiles is one row. A heading is not a row.
+2. The loader refuses to load an original for an early load, so no view can start one by mistake.
+3. The request of an early load has the same memory key as the request of its row (R-COVERVIEW-1 item 3).
+4. A row gets a free download permit before each early load that waits. An early load in progress keeps its permit.
+5. R-COVERVIEW-2 item 1 does not apply to an early load. When its row is no longer near, the download stops.
+6. When Data Saver is on, there is no early load. This is also the rule when the user permits unrestricted data for
+   the app.
+
 ## Alternatives Considered
+
+- **Let Compose make the next 10 rows before they are visible.** Those rows use the usual request, which loads an
+  original after a failed copy. The limit of the source and the sequence of the downloads also do not apply.
 
 - **Read the memory cache with a key of the app.** The memory key of Coil includes the size. A key of the app is a
   second rule for the same entry, and it can go out of step with Coil.
@@ -90,6 +108,7 @@ showed only the first frame in each place.
 
 - `TrackArtworkTest` proves R-COVERVIEW-1 item 1 and R-COVERVIEW-3 items 1 and 4.
 - `CoverLoaderTest` proves R-COVERVIEW-2 items 1 and 2 and R-COVERVIEW-3 items 2 and 5.
+- `EarlyCoversTest` proves R-COVERVIEW-4 and the app tests of musicindex ADR 0161 check 16.
 - `scripts/check.sh` passes.
 
 ### Visual
@@ -100,3 +119,4 @@ A person must examine these items on a device. Report each item as open until a 
 2. Start the app again and open the same list. The covers show with no visible delay.
 3. A release with an animated GIF cover moves in the player. It also moves in its row and the page header
    when its copy is animated.
+4. Scroll a long list at a usual speed. The covers show with no visible delay (musicindex ADR 0161, visual check 1).

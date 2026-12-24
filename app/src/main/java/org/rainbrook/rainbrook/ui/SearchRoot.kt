@@ -63,6 +63,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
+import org.rainbrook.rainbrook.cover.Cover
+import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.search.shownNote
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.navigation.Page
@@ -75,6 +78,7 @@ import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.ArtistBrowseSort
 import uniffi.musicindex_ffi.BrowseTab
 import uniffi.musicindex_ffi.ListState
+import uniffi.musicindex_ffi.LibrarySearchRow
 import uniffi.musicindex_ffi.SearchListScope
 import uniffi.musicindex_ffi.SearchListSort
 import uniffi.musicindex_ffi.exampleQueries
@@ -269,6 +273,18 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     is uniffi.musicindex_ffi.LibrarySearchRow.Release -> null
                 } }
             } }
+            EarlyCovers(listState, remember(groups, selected) {
+                groups.flatMap { section ->
+                    when (section) {
+                        is AllSection.Library -> section.rows.map(::librarySearchEarlyRow)
+                        is AllSection.Index -> section.rows.map { row ->
+                            earlyCoverRow(indexSearchKey(section.title, selected, row.id)) {
+                                row.imageUrl?.let { Cover(it, CoverSource.Index) }
+                            }
+                        }
+                    }
+                }
+            })
             CompositionLocalProvider(LocalDurationColumn provides durationColumnText(durations)) {
                 LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                     // The list keeps this fixed first item in view, so rows that arrive later go in below it.
@@ -293,10 +309,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                                     Text(stringResource(R.string.search_in_library), Modifier.padding(16.dp).semantics { heading() },
                                         style = MaterialTheme.typography.titleMedium)
                                 }
-                                items(section.rows, key = { row -> when (row) {
-                                    is uniffi.musicindex_ffi.LibrarySearchRow.Release -> row.id
-                                    is uniffi.musicindex_ffi.LibrarySearchRow.Track -> row.id
-                                } }) { row -> LibrarySearchRow(row, onPage) }
+                                items(section.rows, key = ::librarySearchKey) { row -> LibrarySearchRow(row, onPage) }
                             }
                             is AllSection.Index -> {
                                 val title = section.title
@@ -305,7 +318,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                                     if (title != null) item(key = "heading:$title") {
                                         Text(stringResource(title), Modifier.padding(16.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                                     }
-                                    items(rows, key = { "${title ?: selected}:${it.id}" }) { row ->
+                                    items(rows, key = { indexSearchKey(title, selected, it.id) }) { row ->
                                         SearchRow(row) { row.target.open(onPage, onSearch) }
                                         // As on iPhone, the last row asks for more rows when it appears.
                                         selected?.let { if (row.id == rows.last().id) NeedRows(model, it, rows.lastOrNull()?.id, rows.size) }
@@ -333,6 +346,20 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                 }
             }
         }
+    }
+}
+
+private fun indexSearchKey(title: Int?, scope: SearchListScope?, id: String) = "${title ?: scope}:$id"
+
+private fun librarySearchKey(row: LibrarySearchRow) = when (row) {
+    is LibrarySearchRow.Release -> row.id
+    is LibrarySearchRow.Track -> row.id
+}
+
+private fun librarySearchEarlyRow(row: LibrarySearchRow) = earlyCoverRow(librarySearchKey(row)) {
+    when (row) {
+        is LibrarySearchRow.Release -> row.release.artworkUrl?.let { Cover(it, keyCoverSource(row.release.feedGuid)) }
+        is LibrarySearchRow.Track -> row.track.artworkUrl?.let { Cover(it, keyCoverSource(row.track.feedGuid)) }
     }
 }
 

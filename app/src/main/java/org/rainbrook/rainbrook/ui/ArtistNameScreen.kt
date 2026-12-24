@@ -88,7 +88,7 @@ fun ArtistNameScreen(
                 onShuffle = { withItems { onPlay(PageQueue(it.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, page.name)) } },
                 right = { FollowCircleButton(Follow(FollowKind.ARTIST_NAME, page.key, page.name), library) },
                 below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel()) })
-        }, list = listState) {
+        }, list = listState, earlyRows = remember(view.rows) { recentFeedEarlyRows(view.rows) }) {
         recentFeedItems(view, onPage, model::retry, supported, page.name, heading = true)
     }
 }

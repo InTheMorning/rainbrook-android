@@ -73,7 +73,18 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     val kind = header?.kind ?: PageKind.RELEASE
     val selectable = state.rows.filter { it.item != null }.map { it.id.toString() }.toSet()
     val selected = state.rows.filter { it.id.toString() in selection.value.selected }.mapNotNull { it.item }
+    val manyReleases = header?.kind == PageKind.PUBLIC_PLAYLIST
+    val order = remember(kind, state.rows.size, reversed) { rowOrder(kind, state.rows.size, reversed) }
+    val early = remember(order, state.rows, state.coverSource, manyReleases) {
+        order.map { index ->
+            val row = state.rows[index]
+            earlyCoverRow(row.id.toString(), if (manyReleases) 48.dp else RELEASE_TRACK_COVER_SIZE) {
+                row.imageUrl?.let { Cover(it, state.coverSource) }
+            }
+        }
+    }
     PageScaffold(header?.title, cover, pageSelectionBack(selection, onBack),
+        earlyRows = early,
         selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid, it.group) }, state.canAddTrack, state.source,
@@ -141,12 +152,9 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
             } }
         }
-        // musicindex ADR 0141 R-TRACKROW-4: a release page shows the tracks of one release, and a public playlist
-        // shows tracks from many releases.
-        val manyReleases = header?.kind == PageKind.PUBLIC_PLAYLIST
         val columnText = numberColumnText(1..state.rows.size) ?: "00"
         // musicindex ADR 0054 R-LIST-14: a row keeps its number and its place in the play sequence in each order.
-        items(rowOrder(kind, state.rows.size, reversed), key = { state.rows[it].id.toString() }) { index ->
+        items(order, key = { state.rows[it].id.toString() }) { index ->
             val row = state.rows[index]
             val unavailable = row.item == null && !row.pending
             val secondary = if (unavailable) muted.copy(alpha = .6f) else muted

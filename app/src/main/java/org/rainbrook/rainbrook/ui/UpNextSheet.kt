@@ -36,12 +36,30 @@ import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import uniffi.musicindex_ffi.*
 
+private const val CURRENT_QUEUE_KEY = "current"
+private fun nextQueueKey(item: QueueItem) = "next:${item.id}"
+private fun contextQueueKey(index: Int) = "context:$index"
+private fun historyQueueKey(index: Int) = "history:$index"
+private fun QueueItem.rowCover() = imageUrl?.let { Cover(it, keyCoverSource(feedGuid)) }
+private fun queueEarlyRow(key: String, item: QueueItem) = earlyCoverRow(key, 44.dp, item::rowCover)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> Unit,
     pill: @Composable (Modifier) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val list = rememberLazyListState()
+    val contextItems = remember(queue.context, queue.contextPosition) {
+        queue.context.drop(queue.contextPosition?.toInt()?.plus(1) ?: 0)
+    }
+    val earlyRows = remember(queue.current, queue.upNext, contextItems, queue.history) {
+        buildList {
+            queue.current?.let { add(queueEarlyRow(CURRENT_QUEUE_KEY, it)) }
+            queue.upNext.forEach { add(queueEarlyRow(nextQueueKey(it), it)) }
+            contextItems.forEachIndexed { index, item -> add(queueEarlyRow(contextQueueKey(index), item)) }
+            queue.history.forEachIndexed { index, item -> add(queueEarlyRow(historyQueueKey(index), item)) }
+        }
+    }
     val edge = with(LocalDensity.current) { 48.dp.toPx() }
     val rows = remember { mutableStateMapOf<String, Rect>() }
     val handles = remember { mutableMapOf<String, Rect>() }
@@ -76,6 +94,7 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                 TextButton(onClick = onClose) { Text(stringResource(R.string.done)) }
             })
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                EarlyCovers(list, earlyRows)
                 LazyColumn(state = list, contentPadding = PaddingValues(bottom = 88.dp),
                     modifier = Modifier.fillMaxSize().onGloballyPositioned { listBounds = it.boundsInRoot() }
                         .pointerInput(Unit) {
@@ -103,7 +122,7 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                                 insertion = null
                             }
                         }) {
-                    queue.current?.let { item { QueueItemRow(it) } }
+                    queue.current?.let { item(key = CURRENT_QUEUE_KEY) { QueueItemRow(it) } }
                     item {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -118,7 +137,7 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                         Text(stringResource(R.string.up_next_empty), Modifier.padding(16.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    itemsIndexed(queue.upNext, key = { _, item -> "next:${item.id}" }) { index, item ->
+                    itemsIndexed(queue.upNext, key = { _, item -> nextQueueKey(item) }) { index, item ->
                         DisposableEffect(item.id) {
                             onDispose { rows.remove(item.id); handles.remove(item.id) }
                         }
@@ -164,10 +183,10 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                             queue.contextTitle?.let { Text(it) }
                         }
                     }
-                    itemsIndexed(queue.context.drop(queue.contextPosition?.toInt()?.plus(1) ?: 0)) { _, item -> QueueItemRow(item) }
+                    itemsIndexed(contextItems, key = { index, _ -> contextQueueKey(index) }) { _, item -> QueueItemRow(item) }
                     item { Text(stringResource(R.string.history), Modifier.padding(16.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleSmall) }
-                    itemsIndexed(queue.history) { _, item -> QueueItemRow(item) }
+                    itemsIndexed(queue.history, key = { index, _ -> historyQueueKey(index) }) { _, item -> QueueItemRow(item) }
                 }
                 pill(Modifier.align(Alignment.BottomCenter))
             }
@@ -181,7 +200,7 @@ internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, mergeD
     // The title, the artist and the duration are one focus stop for TalkBack.
     Row(modifier.semantics(mergeDescendants = mergeDescendants) {}.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TrackArtwork(item.imageUrl?.let { Cover(it, keyCoverSource(item.feedGuid)) }, CoverUse.Page, size = 44.dp,
+        TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp,
             shape = MaterialTheme.shapes.small)
         Column(Modifier.weight(1f)) {
             Text(item.title, maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)

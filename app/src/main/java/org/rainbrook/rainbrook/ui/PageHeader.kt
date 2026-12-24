@@ -78,6 +78,7 @@ internal fun PageScaffold(
     list: LazyListState = rememberLazyListState(),
     selectionAction: (@Composable () -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
+    earlyRows: List<EarlyRow> = emptyList(),
     content: LazyListScope.() -> Unit,
 ) {
     var bottomHeight by remember { mutableIntStateOf(0) }
@@ -95,6 +96,7 @@ internal fun PageScaffold(
         root?.takeIf { it.isAttached }?.let { titleBottom = (it.localPositionOf(placed, Offset.Zero).y + placed.size.height).toInt() }
     }
     Box(Modifier.fillMaxSize().background(background)) {
+        EarlyCovers(list, earlyRows)
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = bottomPadding)) {
             item(key = "page-header") {
                 Box(Modifier.onGloballyPositioned { root = it }) {

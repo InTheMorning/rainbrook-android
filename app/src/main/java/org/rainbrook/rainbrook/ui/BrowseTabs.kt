@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import org.rainbrook.rainbrook.cover.Cover
+import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.*
@@ -35,18 +37,23 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
     when (tab) {
         BrowseTab.RELEASES -> {
             NeedAtEnd(releasesState, recent.rows.lastOrNull()?.id, model::needRecentRows, model::releaseRecentRows)
+            EarlyCovers(releasesState, remember(recent.rows) { recentFeedEarlyRows(recent.rows) })
             LazyColumn(state = releasesState, modifier = Modifier.fillMaxSize()) {
                 recentFeedItems(recent, onPage, model::retryRecent)
             }
         }
         BrowseTab.PODCASTS -> {
             NeedAtEnd(podcastsState, podcasts.rows.lastOrNull()?.id, model::needPodcastRows, model::releasePodcastRows)
+            EarlyCovers(podcastsState, remember(podcasts.rows) { recentFeedEarlyRows(podcasts.rows, podcast = true) })
             LazyColumn(state = podcastsState, modifier = Modifier.fillMaxSize()) {
                 recentFeedItems(podcasts, onPage, model::retryPodcasts, podcast = true)
             }
         }
         BrowseTab.TRACKS -> {
             NeedAtEnd(tracksState, tracks.rows.lastOrNull()?.id, model::needTrackRows, model::releaseTrackRows)
+            EarlyCovers(tracksState, remember(tracks.rows) {
+                tracks.rows.map { row -> earlyCoverRow(row.id) { row.imageUrl?.let { Cover(it, CoverSource.Index) } } }
+            })
             CompositionLocalProvider(LocalDurationColumn provides durationColumnText(tracks.rows.map { it.durationSecs })) {
                 LazyColumn(state = tracksState, modifier = Modifier.fillMaxSize()) {
                     tracks.filter.shownNote()?.let { note -> item(key = "filter") {
@@ -129,6 +136,11 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
         if (view.state is ListState.Failed || (view.state == ListState.Idle && view.rows.isEmpty())) jumping = false
     }
     Row(Modifier.fillMaxSize()) {
+        EarlyCovers(state, remember(items) {
+            items.filterIsInstance<BrowseItem.Row>().map { item ->
+                earlyCoverRow(item.key) { item.row.imageUrl?.let { Cover(it, CoverSource.Index) } }
+            }
+        })
         LazyColumn(state = state, modifier = Modifier.weight(1f).fillMaxHeight()) {
             note?.let { item(key = "filter") {
                 Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

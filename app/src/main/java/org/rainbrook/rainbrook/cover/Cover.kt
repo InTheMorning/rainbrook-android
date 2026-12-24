@@ -48,6 +48,11 @@ internal val copyDownloadKey = Extras.Key(false)
 internal val copyFailureCountKey = Extras.Key(0L)
 internal val cacheOnlyKey = Extras.Key(false)
 internal val useKey = Extras.Key(CoverUse.Page)
+internal class EarlyLoad {
+    @Volatile var started = false
+}
+
+internal val earlyLoadKey = Extras.Key<EarlyLoad?>(null)
 internal val finishDownloadKey = Extras.Key(false)
 internal val refreshKey = Extras.Key(false)
 internal val storedKey = Extras.Key<coil3.network.NetworkResponse?>(null)

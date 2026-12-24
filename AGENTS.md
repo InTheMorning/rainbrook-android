@@ -165,6 +165,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the image cache. `CoverCopyInterceptor` loads the original when the copy fails or does not arrive in 2 seconds.
   `CoverCopies` keeps the wait of one hour after a 404 and of five minutes after three connection errors.
   The player screen shows the copy of 512 pixels, then the original.
+- Each list with covers loads the copies of the next 10 rows in the scroll direction before the rows are visible
+  (musicindex ADR 0161 R-COVER-11 item 11, ADR 0014 R-COVERVIEW-4). `EarlyCovers` finds the rows by their list keys.
+  An early load never loads an original, and a visible row gets a download permit first. Data Saver stops early loads.
 - The player screen and the mini player load an artwork with no image again after 2, 5, 10 and 30 seconds, and at the
   return of the network (Rainbrook ADR 0022 §The artwork retry).
 - An artist page, a name-only artist page, a Library artist row and tile, and a personal playlist page and row show

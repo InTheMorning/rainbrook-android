@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.R
@@ -48,6 +51,7 @@ import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.EntityArtworkInput
+import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.library.LibrarySegment
@@ -67,6 +71,7 @@ import androidx.compose.runtime.collectAsState
 import org.rainbrook.rainbrook.library.MenuEntry
 import org.rainbrook.rainbrook.library.MenuGroup
 import uniffi.musicindex_ffi.PlaylistsSection
+import uniffi.musicindex_ffi.PlaylistsSectionsView
 import uniffi.musicindex_ffi.PersonalPlaylist
 import uniffi.musicindex_ffi.headingLetter
 import uniffi.musicindex_ffi.orderKey
@@ -78,6 +83,7 @@ import org.rainbrook.rainbrook.library.LibrarySelection
 import org.rainbrook.rainbrook.library.LibrarySelectionItems
 import uniffi.musicindex_ffi.PodcastView
 import uniffi.musicindex_ffi.RowDotColor
+import uniffi.musicindex_ffi.LibrarySection
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.boostCountText
 import uniffi.musicindex_ffi.FeedPageEvent
@@ -87,6 +93,46 @@ import uniffi.musicindex_ffi.NewRowKind
 import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.TrackRowActions
 import uniffi.musicindex_ffi.TrackRowPlace
+
+private data class LibraryLine<T>(val key: String, val heading: String, val entries: List<T>)
+
+private fun <T> libraryLines(
+    entries: List<T>, id: (T) -> String, sections: List<LibrarySection>, layout: LibraryLayout,
+): List<LibraryLine<T>> {
+    val ids = entries.map(id).toSet()
+    val headings = sections.mapNotNull { section ->
+        section.ids.firstOrNull { it in ids }?.let { it to section.letter }
+    }.toMap()
+    if (layout == LibraryLayout.Rows) {
+        return entries.map { LibraryLine(id(it), headings[id(it)].orEmpty(), listOf(it)) }
+    }
+    val groups = mutableListOf<MutableList<T>>()
+    for (entry in entries) {
+        if (groups.isEmpty() || !headings[id(entry)].isNullOrEmpty()) groups += mutableListOf(entry)
+        else groups.last() += entry
+    }
+    return groups.flatMap { group ->
+        group.chunked(2).mapIndexed { index, line ->
+            val first = id(line.first())
+            LibraryLine("tiles:$first", if (index == 0) headings[first].orEmpty() else "", line)
+        }
+    }
+}
+
+private fun <T> List<LibraryLine<T>>.earlyRows(sizes: List<Dp>, art: (T) -> EntityCoverArt) = map { line ->
+    EarlyRow(line.key) { line.entries.flatMapIndexed { index, entry -> art(entry).sizedCovers(sizes[index]) } }
+}
+
+private fun libraryCoverArt(url: String?, feedGuid: String) =
+    url?.let { EntityCoverArt.Image(Cover(it, keyCoverSource(feedGuid))) } ?: EntityCoverArt.Placeholder
+
+private fun playlistFollowRows(sections: PlaylistsSectionsView, section: PlaylistsSection) = when (section) {
+    PlaylistsSection.YOURS -> emptyList()
+    PlaylistsSection.CURATORS -> sections.curators
+    PlaylistsSection.PUBLIC_LIST -> sections.publicRows
+}
+
+private fun personalPlaylistKey(playlist: PersonalPlaylist) = "personal:${playlist.id}"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,6 +177,19 @@ fun LibraryRoot(
     }
     fun select(id: String, label: String) =
         ItemSelect(id in selection.selected, id in selectable, label) { selection = selection.toggle(id, selectable) }
+    val letterSections = rows.sections.getOrNull(state.segment.listIndex).orEmpty()
+    val releaseLines = remember(releases, letterSections, state.view, state.segment) {
+        if (state.segment == LibrarySegment.Releases) libraryLines(releases, { it.feedGuid }, letterSections, state.view)
+        else emptyList()
+    }
+    val trackLines = remember(rows.tracks, letterSections, state.view, state.segment) {
+        if (state.segment == LibrarySegment.Tracks) libraryLines(rows.tracks, { it.trackGuid }, letterSections, state.view)
+        else emptyList()
+    }
+    val artistLines = remember(rows.artists, letterSections, state.view, state.segment) {
+        if (state.segment == LibrarySegment.Artists) libraryLines(rows.artists, { it.id }, letterSections, state.view)
+        else emptyList()
+    }
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.destination_library, actions = {
             // R-NAV-13 item 3: Select shows while the segment has rows. Playlists has no selection, as on the iPhone.
@@ -199,30 +258,18 @@ fun LibraryRoot(
                     style = MaterialTheme.typography.titleMedium) }
             }
             // ADR 0013 R-NAV-13 item 4: the View menu selects rows or a grid of two tiles on each line.
-            fun <T> androidx.compose.foundation.lazy.LazyListScope.entries(list: List<T>, id: (T) -> String,
+            fun <T> LazyListScope.entries(lines: List<LibraryLine<T>>, id: (T) -> String,
                 label: (T) -> String, row: @Composable (T) -> Unit, tile: @Composable (T) -> Unit) {
-                val visibleIds = list.map(id).toSet()
-                val headings = rows.sections.getOrNull(state.segment.listIndex).orEmpty().mapNotNull { section ->
-                    section.ids.firstOrNull { it in visibleIds }?.let { it to section.letter }
-                }.toMap()
-                fun letter(id: String) = headings[id].orEmpty()
-                if (state.view == LibraryLayout.Rows) list.forEach { entry ->
-                    heading(letter(id(entry)))
-                    item(key = id(entry)) {
-                        if (selection.isActive) SelectableRow(select(id(entry), label(entry))) { row(entry) } else row(entry)
-                    }
-                } else {
-                    val sections = mutableListOf<MutableList<T>>()
-                    list.forEach { entry ->
-                        if (sections.isEmpty() || letter(id(entry)).isNotEmpty()) sections += mutableListOf(entry)
-                        else sections.last() += entry
-                    }
-                    sections.forEach { section ->
-                        heading(letter(id(section.first())))
-                        section.chunked(2).forEach { line ->
-                            item(key = "tiles:" + id(line.first())) { LibraryTileRow(line.map { entry -> {
+                lines.forEach { line ->
+                    heading(line.heading)
+                    item(key = line.key) {
+                        if (state.view == LibraryLayout.Rows) {
+                            val entry = line.entries.single()
+                            if (selection.isActive) SelectableRow(select(id(entry), label(entry))) { row(entry) } else row(entry)
+                        } else {
+                            LibraryTileRow(line.entries.map { entry -> {
                                 if (selection.isActive) SelectableTile(select(id(entry), label(entry))) { tile(entry) } else tile(entry)
-                            } }) }
+                            } })
                         }
                     }
                 }
@@ -270,7 +317,7 @@ fun LibraryRoot(
                 }
                 LibrarySegment.Releases -> {
                     if (rows.missing.isNotEmpty()) item(key = "filter") { LibraryFilterNote(rows.missing) }
-                    entries(releases, { it.feedGuid }, ::releaseLabel,
+                    entries(releaseLines, { it.feedGuid }, ::releaseLabel,
                         { row -> LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } },
                         { row -> LibraryReleaseTile(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } })
                     // R-NAV-13 item 6: Add Private Feed… is the last row of Releases. It does not show in the selection.
@@ -281,7 +328,7 @@ fun LibraryRoot(
                 }
                 LibrarySegment.Tracks -> {
                     if (rows.missing.isNotEmpty()) item(key = "filter") { LibraryFilterNote(rows.missing) }
-                    entries(rows.tracks, { it.trackGuid }, ::trackLabel,
+                    entries(trackLines, { it.trackGuid }, ::trackLabel,
                         { row ->
                             val page = libraryTrackPage(row, view)
                             LibraryTracksSegmentRow(row, page?.let { { onPage(it) } })
@@ -290,7 +337,7 @@ fun LibraryRoot(
                     note(rows.tracks.isEmpty(), R.string.note_tracks)
                 }
                 LibrarySegment.Artists -> {
-                    entries(rows.artists, { it.id }, { it.title }, { row ->
+                    entries(artistLines, { it.id }, { it.title }, { row ->
                         val artwork = remember(row, releasesById) { EntityArtworkInput.libraryArtist(row, releasesById).resolve() }
                         EntityRow(row.title, null, false, null, row.linkState?.let { RowDotColor.ARTIST to row.hollow },
                             row.typeWord, null, linkState = row.linkState, artwork = artwork) {
@@ -338,17 +385,12 @@ fun LibraryRoot(
                             if (sections.personal.isEmpty()) item { Text(stringResource(R.string.playlists_empty), Modifier.padding(16.dp)) }
                             sections.personal.forEach { playlist ->
                                 heading(playlistHeadings[playlist.id].orEmpty())
-                                item(key = "personal:${playlist.id}") {
+                                item(key = personalPlaylistKey(playlist)) {
                                     PersonalPlaylistRow(playlist) { onPage(Page.PersonalPlaylist(playlist.id, playlist.name)) }
                                 }
                             }
                         }
-                        val publicRows = when (section) {
-                            PlaylistsSection.YOURS -> emptyList()
-                            PlaylistsSection.CURATORS -> sections.curators
-                            PlaylistsSection.PUBLIC_LIST -> sections.publicRows
-                        }
-                        items(publicRows, key = { it.id }) { row ->
+                        items(playlistFollowRows(sections, section), key = { it.id }) { row ->
                             EntityRow(row.title, row.note, false, row.artworkUrl, row.curator?.dot(), row.curator?.label, null,
                                 titleMaxLines = 2.takeIf { row.route.kind != FollowKind.CURATOR }) {
                                 onPage(if (row.route.kind == FollowKind.CURATOR) Page.Curator(row.route.key, row.route.name)
@@ -375,7 +417,54 @@ fun LibraryRoot(
             PullToRefreshDefaults.Indicator(state = refreshState, isRefreshing = refreshing,
                 modifier = if (refreshing) position.loadingLabel() else position)
         }) {
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), content = list)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val sizes = if (state.view == LibraryLayout.Tiles) with(LocalDensity.current) {
+                    val width = (constraints.maxWidth - 2 * TILE_HORIZONTAL_PADDING.roundToPx() -
+                        TILE_SPACING.roundToPx()).coerceAtLeast(0)
+                    listOf((width / 2).toDp(), (width - width / 2).toDp())
+                } else listOf(48.dp)
+                val early = when (state.segment) {
+                    LibrarySegment.New -> remember(rows.new.sections) {
+                        rows.new.sections.flatMap { section ->
+                            section.rows.map { row -> earlyCoverRow(row.id) { row.imageUrl?.let { Cover(it, CoverSource.Index) } } }
+                        }
+                    }
+                    LibrarySegment.Releases -> remember(releaseLines, sizes) {
+                        releaseLines.earlyRows(sizes) { libraryCoverArt(it.artworkUrl, it.feedGuid) }
+                    }
+                    LibrarySegment.Artists -> remember(artistLines, releasesById, sizes) {
+                        artistLines.earlyRows(sizes) { EntityArtworkInput.libraryArtist(it, releasesById).resolve() }
+                    }
+                    LibrarySegment.Tracks -> remember(trackLines, sizes) {
+                        trackLines.earlyRows(sizes) { libraryCoverArt(it.artworkUrl, it.feedGuid) }
+                    }
+                    LibrarySegment.Podcasts -> remember(podcasts.view, podcasts.shows, podcasts.episodes) {
+                        when (podcasts.view) {
+                            PodcastView.SHOWS -> podcasts.shows.map { show ->
+                                earlyCoverRow(show.feedGuid) { show.artworkUrl?.let { Cover(it, CoverSource.Index) } }
+                            }
+                            PodcastView.EPISODES -> podcasts.episodes.map { episode ->
+                                earlyCoverRow(episode.trackGuid) {
+                                    episode.artworkUrl?.let { Cover(it, keyCoverSource(episode.feedGuid)) }
+                                }
+                            }
+                        }
+                    }
+                    LibrarySegment.Playlists -> remember(sections) {
+                        sections.sections.flatMap { section ->
+                            if (section == PlaylistsSection.YOURS) sections.personal.map { playlist ->
+                                EarlyRow(personalPlaylistKey(playlist)) {
+                                    EntityArtworkInput.personalPlaylist(playlist).resolve().sizedCovers(48.dp)
+                                }
+                            } else playlistFollowRows(sections, section).map { row ->
+                                earlyCoverRow(row.id) { row.artworkUrl?.let { Cover(it, CoverSource.Index) } }
+                            }
+                        }
+                    }
+                }
+                EarlyCovers(listState, early)
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), content = list)
+            }
         }
         if (selection.isActive) LibrarySelectionFooter(state.segment, rows, selection.selected intersect selectable, content) {
             selection = selection.end()

@@ -76,13 +76,7 @@ fun TrackArtwork(
     val density = LocalDensity.current
     val requestedSide = side ?: coverSide(with(density) { size.roundToPx() })
     val pixels = if (thenOriginal) requestedSide.coerceAtLeast(512) else requestedSide
-    val canAnimate = if (animate) {
-        val reduceMotion = rememberReduceMotion()
-        val powerSaveMode = rememberPowerSaveMode()
-        !reduceMotion && !powerSaveMode
-    } else {
-        false
-    }
+    val canAnimate = rememberCoverAnimation(animate)
     val request = remember(context, cover, pixels, use, canAnimate) {
         coverRequest(context, cover, pixels, use, canAnimate).newBuilder()
             .useExistingImageAsPlaceholder(true)
@@ -157,6 +151,14 @@ fun TrackArtwork(
             }
         }
     }
+}
+
+@Composable
+internal fun rememberCoverAnimation(animate: Boolean = true): Boolean {
+    if (!animate) return false
+    val reduceMotion = rememberReduceMotion()
+    val powerSaveMode = rememberPowerSaveMode()
+    return !reduceMotion && !powerSaveMode
 }
 
 /** The logo shape in the entity color, for an item with no image (musicindex ADR 0021 R-ART-2). */

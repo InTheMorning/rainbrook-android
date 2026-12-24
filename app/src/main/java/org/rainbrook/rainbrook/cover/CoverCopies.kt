@@ -5,6 +5,7 @@ import coil3.request.CachePolicy
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import coil3.size.Size
+import java.io.IOException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -62,12 +63,21 @@ internal class CoverCopyInterceptor(
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val request = chain.request
         if (request.extras[refreshKey] == true) return chain.proceed()
-        val input = request.extras[coverInputKey] ?: return chain.proceed()
-        val address = coverCopyAddress(input.cover, input.side, imageCache()) ?: return chain.proceed()
+        val early = request.extras[earlyLoadKey] != null
+        val input = request.extras[coverInputKey]
+        if (input == null) {
+            if (early) throw IOException("The cover has no copy address.")
+            return chain.proceed()
+        }
+        val address = coverCopyAddress(input.cover, input.side, imageCache())
+        if (address == null) {
+            if (early) throw IOException("The cover has no copy address.")
+            return chain.proceed()
+        }
         val failureCount = copies.failureCount(address)
         val variant = CoverCopies.Variant(address, request.memoryCacheKeyExtras)
         val last = copies.lastResult(variant)
-        if (last == CoverCopies.Result.Original) {
+        if (!early && last == CoverCopies.Result.Original) {
             val memoryRequest = request.newBuilder()
                 .diskCachePolicy(CachePolicy.DISABLED)
                 .networkCachePolicy(CachePolicy.DISABLED)
@@ -99,7 +109,7 @@ internal class CoverCopyInterceptor(
         }
 
         val result = tryCopy(cacheOnly = !copies.allows(address))
-        if (result is SuccessResult) return result
+        if (early || result is SuccessResult) return result
 
         currentCoroutineContext().ensureActive()
         val original = chain.proceed()

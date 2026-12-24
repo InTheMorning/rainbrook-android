@@ -187,7 +187,15 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     val selection = rememberPageSelection(page.id)
     val selectable = entries.map { it.id }.toSet()
     val selected = entries.filter { it.id in selection.value.selected }
+    val byId = remember(entries) { entries.associateBy { it.id } }
+    val order = reorder.keys
+    val shown = remember(order, byId) { order.mapNotNull { byId[it] } }
     PageScaffold(title, cover, pageSelectionBack(selection, onBack),
+        earlyRows = remember(shown) {
+            shown.map { entry ->
+                earlyCoverRow(entry.id) { entry.track.artworkUrl?.let { Cover(it, keyCoverSource(entry.track.feedGuid)) } }
+            }
+        },
         selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             listOf(LibraryAddTarget.Tracks(selected.map { it.track })), true,
@@ -216,8 +224,6 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
         if (playlist == null) item(key = "playlist-deleted") { Text(stringResource(R.string.playlist_deleted), Modifier.padding(16.dp)) }
         else {
             // The rows show the order of the drag. The lib keeps the order, and the index of each action is its index there.
-            val byId = playlist.entries.associateBy { it.id }
-            val shown = reorder.keys.mapNotNull { byId[it] }
             items(shown, key = { entry -> entry.id }) { entry ->
                 val index = playlist.entries.indexOf(entry)
                 val track = entry.track

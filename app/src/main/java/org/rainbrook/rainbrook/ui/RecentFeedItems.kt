@@ -15,6 +15,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.cover.Cover
+import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.shownNote
@@ -96,9 +98,18 @@ internal fun ListFailure(text: String, retry: () -> Unit) {
     }
 }
 
+private fun recentFeedKey(prefix: String, id: String) = "$prefix:$id"
+
+internal fun recentFeedEarlyRows(rows: List<RecentFeedRow>, podcast: Boolean = false): List<EarlyRow> {
+    val prefix = if (podcast) "podcast" else "release"
+    return rows.map { row ->
+        earlyCoverRow(recentFeedKey(prefix, row.id)) { row.imageUrl?.let { Cover(it, CoverSource.Index) } }
+    }
+}
+
 internal fun LazyListScope.recentFeedRows(rows: List<RecentFeedRow>, onPage: (Page) -> Unit,
     prefix: String = "release", podcast: Boolean = false) {
-    items(rows, key = { "$prefix:${it.id}" }) { row ->
+    items(rows, key = { recentFeedKey(prefix, it.id) }) { row ->
         RecentFeedRowContent(row.feedGuid, row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, onPage, podcast,
             row.typeWord)
     }

@@ -69,7 +69,7 @@ class TrackArtworkTest {
     private val power get() = context.getSystemService(PowerManager::class.java)
 
     @Before fun startServer() {
-        MotionSettings.resetForTest()
+        SystemSettings.resetForTest()
         server = CoverTestServer(::answer)
         cache = CoverTestServer { answer(it, stillCoverWebp) }
         CoverLoader.testLoader = createCoverLoader(context, temporary.newFolder(), imageCache = { imageCache })

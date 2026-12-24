@@ -131,6 +131,8 @@ internal fun LibraryItemMore(item: LibraryItem, title: String, onPlay: (() -> Un
     }
 }
 
+internal val RELEASE_TRACK_COVER_SIZE = 44.dp
+
 /**
  * The track row of a release page (musicindex ADR 0141 R-TRACKROW-2): the number column, the artwork of 44 dp, the
  * title on one or two lines with the duration under it, the state icon and More.
@@ -159,7 +161,7 @@ internal fun ReleaseTrackRow(
             .padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.clearNewTrackText(isNew)) { NumberColumn(text.number, columnText, playing, secondaryColor) }
-            artwork(44.dp)
+            artwork(RELEASE_TRACK_COVER_SIZE)
             Column(Modifier.weight(1f).clearNewTrackText(isNew)) {
                 Text(text.title, style = MaterialTheme.typography.bodyLarge,
                     color = if (playing) MaterialTheme.colorScheme.primary else titleColor,

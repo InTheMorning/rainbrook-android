@@ -214,6 +214,13 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val selectable = tracks.map { it.trackGuid }.toSet()
     val selected = tracks.filter { it.trackGuid in selection.value.selected }
     PageScaffold(title, cover, pageSelectionBack(selection, onBack),
+        earlyRows = remember(tracks) {
+            tracks.map { track ->
+                earlyCoverRow(track.trackGuid, RELEASE_TRACK_COVER_SIZE) {
+                    track.artworkUrl?.let { Cover(it, CoverSource.Index) }
+                }
+            }
+        },
         selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             listOf(LibraryAddTarget.Tracks(selected)), false, showsAdd = false) } } else null,
@@ -307,6 +314,10 @@ fun PublisherPageScreen(
     val menu = PageMenu.shown(actions?.menu.orEmpty())
     val title = header?.title ?: follow.name
     PageScaffold(title, cover, onBack,
+        earlyRows = remember(works) {
+            listed.map { publisherEarlyRow("listed", it) } +
+                works?.claims.orEmpty().map { publisherEarlyRow("claim", it) }
+        },
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> withItems { onUpNext(it, place) } }, {}, header?.fundingLinks.orEmpty(),
                 onDownload = if (downloads != null && rowModel != null) {
@@ -340,7 +351,7 @@ fun PublisherPageScreen(
         (view.state as? ListState.Failed)?.let { failed ->
             item { ListFailure(failed.text, model::retry) }
         }
-        itemsIndexed(works?.listed.orEmpty(), key = { _, work -> "listed:${work.feedGuid}" }) { _, work ->
+        itemsIndexed(works?.listed.orEmpty(), key = { _, work -> publisherWorkKey("listed", work) }) { _, work ->
             PublisherWorkRow(work, onPage, onSearch)
         }
         if (!works?.claims.isNullOrEmpty()) {
@@ -348,11 +359,17 @@ fun PublisherPageScreen(
                 Text(stringResource(R.string.claims_heading), Modifier.padding(16.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            itemsIndexed(works.claims, key = { _, work -> "claim:${work.feedGuid}" }) { _, work ->
+            itemsIndexed(works.claims, key = { _, work -> publisherWorkKey("claim", work) }) { _, work ->
                 PublisherWorkRow(work, onPage, onSearch)
             }
         }
     }
+}
+
+private fun publisherWorkKey(section: String, work: PageWork) = "$section:${work.feedGuid}"
+
+private fun publisherEarlyRow(section: String, work: PageWork) = earlyCoverRow(publisherWorkKey(section, work)) {
+    work.imageUrl?.let { Cover(it, CoverSource.Index) }
 }
 
 @Composable
