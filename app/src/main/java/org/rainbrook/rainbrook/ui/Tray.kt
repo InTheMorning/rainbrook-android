@@ -50,8 +50,8 @@ private val FADE_WIDTH = 32.dp
 
 /**
  * The segmented tray of musicindex ADR 0051 R-SEG-1 and R-SELECT-1. The segments have equal widths when each label
- * fits. With [fitLabels], a row that does not fit gives each segment the width of its own label, scrolls sideways and
- * moves the selected segment into view (musicindex ADR 0149 R-PODSEARCH-1 item 7). An edge with a segment out of view
+ * fits. A row that does not fit scrolls sideways and moves the selected segment into view, out of the edge fades. With
+ * [fitLabels], that row gives each segment the width of its own label (musicindex ADR 0149 R-PODSEARCH-1 item 7). An edge with a segment out of view
  * shows a fade from the tray fill to transparent (item 8). The fill is opaque over the page background, so the fade
  * covers the segment text.
  */
@@ -88,15 +88,16 @@ fun <T> Tray(
             else List(segments.size) { maxOf(available, labelWidth + padding * 2) }
         val selectedIndex = segments.indexOf(selected)
         LaunchedEffect(selectedIndex, widths) {
-            if (!fitLabels || selectedIndex < 0) return@LaunchedEffect
+            if (selectedIndex < 0) return@LaunchedEffect
             with(density) {
                 val start = (SuiteShapes.trackSpace + widths.take(selectedIndex).fold(0.dp) { a, b -> a + b }).roundToPx()
                 val end = start + widths[selectedIndex].roundToPx() + SuiteShapes.trackSpace.roundToPx()
                 val viewport = scroll.viewportSize
+                // The fade of an edge must not cover the selected segment. The scroll stops at the two ends of the row.
+                val fade = FADE_WIDTH.roundToPx()
                 when {
-                    start - SuiteShapes.trackSpace.roundToPx() < scroll.value ->
-                        scroll.animateScrollTo(start - SuiteShapes.trackSpace.roundToPx())
-                    end > scroll.value + viewport -> scroll.animateScrollTo(end - viewport)
+                    start - fade < scroll.value -> scroll.animateScrollTo(start - fade)
+                    end + fade > scroll.value + viewport -> scroll.animateScrollTo(end + fade - viewport)
                 }
             }
         }
