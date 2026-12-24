@@ -194,7 +194,7 @@ class BoostOverrideModelTest {
         val sheet = model.state.value.overrideSheet!!
         // The error names the amount of the open sheet, not an earlier edit.
         val open = boostStoredAmountSats(null)
-        assertEquals((boostEditAmount("0", open) as BoostNumberEdit.Invalid).text, sheet.amount.error)
+        assertEquals((boostEditAmount("0", open, "en") as BoostNumberEdit.Invalid).text, sheet.amount.error?.text("en"))
         assertEquals(open, sheet.openAmount)
         assertFalse(sheet.canSave)
         model.saveOverride()

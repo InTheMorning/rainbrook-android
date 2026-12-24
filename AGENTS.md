@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `c2784c9f91fcc4c6ef66f526d2d09c9606c9c624`.
+  The binding is at musicindex-lib `d4f48c38f9ab300d83f691d20228982f1341a6d2`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -158,6 +158,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The string `language_tag` gives the language of the shown labels to the binding (R-LANG-5 item 5). `AutoBoostModel`
   keeps `BoostText`, not a finished sentence, and the screen gets the text in its language. The texts of the binding
   stay in English until the lib has French texts.
+  `labelLocale` gives the language of the labels to each date and number, and keeps the region of the system when the
+  languages agree (R-LANG-5 item 5).
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
   Firebase (ADR 0002 R-FDROID-2). The release APK has no dependency metadata block. The draft F-Droid recipe is in
   `scripts/fdroid/`, and `scripts/fdroid-test-build.sh` runs it on the host with fdroidserver (task fdroid-001).

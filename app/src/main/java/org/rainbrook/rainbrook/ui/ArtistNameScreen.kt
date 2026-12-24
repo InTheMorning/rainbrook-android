@@ -50,7 +50,7 @@ fun ArtistNameScreen(
     val actions = pageActions(PageKind.ARTIST, canPlay, false, downloads.trackCount, downloads.states)
     // The node gives no release count. The page knows the count only after the last page of the list.
     val count = view.rows.size.toLong().takeIf { complete }
-    val metadata = PageDates.metadataText(artistMetadataLine(count))
+    val metadata = PageDates.metadataText(artistMetadataLine(count), labelLocale())
     val artwork = remember(view.rows) {
         EntityArtworkInput.namedArtist(view.rows.map { it.imageUrl }).resolve()
     }

@@ -256,9 +256,6 @@
     <string name="boost_history_auto">Automatique</string>
     <string name="boost_history_manual">Manuel</string>
     <string name="boost_history_recipient">Destinataire</string>
-    <string name="boost_history_keysend">Keysend</string>
-    <string name="boost_history_lightning_address">Adresse Lightning</string>
-    <string name="boost_history_lightning_address_path">Adresse Lightning, %1$s</string>
     <plurals name="boost_history_attempts">
         <item quantity="one">%1$d tentative</item>
         <item quantity="many">%1$d tentatives</item>

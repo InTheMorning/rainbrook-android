@@ -340,7 +340,7 @@ class TalkBackSemanticsTest {
     @Test fun routeRowIsAButtonWithAnOpenState() {
         val payload = requireNotNull(decodeLiveValue("""{"title":"Song","eventGuid":"event","blockGuid":"block","value":{"destinations":[{"name":"Artist","type":"node","address":"${"02" + "11".repeat(32)}","split":80},{"name":"Producer","type":"lnaddress","address":"producer@merchant.io","split":20}]}}""".toByteArray()))
         val preview = boostManualPreview(1000, payload.destinations)
-        val row = boostRoutes(preview.shares).groups.first().rows.first()
+        val row = boostRoutes(preview.shares, string(R.string.language_tag)).groups.first().rows.first()
         withContent({ BoostRoutes(preview, ManualBoostTarget.OnDemand("Song", "Artist", payload), 1000) }) { nodes ->
             fun node() = requireNotNull(nodes().withText(row.name))
             assertEquals(Role.Button, node().config[SemanticsProperties.Role])

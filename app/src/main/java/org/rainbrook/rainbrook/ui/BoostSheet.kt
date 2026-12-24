@@ -33,7 +33,7 @@ class BoostSheetState(
         private set
     val entryId: String? get() = outcome?.entryId
     val amount: Long? get() = boostParseAmount(amountText)
-    val amountError: String? get() = if (amount == null) boostAmountRangeText() else null
+    val amountError: Boolean get() = amount == null
     val canSend: Boolean get() = amount != null && !sending && outcome == null
     val closeLabel: Int get() = if (outcome == null) R.string.boost_override_cancel else R.string.close
 
@@ -106,6 +106,7 @@ internal fun BoostSheetContent(
     autoBoostLine: String?,
     history: @Composable () -> Unit = {},
 ) {
+    val tag = stringResource(R.string.language_tag)
     val settingsState by settings.state.collectAsState()
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -117,21 +118,23 @@ internal fun BoostSheetContent(
         }
         val outcome = state.outcome
         if (outcome != null) {
-            val text = outcome.text?.text(stringResource(R.string.language_tag))
+            val text = outcome.text?.text(tag)
             Text(text ?: stringResource(R.string.boost_no_track), Modifier.politeLiveRegion())
         } else {
             OutlinedTextField(state.amountText, { state.amountText = it }, enabled = !state.sending,
                 label = { Text(stringResource(R.string.amount)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = state.amountError != null)
-            state.amountError?.let { Text(it, Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.error) }
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = state.amountError)
+            if (state.amountError) {
+                Text(boostAmountRangeText(tag), Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.error)
+            }
             OutlinedTextField(state.message, state::editMessage, enabled = !state.sending,
                 label = { Text(stringResource(R.string.message)) })
             Text(stringResource(R.string.boost_sheet_message_notice), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(boostRoutingFeeEstimate(preview))
+            Text(boostRoutingFeeEstimate(preview, tag))
             Button(onClick = onSend, enabled = state.canSend) {
                 if (state.sending) CircularProgressIndicator(Modifier.size(20.dp).loadingLabel())
-                Text(boostSendButton(state.amount ?: 0))
+                Text(boostSendButton(state.amount ?: 0, tag))
             }
         }
         Text(stringResource(R.string.auto_boost), style = MaterialTheme.typography.titleMedium)
@@ -139,18 +142,18 @@ internal fun BoostSheetContent(
         for ((target, name) in state.overrideTargets) {
             val choice = settingsState.overrides.firstOrNull { it.target == target }
             TextButton(onClick = { settings.openOverride(target, name) }) {
-                Text(boostOverrideTitle(target))
+                Text(boostOverrideTitle(target, tag))
                 Spacer(Modifier.weight(1f))
-                Text(boostOverrideValue(choice?.choice))
+                Text(boostOverrideValue(choice?.choice, tag))
             }
         }
         TextButton(onClick = onSettings) {
             Column {
                 Text(stringResource(R.string.auto_boost_settings))
-                Text(boostAutoBoostSettingsValue(settingsState.isEnabled, settingsState.storedAmountSats))
+                Text(boostAutoBoostSettingsValue(settingsState.isEnabled, settingsState.storedAmountSats, tag))
             }
         }
-        Text(boostAutoBoostFooter())
+        Text(boostAutoBoostFooter(tag))
         BoostRoutes(preview, state.target, state.amount ?: 0)
         history()
     }

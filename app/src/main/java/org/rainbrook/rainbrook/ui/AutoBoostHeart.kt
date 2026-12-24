@@ -48,11 +48,13 @@ fun AutoBoostHeart(onBoost: () -> Unit = {}) {
     val context = LocalContext.current
     val model = PlaybackCenter.autoBoost
     val manualTarget by model.manualTarget.collectAsState()
-    val heart by model.heart.collectAsState()
+    val heartState by model.heart.collectAsState()
     val pulseCount by model.pulseCount.collectAsState()
     val mark by model.mark.collectAsState()
     val status by model.status.collectAsState()
-    val statusText = status?.text(stringResource(R.string.language_tag))
+    val tag = stringResource(R.string.language_tag)
+    val heart = remember(heartState, tag) { heartState.heart(tag) }
+    val statusText = status?.text(tag)
     val reduceMotion = rememberReduceMotion()
     val wallet = walletModel { WalletModel.create(context) }
     val walletState by wallet.state.collectAsState()
@@ -124,6 +126,6 @@ fun AutoBoostHeartView(
             }
         }
         // The amount keeps its space when the heart is empty.
-        Text(heart.amount?.let { NumberFormat.getIntegerInstance().format(it) } ?: " ", style = MaterialTheme.typography.labelSmall, color = color)
+        Text(heart.amount?.let { NumberFormat.getIntegerInstance(labelLocale()).format(it) } ?: " ", style = MaterialTheme.typography.labelSmall, color = color)
     }
 }

@@ -21,16 +21,16 @@ import uniffi.musicindex_ffi.shuffleOrder
  */
 object PageDates {
     /** The full date under the list, for example "Dec 5, 2025" in en_US and "5 Dec 2025" in en_GB. */
-    fun date(unixSecs: Long, locale: Locale = Locale.getDefault(), zone: TimeZone = TimeZone.getDefault()) =
+    fun date(unixSecs: Long, locale: Locale, zone: TimeZone = TimeZone.getDefault()) =
         format(unixSecs, "yMMMd", locale, zone)
 
     /** The year or the short month and year of a metadata line, for example "2025" or "Dec 2025". */
-    fun part(unixSecs: Long, part: PageDatePart, locale: Locale = Locale.getDefault(),
+    fun part(unixSecs: Long, part: PageDatePart, locale: Locale,
         zone: TimeZone = TimeZone.getDefault()) =
         format(unixSecs, if (part == PageDatePart.YEAR) "y" else "yMMM", locale, zone)
 
     /** The metadata line with the date of the reader, for example "Playlist · updated Dec 2025". */
-    fun metadataText(line: PageMetadataLine, locale: Locale = Locale.getDefault(),
+    fun metadataText(line: PageMetadataLine, locale: Locale,
         zone: TimeZone = TimeZone.getDefault()): String? =
         pageMetadataText(line, line.date?.let { part(it.unixSecs, it.part, locale, zone) }).ifEmpty { null }
 

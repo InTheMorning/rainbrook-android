@@ -139,7 +139,7 @@ internal fun LibraryTile(
                 if (!selecting) stateIcon()
             }
         }
-        releaseDate?.let { Text(PageDates.date(it), style = small, color = secondary) }
+        releaseDate?.let { Text(PageDates.date(it, labelLocale()), style = small, color = secondary) }
         RowFailureText(item, 0.dp)
         if (menuControls != null) {
             TrackActionMenu(expanded, { expanded = false }, menuControls.actions, menuControls.run)

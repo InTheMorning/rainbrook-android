@@ -38,6 +38,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     // [podcast] marks a show page or an episode page. Its items read the page in the group podcast. The header of a
     // show page adds the show as a release (musicindex ADR 0149 open point 4). The header of an episode page has no
     // Library button.
+    val locale = labelLocale()
     val rowGroup = if (podcast) MediumGroup.PODCAST else null
     val libraryGuid = feedGuid.takeUnless { episode }
     val containsFeed by remember(library, libraryGuid) { library.containsFeed(libraryGuid.orEmpty()) }.collectAsState(false)
@@ -123,7 +124,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 credit = header.subtitle?.text,
                 creditState = header.subtitle?.state,
                 onCredit = header.subtitle?.link?.let { link -> { link.open(onOpen, onSearch) } },
-                metadata = header.metadataLine?.let { PageDates.metadataText(it) },
+                metadata = header.metadataLine?.let { PageDates.metadataText(it, locale) },
                 play = actions?.play ?: PagePlay.NOT_AVAILABLE,
                 onPlay = { state.queueFromStart()?.let(onPlay) },
                 onShuffle = { state.shuffledQueue(Random.nextLong())?.let(onPlay) },
@@ -188,7 +189,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
             }
         }
         // musicindex ADR 0142 R-PAGEHEADER-4: the date and the total time under the last row.
-        pageFooter(state.footer?.date?.let { PageDates.date(it) }, state.footer?.total)
+        pageFooter(state.footer?.date?.let { PageDates.date(it, locale) }, state.footer?.total)
     }
 }
 

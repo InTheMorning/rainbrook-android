@@ -528,8 +528,10 @@ class AutoBoostModelTest {
         val entry = history.entries.single()
         assertEquals(entry.copy(kind = BoostEntryKind.AUTO, title = item.title, artist = item.artist,
             amountSats = 321, parts = listOf(part)), entry)
-        val line = autoBoostLineAfter(item.title, 321, listOf("Artist"), boostResultSummary(listOf(part)))
-        assertEquals(BoostText.Line(line), model.autoBoostLine.value)
+        val result = boostResultSummary(listOf(part))
+        assertEquals(BoostText.After(item.title, 321, listOf("Artist"), result), model.autoBoostLine.value)
+        assertEquals(autoBoostLineAfter(item.title, 321, listOf("Artist"), result, "en"),
+            model.autoBoostLine.value?.text("en"))
         model.currentPlay(play(id = "next"))
         assertNull(model.autoBoostLine.value)
     }
@@ -649,24 +651,25 @@ class AutoBoostModelTest {
         assertTrue(valueRead)
         assertNull(model.manualTarget.value)
         val amount = AutoBoostAmount.Amount(settings.amountSats)
-        assertEquals(autoBoostHeart(true, amount, null, 4.0, 8.0, false), model.heart.value)
-        assertEquals(autoBoostLineBefore(true, amount, null, 4.0, 8.0)?.let { BoostText.Line(it) },
-            model.autoBoostLine.value)
+        assertNull(model.autoBoostLine.value)
+        assertEquals(autoBoostHeart(true, amount, null, 4.0, 8.0, false, "en"), model.heart.value.heart("en"))
+        assertEquals(autoBoostLineBefore(true, amount, null, 4.0, 8.0, "en"),
+            model.autoBoostLine.value?.text("en"))
         feed.complete(feedAnswer())
         testScheduler.runCurrent()
         val payload = requireNotNull(trackValue("play").payload)
         val target = ManualBoostTarget.OnDemand(item.title, item.artist.orEmpty(), payload)
         assertEquals(target, model.manualTarget.value)
         assertEquals(listOf(boostOnDemandTarget(item.feedGuid) to "Release"), model.manualOverrideTargets(target))
-        assertEquals(autoBoostHeart(true, amount, true, 4.0, 8.0, false), model.heart.value)
-        assertEquals(autoBoostLineBefore(true, amount, true, 4.0, 8.0)?.let { BoostText.Line(it) },
-            model.autoBoostLine.value)
+        assertEquals(autoBoostHeart(true, amount, true, 4.0, 8.0, false, "en"), model.heart.value.heart("en"))
+        assertEquals(autoBoostLineBefore(true, amount, true, 4.0, 8.0, "en"),
+            model.autoBoostLine.value?.text("en"))
 
         model.startOnDemandPlay("no-value", item)
         model.currentPlay(play(item, id = "no-value"))
         testScheduler.runCurrent()
         assertNull(model.manualTarget.value)
-        assertEquals(autoBoostHeart(true, amount, false, 4.0, 8.0, false), model.heart.value)
+        assertEquals(autoBoostHeart(true, amount, false, 4.0, 8.0, false, "en"), model.heart.value.heart("en"))
     }
 
     @Test fun autoBoostAddsHistoryAfterPaymentAndSkipsAddNothing() = runTest {
@@ -795,13 +798,13 @@ class AutoBoostModelTest {
         model.payload(payload())
         model.payload(payload("unrelated"))
         model.icyText("first", null)
-        assertEquals(0.0, model.heart.value.fill, 0.0)
-        assertNull(model.heart.value.amount)
+        assertEquals(0.0, model.heart.value.heart("en").fill, 0.0)
+        assertNull(model.heart.value.heart("en").amount)
         model.icyText("second", track())
         now += 10_000
         model.refresh()
-        assertEquals(1.0, model.heart.value.fill, 0.0)
-        assertEquals(settings.amountSats, model.heart.value.amount)
+        assertEquals(1.0, model.heart.value.heart("en").fill, 0.0)
+        assertEquals(settings.amountSats, model.heart.value.heart("en").amount)
         complete(model)
         val decision = model.newestDecision as BoostDecision.Pay
         assertEquals("block", decision.payload.blockGuid)
@@ -818,7 +821,7 @@ class AutoBoostModelTest {
         assertEquals(BoostText.Skip(BoostSkipReason.TooShort(10)), model.status.value)
         val last = model.newestDecision
         model.sessionEnded()
-        assertEquals(0.0, model.heart.value.fill, 0.0)
+        assertEquals(0.0, model.heart.value.heart("en").fill, 0.0)
         model.icyText("after stop", track())
         assertSame(last, model.newestDecision)
         assertNull(model.nextAudioTime())
@@ -863,8 +866,8 @@ class AutoBoostModelTest {
         start(model)
         now += 10_000
         model.refresh()
-        assertEquals(0.0, model.heart.value.fill, 0.0)
-        assertNull(model.heart.value.amount)
+        assertEquals(0.0, model.heart.value.heart("en").fill, 0.0)
+        assertNull(model.heart.value.heart("en").amount)
         complete(model)
         assertNull(model.newestDecision)
         overrides.values += BoostOverride(BoostOverrideTarget.Release("feed"), "Release", BoostOverrideChoice.Amount(321))
@@ -872,7 +875,7 @@ class AutoBoostModelTest {
         model.payload(payload())
         start(model)
         model.refresh()
-        assertEquals(321L, model.heart.value.amount)
+        assertEquals(321L, model.heart.value.heart("en").amount)
     }
 
     // Operator choice of 2026-12-18 (docs/tasks/boost-task-001.md): the station override target is the station that plays.
@@ -884,7 +887,7 @@ class AutoBoostModelTest {
         model.payload(payload())
         start(model)
         model.refresh()
-        assertEquals(settings.amountSats, model.heart.value.amount)
+        assertEquals(settings.amountSats, model.heart.value.heart("en").amount)
         now += 10_000
         complete(model)
         assertTrue(model.newestDecision is BoostDecision.Pay)
@@ -896,11 +899,11 @@ class AutoBoostModelTest {
         model.payload(payload())
         start(model)
         model.refresh()
-        assertEquals(321L, model.heart.value.amount)
+        assertEquals(321L, model.heart.value.heart("en").amount)
         model.playingSource(PlayingShowSource(stationId = "home-hls", stationName = "home HLS"))
         overrides.values = overrides.values.filter { it.target is BoostOverrideTarget.Station }
         model.refresh()
-        assertNull(model.heart.value.amount)
+        assertNull(model.heart.value.heart("en").amount)
     }
 
     @Test fun oncePerSongUsesStoredRecordOnlyWhenEnabled() {
@@ -1094,16 +1097,16 @@ class AutoBoostModelTest {
         model.payload(payload())
         keys.status(RelayStatus.Live)
         give("first")
-        assertNull(model.heart.value.amount)
+        assertNull(model.heart.value.heart("en").amount)
         give("second")
         now += 5000
         model.refresh()
-        assertEquals(0.5, model.heart.value.fill, 0.0)
+        assertEquals(0.5, model.heart.value.heart("en").fill, 0.0)
         keys.status(RelayStatus.Waiting(1u))
         keys.status(RelayStatus.Live)
         assertTrue(give("third") is RelaySongKeyAction.Restart)
-        assertEquals(0.0, model.heart.value.fill, 0.0)
-        assertNull(model.heart.value.amount)
+        assertEquals(0.0, model.heart.value.heart("en").fill, 0.0)
+        assertNull(model.heart.value.heart("en").amount)
         assertNull(model.newestDecision)
     }
 
@@ -1113,15 +1116,15 @@ class AutoBoostModelTest {
         start(model)
         now += 3600
         model.setReduceMotion(true)
-        assertEquals(0.25, model.heart.value.fill, 0.0)
+        assertEquals(0.25, model.heart.value.heart("en").fill, 0.0)
         model.clock.playing(false)
         now += 10_000
         model.refresh()
-        assertEquals(0.25, model.heart.value.fill, 0.0)
+        assertEquals(0.25, model.heart.value.heart("en").fill, 0.0)
         settings.isEnabled = false
         model.refresh()
-        assertEquals(0.0, model.heart.value.fill, 0.0)
-        assertNull(model.heart.value.amount)
+        assertEquals(0.0, model.heart.value.heart("en").fill, 0.0)
+        assertNull(model.heart.value.heart("en").amount)
     }
 
     @Test fun positionChangesDropCandidateAndKeepPayloads() {
@@ -1129,7 +1132,7 @@ class AutoBoostModelTest {
         model.payload(payload(), 20.0, 100.0)
         start(model)
         model.positionJumped()
-        assertNull(model.heart.value.amount)
+        assertNull(model.heart.value.heart("en").amount)
         assertEquals(20.0, model.nextAudioTime()!!, 0.0)
         model.positionLost()
         assertEquals(100.0, model.nextAudioTime()!!, 0.0)
@@ -1162,7 +1165,7 @@ class AutoBoostModelTest {
         now += 10_000
         complete(model)
         assertSame(previous, model.newestDecision)
-        assertNull(model.heart.value.amount)
+        assertNull(model.heart.value.heart("en").amount)
     }
 
 }

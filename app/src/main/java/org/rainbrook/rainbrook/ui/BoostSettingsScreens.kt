@@ -64,6 +64,7 @@ internal fun BoostFieldRow(
     hint: String? = null,
     onCommit: (() -> Unit)? = null,
 ) {
+    val error = field.error?.text(stringResource(R.string.language_tag))
     val focusManager = LocalFocusManager.current
     var wasFocused by remember { mutableStateOf(false) }
     if (onCommit != null) DisposableEffect(Unit) { onDispose { onCommit() } }
@@ -79,7 +80,7 @@ internal fun BoostFieldRow(
             imeAction = if (onCommit != null) ImeAction.Done else ImeAction.Default),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         isError = field.error != null,
-        supportingText = field.error?.let { { Text(it) } })
+        supportingText = error?.let { { Text(it) } })
 }
 
 @Composable

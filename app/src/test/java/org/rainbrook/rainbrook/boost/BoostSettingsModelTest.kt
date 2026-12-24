@@ -49,6 +49,22 @@ internal fun caseSteps(subject: String): List<JSONObject> {
 }
 
 class BoostSettingsModelTest {
+    @Test fun fieldErrorsUseTheBindingTextInTheRequestedLanguage() {
+        val longText = "a".repeat(201)
+        for (tag in listOf("en", "fr-CA")) {
+            assertEquals((boostEditAmount("0", 250, tag) as BoostNumberEdit.Invalid).text,
+                BoostFieldError.Amount("0", 250).text(tag))
+            assertEquals((boostEditMinimumPlaySeconds("-1", 30, tag) as BoostNumberEdit.Invalid).text,
+                BoostFieldError.MinimumPlaySeconds("-1", 30).text(tag))
+            assertEquals((boostEditDailyLimit("0", 5000, tag) as BoostNumberEdit.Invalid).text,
+                BoostFieldError.DailyLimit("0", 5000).text(tag))
+            assertEquals((boostEditMessage(longText, tag) as BoostTextEdit.Invalid).text,
+                BoostFieldError.Message(longText).text(tag))
+            assertEquals((boostEditSenderName(longText, tag) as BoostTextEdit.Invalid).text,
+                BoostFieldError.SenderName(longText).text(tag))
+        }
+    }
+
     @Test fun modelAndStateHaveNoAppNameMember() {
         assertFalse(BoostSettingsModel::class.members.any { it.name == "appName" })
         assertFalse(BoostSettingsState::class.members.any { it.name == "appName" })
@@ -99,7 +115,7 @@ class BoostSettingsModelTest {
                 }
                 assertEquals(op, value, actual)
             } else {
-                assertEquals(op, expected.getString("invalid"), field.error)
+                assertEquals(op, expected.getString("invalid"), field.error?.text("en"))
                 assertEquals(op, if (op == "edit_daily_limit") DailyLimit.Sats(e.getLong("stored")) else before, actual)
             }
             count++
@@ -141,7 +157,7 @@ class BoostSettingsModelTest {
         model.commitAmountSats()
         assertEquals(250L, settings.amountSats)
         assertEquals("0", model.state.value.amountSats.text)
-        assertEquals("Enter 1 to 100,000 sats. The amount stays 250 sats.", model.state.value.amountSats.error)
+        assertEquals("Enter 1 to 100,000 sats. The amount stays 250 sats.", model.state.value.amountSats.error?.text("en"))
         model.openBoosts()
         assertEquals(BoostField("250"), model.state.value.amountSats)
     }
@@ -157,7 +173,7 @@ class BoostSettingsModelTest {
         model.commitAmountSats()
         assertEquals(100L, settings.amountSats)
         assertEquals(100L, model.state.value.storedAmountSats)
-        assertEquals("Enter 1 to 100,000 sats. The amount stays 100 sats.", model.state.value.amountSats.error)
+        assertEquals("Enter 1 to 100,000 sats. The amount stays 100 sats.", model.state.value.amountSats.error?.text("en"))
         model.editAmountSats("7")
         assertEquals(100L, settings.amountSats)
         model.commitAmountSats()

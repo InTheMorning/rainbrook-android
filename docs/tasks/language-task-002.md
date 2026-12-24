@@ -5,7 +5,7 @@
 - Owning decision: musicindex ADR 0162 R-LANG-6 and R-LANG-8
 
 `app/src/main/res/values-fr/strings.xml` has a French text for each name, because `LanguageTest` needs it.
-222 texts use the words of `~/build/musicindex/docs/glossary.md` at `6289a45`. The table gives the other 46 texts.
+220 texts use the words of `~/build/musicindex/docs/glossary.md` at `6289a45`. The table gives the other 45 texts.
 The glossary has no row for the complete text, so the French is a proposal of this session.
 
 Operator choice, 2026-12-24: "Track" is "Piste". "Titre" is only a title. "Song" stays "Morceau".
@@ -71,7 +71,6 @@ phone.
 | `boost_override_save_error` | The override was not saved. Tap Save to try again. | L’exception n’a pas été enregistrée. Touchez Enregistrer pour réessayer. |
 | `boost_override_menu` | Auto-boost: %1$s | Boost automatique : %1$s |
 | `boost_history_empty` | No boosts yet. | Aucun boost pour le moment. |
-| `boost_history_lightning_address_path` | Lightning address, %1$s | Adresse Lightning, %1$s |
 | `boost_history_attempts` | %1$d attempts | %1$d tentatives |
 | `settings_footer` | Each change applies at once. | Chaque modification s’applique immédiatement. |
 | `chime_while_connecting_help` | Plays a sound until the stream starts. | Joue un son jusqu’au début du flux audio. |

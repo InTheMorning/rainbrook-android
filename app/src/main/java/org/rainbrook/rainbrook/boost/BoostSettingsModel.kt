@@ -6,7 +6,34 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import uniffi.musicindex_ffi.*
 
-data class BoostField(val text: String, val error: String? = null)
+data class BoostField(val text: String, val error: BoostFieldError? = null)
+
+sealed interface BoostFieldError {
+    data class Amount(val input: String, val stored: Long) : BoostFieldError {
+        internal fun edit(language: String) = boostEditAmount(input, stored, language)
+    }
+    data class MinimumPlaySeconds(val input: String, val stored: Long) : BoostFieldError {
+        internal fun edit(language: String) = boostEditMinimumPlaySeconds(input, stored, language)
+    }
+    data class DailyLimit(val input: String, val stored: Long) : BoostFieldError {
+        internal fun edit(language: String) = boostEditDailyLimit(input, stored, language)
+    }
+    data class Message(val input: String) : BoostFieldError {
+        internal fun edit(language: String) = boostEditMessage(input, language)
+    }
+    data class SenderName(val input: String) : BoostFieldError {
+        internal fun edit(language: String) = boostEditSenderName(input, language)
+    }
+
+    fun text(language: String): String? = when (this) {
+        is Amount -> (edit(language) as? BoostNumberEdit.Invalid)?.text
+        is MinimumPlaySeconds -> (edit(language) as? BoostNumberEdit.Invalid)?.text
+        is DailyLimit -> (edit(language) as? BoostNumberEdit.Invalid)?.text
+        is Message -> (edit(language) as? BoostTextEdit.Invalid)?.text
+        is SenderName -> (edit(language) as? BoostTextEdit.Invalid)?.text
+    }
+}
+
 sealed interface LimitChoice {
     data class Amount(val sats: Long) : LimitChoice
     data object Custom : LimitChoice
@@ -103,8 +130,8 @@ class BoostSettingsModel(
     fun editOverrideAmount(text: String) {
         mutable.update { state ->
             val sheet = state.overrideSheet ?: return@update state
-            val edit = boostEditAmount(text, sheet.openAmount)
-            state.copy(overrideSheet = sheet.copy(amount = BoostField(text, edit.error()), saveError = false))
+            val error = BoostFieldError.Amount(text, sheet.openAmount).ifInvalid()
+            state.copy(overrideSheet = sheet.copy(amount = BoostField(text, error), saveError = false))
         }
     }
 
@@ -115,7 +142,7 @@ class BoostSettingsModel(
             OverrideSelection.Default -> null
             OverrideSelection.Never -> BoostOverrideChoice.Never
             OverrideSelection.Amount -> {
-                val edit = boostEditAmount(sheet.amount.text, sheet.openAmount)
+                val edit = boostEditAmount(sheet.amount.text, sheet.openAmount, "en")
                 if (edit !is BoostNumberEdit.Valid) return
                 BoostOverrideChoice.Amount(edit.value)
             }
@@ -167,39 +194,46 @@ class BoostSettingsModel(
     // A number field stores its value only when the edit ends (IME Done or focus loss).
     // While the listener types, the lib error names the value from before the edit.
     fun editAmountSats(text: String) {
-        mutable.update { it.copy(amountSats = BoostField(text, boostEditAmount(text, settings.amountSats).error())) }
+        val error = BoostFieldError.Amount(text, settings.amountSats).ifInvalid()
+        mutable.update { it.copy(amountSats = BoostField(text, error)) }
     }
 
     fun commitAmountSats() {
-        val edit = boostEditAmount(state.value.amountSats.text, settings.amountSats)
+        val error = BoostFieldError.Amount(state.value.amountSats.text, settings.amountSats)
+        val edit = error.edit("en")
         if (edit is BoostNumberEdit.Valid) settings.amountSats = edit.value
-        mutable.update { it.copy(amountSats = it.amountSats.copy(error = edit.error()), storedAmountSats = settings.amountSats) }
+        mutable.update { it.copy(amountSats = it.amountSats.copy(error = error.takeIf { edit is BoostNumberEdit.Invalid }),
+            storedAmountSats = settings.amountSats) }
     }
 
     fun editMessage(text: String) {
-        val error = when (val edit = boostEditMessage(text)) {
+        val refused = BoostFieldError.Message(text)
+        val error = when (val edit = refused.edit("en")) {
             is BoostTextEdit.Valid -> { settings.message = edit.value; null }
-            is BoostTextEdit.Invalid -> edit.text
+            is BoostTextEdit.Invalid -> refused
         }
         mutable.update { it.copy(message = BoostField(text, error)) }
     }
 
     fun editSenderName(text: String) {
-        val error = when (val edit = boostEditSenderName(text)) {
+        val refused = BoostFieldError.SenderName(text)
+        val error = when (val edit = refused.edit("en")) {
             is BoostTextEdit.Valid -> { settings.senderName = edit.value; null }
-            is BoostTextEdit.Invalid -> edit.text
+            is BoostTextEdit.Invalid -> refused
         }
         mutable.update { it.copy(senderName = BoostField(text, error)) }
     }
 
     fun editMinimumPlaySeconds(text: String) {
-        mutable.update { it.copy(minimumPlaySeconds = BoostField(text, boostEditMinimumPlaySeconds(text, settings.minimumPlaySeconds).error())) }
+        val error = BoostFieldError.MinimumPlaySeconds(text, settings.minimumPlaySeconds).ifInvalid()
+        mutable.update { it.copy(minimumPlaySeconds = BoostField(text, error)) }
     }
 
     fun commitMinimumPlaySeconds() {
-        val edit = boostEditMinimumPlaySeconds(state.value.minimumPlaySeconds.text, settings.minimumPlaySeconds)
+        val error = BoostFieldError.MinimumPlaySeconds(state.value.minimumPlaySeconds.text, settings.minimumPlaySeconds)
+        val edit = error.edit("en")
         if (edit is BoostNumberEdit.Valid) settings.minimumPlaySeconds = edit.value
-        mutable.update { it.copy(minimumPlaySeconds = it.minimumPlaySeconds.copy(error = edit.error())) }
+        mutable.update { it.copy(minimumPlaySeconds = it.minimumPlaySeconds.copy(error = error.takeIf { edit is BoostNumberEdit.Invalid })) }
     }
 
     fun setStationsAndLiveItems(value: Boolean) { settings.stationsAndLiveItems = value; mutable.update { it.copy(stationsAndLiveItems = value) } }
@@ -217,15 +251,17 @@ class BoostSettingsModel(
     fun setOther(value: Boolean) { settings.other = value; mutable.update { it.copy(other = value) } }
 
     fun editCustomLimit(text: String) {
-        mutable.update { it.copy(customLimit = BoostField(text, boostEditDailyLimit(text, limits.storedDailySats()).error())) }
+        val error = BoostFieldError.DailyLimit(text, limits.storedDailySats()).ifInvalid()
+        mutable.update { it.copy(customLimit = BoostField(text, error)) }
     }
 
     fun commitCustomLimit() {
         if (state.value.limitChoice != LimitChoice.Custom) return
-        val edit = boostEditDailyLimit(state.value.customLimit.text, limits.storedDailySats())
+        val error = BoostFieldError.DailyLimit(state.value.customLimit.text, limits.storedDailySats())
+        val edit = error.edit("en")
         if (edit is BoostNumberEdit.Valid) limits.setDailyLimit(DailyLimit.Sats(edit.value))
-        mutable.update { it.copy(customLimit = it.customLimit.copy(error = edit.error())) }
+        mutable.update { it.copy(customLimit = it.customLimit.copy(error = error.takeIf { edit is BoostNumberEdit.Invalid })) }
     }
 }
 
-private fun BoostNumberEdit.error(): String? = (this as? BoostNumberEdit.Invalid)?.text
+private fun BoostFieldError.ifInvalid(): BoostFieldError? = takeIf { text("en") != null }

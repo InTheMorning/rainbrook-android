@@ -24,6 +24,7 @@ import org.rainbrook.rainbrook.boost.FakeSettings
 import org.rainbrook.rainbrook.boost.BoostText
 import org.rainbrook.rainbrook.boost.ManualBoostOutcome
 import org.rainbrook.rainbrook.boost.retryableHistoryEntry
+import org.rainbrook.rainbrook.boost.retryableHistoryPart
 import org.rainbrook.rainbrook.wallet.QrScannerContent
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -62,7 +63,7 @@ class ManualBoostSemanticsTest {
     @Test fun routesKeepBindingOrderAndExpandAddress() {
         val payload = requireNotNull(decodeLiveValue("""{"title":"Song","eventGuid":"event","blockGuid":"block","value":{"destinations":[{"name":"Artist","type":"node","address":"${"02" + "11".repeat(32)}","split":80},{"name":"Producer","type":"lnaddress","address":"producer@merchant.io","split":20},{"name":"Service","type":"lnaddress","address":"service@merchant.io","split":5,"fee":true}]}}""".toByteArray()))
         val preview = boostManualPreview(1000, payload.destinations)
-        val routes = boostRoutes(preview.shares)
+        val routes = boostRoutes(preview.shares, "en")
         assertTrue(routes.groups.flatMap { it.rows }.any { it.fee })
         val target = ManualBoostTarget.OnDemand("Song", "Artist", payload)
         withContent({ BoostRoutes(preview, target, 1000) }) { nodes ->
@@ -118,7 +119,7 @@ class ManualBoostSemanticsTest {
         withContent({ BoostSheetContent(state, settings, {}, {}, {}, preview, "Auto-boost on") },
             useUnmergedTree = true) { nodes ->
             assertEquals(LiveRegionMode.Polite,
-                nodes().withText(boostAmountRangeText())?.config?.getOrNull(SemanticsProperties.LiveRegion))
+                nodes().withText(boostAmountRangeText("en"))?.config?.getOrNull(SemanticsProperties.LiveRegion))
             assertEquals(LiveRegionMode.Polite,
                 nodes().withText("Auto-boost on")?.config?.getOrNull(SemanticsProperties.LiveRegion))
             state.amountText = "100"
@@ -127,10 +128,11 @@ class ManualBoostSemanticsTest {
                 it.config.contains(SemanticsProperties.ProgressBarRangeInfo) &&
                     it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Loading")
             })
-            result.complete(ManualBoostOutcome(BoostText.Line("Paid"), null))
+            val paid = BoostResult(100_000, 0, 1, 0, 1)
+            result.complete(ManualBoostOutcome(BoostText.Status(paid), null))
             runBlocking { sending.join() }
             assertEquals(LiveRegionMode.Polite,
-                nodes().withText("Paid")?.config?.getOrNull(SemanticsProperties.LiveRegion))
+                nodes().withText(boostStatusText(paid, "en"))?.config?.getOrNull(SemanticsProperties.LiveRegion))
         }
     }
 
@@ -169,12 +171,24 @@ class ManualBoostSemanticsTest {
         }
     }
 
+    @Config(qualifiers = "fr-rCA")
+    @Test fun historyShowsBindingPaymentTypesInTheAppLanguage() {
+        val keysend = retryableHistoryPart()
+        val address = keysend.copy(name = "Address recipient", kind = BoostPartKind.LIGHTNING_ADDRESS,
+            result = BoostPaymentResult.CONFIRMED, failure = null, retry = null, path = BoostPaymentPath.INVOICE)
+        val entry = retryableHistoryEntry().copy(parts = listOf(keysend, address))
+        withContent({ BoostHistoryList(listOf(entry), emptySet(), {}, openedEntryId = entry.id) }) { nodes ->
+            assertNotNull(nodes().withText(boostHistoryPathText(keysend, "fr-CA")))
+            assertNotNull(nodes().withText(boostHistoryPathText(address, "fr-CA")))
+        }
+    }
+
     @Test fun historyRowMergesItsResultAndOpensThePaymentParts() {
         val entry = retryableHistoryEntry()
         var retried: String? = null
         withContent({ BoostHistoryList(listOf(entry), emptySet(), { retried = it }) }) { nodes ->
             val row = requireNotNull(nodes().withText(entry.title))
-            assertTrue(row.config[SemanticsProperties.Text].any { it.text == boostHistoryResultWords(entry) })
+            assertTrue(row.config[SemanticsProperties.Text].any { it.text == boostHistoryResultWords(entry, "en") })
             assertEquals("Closed", row.config[SemanticsProperties.StateDescription])
             assertNull(nodes().withText("Retry"))
             assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())

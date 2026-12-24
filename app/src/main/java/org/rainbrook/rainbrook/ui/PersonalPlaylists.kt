@@ -215,7 +215,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
             PageHeaderContent(titlePlaced,
                 artwork = { PageHeaderArtwork(artwork, placeholder) },
                 title = title,
-                metadata = PageDates.metadataText(playlistMetadataLine(null)),
+                metadata = PageDates.metadataText(playlistMetadataLine(null), labelLocale()),
                 play = actions.play,
                 onPlay = { play(0) },
                 onShuffle = { queue(items.inShuffleOrder(Random.nextLong()), 0)?.let(onPlay) })

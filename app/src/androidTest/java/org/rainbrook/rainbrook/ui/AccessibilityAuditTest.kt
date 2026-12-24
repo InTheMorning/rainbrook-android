@@ -29,6 +29,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.RainbrookApplication
 import org.rainbrook.rainbrook.boost.BoostOverrideStore
 import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.boost.BoostSettingsStore
@@ -127,16 +128,16 @@ class AccessibilityAuditTest {
 
     /** The cases of AutoBoostHeartSemanticsTest. */
     @Test fun autoBoostHeart() {
-        data class Heart(val value: String?, val station: Boolean, val status: String?)
+        data class Heart(val value: String?, val hasManualTarget: Boolean, val status: String?)
         var heart by mutableStateOf(Heart("100 sats", true, null))
         content {
             AutoBoostHeartView(AutoBoostHeart(1.0, 100L, heart.value), walletConnected = true,
-                stationSource = heart.station, status = heart.status, marked = heart.status != null)
+                hasManualTarget = heart.hasManualTarget, status = heart.status, marked = heart.status != null)
         }
         for (case in listOf(Heart("100 sats", true, null), Heart(null, true, null), Heart("100 sats", false, null),
             Heart("100 sats", true, "Payment failed"))) {
             heart = case
-            audit("AutoBoostHeart value=${case.value} station=${case.station} status=${case.status}")
+            audit("AutoBoostHeart value=${case.value} target=${case.hasManualTarget} status=${case.status}")
         }
     }
 
@@ -145,7 +146,7 @@ class AccessibilityAuditTest {
         var pair by mutableStateOf(false to false)
         content {
             Column {
-                AutoBoostHeartView(AutoBoostHeart(0.0, null, "Auto-boost"), pair.first, true, hasManualTarget = pair.second)
+                AutoBoostHeartView(AutoBoostHeart(0.0, null, "Auto-boost"), pair.first, hasManualTarget = pair.second)
                 MiniBoostButton(pair.first, pair.second) {}
             }
         }
@@ -245,7 +246,11 @@ class AccessibilityAuditTest {
     @Test fun libraryRoot() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         lateinit var library: LibraryContent
-        compose.runOnUiThread { library = LibraryContent.create(context, MutableStateFlow(""), MutableStateFlow(null), {}) }
+        compose.runOnUiThread {
+            val app = context.applicationContext as RainbrookApplication
+            library = LibraryContent.create(context, MutableStateFlow(""), app.node, MutableStateFlow(null),
+                restoreUpNext = {})
+        }
         var state by mutableStateOf(LibraryState())
         content { LibraryRoot(state, library, rememberLazyListState(), { state = it }, {}) }
         audit("LibraryRoot")

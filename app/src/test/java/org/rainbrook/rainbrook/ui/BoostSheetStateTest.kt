@@ -17,7 +17,7 @@ class BoostSheetStateTest {
         for (text in listOf("0", "abc", "999999999999999999999")) {
             state.amountText = text
             assertNull(boostParseAmount(text))
-            assertEquals(boostAmountRangeText(), state.amountError)
+            assertTrue(state.amountError)
             state.send { _, _, _ -> error("Invalid amount sent") }
             assertFalse(state.canSend)
         }
@@ -25,7 +25,7 @@ class BoostSheetStateTest {
         state.editMessage(long)
         assertEquals(boostCutMessage(long), state.message)
         state.amountText = "100"
-        assertNull(state.amountError)
+        assertFalse(state.amountError)
         val answer = CompletableDeferred<ManualBoostOutcome>()
         var sends = 0
         val sending = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -41,10 +41,11 @@ class BoostSheetStateTest {
         state.send { _, _, _ -> error("Send already in progress") }
         assertEquals(1, sends)
         assertEquals(org.rainbrook.rainbrook.R.string.boost_override_cancel, state.closeLabel)
-        answer.complete(ManualBoostOutcome(BoostText.Line("Paid"), "boost-id"))
+        val paid = BoostText.Status(BoostResult(100_000, 0, 1, 0, 1))
+        answer.complete(ManualBoostOutcome(paid, "boost-id"))
         sending.join()
         assertFalse(state.sending)
-        assertEquals(BoostText.Line("Paid"), state.outcome?.text)
+        assertEquals(paid, state.outcome?.text)
         assertEquals("boost-id", state.entryId)
         assertEquals(org.rainbrook.rainbrook.R.string.close, state.closeLabel)
         state.send { _, _, _ -> error("Send already complete") }

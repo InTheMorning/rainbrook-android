@@ -104,6 +104,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val rowModel = LocalLibraryRows.current
     val newTracks = view.lists.new.trackGuids()
     val release = view.releases.find { it.feedGuid == page.feedGuid }
+    val locale = labelLocale()
     val tracks = privateReleaseTracks(view, page.feedGuid)
     val items = tracks.map {
         FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist.ifEmpty { null }, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds)
@@ -143,7 +144,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 title = title,
                 credit = release?.artist?.takeIf { it.isNotBlank() },
                 metadata = releaseMetadataLine(release?.typeWord?.takeIf { it.isNotBlank() }, release?.releaseDate)
-                    ?.let { PageDates.metadataText(it) },
+                    ?.let { PageDates.metadataText(it, locale) },
                 play = actions.play,
                 onPlay = { play(0) },
                 onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.PrivateFeed, title)) },
@@ -176,7 +177,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
             }
         }
         // musicindex ADR 0142 R-PAGEHEADER-4: the date, the count and the total time under the last row.
-        if (tracks.isNotEmpty()) pageFooter(release?.releaseDate?.let { PageDates.date(it) },
+        if (tracks.isNotEmpty()) pageFooter(release?.releaseDate?.let { PageDates.date(it, locale) },
             pageTotalText(tracks.map { it.durationSeconds }))
     }
 }
@@ -280,6 +281,7 @@ fun PublisherPageScreen(
 ) {
     val view by model.views.collectAsState()
     val header = view.header
+    val locale = labelLocale()
     val works = view.works
     val follow = when (page) {
         is Page.ArtistPublisher -> Follow(FollowKind.ARTIST_PUBLISHER, page.feedGuid, page.name)
@@ -339,7 +341,7 @@ fun PublisherPageScreen(
                     else PageHeaderArtwork(cover, color)
                 },
                 title = header.title,
-                metadata = header.metadataLine?.let { PageDates.metadataText(it) },
+                metadata = header.metadataLine?.let { PageDates.metadataText(it, locale) },
                 play = if (reading) PagePlay.NOT_AVAILABLE else header.actions.play,
                 onPlay = { withItems { onPlay(PageQueue(it, 0, CoverSource.Index, header.title)) } },
                 onShuffle = { withItems { onPlay(PageQueue(it.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, header.title)) } },

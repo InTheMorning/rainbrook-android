@@ -14,6 +14,18 @@ import uniffi.musicindex_ffi.*
 
 data class ManualBoostOutcome(val text: BoostText?, val entryId: String?)
 
+data class AutoBoostHeartState(
+    val enabled: Boolean,
+    val amount: AutoBoostAmount,
+    val hasValue: Boolean?,
+    val playedSeconds: Double,
+    val thresholdSeconds: Double,
+    val reduceMotion: Boolean,
+) {
+    fun heart(language: String): AutoBoostHeart =
+        autoBoostHeart(enabled, amount, hasValue, playedSeconds, thresholdSeconds, reduceMotion, language)
+}
+
 /**
  * The inputs of the player info menu that the play gives (Rainbrook ADR 0048 items 49 to 51). The lib selects the
  * groups and the entries from them (musicindex ADR 0117 R-CORE-1).
@@ -301,7 +313,7 @@ class AutoBoostModel(
         }
     }
 
-    private fun emptyHeart() = autoBoostHeart(false, AutoBoostAmount.NotPermitted, null, 0.0, 0.0, reduceMotion)
+    private fun emptyHeart() = AutoBoostHeartState(false, AutoBoostAmount.NotPermitted, null, 0.0, 0.0, reduceMotion)
     private val mutableHeart = MutableStateFlow(emptyHeart())
     val heart = mutableHeart.asStateFlow()
 
@@ -533,7 +545,7 @@ class AutoBoostModel(
                             mutableStatus.value = BoostText.Status(result)
                             if (onDemand && title != null) {
                                 val recipients = decision.payload.destinations.mapNotNull { it.name }
-                                resultLine = BoostText.Line(autoBoostLineAfter(title, sats, recipients, result))
+                                resultLine = BoostText.After(title, sats, recipients, result)
                             }
                             heartMark.record(boostResultFailed(result), playId, currentHeartPlayId())
                             logger("Boost done: ${result.paidParts} paid, ${result.unknownParts} unknown, ${result.totalParts} total parts")
@@ -614,10 +626,11 @@ class AutoBoostModel(
         mutableMark.value = heartMark.isShown()
         val hasPlay = play != null || running != null
         mutableHeart.value = if (hasPlay) {
-            autoBoostHeart(enabled, amount, hasValue, playedSeconds, thresholdSeconds, reduceMotion)
+            AutoBoostHeartState(enabled, amount, hasValue, playedSeconds, thresholdSeconds, reduceMotion)
         } else emptyHeart()
         val before = if (hasPlay) {
-            autoBoostLineBefore(enabled, amount, hasValue, playedSeconds, thresholdSeconds)?.let { BoostText.Line(it) }
+            BoostText.Before(enabled, amount, hasValue, playedSeconds, thresholdSeconds)
+                .takeIf { it.text("en") != null }
         } else null
         mutableAutoBoostLine.value = if (play == null && running != null) before else resultLine ?: before
     }

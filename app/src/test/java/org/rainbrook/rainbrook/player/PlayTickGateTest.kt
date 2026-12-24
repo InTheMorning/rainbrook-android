@@ -101,27 +101,27 @@ class PlayTickGateTest {
             position = 2.25
             playing = false
             gate.playingChanged(false)
-            assertEquals(0.225, boost.heart.value.fill, 0.000001)
+            assertEquals(0.225, boost.heart.value.heart("en").fill, 0.000001)
             assertTrue(pending.isEmpty())
             boost.payload(payload.copy(blockGuid = "next"), 8.0, 100.0)
             now += 60_000
             assertEquals(2.25, clock.seconds(), 0.0)
-            assertEquals(0.225, boost.heart.value.fill, 0.000001)
+            assertEquals(0.225, boost.heart.value.heart("en").fill, 0.000001)
             assertEquals(8.0, boost.nextAudioTime()!!, 0.0)
             playing = true
             gate.playingChanged(true)
-            assertEquals(0.225, boost.heart.value.fill, 0.000001)
+            assertEquals(0.225, boost.heart.value.heart("en").fill, 0.000001)
             now += 1750
             position = 4.0
             playing = false
             gate.playingChanged(false)
-            assertEquals(0.4, boost.heart.value.fill, 0.000001)
+            assertEquals(0.4, boost.heart.value.heart("en").fill, 0.000001)
             assertEquals(4.0, clock.seconds(), 0.0)
             assertEquals(8.0, boost.nextAudioTime()!!, 0.0)
             val result = plays.update(OnDemandEvent.Leave(false)) as OnDemandResult.Left
             assertEquals(4.0, result.moment.playedSeconds, 0.0)
             boost.sessionEnded()
-            assertEquals(0.0, boost.heart.value.fill, 0.0)
+            assertEquals(0.0, boost.heart.value.heart("en").fill, 0.0)
             assertNull(boost.nextAudioTime())
             assertTrue(pending.isEmpty())
         }

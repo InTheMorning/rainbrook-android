@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -66,7 +65,8 @@ fun BoostHistoryList(
     }
 
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    val locale = LocalConfiguration.current.locales[0]
+    val tag = stringResource(R.string.language_tag)
+    val locale = labelLocale()
     val dateFormat = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (entries.isEmpty()) Text(stringResource(R.string.boost_history_empty), color = secondary)
@@ -87,13 +87,13 @@ fun BoostHistoryList(
                         Text(boostSatsText(LocalResources.current, entry.amountSats), Modifier.padding(start = 8.dp))
                     }
                     val result = boostEntryResult(entry)
-                    HistoryResult(boostHistoryEntryMark(result), boostHistoryResultWords(entry), historyResultColor(result))
+                    HistoryResult(boostHistoryEntryMark(result), boostHistoryResultWords(entry, tag), historyResultColor(result))
                 }
                 if (open) BoostHistoryParts(entry, entry.id in retrying) { onRetry(entry.id) }
                 HorizontalDivider()
             }
         }
-        Text(boostHistoryFooter(), color = secondary, style = MaterialTheme.typography.bodySmall)
+        Text(boostHistoryFooter(tag), color = secondary, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -113,20 +113,21 @@ private fun HistoryDisclosure(open: Boolean, onClick: () -> Unit, label: @Compos
 
 @Composable
 private fun BoostHistoryParts(entry: BoostHistoryEntry, retrying: Boolean, onRetry: () -> Unit) {
+    val tag = stringResource(R.string.language_tag)
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.padding(start = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (part in entry.parts) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(part.name ?: stringResource(R.string.boost_history_recipient), style = MaterialTheme.typography.titleSmall)
-                Text(boostSatsLabel(part.msat))
+                Text(boostSatsLabel(part.msat, tag))
                 val color = historyResultColor(when (part.result) {
                     BoostPaymentResult.CONFIRMED -> BoostEntryResult.CONFIRMED
                     BoostPaymentResult.FAILED -> BoostEntryResult.FAILED
                     BoostPaymentResult.UNKNOWN -> BoostEntryResult.NOT_KNOWN_YET
                 })
-                HistoryResult(boostHistoryPartMark(part.result), boostHistoryPartLabel(part.result), color)
-                Text(historyPartKind(part), color = secondary)
-                boostHistoryReasonText(part)?.let { Text(it, color = secondary) }
+                HistoryResult(boostHistoryPartMark(part.result), boostHistoryPartLabel(part.result, tag), color)
+                Text(boostHistoryPathText(part, tag), color = secondary)
+                boostHistoryReasonText(part, tag)?.let { Text(it, color = secondary) }
                 if (part.attempts > 1) {
                     Text(pluralStringResource(R.plurals.boost_history_attempts, part.attempts.toInt(), part.attempts),
                         color = secondary)
@@ -156,14 +157,4 @@ private fun historyResultColor(result: BoostEntryResult): Color = when (result) 
     BoostEntryResult.PARTLY_FAILED -> SuiteColors.warning(isSystemInDarkTheme())
     BoostEntryResult.FAILED -> SuiteColors.value("danger", isSystemInDarkTheme())
     BoostEntryResult.NOT_KNOWN_YET -> MaterialTheme.colorScheme.onSurfaceVariant
-}
-
-@Composable
-private fun historyPartKind(part: BoostPartResult): String = when (part.kind) {
-    BoostPartKind.KEYSEND -> stringResource(R.string.boost_history_keysend)
-    BoostPartKind.LIGHTNING_ADDRESS -> {
-        val path = boostHistoryPathText(part)
-        if (path == null) stringResource(R.string.boost_history_lightning_address)
-        else stringResource(R.string.boost_history_lightning_address_path, path.lowercase())
-    }
 }

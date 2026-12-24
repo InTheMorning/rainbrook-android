@@ -116,7 +116,8 @@ private fun RouteSummaryBar(segments: List<BoostRouteSegment>, modifier: Modifie
 @Composable
 fun BoostRoutes(preview: ManualBoostPreview, target: ManualBoostTarget, amount: Long) {
     if (preview.shares.isEmpty()) return
-    val routes = boostRoutes(preview.shares)
+    val tag = stringResource(R.string.language_tag)
+    val routes = boostRoutes(preview.shares, tag)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.payments), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         RouteSummaryBar(routes.segments.filter { it.fraction > 0 },
@@ -127,7 +128,7 @@ fun BoostRoutes(preview: ManualBoostPreview, target: ManualBoostTarget, amount: 
             if (group.rows.isEmpty()) Text(group.emptyText)
             for (row in group.rows) RouteRow(row)
         }
-        Text(boostPaymentsFooter(target, amount))
+        Text(boostPaymentsFooter(target, amount, tag))
     }
 }
 

@@ -198,7 +198,8 @@ private fun LiveItemLabel(row: LiveTabRow, modifier: Modifier, onClick: () -> Un
                         LiveDot()
                         Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
                     } else if (row.section == LiveTabSection.STARTING_SOON) row.scheduledStart?.let { start ->
-                        Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(start * 1000)),
+                        val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, labelLocale())
+                        Text(format.format(Date(start * 1000)),
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
