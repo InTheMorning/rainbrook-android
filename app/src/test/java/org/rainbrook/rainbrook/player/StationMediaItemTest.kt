@@ -30,7 +30,7 @@ class StationMediaItemTest {
             .toByteArray(),
     ))
 
-    private fun liveRow() = LiveTabRow(MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
+    private fun liveRow() = LiveTabRow(false, MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
         "feed", "Live show", "Feed", "https://image.example/cover.jpg", null, null,
         "https://stream.example/live", streams("https://stream.example/live"), emptyList(), true, true)
 
@@ -239,7 +239,7 @@ class StationMediaItemTest {
     }
 
     @Test fun liveRowKeepsStreamAndCoverWithoutTrackInfoOrRelayEvent() {
-        val row = LiveTabRow(MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
+        val row = LiveTabRow(false, MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
             "feed", "Live show", "Feed", "https://image.example/cover.jpg", null, null,
             "https://stream.example/live", streams("https://stream.example/live"), emptyList(), true, true)
         val item = liveRowMediaItem(row, "en")
@@ -255,7 +255,7 @@ class StationMediaItemTest {
     }
 
     @Test fun liveRowGivesItsFeedGuidAndGroupToTheShowSource() {
-        val row = LiveTabRow(MediumGroup.PODCAST, "live", false, "item", LiveTabSection.LIVE_NOW,
+        val row = LiveTabRow(false, MediumGroup.PODCAST, "live", false, "item", LiveTabSection.LIVE_NOW,
             "feed", "Live show", "Feed", null, null, null,
             "https://stream.example/live", streams("https://stream.example/live"), emptyList(), true, true)
         val source = playingShowSource(liveRowMediaItem(row, "en"))
@@ -271,7 +271,7 @@ class StationMediaItemTest {
             LiveValueTag("https://relay.example.org/event?event_id=abc", "socket.io"),
             LiveValueTag("https://relay.example.org/v1/liveitems/abc", "musicindex"))
         val station = stationMediaItem(StationPlay("feed", streams("https://stream.example/live"), values, null), "Feed", "en")
-        val row = LiveTabRow(MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
+        val row = LiveTabRow(false, MediumGroup.MUSIC, "live", false, "item", LiveTabSection.LIVE_NOW,
             "feed", "Live show", "Feed", null, null, null, "https://stream.example/live", streams("https://stream.example/live"), values, true, true)
         listOf(station, liveRowMediaItem(row, "en")).forEach { item ->
             assertEquals(values, stationLiveValues(item))

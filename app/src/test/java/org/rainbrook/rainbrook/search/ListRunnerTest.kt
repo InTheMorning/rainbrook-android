@@ -529,8 +529,8 @@ class ListRunnerTest {
     private fun searchEvent(event: JSONObject): SearchListEvent = when (event.checkKeys(
         "type", "text", "scope", "request", "status", "retry_after", "body", "body_text", "now_ms", "sort", "capabilities",
     ).getString("type")) {
-        "filter" -> SearchListEvent.Filter(if (event.isNull("text")) null else ListFilter(event.getString("text"),
-            nodeOptions(200u, event.getJSONObject("capabilities").toString().toByteArray()).filterFields))
+        "filter" -> SearchListEvent.Filter(if (event.isNull("text")) null else ListFilter(text = event.getString("text"), showExplicit = event.optBoolean("show_explicit", false),
+            fields = nodeOptions(200u, event.getJSONObject("capabilities").toString().toByteArray()).filterFields))
         "open" -> SearchListEvent.Open(event.getString("text"))
         "load_more" -> SearchListEvent.LoadMore(SearchListScope.valueOf(event.getString("scope").uppercase()))
         "sort" -> SearchListEvent.Sort(SearchListSort.valueOf(event.getString("sort").uppercase()))

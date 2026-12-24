@@ -1,7 +1,9 @@
 package org.rainbrook.rainbrook.ui
 
 import uniffi.musicindex_ffi.storedTypeWordText
+import uniffi.musicindex_ffi.DownloadTap
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.libraryItemTap
 import uniffi.musicindex_ffi.playTimeSpoken
 import uniffi.musicindex_ffi.playTimeText
 
@@ -116,7 +118,8 @@ internal class RowStateControl(val model: LibraryRowModel?, val state: LibraryIt
 }
 
 @Composable
-internal fun rememberRowState(item: LibraryItem?): RowStateControl {
+internal fun rememberRowState(item: LibraryItem?,
+    tap: (LibraryItemState) -> DownloadTap = ::libraryItemTap): RowStateControl {
     val model = LocalLibraryRows.current
     model?.views?.collectAsState()?.value
     model?.downloadRevision?.collectAsState()?.value
@@ -124,7 +127,7 @@ internal fun rememberRowState(item: LibraryItem?): RowStateControl {
     val menu = remember(item) { mutableStateOf(false) }
     val click = if (model == null || item == null) null else { {
         model.clearFailure()
-        org.rainbrook.rainbrook.library.performLibraryItemTap(requireNotNull(state), { model.add(item) },
+        org.rainbrook.rainbrook.library.performLibraryItemTap(tap(requireNotNull(state)), { model.add(item) },
             { menu.value = true }, { model.stopDownload(item) }, { model.download(item) })
     } }
     return RowStateControl(model, state, click, menu)

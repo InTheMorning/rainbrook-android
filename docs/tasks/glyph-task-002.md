@@ -1,6 +1,6 @@
 # Task glyph-002: The Circle Icons Outside The Slide And State Surfaces
 
-- Status: part 1 is done. Part 2 waits for the change of musicindex-lib.
+- Status: part 1 and part 2 are done. The visual checks are open for the operator.
 - Date: 2026-12-24
 - Owning decision: musicindex ADR 0154 R-GLYPH-1 and ADR 0126 R-LIBRARY-6 at musicindex `4d11222`
 - Prose rules: `~/.agents/skills/asd-ste100/SKILL.md`
@@ -21,7 +21,7 @@ Part 1:
 Choice of this session, open for the operator: the download notification keeps `download_default`. A small icon in the
 status bar is easier to read without a circle.
 
-Part 2, after the change of musicindex-lib: on the player screen, a tap on the state icon opens a menu in each state
+Part 2, with musicindex-lib `6aebef8`: on the player screen, a tap on the state icon opens a menu in each state
 (ADR 0126 R-LIBRARY-6).
 
 1. The crate gives the tap rule with `playerItemTap(state)` and the entries with the `TrackRowPlace` `Player`. The app
@@ -34,6 +34,8 @@ Part 2, after the change of musicindex-lib: on the player screen, a tap on the s
 | Component | Status | Location | Reason |
 | --- | --- | --- | --- |
 | Player Info button | extend | `app/src/main/java/org/rainbrook/rainbrook/ui/PlayerInfoMenu.kt` | It draws the Info button. |
+| Menu of a track row | reuse | `app/src/main/java/org/rainbrook/rainbrook/ui/FeedPageScreen.kt` | `TrackActionMenu` draws the entries with their glyphs. |
+| Row state and its tap | extend | `app/src/main/java/org/rainbrook/rainbrook/ui/SearchRow.kt` | `rememberRowState` takes the tap rule of the binding. |
 | Gate | extend | `scripts/check.sh` | It has the circle icon search. |
 
 ## Acceptance criteria
@@ -41,7 +43,10 @@ Part 2, after the change of musicindex-lib: on the player screen, a tap on the s
 Mechanical:
 
 1. The circle search finds a circle icon name in a file of the list, and does not find the Info icon.
+2. `PlayerStateMenuTest`: a tap on the state icon of a song that is not in the Library shows the three entries and
+   reads no page. **Add to Library** then reads the page.
 
 Visual, for the operator:
 
 1. The player shows the "i" in a circle, with the same size and color as the icons beside it.
+2. The menu of the state icon opens beside the icon and shows a glyph and a word in each entry.

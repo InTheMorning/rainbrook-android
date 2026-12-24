@@ -61,7 +61,7 @@ class DownloadPlatformTest {
             LibraryItemState.Downloading(0.4), LibraryItemState.Partly(1u, 2u), LibraryItemState.Downloaded, LibraryItemState.Failed)
         states.forEach { state ->
             val calls = mutableListOf<DownloadTap>()
-            performLibraryItemTap(state, { calls += DownloadTap.ADD_TO_LIBRARY }, { calls += DownloadTap.MORE },
+            performLibraryItemTap(libraryItemTap(state), { calls += DownloadTap.ADD_TO_LIBRARY }, { calls += DownloadTap.MORE },
                 { calls += DownloadTap.STOP_DOWNLOAD }, { calls += DownloadTap.RETRY_DOWNLOAD })
             assertEquals(listOf(libraryItemTap(state)), calls)
         }

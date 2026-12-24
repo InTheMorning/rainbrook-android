@@ -7,7 +7,7 @@
 - Bar: opposite choice by mistake. musicindex ADR 0126 names SF Symbols and Lucide icons for the same shapes, and an
   agent can copy one of them.
 - Closes: musicindex ADR 0126 "What This Record Leaves Open" item 2 (R-LIBRARY-5 item 3).
-- Uses: musicindex ADR 0126 R-LIBRARY-1 to R-LIBRARY-5, and musicindex ADR 0154 R-GLYPH-2.
+- Uses: musicindex ADR 0126 R-LIBRARY-1 to R-LIBRARY-6, and musicindex ADR 0154 R-GLYPH-2.
 - Revised: 2026-12-20, the four symbols of R-STATE-1 item 1 are plain glyphs (musicindex ADR 0154 R-GLYPH-2).
 
 ## Context
@@ -35,12 +35,20 @@ of this app are Material Symbols Outlined (Apache-2.0).
 2. The symbol is 24 dp, in the center of a frame of 48 dp. Each state has the same frame, with a tap and with no tap.
 3. The app shows a download state only when it has the downloads of that state. It has no downloads on 2026-12-11.
 
+### R-STATE-2: The menu of the player
+
+1. On the player screen, a tap on the state icon opens a menu in each state (musicindex ADR 0126 R-LIBRARY-6). The
+   binding gives the tap with `playerItemTap` and the entries with the place `PLAYER` of `trackRowActions`.
+2. The menu shows the glyph of each action beside its word, as the ⋯ menu of a track row does.
+3. With no song, the icon has no tap.
+
 ### Durable And Situational Rules
 
 Each rule of this record is situational. It follows from the icon set of musicindex ADR 0126.
 
 ## How This Decision Is Checked
 
-Mechanical: a test proves the same icon center for each of the seven states (item 2).
+Mechanical: a test proves the same icon center for each of the seven states (R-STATE-1 item 2). `PlayerStateMenuTest`
+proves that the tap opens the menu and does not add the song (R-STATE-2 item 1).
 
 Visual, for the operator: in a list with two or more states, the icons are on one vertical line.

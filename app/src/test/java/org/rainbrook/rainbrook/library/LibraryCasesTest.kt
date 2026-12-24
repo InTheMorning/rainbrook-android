@@ -182,7 +182,7 @@ private fun event(v: JSONObject, root: File): LibraryEvent = when (v.getString("
         val fields = value.getJSONObject("fields")
         val search = fields.getJSONObject("search")
         val lists = fields.getJSONObject("lists")
-        ListFilter(value.getString("text"), FilterFields(
+        ListFilter(text = value.getString("text"), showExplicit = value.optBoolean("show_explicit", false), fields = FilterFields(
             search.keys().asSequence().associateWith { key ->
                 search.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }
             },

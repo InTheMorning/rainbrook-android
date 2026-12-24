@@ -54,9 +54,9 @@ fun SearchListRow.libraryItem(): LibraryItem? = when (entity) {
     else -> null
 }
 
-fun performLibraryItemTap(state: LibraryItemState, add: () -> Unit, more: () -> Unit,
+fun performLibraryItemTap(tap: uniffi.musicindex_ffi.DownloadTap, add: () -> Unit, more: () -> Unit,
     stop: () -> Unit, retry: () -> Unit) {
-    when (uniffi.musicindex_ffi.libraryItemTap(state)) {
+    when (tap) {
         uniffi.musicindex_ffi.DownloadTap.ADD_TO_LIBRARY -> add()
         uniffi.musicindex_ffi.DownloadTap.MORE -> more()
         uniffi.musicindex_ffi.DownloadTap.STOP_DOWNLOAD -> stop()

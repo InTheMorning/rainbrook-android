@@ -6,8 +6,8 @@ import uniffi.musicindex_ffi.*
 
 class FieldPanelRowsTest {
     private val plan = nodeOptions(0u, ByteArray(0)).list.plan
-    private val names = ArtistNamesView(FilterState.Off,
-        listOf(ArtistNameListRow("name:ab", "Ab Artist", null, null)), ListState.Idle)
+    private val names = ArtistNamesView(false, FilterState.Off,
+        listOf(ArtistNameListRow(false, "name:ab", "Ab Artist", null, null)), ListState.Idle)
 
     private fun fields(text: String) = fieldListRows(text, text.length.toUInt(), SearchLibrary.ABSENT, plan, "en")
 

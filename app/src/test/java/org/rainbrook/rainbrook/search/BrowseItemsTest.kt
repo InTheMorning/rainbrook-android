@@ -6,7 +6,7 @@ import org.rainbrook.rainbrook.navigation.Page
 import uniffi.musicindex_ffi.*
 
 class BrowseItemsTest {
-    private fun row(id: String, heading: String?) = ArtistBrowseRow(id, id, null, RowDotColor.ARTIST,
+    private fun row(id: String, heading: String?) = ArtistBrowseRow(false, id, id, null, RowDotColor.ARTIST,
         false, LinkState.NAME, "Artist name", heading, SearchListRowTarget.ArtistName(id, id))
 
     @Test fun headingsUseGroupsAndKeepRepeatedLettersUnique() {

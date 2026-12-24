@@ -25,25 +25,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
+import uniffi.musicindex_ffi.DownloadTap
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.libraryItemTap
 
 /** The accessibility label of a state (musicindex ADR 0126 R-LIBRARY-3). */
 @Composable
 internal fun libraryStateLabel(state: LibraryItemState): String = uniffi.musicindex_ffi.libraryItemWord(state, stringResource(R.string.language_tag))
 
-/** The name of the tap action of a state. The crate gives the action (`libraryItemTap`). */
+/** The name of a tap action. The crate gives the action (`libraryItemTap`, and `playerItemTap` on the player screen). */
 @Composable
-internal fun libraryTapLabel(state: LibraryItemState): String = stringResource(when (uniffi.musicindex_ffi.libraryItemTap(state)) {
-    uniffi.musicindex_ffi.DownloadTap.ADD_TO_LIBRARY -> R.string.library_add
-    uniffi.musicindex_ffi.DownloadTap.MORE -> R.string.more
-    uniffi.musicindex_ffi.DownloadTap.STOP_DOWNLOAD -> R.string.stop_download
-    uniffi.musicindex_ffi.DownloadTap.RETRY_DOWNLOAD -> R.string.try_again
+internal fun libraryTapLabel(tap: DownloadTap): String = stringResource(when (tap) {
+    DownloadTap.ADD_TO_LIBRARY -> R.string.library_add
+    DownloadTap.MORE -> R.string.more
+    DownloadTap.STOP_DOWNLOAD -> R.string.stop_download
+    DownloadTap.RETRY_DOWNLOAD -> R.string.try_again
 })
 
 @Composable
-fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?) {
+fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?, tap: DownloadTap = libraryItemTap(state)) {
     val description = libraryStateLabel(state)
-    val onClickLabel = libraryTapLabel(state)
+    val onClickLabel = libraryTapLabel(tap)
     Row(verticalAlignment = Alignment.CenterVertically) {
         LibraryPartlyCount(state)
         Box(Modifier.size(48.dp).testTag("library-state-frame")

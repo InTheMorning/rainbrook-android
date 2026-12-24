@@ -171,7 +171,7 @@ internal fun MediaItem.liveDisplayRow(): LiveTabRow? {
         title = extras.getString(STATION_NAME).orEmpty(), feedTitle = extras.getString(LIVE_FEED_TITLE),
         imageUrl = extras.getString(LIVE_IMAGE), scheduledStart = null, scheduledEnd = null,
         streamUrl = null, candidates = emptyList(), liveValues = emptyList(),
-        showsLiveDot = false, canPlay = false,
+        showsLiveDot = false, canPlay = false, isExplicit = false,
     )
 }
 

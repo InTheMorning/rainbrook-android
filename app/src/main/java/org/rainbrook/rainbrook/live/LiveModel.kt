@@ -33,7 +33,7 @@ class LiveModel(
     private var stationFeeds: List<String> = emptyList()
     private var observation: Job? = null
     private var refresh: Job? = null
-    private var filter: ListFilter? = null
+    private var filter = noSavedFilter
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
             Lifecycle.Event.ON_STOP -> runner.pause()
@@ -45,6 +45,7 @@ class LiveModel(
     init {
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) runner.pause()
         lifecycle.addObserver(observer)
+        runner.send(LiveTabEvent.Filter(filter))
     }
 
     fun open(feeds: List<String>) {
@@ -90,7 +91,7 @@ class LiveModel(
                 }
             }
             launch {
-                combine(options, savedFilter) { node, text -> node?.let { catalogFilter(text, it) } }
+                combine(options, savedFilter) { node, text -> catalogFilter(text, node) }
                     .distinctUntilChanged().collect { value ->
                         if (value != filter) {
                             filter = value
@@ -122,10 +123,11 @@ class LiveModel(
     private suspend fun changeIndex(index: String) {
         refresh?.cancel()
         runner.replace(http) {
-            filter = null
+            filter = noSavedFilter
             val binding = LiveTabBinding(LiveTabList(index), unixSeconds)
             binding to buildList {
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) add(binding.paused())
+                add(LiveTabEvent.Filter(filter))
                 add(LiveTabEvent.Stations(stationFeeds))
                 add(LiveTabEvent.Segment(store.read() ?: views.value.segment, clock().toULong(), unixSeconds()))
                 add(LiveTabEvent.Open(feeds, clock().toULong(), unixSeconds()))

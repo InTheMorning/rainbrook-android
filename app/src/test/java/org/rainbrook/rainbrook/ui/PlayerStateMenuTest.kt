@@ -1,0 +1,84 @@
+package org.rainbrook.rainbrook.ui
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryFiles
+import org.rainbrook.rainbrook.library.LibraryItem
+import org.rainbrook.rainbrook.library.LibraryRowModel
+import org.rainbrook.rainbrook.page.PageModels
+import org.rainbrook.rainbrook.relay.HttpResult
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import uniffi.musicindex_ffi.NodeOptions
+import uniffi.musicindex_ffi.nodeOptions
+
+/** The state icon of the player opens a menu, and the tap alone does no action (musicindex ADR 0126 R-LIBRARY-6). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "en-rUS")
+class PlayerStateMenuTest {
+    @get:Rule val temporary = TemporaryFolder()
+    @get:Rule val compose = createComposeRule()
+    private val store = ViewModelStore()
+    private val pageReads = AtomicInteger()
+
+    @After fun cleanup() = store.clear()
+
+    private class Owner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this)
+    }
+
+    private fun rows(): LibraryRowModel {
+        val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
+        val pages = PageModels({ _, _, _ -> pageReads.incrementAndGet(); HttpResult(404, byteArrayOf()) }, options,
+            MutableStateFlow(""), { false }, { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle,
+            language = MutableStateFlow("en"))
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> HttpResult(404, byteArrayOf()) },
+            { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
+        return LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue action") }.also {
+            store.put("pages", pages); store.put("library", library); store.put("row", it)
+        }
+    }
+
+    @Test fun aTapOpensTheMenuAndOnlyAnEntryStartsTheAdd() {
+        val rows = rows()
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalLibraryRows provides rows) {
+                    PlayerLibraryState(LibraryItem.Track("feed", "track"))
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Not in Library").performClick()
+        compose.waitForIdle()
+        assertEquals("The tap alone must not add the song", 0, pageReads.get())
+        for (label in listOf("Add to Playlist…", "Download", "Add to Library")) {
+            compose.onNodeWithText(label).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Add to Library").performClick()
+        compose.waitForIdle()
+        assertTrue("The entry must read the page for the add", pageReads.get() > 0)
+        compose.onNodeWithText("Download").assertDoesNotExist()
+    }
+}

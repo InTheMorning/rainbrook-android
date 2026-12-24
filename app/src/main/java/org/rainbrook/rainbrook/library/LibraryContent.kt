@@ -166,11 +166,9 @@ class LibraryContent(
                     val (base, node) = selection
                     val filterEvents = buildList {
                         add(LibraryEvent.PublicPlaylistsFilter(on))
-                        if (node != null) {
-                            add(LibraryEvent.NodeOptions(node))
-                            // The filter applies to public playlists and the followed feeds of the Live tab.
-                            add(LibraryEvent.Filter(catalogFilter(text, node)))
-                        }
+                        if (node != null) add(LibraryEvent.NodeOptions(node))
+                        // The filter applies to public playlists and the followed feeds of the Live tab.
+                        add(LibraryEvent.Filter(catalogFilter(text, node)))
                     }
                     if (index != base) {
                         runner.replace(http) {

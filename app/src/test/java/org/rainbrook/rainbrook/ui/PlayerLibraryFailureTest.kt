@@ -47,7 +47,9 @@ class PlayerLibraryFailureTest {
 
     private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
 
-    private fun failedRow(item: LibraryItem): LibraryRowModel {
+    private fun failedRow(item: LibraryItem): LibraryRowModel = row().apply { add(item) }
+
+    private fun row(): LibraryRowModel {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
         val pages = PageModels({ _, _, _ -> HttpResult(404, byteArrayOf()) }, options, MutableStateFlow(""), { false },
@@ -57,7 +59,6 @@ class PlayerLibraryFailureTest {
             MutableStateFlow(""), options, language = MutableStateFlow("en"))
         val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue action") }
         store.put("pages", pages); store.put("library", library); store.put("row", row)
-        row.add(item)
         return row
     }
 

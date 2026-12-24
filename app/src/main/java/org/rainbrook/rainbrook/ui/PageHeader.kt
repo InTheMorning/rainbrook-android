@@ -326,7 +326,7 @@ internal fun ReleaseStateButton(contains: Boolean, canAdd: Boolean, add: () -> U
     val state = if (item != null && library != null) library.itemState(item)
         else uniffi.musicindex_ffi.trackItemState(contains, false, null, null)
     ReleaseStateControl(state, enabled = contains || canAdd, onClick = {
-        org.rainbrook.rainbrook.library.performLibraryItemTap(state, add, { expanded = true },
+        org.rainbrook.rainbrook.library.performLibraryItemTap(uniffi.musicindex_ffi.libraryItemTap(state), add, { expanded = true },
             { if (item != null) library?.stopDownload(item) }, { if (item != null) library?.downloadStored(item) })
     }) {
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {

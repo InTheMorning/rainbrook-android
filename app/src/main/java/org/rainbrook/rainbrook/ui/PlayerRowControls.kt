@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
 import android.os.Build
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -15,6 +16,8 @@ import androidx.mediarouter.app.SystemOutputSwitcherDialogController
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.LibraryItem
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.TrackRowPlace
+import uniffi.musicindex_ffi.playerItemTap
 
 /**
  * The route control of the player row (Rainbrook ADR 0048 item 39). It opens the output switcher of the system, the
@@ -33,10 +36,20 @@ internal fun AudioOutputButton() {
 
 /**
  * The Library state control of the player row (Rainbrook ADR 0048 items 39 and 51). With no song, it shows the state
- * Not in Library with no tap, as the iPhone does.
+ * Not in Library with no tap, as the iPhone does. A tap opens a menu in each state (musicindex ADR 0126 R-LIBRARY-6).
+ * The crate gives the tap and the entries.
  */
 @Composable
-internal fun PlayerLibraryState(item: LibraryItem?) {
-    if (item == null || LocalLibraryRows.current == null) LibraryStateIcon(LibraryItemState.NotInLibrary, null)
-    else TrackStateIcon(item)
+internal fun PlayerLibraryState(item: LibraryItem.Track?) {
+    val control = rememberRowState(item, ::playerItemTap)
+    val state = control.state
+    if (item == null || state == null || control.model == null) {
+        LibraryStateIcon(LibraryItemState.NotInLibrary, null)
+        return
+    }
+    val controls = trackRowControls(item, playable = true, place = TrackRowPlace.PLAYER, control = control)
+    Box {
+        LibraryStateIcon(state, control.click, playerItemTap(state))
+        TrackActionMenu(control.menu, { control.menu = false }, controls.actions, controls.run)
+    }
 }

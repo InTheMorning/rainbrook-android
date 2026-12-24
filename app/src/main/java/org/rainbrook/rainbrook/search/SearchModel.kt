@@ -70,9 +70,9 @@ class SearchModel(
         viewModelScope, events, io, language)
     val podcasts = podcastsRunner.views
     private var podcastsOpened = false
-    private var podcastsFilter: ListFilter? = null
+    private var podcastsFilter: ListFilter = noSavedFilter
     private var tracksOpened = false
-    private var tracksFilter: ListFilter? = null
+    private var tracksFilter: ListFilter = noSavedFilter
     private val tabsState = MutableStateFlow<List<BrowseTab>>(org.rainbrook.rainbrook.search.browseTabs(null))
     val browseTabs: StateFlow<List<BrowseTab>> = tabsState.asStateFlow()
     private var namesRunner: ListRunner<ArtistNamesEvent, ArtistNamesView>? = null
@@ -88,7 +88,7 @@ class SearchModel(
     private val browseState = MutableStateFlow(tabsState.value.first())
     val browseTab = browseState.asStateFlow()
     val browseFilter = savedFilter
-    private var recentFilter: ListFilter? = null
+    private var recentFilter: ListFilter = noSavedFilter
     val recent = recentRunner.views
     private val namesState = MutableStateFlow<Pair<SearchNameRequest, ArtistNamesView>?>(null)
     val names = namesState.asStateFlow()
@@ -150,9 +150,10 @@ class SearchModel(
         val optionsStarted = CompletableDeferred<Unit>()
         val waitForFilter = savedFilter.value.trim().isNotEmpty()
         if (!waitForFilter) {
-            recentRunner.send(RecentFeedsEvent.Filter(null))
-            podcastsRunner.send(RecentFeedsEvent.Filter(null))
+            recentRunner.send(RecentFeedsEvent.Filter(noSavedFilter))
+            podcastsRunner.send(RecentFeedsEvent.Filter(noSavedFilter))
         }
+        tracksRunner.send(RecentTracksEvent.Filter(noSavedFilter))
         viewModelScope.launch {
             val loaded = withContext(io) {
                 optionsStarted.complete(Unit)

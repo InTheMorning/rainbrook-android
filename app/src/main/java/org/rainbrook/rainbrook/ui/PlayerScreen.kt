@@ -64,7 +64,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     onPrevious: () -> Unit, onNext: () -> Unit,
     hasCurrent: Boolean, onUpNext: () -> Unit, onBoost: () -> Unit = {},
     infoMenu: InfoMenuState = InfoMenuState(emptyList(), false), onInfoAction: (InfoMenuAction) -> Unit = {},
-    libraryItem: org.rainbrook.rainbrook.library.LibraryItem? = null,
+    libraryItem: org.rainbrook.rainbrook.library.LibraryItem.Track? = null,
     contextTitle: String? = null,
     liveItem: LiveTabRow? = null,
     showLiveDot: Boolean = false,

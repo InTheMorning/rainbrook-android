@@ -6,7 +6,7 @@ import org.rainbrook.rainbrook.R
 import uniffi.musicindex_ffi.*
 
 class SearchSectionsTest {
-    private fun row(id: String, entity: SearchRowEntity, dot: RowDotColor) = SearchListRow(
+    private fun row(id: String, entity: SearchRowEntity, dot: RowDotColor) = SearchListRow(false,
         id = id, entity = entity, entityId = id, feedGuid = "feed:$id", feedTitle = null,
         title = id, typeWord = null, dot = dot, hollow = false, subtitle = null,
         subtitleIsFallback = false, imageUrl = null, pubDate = null, durationSecs = null,
@@ -16,7 +16,7 @@ class SearchSectionsTest {
     private val releases = listOf(row("release", SearchRowEntity.FEED, RowDotColor.FEED))
     private val tracks = listOf(row("track", SearchRowEntity.TRACK, RowDotColor.TRACK))
     private val publishers = listOf(row("publisher", SearchRowEntity.PUBLISHER, RowDotColor.ARTIST))
-    private val all = SearchListAllView(FilterState.Off, releases, tracks, publishers, null, null)
+    private val all = SearchListAllView(false, FilterState.Off, releases, tracks, publishers, null, null)
 
     @Test fun libraryPrecedesReleasesTracksAndPublishers() {
         val library = LibraryModel().use { model ->
@@ -55,8 +55,8 @@ class SearchSectionsTest {
     }
 
     @Test fun emptySectionsAreOmitted() {
-        assertTrue(allSections(emptyList(), SearchListAllView(FilterState.Off, emptyList(), emptyList(), emptyList(), null, null)).isEmpty())
+        assertTrue(allSections(emptyList(), SearchListAllView(false, FilterState.Off, emptyList(), emptyList(), emptyList(), null, null)).isEmpty())
         assertEquals(listOf(AllSection.Index(R.string.scope_tracks, tracks)),
-            allSections(emptyList(), SearchListAllView(FilterState.Off, emptyList(), tracks, emptyList(), null, null)))
+            allSections(emptyList(), SearchListAllView(false, FilterState.Off, emptyList(), tracks, emptyList(), null, null)))
     }
 }
