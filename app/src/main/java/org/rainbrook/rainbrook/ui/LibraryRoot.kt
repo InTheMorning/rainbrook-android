@@ -78,6 +78,7 @@ import uniffi.musicindex_ffi.orderKey
 import uniffi.musicindex_ffi.playlistsSections
 import uniffi.musicindex_ffi.playlistsSectionTitle
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.search.shownNote
 import androidx.activity.compose.BackHandler
 import org.rainbrook.rainbrook.library.LibrarySelection
 import org.rainbrook.rainbrook.library.LibrarySelectionItems
@@ -381,6 +382,11 @@ fun LibraryRoot(
                                 Text(stringResource(R.string.new_action))
                             }
                         } }
+                        if (section == PlaylistsSection.PUBLIC_LIST) {
+                            view.publicFilter.shownNote()?.let { note ->
+                                item(key = "public-playlists-filter") { FilterNoteRow(note) }
+                            }
+                        }
                         if (section == PlaylistsSection.YOURS) {
                             if (sections.personal.isEmpty()) item { Text(stringResource(R.string.playlists_empty), Modifier.padding(16.dp)) }
                             sections.personal.forEach { playlist ->

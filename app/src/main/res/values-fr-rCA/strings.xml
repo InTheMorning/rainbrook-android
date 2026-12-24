@@ -7,6 +7,7 @@
     <string name="language_tag">fr-CA</string>
     <string name="scope_podcasts">Balados</string>
     <string name="library_playlists">Listes de lecture</string>
+    <string name="saved_filter_public_playlists">Appliquer aux listes de lecture publiques</string>
     <string name="new_playlist">Nouvelle liste de lecture</string>
     <string name="live_podcasts">Balados</string>
     <string name="playlists_save_error">Impossible d’enregistrer les listes de lecture. Réessayez.</string>

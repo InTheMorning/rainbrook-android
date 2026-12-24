@@ -290,8 +290,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     // The list keeps this fixed first item in view, so rows that arrive later go in below it.
                     item(key = "top") { Spacer(Modifier.fillMaxWidth().height(1.dp)) }
                     filterNote?.let { value -> item(key = "filter") {
-                        Text(value, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FilterNoteRow(value)
                     } }
                     note?.let { value -> item(key = "note") {
                         Column(Modifier.padding(16.dp)) {
@@ -371,6 +370,12 @@ private fun ConnectivityManager.availability() = callbackFlow {
     trySend(activeNetwork != null)
     registerDefaultNetworkCallback(callback)
     awaitClose { unregisterNetworkCallback(callback) }
+}
+
+@Composable
+internal fun FilterNoteRow(note: String) {
+    Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

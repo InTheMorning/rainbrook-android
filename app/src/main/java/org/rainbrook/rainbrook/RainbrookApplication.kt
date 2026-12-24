@@ -26,7 +26,7 @@ class RainbrookApplication : Application() {
     val savedFilter by lazy { SavedFilterStore.create(this) }
     val libraryOptions = MutableStateFlow<Pair<String, NodeOptions>?>(null)
     val libraryContent by lazy {
-        LibraryContent.create(this, savedFilter.text, node, libraryOptions, labelLanguage.tag,
+        LibraryContent.create(this, savedFilter, node, libraryOptions, labelLanguage.tag,
             restoreUpNext = { PlaybackCenter.queue(QueueEvent.RestoreUpNext(it)) },
             restoreStation = { StationsModel.shared.send(StationEvent.Restore(it)) })
     }

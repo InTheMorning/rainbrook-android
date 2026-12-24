@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
@@ -39,11 +41,14 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
+import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.listIndex
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.search.LibraryBinding
+import org.rainbrook.rainbrook.search.shownNote
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -104,6 +109,43 @@ class LibraryPageCorrectionsTest {
         }
         compose.onAllNodesWithText("of the saved filter", substring = true).assertCountEquals(0)
         compose.onNodeWithText("track \"Matching song\"", substring = true).assertExists()
+    }
+
+    @Test fun savedFilterNoteAppearsOnlyBelowThePublicPlaylistsHeadingInBothLayouts() {
+        val files = LibraryFiles(temporary.root)
+        savePlaylist(files, "Favorites", emptyList())
+        val options = nodeOptions(200u, """{"capabilities":["playlist_links"],
+            "include_params":{"feed_list":["link_facts"]},
+            "list_filters":{"feeds/recent":{"feed":["not_host"]}}}""".toByteArray())
+        val library = compose.runOnUiThread {
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            LibraryContent(files, { _, _, _ ->
+                HttpResult(200, """{"data":[],"pagination":{"has_more":false,"cursor":null},
+                "meta":{"api_version":"v1","node_pubkey":"test"}}""".toByteArray())
+            }, { 0 }, { 1800000000 }, Dispatchers.Main.immediate, Dispatchers.Main.immediate,
+                owner.lifecycle, MutableStateFlow("-host:wavlake.com -artist:Ada"), MutableStateFlow(options),
+                language = MutableStateFlow("en")).also {
+                store.put("library", it)
+                it.follow(Follow(FollowKind.CURATOR, "curator", "Saved curator"))
+            }
+        }
+        val state = mutableStateOf(LibraryState(LibrarySegment.Playlists))
+        compose.setContent {
+            MaterialTheme { LibraryRoot(state.value, library, rememberLazyListState(), {}, {}) }
+        }
+        compose.waitUntil(10_000) { library.views.value.publicFilter.shownNote() != null }
+        val note = requireNotNull(library.views.value.publicFilter.shownNote())
+        val heading = compose.onNodeWithText(playlistsSectionTitle(PlaylistsSection.PUBLIC_LIST, "en"))
+        for (layout in LibraryLayout.entries) {
+            compose.runOnIdle { state.value = state.value.copy(view = layout) }
+            compose.onNodeWithText("Favorites").assertExists()
+            compose.onNodeWithText("Saved curator").assertExists()
+            compose.onAllNodesWithText(note).assertCountEquals(1)
+            assertTrue(heading.fetchSemanticsNode().boundsInRoot.bottom <=
+                compose.onNodeWithText(note).fetchSemanticsNode().boundsInRoot.top)
+        }
+        compose.runOnIdle { state.value = state.value.copy(segment = LibrarySegment.Releases) }
+        compose.onNodeWithText(note).assertDoesNotExist()
     }
 
     @Test fun pullToRefreshReadsThePrivateFeeds() {

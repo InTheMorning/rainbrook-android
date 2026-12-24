@@ -34,6 +34,7 @@
     <string name="saved_filter_example" translatable="false">-host:wavlake.com</string>
     <string name="warning">Warning</string>
     <string name="saved_filter_help">Search and Live hide each result that this filter removes. Library shows each saved item. Use a minus sign before each term. Example: -host:wavlake.com hides the releases from wavlake.com. Clear the field to show all results.</string>
+    <string name="saved_filter_public_playlists">Apply to public playlists</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="open_player">Open player</string>
     <string name="close_player">Close player</string>

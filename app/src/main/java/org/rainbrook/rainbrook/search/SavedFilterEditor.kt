@@ -24,6 +24,10 @@ enum class FilterCheckDisplay { NONE, ERRORS, ALL }
 class SavedFilterEditor(private val store: SavedFilterStore) {
     private val stateFlow = MutableStateFlow(SavedFilterEditorState(store.text.value, FilterCheckDisplay.ERRORS))
     val state: StateFlow<SavedFilterEditorState> = stateFlow.asStateFlow()
+    val savedText = store.text
+    val publicPlaylists = store.publicPlaylists
+
+    fun setPublicPlaylists(on: Boolean) = store.setPublicPlaylists(on)
 
     /** Sets the field text and removes the shown errors and warnings (item 6). */
     fun edit(text: String) {

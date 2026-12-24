@@ -199,6 +199,8 @@ fun DiagnosticsScreen(onBack: () -> Unit, onPlaybackLog: () -> Unit) {
 @Composable
 fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
     val state by editor.state.collectAsState()
+    val savedText by editor.savedText.collectAsState()
+    val publicPlaylists by editor.publicPlaylists.collectAsState()
     val language = stringResource(R.string.language_tag)
     val check = state.feedback(language)
     val errors = check?.errors.orEmpty()
@@ -236,7 +238,9 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
                     }
                 }),
             )
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The texts scroll, so a large text size does not hide the switch below them.
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 errors.forEach { error ->
                     Text(error, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
@@ -258,8 +262,24 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (savedFilterRowValue(savedText) != null) {
+                    SettingsSwitchRow(stringResource(R.string.saved_filter_public_playlists),
+                        publicPlaylists, onChange = editor::setPublicPlaylists)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(label: String, checked: Boolean, help: String? = null, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label)
+            if (help != null) Text(help, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(modifier = Modifier.clearAndSetSemantics {}, checked = checked, onCheckedChange = null)
     }
 }
 
@@ -277,19 +297,10 @@ fun LibrarySettingsScreen(onBack: () -> Unit) {
                 }
             })
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .toggleable(automatic, role = Role.Switch, onValueChange = {
-                            automatic = it
-                            settings.setDownloadWhatYouAdd(it)
-                        }),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.download_what_you_add))
-                        Text(stringResource(R.string.download_what_you_add_help), style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(modifier = Modifier.clearAndSetSemantics {}, checked = automatic, onCheckedChange = null)
+                SettingsSwitchRow(stringResource(R.string.download_what_you_add), automatic,
+                    stringResource(R.string.download_what_you_add_help)) {
+                    automatic = it
+                    settings.setDownloadWhatYouAdd(it)
                 }
             }
         }

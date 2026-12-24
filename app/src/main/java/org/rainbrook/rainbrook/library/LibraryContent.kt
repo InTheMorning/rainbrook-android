@@ -42,6 +42,7 @@ import org.rainbrook.rainbrook.node.NodeCenter
 import org.rainbrook.rainbrook.search.LibraryBinding
 import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.ListRunner
+import org.rainbrook.rainbrook.search.SavedFilterStore
 import org.rainbrook.rainbrook.search.catalogFilter
 import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.*
@@ -66,9 +67,10 @@ class LibraryContent(
     initialIndex: String = defaultNode(),
     catalog: Flow<Pair<String, NodeOptions?>> = options.map { initialIndex to it },
     private val language: StateFlow<String>,
+    publicPlaylists: StateFlow<Boolean> = MutableStateFlow(true),
 ) : ViewModel() {
     companion object {
-        fun create(context: Context, savedFilter: StateFlow<String>, node: NodeCenter,
+        fun create(context: Context, savedFilter: SavedFilterStore, node: NodeCenter,
             options: StateFlow<Pair<String, NodeOptions>?>, language: StateFlow<String>,
             restoreUpNext: (List<IndexedQueueItem>) -> Unit,
             restoreStation: (StationDeletion) -> Unit = {}): LibraryContent {
@@ -77,7 +79,7 @@ class LibraryContent(
                 listHttp(transport),
                 SystemClock::elapsedRealtime, { System.currentTimeMillis() / 1000 },
                 Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, savedFilter, undoTime = {
+                ProcessLifecycleOwner.get().lifecycle, savedFilter.text, undoTime = {
                     val accessibility = context.getSystemService(AccessibilityManager::class.java)
                     when {
                         accessibility.isTouchExplorationEnabled -> UndoPillTime.UntilNextAction
@@ -90,7 +92,7 @@ class LibraryContent(
                 initialIndex = node.index,
                 catalog = combine(node.services.map { it.index }.distinctUntilChanged(), options) { index, known ->
                     index to known?.takeIf { it.first == index }?.second
-                }, language = language)
+                }, language = language, publicPlaylists = savedFilter.publicPlaylists)
         }
     }
 
@@ -159,46 +161,50 @@ class LibraryContent(
             }
             var index = initialIndex
             var indexConfigured = false
-            combine(savedFilter, catalog) { text, (base, node) -> Triple(text, base, node) }.collect { (text, base, node) ->
-                if (index != base) {
-                    runner.replace(http) {
-                        val previous = binding.view(language.value)
-                        binding.update(LibraryEvent.AppPaused)
-                        val library = files.readLibrary()
-                        val follows = files.readFollows()
-                        // The new binding has no in-memory record for Undo Mark as Heard.
-                        if (kept is Kept.Heard) updatePill(PillEvent.Action, previous)
-                        model = LibraryModel.withBaseUrl(base)
-                        binding = LibraryBinding(model, files, unixSeconds)
-                        binding to buildList {
-                            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) add(LibraryEvent.AppPaused)
-                            add(binding.clock(clock().toULong()))
-                            add(LibraryEvent.Load(library, follows))
-                            LibraryList.entries.zip(previous.lists.sorts).forEach { (list, sort) ->
-                                add(LibraryEvent.Sort(list, sort))
-                            }
-                            add(LibraryEvent.PodcastView(previous.lists.podcasts.view))
-                            add(LibraryEvent.Search(searchText))
-                        }
-                    }
-                    index = base
-                    indexConfigured = false
-                }
-                runner.dispatch {
-                    buildList {
+            combine(savedFilter, catalog, publicPlaylists) { text, node, on -> Triple(text, node, on) }
+                .collect { (text, selection, on) ->
+                    val (base, node) = selection
+                    val filterEvents = buildList {
+                        add(LibraryEvent.PublicPlaylistsFilter(on))
                         if (node != null) {
                             add(LibraryEvent.NodeOptions(node))
-                            // The followed feeds supply rows to the Live tab.
+                            // The filter applies to public playlists and the followed feeds of the Live tab.
                             add(LibraryEvent.Filter(catalogFilter(text, node)))
                         }
                     }
+                    if (index != base) {
+                        runner.replace(http) {
+                            val previous = binding.view(language.value)
+                            binding.update(LibraryEvent.AppPaused)
+                            val library = files.readLibrary()
+                            val follows = files.readFollows()
+                            // The new binding has no in-memory record for Undo Mark as Heard.
+                            if (kept is Kept.Heard) updatePill(PillEvent.Action, previous)
+                            model = LibraryModel.withBaseUrl(base)
+                            binding = LibraryBinding(model, files, unixSeconds)
+                            binding to buildList {
+                                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) add(LibraryEvent.AppPaused)
+                                add(binding.clock(clock().toULong()))
+                                add(LibraryEvent.Load(library, follows))
+                                LibraryList.entries.zip(previous.lists.sorts).forEach { (list, sort) ->
+                                    add(LibraryEvent.Sort(list, sort))
+                                }
+                                add(LibraryEvent.PodcastView(previous.lists.podcasts.view))
+                                add(LibraryEvent.Search(searchText))
+                                addAll(filterEvents)
+                            }
+                        }
+                        index = base
+                        indexConfigured = false
+                    } else {
+                        runner.dispatch { filterEvents }
+                    }
+                    fieldNamesRevision.update { it + 1 }
+                    if (node != null && !indexConfigured) {
+                        if (!configured.complete(Unit)) readFollowedFeeds()
+                        indexConfigured = true
+                    }
                 }
-                fieldNamesRevision.update { it + 1 }
-                if (node != null && !indexConfigured) {
-                    if (!configured.complete(Unit)) readFollowedFeeds()
-                    indexConfigured = true
-                }
-            }
         }
         lifecycle.addObserver(observer)
     }

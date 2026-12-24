@@ -5,25 +5,14 @@ import org.junit.Test
 import uniffi.musicindex_ffi.savedFilterCheck
 
 class SavedFilterEditorTest {
-    private class MemoryStore(initial: String? = null) : TextStore {
-        val values = mutableMapOf<String, String>()
-        var writes = 0
-        init { if (initial != null) values["text"] = initial }
-        override fun read(): String? = values["text"]
-        override fun write(value: String) {
-            values["text"] = value
-            writes++
-        }
-    }
-
     @Test fun startStateHasSavedText() {
-        val editor = SavedFilterEditor(SavedFilterStore(MemoryStore("-host:wavlake.com")))
+        val editor = SavedFilterEditor(SavedFilterStore(MemorySavedFilterValues("-host:wavlake.com")))
         assertEquals(SavedFilterEditorState("-host:wavlake.com", FilterCheckDisplay.ERRORS), editor.state.value)
     }
 
     @Test fun invalidSavedTextShowsTheBindingErrorsAndKeepsTheRowValue() {
         val invalid = "foo:bar -kind:nonsense"
-        val memory = MemoryStore(invalid)
+        val memory = MemorySavedFilterValues(invalid)
         val editor = SavedFilterEditor(SavedFilterStore(memory))
         val errors = savedFilterCheck(invalid, "en").errors
         assertTrue(errors.isNotEmpty())
@@ -31,17 +20,17 @@ class SavedFilterEditorTest {
         assertEquals(errors, editor.state.value.feedback("en")?.errors)
         assertEquals(invalid, savedFilterRowValue(invalid))
         assertFalse(editor.save())
-        assertEquals(invalid, memory.read())
+        assertEquals(invalid, memory.readText())
         assertEquals(0, memory.writes)
     }
 
     @Test fun validTextSavesWithoutErrorsOrWarnings() {
-        val memory = MemoryStore()
+        val memory = MemorySavedFilterValues()
         val store = SavedFilterStore(memory)
         val editor = SavedFilterEditor(store)
         editor.edit("-host:wavlake.com")
         assertTrue(editor.save())
-        assertEquals("-host:wavlake.com", memory.read())
+        assertEquals("-host:wavlake.com", memory.readText())
         assertEquals("-host:wavlake.com", store.text.value)
         assertEquals(SavedFilterEditorState("-host:wavlake.com", FilterCheckDisplay.ALL), editor.state.value)
         val check = requireNotNull(editor.state.value.feedback("en"))
@@ -52,7 +41,7 @@ class SavedFilterEditorTest {
     }
 
     @Test fun errorsKeepPreviousStoreTextAndTypedFieldText() {
-        val memory = MemoryStore("-host:wavlake.com")
+        val memory = MemorySavedFilterValues("-host:wavlake.com")
         val store = SavedFilterStore(memory)
         val editor = SavedFilterEditor(store)
         editor.edit("rain")
@@ -60,13 +49,13 @@ class SavedFilterEditorTest {
         assertEquals(FilterCheckDisplay.ALL, editor.state.value.check)
         assertFalse(requireNotNull(editor.state.value.feedback("en")).errors.isEmpty())
         assertEquals("rain", editor.state.value.text)
-        assertEquals("-host:wavlake.com", memory.read())
+        assertEquals("-host:wavlake.com", memory.readText())
         assertEquals("-host:wavlake.com", store.text.value)
         assertEquals(0, memory.writes)
     }
 
     @Test fun warningsPermitSaveAndRemainVisible() {
-        val memory = MemoryStore()
+        val memory = MemorySavedFilterValues()
         val store = SavedFilterStore(memory)
         val editor = SavedFilterEditor(store)
         editor.edit("-host:wavlake")
@@ -75,21 +64,21 @@ class SavedFilterEditorTest {
         assertTrue(requireNotNull(editor.state.value.feedback("en")).errors.isEmpty())
         assertFalse(requireNotNull(editor.state.value.feedback("en")).warnings.isEmpty())
         assertEquals("-host:wavlake", editor.state.value.text)
-        assertEquals("-host:wavlake", memory.read())
+        assertEquals("-host:wavlake", memory.readText())
         assertEquals("-host:wavlake", store.text.value)
     }
 
     @Test fun saveTrimsFieldAndStoredText() {
-        val memory = MemoryStore()
+        val memory = MemorySavedFilterValues()
         val editor = SavedFilterEditor(SavedFilterStore(memory))
         editor.edit("  -host:wavlake.com  ")
         editor.save()
         assertEquals(SavedFilterEditorState("-host:wavlake.com", FilterCheckDisplay.ALL), editor.state.value)
-        assertEquals("-host:wavlake.com", memory.read())
+        assertEquals("-host:wavlake.com", memory.readText())
     }
 
     @Test fun editRemovesShownErrorsAndWarnings() {
-        val editor = SavedFilterEditor(SavedFilterStore(MemoryStore()))
+        val editor = SavedFilterEditor(SavedFilterStore(MemorySavedFilterValues()))
         editor.edit("rain")
         editor.save()
         assertEquals(FilterCheckDisplay.ALL, editor.state.value.check)
@@ -103,13 +92,13 @@ class SavedFilterEditorTest {
     }
 
     @Test fun emptyTextClearsStoredFilter() {
-        val memory = MemoryStore("-host:wavlake.com")
+        val memory = MemorySavedFilterValues("-host:wavlake.com")
         val store = SavedFilterStore(memory)
         val editor = SavedFilterEditor(store)
         editor.edit("")
         editor.save()
         assertEquals(SavedFilterEditorState("", FilterCheckDisplay.ALL), editor.state.value)
-        assertEquals("", memory.read())
+        assertEquals("", memory.readText())
         assertEquals("", store.text.value)
     }
 

@@ -7,6 +7,7 @@
   adds the row **Playback** before them.
 - Revised: 2026-12-24. R-FILTER-2 item 2 has the new help text, because the saved filter does not apply to the Library
   (musicindex ADR 0128 R-QUERY-25 item 7, an operator choice).
+- Revised: 2026-12-24. R-FILTER-4 adds the toggle of musicindex ADR 0128 R-QUERY-25 item 8, an operator choice.
 - Owner: operator
 - Bar: crosses repositories. musicindex ADR 0128 "What This Record Leaves Open" item 2 gives the place, the label and
   the help text of the field to an app ADR.
@@ -65,6 +66,19 @@ text. The row opens a page with the field and its help text.
 The app keeps the saved text in the SharedPreferences file `saved_filter`, with the string key `text`. The emulator
 check writes this file through `adb shell run-as`, so the name and the key do not change without a new record.
 
+### R-FILTER-4: The toggle for the public playlists
+
+1. The page **Saved filter** has the toggle **Apply to public playlists** below the help text, with the default on
+   (musicindex ADR 0128 R-QUERY-25 item 8).
+2. The toggle shows only when a saved text exists. A change applies immediately: the binding reads the
+   public playlists again.
+3. When the toggle is on and the index does not apply each field of the filter, the public playlists section of the
+   Library shows the note of the binding directly below its heading. No other Library section shows the note.
+4. The app keeps the value in the file of R-FILTER-3, with the boolean key `public_playlists`.
+
+The operator selected the toggle on 2026-12-24. The default, the place on this page, and item 2 are choices of the
+orchestrator session. They are open for the operator.
+
 ### Durable And Situational Rules
 
 Each rule of this record is situational. Each rule follows from the selection of option A on 2026-12-09. A change of
@@ -82,6 +96,10 @@ Mechanical:
    the keyboard open (item 3).
 4. The navigation state encodes and decodes the page **Saved filter** (R-FILTER-1 item 3).
 5. The warning color has the `status` warning values of `tokens.json` (R-FILTER-2 item 5).
+6. The store gives on with no stored value and keeps a change. A new Library model gets the stored value before the
+   filter text (R-FILTER-4 items 1 and 4).
+7. The toggle shows with a saved text and does not show without one. Only the public playlists section shows the note
+   (R-FILTER-4 items 2 and 3).
 
 Visual, for the operator, in dark and in light mode:
 
@@ -97,4 +115,5 @@ Visual, for the operator, in dark and in light mode:
 
 1. The glossary row for **Saved filter** and **Off** (musicindex ADR 0087 R-WORD-13). The glossary is in the
    musicindex repository.
-2. The iPhone app builds the same place, a Settings row before **Diagnostics**, and records it in its own ADR.
+2. The choices of the orchestrator session in R-FILTER-4.
+3. The iPhone app builds the same place, a Settings row before **Diagnostics**, and records it in its own ADR.

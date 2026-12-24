@@ -339,6 +339,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `filterFields` of the node to the search, recent feeds, artist browse, recent tracks and artist names lists. Search
   shows the note of a `Partial` or `TooManyExclusions` state. The row **Saved filter** of **Settings** opens the page
   with the field (ADR 0005).
+  With a saved text, the page has the switch **Apply to public playlists**. `LibraryContent` gives its value to the
+  binding, and the public section of **Playlists** shows the note of `LibraryView.publicFilter` (ADR 0005 R-FILTER-4,
+  musicindex ADR 0128 R-QUERY-25 item 8).
 - The row **Node** of **Settings** opens the node address and the overrides for the index and the image cache
   (musicindex ADR 0157, ADR 0015). The lib checks each address and gives the bases (`checkNodeAddress`,
   `nodeServices`). A change reads the service list and `/v1/node/capabilities` before the app keeps it, and applies

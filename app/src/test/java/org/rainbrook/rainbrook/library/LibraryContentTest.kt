@@ -12,6 +12,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.rainbrook.rainbrook.relay.HttpResult
+import org.rainbrook.rainbrook.search.MemorySavedFilterValues
+import org.rainbrook.rainbrook.search.SavedFilterStore
 import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -123,16 +125,22 @@ class LibraryContentTest {
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
         val store = ViewModelStore()
         val urls = mutableListOf<String>()
-        val options = nodeOptions(200u, """{"capabilities":["playlist_links"],"include_params":{"feed_list":["link_facts"]}}"""
-            .toByteArray())
+        val options = nodeOptions(200u, """{"capabilities":["playlist_links"],
+            "include_params":{"feed_list":["link_facts"]},
+            "list_filters":{"feeds/recent":{"feed":["not_host"]}}}""".toByteArray())
+        val values = MemorySavedFilterValues("-host:wavlake.com -artist:Ada")
+        SavedFilterStore(values).setPublicPlaylists(false)
+        val filter = SavedFilterStore(values)
         val initial = "https://old-index.example"
         val replacement = "https://new-index.example"
         val catalog = MutableStateFlow<Pair<String, NodeOptions?>>(initial to options)
         val model = LibraryContent(files, { url, _, _ ->
             urls.add(url)
-            HttpResult(200, """{"data":[],"pagination":{"has_more":false}}""".toByteArray())
+            HttpResult(200, """{"data":[],"pagination":{"has_more":false,"cursor":null},
+                "meta":{"api_version":"v1","node_pubkey":"test"}}""".toByteArray())
         }, { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
-            owner.lifecycle, MutableStateFlow(""), initialIndex = initial, catalog = catalog, language = MutableStateFlow("en"))
+            owner.lifecycle, filter.text, initialIndex = initial, catalog = catalog, language = MutableStateFlow("en"),
+            publicPlaylists = filter.publicPlaylists)
         store.put("library", model)
         try {
             runCurrent()
@@ -143,6 +151,20 @@ class LibraryContentTest {
             assertTrue(model.createPlaylist("Favorites"))
             runCurrent()
             val playlists = model.playlists.value
+            model.shown(LibrarySegment.Playlists)
+            runCurrent()
+            assertEquals(FilterState.Off, model.views.value.publicFilter)
+            assertTrue(urls.toString(), urls.any { "medium=musicL" in it })
+            assertFalse(urls.any { "not_host=" in it })
+
+            filter.setPublicPlaylists(true)
+            runCurrent()
+            assertTrue(urls.toString(), urls.any { "medium=musicL" in it && "not_host=wavlake.com" in it })
+            assertTrue(model.views.value.publicFilter is FilterState.Partial)
+
+            filter.setPublicPlaylists(false)
+            runCurrent()
+            assertEquals(FilterState.Off, model.views.value.publicFilter)
             urls.clear()
             catalog.value = replacement to options
             runCurrent()
@@ -154,6 +176,9 @@ class LibraryContentTest {
             assertEquals(playlists, model.playlists.value)
             assertTrue(urls.isNotEmpty())
             assertTrue(urls.toString(), urls.all { it.startsWith("$replacement/") })
+            assertTrue(urls.toString(), urls.any { "medium=musicL" in it })
+            assertFalse(urls.any { "not_host=" in it })
+            assertEquals(FilterState.Off, model.views.value.publicFilter)
         } finally {
             store.clear()
             runCurrent()
