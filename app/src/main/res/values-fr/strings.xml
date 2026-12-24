@@ -184,8 +184,8 @@
     <string name="stop_download">Arrêter le téléchargement</string>
     <string name="remove_download">Supprimer le téléchargement</string>
     <string name="download_what_you_add">Téléchargement automatique</string>
-    <string name="auto_download_on">Téléchargement automatique activé</string>
-    <string name="auto_download_off">Téléchargement automatique désactivé</string>
+    <string name="auto_download_on">Activé</string>
+    <string name="auto_download_off">Désactivé</string>
     <string name="download_what_you_add_help">Télécharge chaque sortie et chaque piste que vous ajoutez à la bibliothèque.</string>
     <string name="wallet">Portefeuille</string>
     <string name="wallet_connected">Connecté</string>
@@ -204,8 +204,8 @@
     <string name="wallet_test">Tester la connexion</string>
     <string name="boosts">Boosts</string>
     <string name="auto_boost">Boost automatique</string>
-    <string name="auto_boost_on">Boost automatique activé</string>
-    <string name="auto_boost_off">Boost automatique désactivé</string>
+    <string name="auto_boost_on">Activé</string>
+    <string name="auto_boost_off">Désactivé</string>
     <string name="boost_on">Activé</string>
     <string name="boost_off">Désactivé</string>
     <string name="boost_wallet_notice">Les boosts nécessitent un portefeuille.</string>

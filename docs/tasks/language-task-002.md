@@ -19,6 +19,9 @@ only the texts that differ. Android gets each other text from `values-fr`. The w
 | Podcast, podcaster | Podcast, podcasteur | Balado, baladodiffuseur |
 | Scan | Scanner | Balayer |
 
+In Settings, the rows **Bibliothèque** and **Boosts** show the values "Activé" and "Désactivé". The longer texts did
+not fit on a screen of 360 x 780 dp. This choice of the orchestrator is open for the operator.
+
 A visual check is open: a person who reads French examines each text, and examines that the labels fit on a small
 phone.
 
