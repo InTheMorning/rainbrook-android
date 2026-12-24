@@ -160,7 +160,7 @@ class LibraryPageCorrectionsTest {
         val destination = RelayValueDestination(RelayDestinationKind.Node("node"), "Receiver", 1.0, false, "1234", "Value")
         val share = BoostShare(destination, 100.0, 1000)
         val row = BoostRouteRow(share, "Receiver", "node", "node", "Lightning node", "Shares: 1 of 1",
-            false, 1.0, "100 %", "1", null)
+            false, 1.0, "100\u00A0%", "1", null)
         val other = row.copy(name = "Other", share = share.copy(destination = destination.copy(customKey = null, customValue = null)))
         compose.setContent { MaterialTheme { Column { RouteRow(row); RouteRow(other) } } }
         compose.onNodeWithText("Other").performClick()
