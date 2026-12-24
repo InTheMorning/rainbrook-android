@@ -763,15 +763,17 @@ class PlaybackService : MediaSessionService() {
         val item = engine.currentMediaItem ?: return
         if (current.mediaId != item.mediaId) return
         val candidates = sources.select(play, entry, language) ?: return
-        val position = selectionStart(current.item, entry.group, engine.currentPosition / 1000.0)
         endSourceOrder()
         val order = SourceOrder(item.mediaId, candidates)
         sourceOrder = order
         val action = order.first as? SourceAction.Try ?: return
         saveResume()
         resetSourceRecovery()
-        playSource(order, action, position?.let { (it * 1000).toLong() })
+        playSource(order, action, sourceStartMs(entry.group))
     }
+
+    private fun sourceStartMs(group: SourceGroup): Long? =
+        sources.startPosition(group, engine.currentPosition / 1000.0)?.let { (it * 1000).toLong() }
 
     /** Checks the sources of the current item. The wait for audio starts when the listener starts playback. */
     private fun startSourceOrder() {
@@ -791,7 +793,7 @@ class PlaybackService : MediaSessionService() {
                 val playingUrl = if (selected == null) item.requestMetadata.mediaUri?.toString() else currentUrl
                 if (first.url != item.localConfiguration?.uri?.toString() && first.url != playingUrl) {
                     val start = if (selected?.group == SourceGroup.VERSION && !sources.playsVersion && !isStationItem(item)) {
-                        0L
+                        sourceStartMs(SourceGroup.VERSION)
                     } else null
                     playSource(order, first, start)
                     return
@@ -880,7 +882,8 @@ class PlaybackService : MediaSessionService() {
         val replace = { next: MediaItem ->
             if (sourceOrder === order && engine.currentMediaItem?.mediaId == order.mediaId) {
                 val position = if (isStationItem(next)) null else
-                    startMs ?: if (wasVersion && !sources.playsVersion) 0L else engine.currentPosition
+                    startMs ?: (if (wasVersion && !sources.playsVersion) sourceStartMs(SourceGroup.FORMAT) else null)
+                        ?: engine.currentPosition
                 if (position != null && demandPositionActive) {
                     if (engine.isPlaying) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
                     demand(OnDemandEvent.Seek(position / 1000.0))

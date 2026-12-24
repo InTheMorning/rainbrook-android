@@ -10,6 +10,7 @@ import uniffi.musicindex_ffi.SourceEntry
 import uniffi.musicindex_ffi.SourceGroup
 import uniffi.musicindex_ffi.TrackMedia
 import uniffi.musicindex_ffi.selectedCandidates
+import uniffi.musicindex_ffi.selectionStart
 import uniffi.musicindex_ffi.sourceSelection
 
 data class PlayingSource(
@@ -31,6 +32,7 @@ internal class PlayingSources {
         private set
     var playsVersion = false
         private set
+    private var keptPosition: Double? = null
 
     fun start(mediaId: String, item: QueueItem, downloaded: Boolean) =
         start(mediaId, SelectionItem.TRACK, item.candidates, item.versions, downloaded)
@@ -46,6 +48,7 @@ internal class PlayingSources {
         trackPlayId = null
         selected = null
         playsVersion = false
+        keptPosition = null
         mutableState.value = null
     }
 
@@ -57,6 +60,18 @@ internal class PlayingSources {
         val current = state.value ?: return
         if (playId != trackPlayId || media.candidates.isEmpty()) return
         mutableState.value = current.copy(candidates = media.candidates, versions = media.versions)
+    }
+
+    /**
+     * Gives the start in seconds of a source of [group]. Null is the live position. [position] is the position of the
+     * source that plays. The binding also gives the position to keep for the next call (musicindex ADR 0165 R-SELECT-3
+     * item 2).
+     */
+    fun startPosition(group: SourceGroup, position: Double): Double? {
+        val current = state.value ?: return null
+        val result = selectionStart(current.item, group, position, keptPosition)
+        keptPosition = result.keptPosition
+        return result.start
     }
 
     fun trying(action: SourceAction.Try) {

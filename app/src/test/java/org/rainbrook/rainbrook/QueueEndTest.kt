@@ -159,6 +159,53 @@ class QueueEndTest {
         }
     }
 
+    /** A version is a different recording, so its position does not apply (musicindex ADR 0165 R-SELECT-3 item 2). */
+    @Test fun aFormatAfterAVersionStartsAtThePositionOfTheMainRecording() {
+        PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
+        fun candidate(name: String, rel: String?) = MediaCandidate(
+            kind = if (name == "main") MediaCandidateKind.ENCLOSURE else MediaCandidateKind.ALTERNATE,
+            mimeType = "audio/mpeg", sources = listOf("https://example.com/$name.mp3"),
+            title = name, bitrate = null, height = null, lang = null, codecs = null, rel = rel)
+        val main = candidate("main", null)
+        val versions = listOf(candidate("instrumental", "instrumental"), candidate("commentary", "commentary"))
+        val item = playableItem().copy(audioUrl = main.sources.first(), candidates = listOf(main, candidate("small", null)),
+            versions = versions)
+        PlaybackCenter.queue(QueueEvent.StartContext(listOf(item), 0u, "Playlist"))
+
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            val engine = ReflectionHelpers.getField<ExoPlayer>(service.get(), "engine")
+            fun select(name: String) {
+                val playing = requireNotNull(PlaybackCenter.playingSources.value)
+                val url = "https://example.com/$name.mp3"
+                PlaybackCenter.selectSource(playing.play,
+                    playing.selection("en").entries.first { url in it.candidate.sources })
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(url, engine.currentMediaItem?.localConfiguration?.uri.toString())
+            }
+            ReflectionHelpers.getField<MediaSession>(service.get(), "session").player.play()
+            engine.seekTo(42_000)
+            for (name in listOf("instrumental", "commentary")) {
+                select(name)
+                assertEquals(0L, engine.currentPosition)
+                engine.seekTo(7_000)
+            }
+            assertEquals(42.0, PlaybackCenter.queue.value.resumeSeconds, 0.0)
+            select("small")
+            assertEquals(42_000L, engine.currentPosition)
+
+            select("instrumental")
+            engine.seekTo(7_000)
+            val error = PlaybackException("Format", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED)
+            ReflectionHelpers.getField<Player.Listener>(service.get(), "listener").onPlayerError(error)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(main.sources.first(), engine.currentMediaItem?.localConfiguration?.uri.toString())
+            assertEquals(42_000L, engine.currentPosition)
+        } finally {
+            service.destroy()
+        }
+    }
+
     @Test fun anUnplayableItemStopsPlaybackAndKeepsTheFailureState() {
         PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
         val first = playableItem()

@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `95f8bb391ed1af473f7095bffdab862ff5d40d2e`.
+  The binding is at musicindex-lib `aa60bc01dfb998186c11be20c93b04133b087c83`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -284,7 +284,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   up.
 - The player shows the current source below the artist when the item has two or more entries. The binding gives the
   format and version groups, their labels and the current entry. A selection applies to the current play
-  (musicindex ADR 0165 R-SELECT-1 to R-SELECT-5).
+  (musicindex ADR 0165 R-SELECT-1 to R-SELECT-5). `PlayingSources` holds the kept position of the main recording and
+  gives it to `selectionStart` of the binding, also when a version cannot play.
 - The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.
