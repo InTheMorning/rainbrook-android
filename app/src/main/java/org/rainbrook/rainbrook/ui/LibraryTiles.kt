@@ -41,6 +41,7 @@ import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.page.PageDates
 import uniffi.musicindex_ffi.LinkState
+import uniffi.musicindex_ffi.LibraryArtistRow
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.itemTypeWord
 import uniffi.musicindex_ffi.RowDotColor
@@ -159,6 +160,13 @@ internal fun LibraryReleaseTile(row: uniffi.musicindex_ffi.LibraryRelease, onCli
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.FEED, false,
         storedTypeWordText(row.typeWord, stringResource(R.string.language_tag)), onClick, privateMark = text?.mark, releaseDate = row.releaseDate,
         item = item, isExplicit = row.isExplicit) { EntityStateIcon(item) }
+}
+
+/** The tile of an artist, with the same marks as the artist row. */
+@Composable
+internal fun LibraryArtistTile(row: LibraryArtistRow, artwork: EntityCoverArt, onClick: () -> Unit) {
+    LibraryTile(row.title, null, null, row.linkState?.let { RowDotColor.ARTIST }, row.hollow, row.typeWord, onClick,
+        linkState = row.linkState, artwork = artwork, isExplicit = row.isExplicit)
 }
 
 @Composable

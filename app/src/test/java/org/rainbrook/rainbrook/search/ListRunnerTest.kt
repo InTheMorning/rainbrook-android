@@ -198,6 +198,7 @@ class ListRunnerTest {
                     .put("unconfirmed_publisher", publisher(row.unconfirmedPublisher))
             })).put("state", stateText(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
                 .apply { view.note?.let { put("note", it) } }
+                .put("marks", JSONArray(view.rows.map { it.isExplicit })).put("explicit_unknown", view.explicitUnknown)
         }
     }
 
@@ -220,8 +221,7 @@ class ListRunnerTest {
     }
 
     private fun tracksEvent(event: JSONObject): RecentTracksEvent = when (event.getString("type")) {
-        "filter" -> RecentTracksEvent.Filter(if (event.isNull("text")) null else catalogFilter(event.getString("text"),
-            nodeOptions(200u, event.getJSONObject("capabilities").toString().toByteArray())))
+        "filter" -> RecentTracksEvent.Filter(caseFilter(event))
         "open" -> RecentTracksEvent.Open
         "load_more" -> RecentTracksEvent.LoadMore
         "response" -> RecentTracksEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
@@ -274,15 +274,15 @@ class ListRunnerTest {
                 .put("can_load_earlier", view.canLoadEarlier).put("jump", view.jump?.let {
                     JSONObject().put("number", it.number.toLong()).put("row_id", it.rowId)
                 } ?: JSONObject.NULL)
+                .put("marks", JSONArray(view.rows.map { it.isExplicit })).put("explicit_unknown", view.explicitUnknown)
         }
     }
 
     private fun browseEvent(event: JSONObject): ArtistBrowseEvent = when (event.checkKeys(
-        "type", "text", "capabilities", "sort", "letter", "request", "status", "retry_after", "body", "body_text", "now_ms",
+        "type", "text", "show_explicit", "capabilities", "sort", "letter", "request", "status", "retry_after", "body", "body_text", "now_ms",
     ).getString("type")) {
         "open" -> ArtistBrowseEvent.Open
-        "filter" -> ArtistBrowseEvent.Filter(if (event.isNull("text")) null else catalogFilter(event.getString("text"),
-            nodeOptions(200u, event.getJSONObject("capabilities").toString().toByteArray())))
+        "filter" -> ArtistBrowseEvent.Filter(caseFilter(event))
         "sort" -> ArtistBrowseEvent.Sort(ArtistBrowseSort.valueOf(event.getString("sort").uppercase()))
         "jump" -> ArtistBrowseEvent.Jump(event.getString("letter"))
         "load_more" -> ArtistBrowseEvent.LoadMore
@@ -309,6 +309,7 @@ class ListRunnerTest {
                 JSONObject().put("id", row.id).put("name", row.name)
                     .put("feed_guid", row.feedGuid ?: JSONObject.NULL).put("image_url", row.imageUrl ?: JSONObject.NULL)
             })).put("state", stateText(view.state))
+                .put("marks", JSONArray(view.rows.map { it.isExplicit })).put("explicit_unknown", view.explicitUnknown)
         }
     }
 
@@ -570,8 +571,7 @@ class ListRunnerTest {
     private fun searchEvent(event: JSONObject): SearchListEvent = when (event.checkKeys(
         "type", "text", "scope", "request", "status", "retry_after", "body", "body_text", "now_ms", "sort", "capabilities",
     ).getString("type")) {
-        "filter" -> SearchListEvent.Filter(if (event.isNull("text")) null else ListFilter(text = event.getString("text"), showExplicit = event.optBoolean("show_explicit", false),
-            fields = nodeOptions(200u, event.getJSONObject("capabilities").toString().toByteArray()).filterFields))
+        "filter" -> SearchListEvent.Filter(caseFilter(event))
         "open" -> SearchListEvent.Open(event.getString("text"))
         "load_more" -> SearchListEvent.LoadMore(SearchListScope.valueOf(event.getString("scope").uppercase()))
         "sort" -> SearchListEvent.Sort(SearchListSort.valueOf(event.getString("sort").uppercase()))
@@ -585,9 +585,14 @@ class ListRunnerTest {
         else -> error(event.toString())
     }
 
+    private fun caseFilter(event: JSONObject): ListFilter? = if (event.isNull("text")) null else ListFilter(
+        text = event.getString("text"), showExplicit = event.optBoolean("show_explicit", false),
+        fields = nodeOptions(200u, event.getJSONObject("capabilities").toString().toByteArray()).filterFields)
+
     private fun publisher(link: PublisherLink?): Any = link?.let {
         JSONObject().put("feed_guid", it.feedGuid).put("title", it.title ?: JSONObject.NULL)
             .put("role", it.role ?: JSONObject.NULL).put("role_agreement", it.roleAgreement ?: JSONObject.NULL)
+            .put("is_explicit", it.isExplicit)
     } ?: JSONObject.NULL
 
     private fun stateText(state: ListState): String = when (state) {
@@ -608,6 +613,7 @@ class ListRunnerTest {
     }
 
     private fun recentEvent(event: JSONObject): RecentFeedsEvent = when (event.getString("type")) {
+        "filter" -> RecentFeedsEvent.Filter(caseFilter(event))
         "open" -> {
             val q = event.getJSONObject("query")
             RecentFeedsEvent.Open(RecentFeedsQuery(q.nullableString("artist_key"), q.nullableString("medium"),
@@ -625,6 +631,7 @@ class ListRunnerTest {
     }
 
     private fun artistEvent(event: JSONObject): ArtistNamesEvent = when (event.getString("type")) {
+        "filter" -> ArtistNamesEvent.Filter(caseFilter(event))
         "open" -> ArtistNamesEvent.Open(event.getString("prefix"))
         "response" -> ArtistNamesEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
             event.nullableString("retry_after"), event.body(), event.optLong("now_ms").toULong())
@@ -772,6 +779,8 @@ class ListRunnerTest {
                     }
                     checkNeeds(original, step, context)
                     val actual = viewJson(runner.views.value)
+                    // Only the cases of the explicit flag give these two keys.
+                    for (key in listOf("marks", "explicit_unknown")) if (!expected.has(key)) actual.remove(key)
                     if (original is FeedPageBinding) assertSubset(context, expected, actual)
                     else assertEquals(context, jsonValue(expected), jsonValue(actual))
                 }
