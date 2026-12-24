@@ -225,6 +225,25 @@ class TalkBackSemanticsTest {
         }
     }
 
+    // ADR 0012 R-LOOK-2 item 7: the icon has no spoken text, and the value follows the title.
+    @Test fun settingsRootRowsReadTheirTitleAndValueOnly() {
+        withContent({
+            SettingsRoot(rememberLazyListState(), "", WalletState(), true,
+                downloadWhatYouAdd = false, onLibrary = {},
+                onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {},
+                nodeAddress = "https://node.example", onNode = {}, onDiagnostics = {}, onAbout = {})
+        }) { nodes ->
+            val all = nodes()
+            for (texts in listOf(listOf("Library", "Auto-download off"), listOf("Playback", "Medium"), listOf("Saved filter", "Off"),
+                listOf("Wallet", "Not connected"), listOf("Boosts", "Auto-boost on"), listOf("Node", "node.example"))) {
+                val row = requireNotNull(all.withText(texts.first())) { "No row ${texts.first()}" }
+                assertEquals(texts, row.texts())
+                assertTrue(row.config.contains(SemanticsActions.OnClick))
+                assertNull(row.config.getOrNull(SemanticsProperties.ContentDescription))
+            }
+        }
+    }
+
     @Test fun nodeRowShowsTheHostWithoutThePortOrPath() {
         assertEquals("node.example", nodeHost("https://node.example:8443/catalog"))
     }

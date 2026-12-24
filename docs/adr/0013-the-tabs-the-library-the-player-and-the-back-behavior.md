@@ -140,18 +140,21 @@ This record puts the rules and the changes in one text. It adds no new rule.
 1. **Settings** is the third destination. Its root has the title **Settings**. It has no **Done**, because each
    change applies at once (Rainbrook ADR 0040 items 13 and 16).
 2. Back on the root of **Settings** selects **Live** (R-NAV-8 step 6).
-3. The root of **Settings** has the row **Diagnostics**. It opens the **Diagnostics** page in the **Settings** back
-   stack (Rainbrook ADR 0040 item 30). The other rows of Rainbrook
-   ADR 0040 item 12 come with their screens. The first row is **Library**, with the value "Auto-download on" or
-   "Auto-download off" (operator choice, 2026-12-24, as the orchestrator session relayed). It opens the page with the
-   switch **Auto-download** (Rainbrook ADR 0058). The row **Playback** opens the page with
-   **At end of queue**. The rows **Playback** and **Saved filter** come before **Diagnostics**, in that sequence
-   (ADR 0005). The
-   **Diagnostics** page also has the row **Playback log**, which opens the log of Rainbrook ADR 0022.
-   The last row of the root is **About**, after **Diagnostics**. It opens the **About** page in the **Settings**
-   back stack, and that page opens the **Licenses** page (musicindex ADR 0145 R-ABOUT-1 and R-ABOUT-3).
-   Below the rows, the root shows the footer "Each change applies at once." and then the version line of musicindex
-   ADR 0083 R-VERSION-4 (musicindex ADR 0145 R-ABOUT-1 item 2).
+3. The root of **Settings** has four groups, in this sequence. ADR 0012 R-LOOK-2 item 7 gives their look, and
+   `SettingsRows` holds them (operator choice, 2026-12-24, as the orchestrator session relayed):
+   - **Library**, **Playback** and **Saved filter**
+   - **Wallet** and **Boosts**
+   - **Node** and **Diagnostics**
+   - **About**
+
+   **Diagnostics** opens the **Diagnostics** page in the **Settings** back stack (Rainbrook ADR 0040 item 30). The row
+   **Library** has the value "Auto-download on" or "Auto-download off" (operator choice, 2026-12-24, as the
+   orchestrator session relayed). It opens the page with the switch **Auto-download** (Rainbrook ADR 0058). The row
+   **Playback** opens the page with **At end of queue**. **Saved filter** opens the page of ADR 0005. The
+   **Diagnostics** page also has the row **Playback log**, which opens the log of Rainbrook ADR 0022. **About** opens
+   the **About** page in the **Settings** back stack, and that page opens the **Licenses** page (musicindex ADR 0145
+   R-ABOUT-1 and R-ABOUT-3). Below the rows, the root shows the footer "Each change applies at once." and then the
+   version line of musicindex ADR 0083 R-VERSION-4 (musicindex ADR 0145 R-ABOUT-1 item 2).
 4. Light and dark is only a setting (design B item P-10). No screen outside **Settings** has a control for light and
    dark. The app follows the system setting and has no control for it.
 

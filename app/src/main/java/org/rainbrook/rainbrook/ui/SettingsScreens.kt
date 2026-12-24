@@ -26,17 +26,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import uniffi.musicindex_ffi.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,6 +47,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -97,82 +101,34 @@ fun SettingsRoot(
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.settings)
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-            items(SettingsRows.rows) { row ->
-                if (row == Page.LibrarySettings) ListItem(
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(if (downloadWhatYouAdd) R.string.auto_download_on else R.string.auto_download_off),
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Icon(painterResource(R.drawable.chevron_right_default), null)
+            items(SettingsRows.groups) { group ->
+                Column(
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                ) {
+                    group.forEachIndexed { index, page ->
+                        when (page) {
+                            Page.LibrarySettings -> SettingsRow(index, group.size, R.drawable.library_music_default,
+                                R.string.destination_library, onLibrary,
+                                stringResource(if (downloadWhatYouAdd) R.string.auto_download_on else R.string.auto_download_off))
+                            Page.Playback -> SettingsRow(index, group.size, R.drawable.play_arrow_default,
+                                R.string.playback, onPlayback, stringResource(R.string.playback_quality_medium))
+                            Page.SavedFilter -> SettingsRow(index, group.size, R.drawable.filter_list_default,
+                                R.string.saved_filter, onSavedFilter,
+                                savedFilterRowValue(savedFilterText) ?: stringResource(R.string.saved_filter_off))
+                            Page.Wallet -> SettingsRow(index, group.size, R.drawable.account_balance_wallet_default,
+                                R.string.wallet, onWallet, stringResource(walletState.rowValue))
+                            Page.Boosts -> SettingsRow(index, group.size, R.drawable.bolt_default, R.string.boosts, onBoosts,
+                                stringResource(if (autoBoostEnabled) R.string.auto_boost_on else R.string.auto_boost_off))
+                            Page.Node -> SettingsRow(index, group.size, R.drawable.language_default, R.string.node, onNode,
+                                nodeHost(nodeAddress))
+                            Page.Diagnostics -> SettingsRow(index, group.size, R.drawable.troubleshoot_default,
+                                R.string.diagnostics, onDiagnostics)
+                            Page.About -> SettingsRow(index, group.size, R.drawable.info_i_default, R.string.about, onAbout)
+                            else -> error("The Settings root has no row for $page.")
                         }
-                    },
-                    modifier = Modifier.clickable(onClick = onLibrary),
-                ) { Text(stringResource(R.string.destination_library)) }
-                if (row == Page.Playback) ListItem(
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.playback_quality_medium), style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Icon(painterResource(R.drawable.chevron_right_default), null)
-                        }
-                    },
-                    modifier = Modifier.clickable(onClick = onPlayback),
-                ) { Text(stringResource(R.string.playback)) }
-                if (row == Page.Wallet) ListItem(
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(walletState.rowValue), style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Icon(painterResource(R.drawable.chevron_right_default), null)
-                        }
-                    },
-                    modifier = Modifier.clickable(onClick = onWallet),
-                ) { Text(stringResource(R.string.wallet)) }
-                if (row == Page.Boosts) ListItem(
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(if (autoBoostEnabled) R.string.auto_boost_on else R.string.auto_boost_off),
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Icon(painterResource(R.drawable.chevron_right_default), null)
-                        }
-                    },
-                    modifier = Modifier.clickable(onClick = onBoosts),
-                ) { Text(stringResource(R.string.boosts)) }
-                if (row == Page.SavedFilter) ListItem(
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                savedFilterRowValue(savedFilterText) ?: stringResource(R.string.saved_filter_off),
-                                modifier = Modifier.widthIn(max = 180.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(painterResource(R.drawable.chevron_right_default), null)
-                        }
-                    },
-                    modifier = Modifier.clickable(onClick = onSavedFilter),
-                ) { Text(stringResource(R.string.saved_filter)) }
-                if (row == Page.Node) ListItem(
-                    trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(nodeHost(nodeAddress), modifier = Modifier.widthIn(max = 180.dp),
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Icon(painterResource(R.drawable.chevron_right_default), null)
-                        }
-                    },
-                    modifier = Modifier.clickable(onClick = onNode).testTag("nodeRow"),
-                ) { Text(stringResource(R.string.node)) }
-                if (row == Page.About) ListItem(
-                    trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
-                    modifier = Modifier.clickable(onClick = onAbout),
-                ) { Text(stringResource(R.string.about)) }
-                if (row == Page.Diagnostics) ListItem(
-                    trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
-                    modifier = Modifier.clickable(onClick = onDiagnostics),
-                ) { Text(stringResource(R.string.diagnostics)) }
+                    }
+                }
             }
             item {
                 Text(stringResource(R.string.settings_footer), Modifier.padding(16.dp),
@@ -181,6 +137,23 @@ fun SettingsRoot(
             item { VersionLine() }
         }
     }
+}
+
+/** One row of a group of the Settings root (ADR 0012 R-LOOK-2 item 7). The icon is decoration, so TalkBack does not read it. */
+@Composable
+private fun SettingsRow(index: Int, count: Int, icon: Int, title: Int, onClick: () -> Unit, value: String? = null) {
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        leadingContent = {
+            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        },
+        supportingContent = value?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+    ) { Text(stringResource(title)) }
 }
 
 /**

@@ -254,11 +254,7 @@ class WalletModelTest {
         assertEquals(WalletState(error = nwcStorageFailureText(), busy = false), model.state.value)
     }
 
-    @Test fun settingsSequenceAndWalletStackAreSaved() {
-        assertEquals(
-            listOf(Page.LibrarySettings, Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Node, Page.Diagnostics, Page.About),
-            SettingsRows.rows,
-        )
+    @Test fun walletStackIsSaved() {
         val nav = NavState().select(Destination.Settings).state.push(Page.Wallet)
         assertEquals(nav, NavState.decode(nav.encode()))
         assertEquals(Page.Root(Destination.Settings), nav.back().state.stacks.getValue(Destination.Settings).last())

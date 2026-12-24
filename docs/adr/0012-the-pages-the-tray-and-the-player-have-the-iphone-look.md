@@ -7,6 +7,8 @@
   bars and the rows of a plain list are on the page. The first shots showed card-colored bars on the page color.
   R-LOOK-5 item 4 and R-LOOK-6 item 1 use the art radius of musicindex ADR 0021 R-ART-4 item 5 (operator selection
   of 2026-12-16, musicindex `451db6f`). That closes the artwork half of open point 2.
+- Revised: 2026-12-24, R-LOOK-2 item 7. Operator choice, 2026-12-24, as the orchestrator session relayed: the root of
+  **Settings** gets the groups of Material 3, and the pages below it keep their look.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -89,6 +91,10 @@ look, with the Android behavior.
    R-NAV-4 item 3.
 6. The rows of a list that is not a group of settings, for example the tracks of a release page, keep their current
    layout. They get the colors of R-LOOK-1.
+7. Exception to item 1: the root of **Settings** uses the grouped list of Material 3, `SegmentedListItem`. Each group
+   has the shapes and the gap of `ListItemDefaults`, and no separator. A row has the card color, a plain glyph in a
+   round container of 40 dp in the color `primaryContainer`, the title, and the value below the title. It has no
+   chevron. The glyph is decoration, so TalkBack does not read it. The pages below **Settings** keep item 1.
 
 ### R-LOOK-3: The tray
 
@@ -203,7 +209,8 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
 A person must examine these items on a device or on an emulator, with the iPhone app at its side, in dark and in light. Report
 each item as open until a person does that check.
 
-1. **Settings**: a black page, the rows in a rounded card, and a small centered title.
+1. **Settings**: a black page and the four groups of R-LOOK-2 item 7. A page below **Settings** has its rows in a
+   rounded card and a small centered title.
 2. **Live**, **Library** and **Search**: the tray with the lit selected segment, and no underline.
 3. **Live** and **Search** show a large title. **Search** shows the rounded search field.
 4. The player screen: rounded top corners, a centered title, the wide artwork with rounded corners and the bold

@@ -42,9 +42,13 @@ sealed interface Page {
     data class ArtistPublisher(val feedGuid: String, val name: String) : Page
 }
 
+/** The groups of the Settings root, in their sequence (ADR 0013 R-NAV-7 item 3). */
 object SettingsRows {
-    val rows: List<Page> = listOf(
-        Page.LibrarySettings, Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Node, Page.Diagnostics, Page.About,
+    val groups: List<List<Page>> = listOf(
+        listOf(Page.LibrarySettings, Page.Playback, Page.SavedFilter),
+        listOf(Page.Wallet, Page.Boosts),
+        listOf(Page.Node, Page.Diagnostics),
+        listOf(Page.About),
     )
 }
 

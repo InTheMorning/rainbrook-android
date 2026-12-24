@@ -167,10 +167,15 @@ class NavStateTest {
         assertEquals(root, NavState.decode(state.encode()).back().state)
     }
 
-    @Test fun settingsRootStartsWithLibraryAndEndsWithAbout() {
+    @Test fun settingsRootHasFourGroups() {
         assertEquals(
-            listOf(Page.LibrarySettings, Page.Playback, Page.Wallet, Page.Boosts, Page.SavedFilter, Page.Node, Page.Diagnostics, Page.About),
-            SettingsRows.rows,
+            listOf(
+                listOf(Page.LibrarySettings, Page.Playback, Page.SavedFilter),
+                listOf(Page.Wallet, Page.Boosts),
+                listOf(Page.Node, Page.Diagnostics),
+                listOf(Page.About),
+            ),
+            SettingsRows.groups,
         )
     }
 
@@ -216,7 +221,6 @@ class NavStateTest {
     @Test fun boostPagesKeepTheirRouteKeys() {
         val state = NavState().select(Destination.Settings).state.push(Page.Boosts).push(Page.AutoBoost)
         assertEquals(state, NavState.decode(state.encode()))
-        assertEquals(Page.Boosts, SettingsRows.rows[SettingsRows.rows.indexOf(Page.Wallet) + 1])
     }
 
     @Test fun boostHistoryRestoresWithItsRouteKey() {
