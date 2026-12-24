@@ -142,8 +142,9 @@ This record puts the rules and the changes in one text. It adds no new rule.
 2. Back on the root of **Settings** selects **Live** (R-NAV-8 step 6).
 3. The root of **Settings** has the row **Diagnostics**. It opens the **Diagnostics** page in the **Settings** back
    stack (Rainbrook ADR 0040 item 30). The other rows of Rainbrook
-   ADR 0040 item 12 come with their screens. The first row is **Library**, with the value "On" or "Off". It opens the
-   page with **Download what you add** (Rainbrook ADR 0048 items 12 and 22). The row **Playback** opens the page with
+   ADR 0040 item 12 come with their screens. The first row is **Library**, with the value "Auto-download on" or
+   "Auto-download off" (operator choice, 2026-12-24, as the orchestrator session relayed). It opens the page with the
+   switch **Auto-download** (Rainbrook ADR 0058). The row **Playback** opens the page with
    **At end of queue**. The rows **Playback** and **Saved filter** come before **Diagnostics**, in that sequence
    (ADR 0005). The
    **Diagnostics** page also has the row **Playback log**, which opens the log of Rainbrook ADR 0022.

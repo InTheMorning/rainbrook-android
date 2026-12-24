@@ -203,8 +203,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The release page ⋯ shows the item `FOLLOW` of `pageActions` with the word of `pageFollowWord` (R-NEW-2 item 3).
 - The download center holds one binding `DownloadModel` and runs its effects through WorkManager (ADR 0010).
   `DownloadFiles` keeps the files in `noBackupFilesDir/downloads`. The player uses the binding source to select a file or a stream.
-  Library removals keep the files until the undo ends. The **Library** page of Settings has **Download what you add**
-  (Rainbrook ADR 0048 item 22).
+  Library removals keep the files until the undo ends. The **Library** page of Settings has **Auto-download**
+  (ADR 0013 R-NAV-7 item 3).
 - The manifest permits cleartext traffic, so an `http:` audio URL downloads and streams (ADR 0010 R-DOWNLOAD-6).
   Each API address and each lib address stays `https:`. The private feed GET refuses an HTTP address (ADR 0009).
 - **Add Private Feed** runs the fetch step of the crate: `PrivateFeedHttp` does the GET with the crate headers and

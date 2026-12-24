@@ -101,7 +101,7 @@ fun SettingsRoot(
                 if (row == Page.LibrarySettings) ListItem(
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(if (downloadWhatYouAdd) R.string.boost_on else R.string.boost_off),
+                            Text(stringResource(if (downloadWhatYouAdd) R.string.auto_download_on else R.string.auto_download_off),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Icon(painterResource(R.drawable.chevron_right_default), null)
                         }

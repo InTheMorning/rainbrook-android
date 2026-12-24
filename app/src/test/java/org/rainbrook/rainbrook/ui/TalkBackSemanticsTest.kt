@@ -242,13 +242,13 @@ class TalkBackSemanticsTest {
             val library = requireNotNull(initial.withText("Library"))
             val playback = requireNotNull(initial.withText("Playback"))
             assertTrue(library.boundsInRoot.top < playback.boundsInRoot.top)
-            assertEquals(listOf("Library", "Off"), library.texts())
+            assertEquals(listOf("Library", "Auto-download off"), library.texts())
             assertTrue(library.config[SemanticsActions.OnClick].action!!.invoke())
             assertTrue(openedLibrary)
 
             downloadWhatYouAdd.value = true
             val updated = requireNotNull(nodes().withText("Library"))
-            assertEquals(listOf("Library", "On"), updated.texts())
+            assertEquals(listOf("Library", "Auto-download on"), updated.texts())
         }
     }
 
@@ -261,7 +261,7 @@ class TalkBackSemanticsTest {
             val row = nodes().single { it.config.contains(SemanticsProperties.ToggleableState) }
             assertEquals(Role.Switch, row.config[SemanticsProperties.Role])
             assertEquals(ToggleableState.Off, row.config[SemanticsProperties.ToggleableState])
-            assertEquals(listOf(label, string(R.string.download_what_you_add_help)), row.texts())
+            assertEquals(listOf("Auto-download", string(R.string.download_what_you_add_help)), row.texts())
             assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())
             assertTrue(settings.downloadWhatYouAdd())
             assertEquals(ToggleableState.On, nodes().withText(label)?.config?.getOrNull(SemanticsProperties.ToggleableState))

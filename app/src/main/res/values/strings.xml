@@ -197,7 +197,9 @@
     <string name="download">Download</string>
     <string name="stop_download">Stop Download</string>
     <string name="remove_download">Remove Download</string>
-    <string name="download_what_you_add">Download what you add</string>
+    <string name="download_what_you_add">Auto-download</string>
+    <string name="auto_download_on">Auto-download on</string>
+    <string name="auto_download_off">Auto-download off</string>
     <string name="download_what_you_add_help">Downloads each release and track that you add to the Library.</string>
     <!-- ~/build/musicindex/docs/glossary.md: Settings and Connected rows. -->
     <string name="wallet">Wallet</string>

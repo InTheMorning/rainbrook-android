@@ -96,7 +96,7 @@ the app again with the result. Android has no direct equivalent. The candidates 
 
 ### R-DOWNLOAD-5: The setting and the playback
 
-1. **Download what you add** uses the key `downloadWhatYouAddKey` and the default `downloadWhatYouAddDefault` in the
+1. **Auto-download** uses the key `downloadWhatYouAddKey` and the default `downloadWhatYouAddDefault` in the
    shared preferences `rainbrook`.
 2. The player gets the source of each queue item from `playbackSource`. A `File` source plays the file of the track.
    A `Stream` source plays the audio URL.
