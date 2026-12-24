@@ -49,7 +49,8 @@ class PageHeaderTextTest {
         assertEquals(listOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.DOWNLOAD,
             PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.ADD_TO_PLAYLIST, PageMenuItem.FOLLOW,
             PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS, PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER),
-            PageMenu.shown(pageActions(PageKind.RELEASE, true, true, 8u, language = "en").menu))
+            PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = true, trackCount = 8u,
+                downloads = null, language = "en", privateFeed = false).menu))
     }
 
     /**
@@ -57,9 +58,12 @@ class PageHeaderTextTest {
      * the app keeps it. A reverse gives all rows in the opposite order (R-LIST-13 item 7).
      */
     @Test fun theMenuKeepsTheReverseOfTheCrate() {
-        assertTrue(PageMenuItem.REVERSE_ORDER in PageMenu.shown(pageActions(PageKind.RELEASE, true, true, 8u, language = "en").menu))
-        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(PageKind.RELEASE, true, true, 7u, language = "en").menu))
-        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(PageKind.PERSONAL_PLAYLIST, true, true, 30u, language = "en").menu))
+        assertTrue(PageMenuItem.REVERSE_ORDER in PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true,
+            hasFunding = true, trackCount = 8u, downloads = null, language = "en", privateFeed = false).menu))
+        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true,
+            hasFunding = true, trackCount = 7u, downloads = null, language = "en", privateFeed = false).menu))
+        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.PERSONAL_PLAYLIST, canPlay = true,
+            hasFunding = true, trackCount = 30u, downloads = null, language = "en", privateFeed = false).menu))
         assertEquals((7 downTo 0).toList(), rowOrder(PageKind.RELEASE, 8, true))
         assertEquals((0 until 8).toList(), rowOrder(PageKind.RELEASE, 8, false))
     }

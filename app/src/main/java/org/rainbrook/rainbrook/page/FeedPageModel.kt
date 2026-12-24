@@ -26,6 +26,7 @@ class FeedPageModel(
     initiallyPaused: Boolean = false,
     index: String = defaultNode(),
     language: StateFlow<String>,
+    private val savedItems: () -> SavedItems = { SavedItems(emptyList(), emptyMap()) },
 ) : OpenPage {
     constructor(kind: FeedPageKind, feedGuid: String, http: ListHttp, options: StateFlow<NodeOptions?>, clock: () -> Long,
         scope: CoroutineScope, events: CoroutineDispatcher, io: CoroutineDispatcher, language: StateFlow<String>, initiallyPaused: Boolean = false) :
@@ -40,13 +41,15 @@ class FeedPageModel(
         if (initiallyPaused) runner.pause()
         val known = options.value
         if (known != null) runner.send(FeedPageEvent.NodeOptions(known))
-        runner.send(open)
+        openPage()
         optionsWait = if (known == null) scope.launch(events) {
             runner.send(FeedPageEvent.NodeOptions(options.filterNotNull().first()))
         } else null
     }
 
-    fun retry() = runner.send(open)
+    private fun openPage() = runner.send({ listOf(FeedPageEvent.ExplicitItems(show = true, saved = savedItems()), open) })
+
+    fun retry() = openPage()
     override fun pause() = runner.pause()
     override fun resume() = runner.resume()
     override fun close() {

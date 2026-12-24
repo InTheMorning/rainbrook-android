@@ -250,7 +250,15 @@ internal fun PlaylistTrackRow(
 internal fun privateRowMark(feedGuid: String): String? =
     if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) uniffi.musicindex_ffi.privateFeedRowMark(stringResource(R.string.language_tag)) else null
 
-internal class TrackRowControls(val actions: TrackRowActions, val run: (TrackRowAction) -> Unit)
+internal class TrackRowControls(actions: TrackRowActions, val run: (TrackRowAction) -> Unit) {
+    val actions = actions.copy(
+        menu = actions.menu.filterNot { it.action == TrackRowAction.REPORT },
+        leading = actions.leading.filterNot { it.action == TrackRowAction.REPORT },
+        leadingFull = actions.leadingFull?.takeUnless { it == TrackRowAction.REPORT },
+        trailing = actions.trailing.filterNot { it.action == TrackRowAction.REPORT },
+        trailingFull = actions.trailingFull?.takeUnless { it == TrackRowAction.REPORT },
+    )
+}
 
 @Composable
 internal fun trackRowControls(
@@ -286,6 +294,7 @@ internal fun trackRowControls(
             TrackRowAction.DOWNLOAD -> download()
             TrackRowAction.REMOVE_DOWNLOAD -> control.model?.removeDownload(item)
             TrackRowAction.MARK_HEARD -> markHeard()
+            TrackRowAction.REPORT -> Unit
             TrackRowAction.REMOVE_FROM_PLAYLIST, TrackRowAction.REMOVE_FROM_UP_NEXT -> removeFromPlace()
         }
     }

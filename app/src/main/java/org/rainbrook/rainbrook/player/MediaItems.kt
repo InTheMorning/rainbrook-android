@@ -47,6 +47,7 @@ fun queueMediaItem(item: QueueItem, source: ItemSource = streamSource(item.candi
                 putString(QUEUE_TRACK_GUID, item.trackGuid)
                 if (unplayable) putBoolean(QUEUE_UNPLAYABLE, true)
                 putCandidates(source.candidates)
+                putVersions(item.versions)
             }).build())
         .build()
 }
@@ -67,6 +68,15 @@ internal fun MediaItem.queueGroup(): MediumGroup {
 internal fun MediaItem.isUnplayableQueueItem(): Boolean =
     mediaId.startsWith("queue:") && mediaMetadata.extras?.getBoolean(QUEUE_UNPLAYABLE) == true
 
+internal fun MediaItem.withTrialSource(url: String, mimeType: String?): MediaItem {
+    val item = buildUpon().setUri(url).setMimeType(mimeType)
+    if (isUnplayableQueueItem()) {
+        val extras = Bundle(mediaMetadata.extras).apply { remove(QUEUE_UNPLAYABLE) }
+        item.setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
+    }
+    return item.build()
+}
+
 internal fun MediaItem.queueTrackGuid(): String? =
     mediaMetadata.extras?.getString(QUEUE_TRACK_GUID)?.takeIf { mediaId.startsWith("queue:") && it.isNotBlank() }
 
@@ -76,6 +86,7 @@ const val TRACK_INFO = "org.rainbrook.rainbrook.TRACK_INFO"
 const val LIVE_FEED_TITLE = "org.rainbrook.rainbrook.LIVE_FEED_TITLE"
 const val LIVE_FEED_GUID = "org.rainbrook.rainbrook.LIVE_FEED_GUID"
 const val LIVE_GROUP = "org.rainbrook.rainbrook.LIVE_GROUP"
+private const val LIVE_EXPLICIT = "org.rainbrook.rainbrook.LIVE_EXPLICIT"
 private const val LIVE_IMAGE = "org.rainbrook.rainbrook.LIVE_IMAGE"
 
 const val LIVE_VALUE_URIS = "org.rainbrook.rainbrook.LIVE_VALUE_URIS"
@@ -109,6 +120,7 @@ fun stationMediaItem(play: StationPlay, name: String, language: String): MediaIt
         putBoolean(STATION_ITEM, true)
         putString(STATION_NAME, name)
         putCandidates(play.candidates)
+        putVersions(play.versions)
         putString(TRACK_INFO, play.trackInfo)
         putLiveValues(play.liveValues)
     }).build())
@@ -156,6 +168,8 @@ fun liveRowMediaItem(row: LiveTabRow, language: String): MediaItem {
             putString(LIVE_IMAGE, row.imageUrl)
             putLiveValues(row.liveValues)
             putCandidates(row.candidates)
+            putVersions(row.versions)
+            putBoolean(LIVE_EXPLICIT, row.isExplicit)
         }, language))
     .build()
 }
@@ -170,8 +184,8 @@ internal fun MediaItem.liveDisplayRow(): LiveTabRow? {
         section = LiveTabSection.LIVE_NOW, feedGuid = extras.getString(LIVE_FEED_GUID).orEmpty(),
         title = extras.getString(STATION_NAME).orEmpty(), feedTitle = extras.getString(LIVE_FEED_TITLE),
         imageUrl = extras.getString(LIVE_IMAGE), scheduledStart = null, scheduledEnd = null,
-        streamUrl = null, candidates = emptyList(), liveValues = emptyList(),
-        showsLiveDot = false, canPlay = false, isExplicit = false,
+        streamUrl = null, candidates = storedCandidates(this), versions = storedVersions(this), liveValues = stationLiveValues(this),
+        showsLiveDot = false, canPlay = false, isExplicit = extras.getBoolean(LIVE_EXPLICIT),
     )
 }
 
@@ -182,7 +196,8 @@ const val LAUNCH_ITEM = "org.rainbrook.rainbrook.LAUNCH_ITEM"
  * The play control starts it through the station list, as for a station that the listener selects.
  */
 fun launchStationItem(row: StationRow, language: String): MediaItem {
-    val item = stationMediaItem(StationPlay(row.id, row.candidates, row.liveValues, row.trackInfo), row.name, language)
+    val item = stationMediaItem(StationPlay(id = row.id, candidates = row.candidates, versions = row.versions,
+        liveValues = row.liveValues, trackInfo = row.trackInfo), row.name, language)
     val extras = Bundle(item.mediaMetadata.extras).apply { putBoolean(LAUNCH_ITEM, true) }
     return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }

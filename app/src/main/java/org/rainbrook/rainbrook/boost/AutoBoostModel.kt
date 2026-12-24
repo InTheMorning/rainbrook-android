@@ -12,6 +12,8 @@ import org.rainbrook.rainbrook.player.firstSource
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.*
 
+data class TrackRead(val value: BoostTrackValue?, val media: TrackMedia? = null)
+
 data class ManualBoostOutcome(val text: BoostText?, val entryId: String?)
 
 data class AutoBoostHeartState(
@@ -73,7 +75,8 @@ class AutoBoostModel(
     /** The lib selection of the support links of the Info menu (musicindex ADR 0117 R-CORE-1). */
     private val supportLinks: (queuePlay: Boolean, track: RelayTrackDisplay?, valueEnded: Boolean) -> List<RelaySupportLink> =
         ::infoMenuSupportLinks,
-    private val readTrackValue: suspend (url: String, playId: String) -> BoostTrackValue? = { _, _ -> null },
+    private val readTrack: suspend (url: String, playId: String) -> TrackRead? = { _, _ -> null },
+    private val onTrackMedia: (playId: String, TrackMedia) -> Unit = { _, _ -> },
     private val libraryTrack: (feedGuid: String, trackGuid: String) -> LibraryTrack? = { _, _ -> null },
     history: BoostHistoryStorage = object : BoostHistoryStorage {
         override suspend fun read(): List<BoostHistoryEntry> = emptyList()
@@ -433,7 +436,9 @@ class AutoBoostModel(
             val track = async {
                 val index = indexBase()
                 boostTrackValueUrl(index, item.feedGuid, item.trackGuid, item.group)
-                    ?.let { readTrackValue(it, playId) }
+                    ?.let { readTrack(it, playId) }
+                    ?.also { answer -> answer.media?.let { onTrackMedia(playId, it) } }
+                    ?.value
             }
             val feed = async { playFeed(item.feedGuid, item.group) }
             val read = feed.await()

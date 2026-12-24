@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.page.playItem
 import org.rainbrook.rainbrook.page.PageModels
 import org.rainbrook.rainbrook.page.isPlayable
 import org.rainbrook.rainbrook.page.playbackQueue
@@ -164,10 +165,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
             }
             val page = if (stored == null) pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC, ::loaded) else null
             val tracks = if (stored != null) {
-                val items = stored.map {
-                    FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist.ifEmpty { null },
-                        it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds)
-                }
+                val items = stored.map(LibraryTrack::playItem)
                 if (item is LibraryItem.Release) items.filter(FeedPageItem::isPlayable) else items
             } else when (item) {
                 is LibraryItem.Release -> page?.rows?.playbackQueue()?.items.orEmpty()

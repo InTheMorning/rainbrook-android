@@ -33,6 +33,7 @@ import org.rainbrook.rainbrook.cover.EntityArtworkInput
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.page.playItem
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
@@ -107,16 +108,14 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val release = view.releases.find { it.feedGuid == page.feedGuid }
     val locale = labelLocale()
     val tracks = privateReleaseTracks(view, page.feedGuid)
-    val items = tracks.map {
-        FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist.ifEmpty { null }, it.artworkUrl, it.audioUrl, it.candidates, it.durationSeconds)
-    }
+    val items = tracks.map(LibraryTrack::playItem)
     val title = release?.title ?: page.title
     fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title))
     library.downloads?.revision?.collectAsState()?.value
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = tracks.isNotEmpty())
     val trackCount = tracks.size.toUInt()
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads, language = language)
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads, privateFeed = true, language = language)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = (release?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl)?.let { Cover(it, CoverSource.PrivateFeed) }
@@ -192,10 +191,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val episodes by remember(library, page.feedGuid) { library.showEpisodes(page.feedGuid) }.collectAsState(null)
     val tracks = episodes.orEmpty()
     val items = remember(tracks) {
-        tracks.map {
-            FeedPageItem(it.group, it.feedGuid, it.trackGuid, it.title, it.artist.ifEmpty { null }, it.artworkUrl, it.audioUrl,
-                it.candidates, it.durationSeconds, it.pubDate)
-        }
+        tracks.map(LibraryTrack::playItem)
     }
     val title = show?.title ?: page.title
     fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.Index, title))
@@ -205,7 +201,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = episodes != null)
     val trackCount = tracks.size.toUInt()
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads, language = language)
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads, privateFeed = false, language = language)
     val menu = PageMenu.shown(actions.menu)
     val cover = show?.artworkUrl?.let { Cover(it, CoverSource.Index) }
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
@@ -313,7 +309,7 @@ fun PublisherPageScreen(
     } else null
     val actions = if (downloads != null) {
         pageActions(PageKind.ARTIST, listed.isNotEmpty(), !header?.fundingLinks.isNullOrEmpty(),
-            downloads.trackCount, downloads.states, language = stringResource(R.string.language_tag))
+            downloads.trackCount, downloads.states, privateFeed = false, language = stringResource(R.string.language_tag))
     } else header?.actions
     val menu = PageMenu.shown(actions?.menu.orEmpty())
     val title = header?.title ?: follow.name

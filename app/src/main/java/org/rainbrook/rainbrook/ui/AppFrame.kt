@@ -224,7 +224,7 @@ fun AppFrame(
     }
     val playQueue: (PageQueue) -> Unit = { libraryContent.action(); onPlayQueue(it) }
     val pageModels: PageModels = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        PageModels.create(searchModel.options, savedFilter.text, index, app.labelLanguage.tag)
+        PageModels.create(searchModel.options, savedFilter.text, index, app.labelLanguage.tag, libraryContent)
     } })
     val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
         val items = PlaybackCenter.newItems(tracks)
@@ -423,10 +423,12 @@ fun AppFrame(
                                     playingStation?.let { nav = nav.closePlayer().push(Page.StationEditor(it.id)) }
                             }
                         }
+                        val playingSource by PlaybackCenter.playingSources.collectAsState()
                         PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction, playInfo.libraryItem,
                             contextTitle = queue.contextTitle, liveItem = liveItem,
                             showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset),
-                            video = video, videoController = videoController)
+                            video = video, videoController = videoController, playingSource = playingSource,
+                            onSelectSource = PlaybackCenter::selectSource)
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }

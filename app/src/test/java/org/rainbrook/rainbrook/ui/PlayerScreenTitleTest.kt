@@ -40,9 +40,11 @@ import uniffi.musicindex_ffi.TransportSource
 class PlayerScreenTitleTest {
     private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
 
-    private val liveRow = LiveTabRow(false, MediumGroup.MUSIC, "live", false, "live-item", LiveTabSection.LIVE_NOW,
-        "feed", "Live item title", "Feed title", null, null, null, "https://stream.example/live",
-        emptyList(), emptyList(), true, true)
+    private val liveRow = LiveTabRow(isExplicit = false, group = MediumGroup.MUSIC, status = "live", added = false,
+        id = "live-item", section = LiveTabSection.LIVE_NOW,
+        feedGuid = "feed", title = "Live item title", feedTitle = "Feed title", imageUrl = null, scheduledStart = null,
+            scheduledEnd = null, streamUrl = "https://stream.example/live",
+        candidates = emptyList(), liveValues = emptyList(), showsLiveDot = true, canPlay = true, versions = emptyList())
 
     private fun withPlayerScreen(
         contextTitle: String?,

@@ -121,8 +121,10 @@ class TrackArtworkTest {
 
     @Test fun privateUpNextRowUsesOnlyTheOriginal() {
         imageCache = cache.cover("/art").url
-        val item = QueueItem(MediumGroup.MUSIC, "id", "private:00000000-0000-0000-0000-000000000003",
-            "track", "Title", null, server.cover().url, server.cover("/audio.mp3").url, emptyList(), null)
+        val item = QueueItem(group = MediumGroup.MUSIC, id = "id", feedGuid = "private:00000000-0000-0000-0000-000000000003",
+            trackGuid = "track", title = "Title", artist = null, imageUrl = server.cover().url,
+                audioUrl = server.cover("/audio.mp3").url, candidates = emptyList(), durationSeconds = null, isExplicit = false,
+                versions = emptyList())
         compose.setContent { MaterialTheme { QueueItemRow(item) } }
         waitForAnimation(true)
         assertEquals(1, server.requests.get())

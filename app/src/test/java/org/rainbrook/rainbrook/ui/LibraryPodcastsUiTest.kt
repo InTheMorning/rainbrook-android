@@ -313,12 +313,18 @@ class LibraryPodcastsUiTest {
                             is Page.LibraryShow -> LibraryShowScreen(page, library, boosts, back, {}, { _, _ -> })
                             is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, library, back, {}, { _, _ -> })
                             is Page.Release -> {
-                                val track = FeedPageItem(MediumGroup.MUSIC, page.feedGuid, "mt1", "A Song", "Ada",
-                                    null, "https://audio.example/one", emptyList(), 30)
-                                val header = FeedPageHeader(PageKind.RELEASE, page.title, null, null, null, null, null,
-                                    emptyList(), pageActions(PageKind.RELEASE, true, false, 1u, language = "en"))
+                                val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = page.feedGuid, trackGuid = "mt1", title = "A Song", artist = "Ada",
+                                    imageUrl = null, audioUrl = "https://audio.example/one", candidates = emptyList(),
+                                        durationSecs = 30, isExplicit = false, versions = emptyList())
+                                val header = FeedPageHeader(kind = PageKind.RELEASE, title = page.title, typeWord = null,
+                                    metadataLine = null, description = null, subtitle = null, imageUrl = null,
+                                    fundingLinks = emptyList(), actions = pageActions(kind = PageKind.RELEASE, canPlay = true,
+                                        hasFunding = false, trackCount = 1u, downloads = null, language = "en",
+                                        privateFeed = false), isExplicit = false)
                                 val pageState = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
-                                    FeedPageRow(0u, track.title, false, "Ada", false, 30, null, false, track, 0u)),
+                                    FeedPageRow(id = 0u, title = track.title, titleIsFallback = false, artist = "Ada",
+                                        artistIsFallback = false, durationSecs = 30, imageUrl = null, pending = false,
+                                        item = track, queueIndex = 0u, isExplicit = track.isExplicit)),
                                     ListState.Idle, true, false)
                                 FeedPageScreen(pageState, back, {}, {}, {}, library, page.feedGuid, { _, _ -> },
                                     { _, _ -> }, onSearch = {}, boosts = boosts)

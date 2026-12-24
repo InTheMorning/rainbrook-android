@@ -295,8 +295,8 @@ class LibraryRowModelTest {
         val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
         try {
             runCurrent()
-            val queued = QueueItem(MediumGroup.PODCAST, "id", "s", "e", "Episode one", null, null,
-                "https://example.com/e.mp3", emptyList(), null)
+            val queued = QueueItem(group = MediumGroup.PODCAST, id = "id", feedGuid = "s", trackGuid = "e", title = "Episode one", artist = null, imageUrl = null,
+                audioUrl = "https://example.com/e.mp3", candidates = emptyList(), durationSeconds = null, isExplicit = false, versions = emptyList())
             val item = LibraryItem.Track(queued.feedGuid, queued.trackGuid, queued.group)
             assertEquals(MediumGroup.PODCAST, item.group)
             row.add(item)
@@ -466,8 +466,11 @@ class LibraryRowModelTest {
     }
 
     private fun pageItem(feedGuid: String, trackGuid: String, group: MediumGroup = MediumGroup.MUSIC) =
-        FeedPageItem(group, feedGuid, trackGuid, trackGuid, null, null, "https://audio.example/$trackGuid",
-            listOf(MediaCandidate(MediaCandidateKind.ENCLOSURE, null, listOf("https://audio.example/$trackGuid"))), null)
+        FeedPageItem(group = group, feedGuid = feedGuid, trackGuid = trackGuid, title = trackGuid, artist = null,
+            imageUrl = null, audioUrl = "https://audio.example/$trackGuid",
+            candidates = listOf(MediaCandidate(kind = MediaCandidateKind.ENCLOSURE, mimeType = null,
+                sources = listOf("https://audio.example/$trackGuid"), title = null, bitrate = null, height = null, lang = null,
+                codecs = null, rel = null)), durationSecs = null, isExplicit = false, versions = emptyList())
 
     /** Adds a page selection with the fake of batch-release, and gives the requests and the stored tracks. */
     private fun TestScope.addSelection(items: List<FeedPageItem>, repeat: Boolean): Pair<List<String>, List<Pair<String, String>>> {

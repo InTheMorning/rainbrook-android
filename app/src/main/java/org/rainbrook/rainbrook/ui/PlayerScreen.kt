@@ -26,6 +26,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.media3.session.MediaController
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.player.PlayerVideoState
+import org.rainbrook.rainbrook.player.PlayingSource
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,6 +75,8 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     showLiveDot: Boolean = false,
     video: PlayerVideoState? = null,
     videoController: MediaController? = null,
+    playingSource: PlayingSource? = null,
+    onSelectSource: (Any, SourceEntry) -> Unit = { _, _ -> },
 ) {
     var fullScreen by rememberSaveable { mutableStateOf(false) }
     val showsFullScreen = fullScreen && video?.hasPictureTrack != false
@@ -155,13 +159,23 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
                     }
                     state.status?.let { Text(it, Modifier.politeLiveRegion(), textAlign = TextAlign.Center) }
-                    // The title bar already shows the name of a station with no track.
-                    track?.takeUnless { stationSource && liveItem == null && it.artist == null && it.title == station }?.let {
-                        Text(it.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
+                    val current = playingSource?.takeIf { it.mediaId == mediaId }
+                    val language = stringResource(R.string.language_tag)
+                    val selection = remember(current, language) { current?.selection(language) }
+                    val showSourceLine = selection?.showsControl == true
+                    val title = track?.takeUnless {
+                        !showSourceLine && stationSource && liveItem == null && it.artist == null && it.title == station
+                    }?.title ?: name.title.takeIf { showSourceLine }
+                    if (title != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
                             maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
-                        it.artist?.let { artist ->
+                        track?.artist?.let { artist ->
+                            Spacer(Modifier.height(if (compact) 4.dp else 24.dp))
                             Text(artist, textAlign = TextAlign.Center, maxLines = if (compact) 1 else 2,
                                 overflow = TextOverflow.Ellipsis)
+                        }
+                        if (current != null && selection != null) key(current.play) {
+                            PlayerSourceLine(selection) { onSelectSource(current.play, it) }
                         }
                     }
                     var draft by remember(mediaId) { mutableStateOf<Float?>(null) }

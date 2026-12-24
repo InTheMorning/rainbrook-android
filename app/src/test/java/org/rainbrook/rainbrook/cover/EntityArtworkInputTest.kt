@@ -11,9 +11,9 @@ class EntityArtworkInputTest {
     private val a = "https://img.example/a"
     private val b = "https://img.example/b"
     private val privateKey = "private:00000000-0000-0000-0000-000000000003"
-    private val artist = LibraryArtistRow("name:artist", "Artist", null, LibraryArtistKind.NAMES,
+    private val artist = LibraryArtistRow(id = "name:artist", title = "Artist", artworkUrl = null, kind = LibraryArtistKind.NAMES,
         route = null, sortDate = null, feedGuids = listOf("a", privateKey),
-        releaseIds = listOf("a", privateKey), singleTrackIds = emptyList())
+        releaseIds = listOf("a", privateKey), singleTrackIds = emptyList(), isExplicit = false)
     private val releases = mapOf("a" to release("a", a), privateKey to release(privateKey, b))
 
     @Test fun ownImagePrecedesReleaseCovers() {
@@ -57,5 +57,6 @@ class EntityArtworkInputTest {
         group = MediumGroup.MUSIC, feedGuid = key, title = key, artist = "Artist", artistInputs = null,
         typeWord = "Album", releaseKind = null, trackCount = null, source = null, medium = null,
         podcastGuid = null, valueBlocks = null, releaseDate = null, artworkUrl = url, tracks = emptyList(),
+        isExplicit = false,
     )
 }

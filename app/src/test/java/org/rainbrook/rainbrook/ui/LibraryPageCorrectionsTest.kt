@@ -180,8 +180,10 @@ class LibraryPageCorrectionsTest {
             MaterialTheme {
                 Column {
                     for (track in listOf(privateTrack, indexTrack)) {
-                        QueueItemRow(QueueItem(track.group, track.trackGuid, track.feedGuid, track.trackGuid,
-                            track.title + " in queue", null, null, track.audioUrl, track.candidates, null))
+                        QueueItemRow(QueueItem(group = track.group, id = track.trackGuid, feedGuid = track.feedGuid, trackGuid = track.trackGuid,
+                            title = track.title + " in queue", artist = null, imageUrl = null, audioUrl = track.audioUrl,
+                                candidates = track.candidates, durationSeconds = null, isExplicit = track.isExplicit,
+                                versions = track.versions))
                     }
                     PersonalPlaylistScreen(Page.PersonalPlaylist("playlist", "Favorites"), library, {}, {}, { _, _ -> })
                 }

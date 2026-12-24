@@ -45,6 +45,15 @@ object PlaybackCenter {
     private val serial = Executors.newSingleThreadExecutor()
     private val queueState = MutableStateFlow(QueueView(emptyList(), null, null, emptyList(), emptyList(), null, null, 0.0))
     val queue = queueState.asStateFlow()
+    internal val sources = PlayingSources()
+    val playingSources = sources.state
+    internal var sourceSelectionHandler: ((Any, SourceEntry) -> Unit)? = null
+
+    fun selectSource(play: Any, entry: SourceEntry) {
+        checkMainThread()
+        sourceSelectionHandler?.invoke(play, entry)
+    }
+
     private val logState = MutableStateFlow<List<LogEntry>>(emptyList())
     val log = logState.asStateFlow()
     private val actionState = MutableStateFlow(QueueEndAction.STOP)
@@ -77,7 +86,8 @@ object PlaybackCenter {
                 ?: MutableStateFlow(context.getString(R.string.language_tag))),
             indexBase = indexBase,
             fetchPlayFeed = ::fetchPlayFeed,
-            readTrackValue = ::readTrackValue,
+            readTrack = { url, playId -> withContext(Dispatchers.IO) { readPlayingTrack(url, playId, ::fetchPlayFeed) } },
+            onTrackMedia = sources::trackMedia,
             libraryTrack = ::libraryTrack,
             history = BoostHistoryStore(context.applicationContext.noBackupFilesDir))
         settings = QueueSettingsStore(context.applicationContext)
@@ -150,15 +160,6 @@ object PlaybackCenter {
         }
     }
 
-    private suspend fun readTrackValue(url: String, playId: String): BoostTrackValue? = withContext(Dispatchers.IO) {
-        val answer = try {
-            HttpUrlConnectionTransport().get(url, "application/json", 30.0, Abort())
-        } catch (_: IOException) {
-            return@withContext null
-        }
-        if (answer.status == 200) boostReadTrackValue(answer.body, playId) else null
-    }
-
     private fun read(name: String): ByteArray? = runCatching { files.read(name) }.getOrNull()
     private fun save(name: String, bytes: ByteArray) {
         serial.execute {
@@ -168,6 +169,11 @@ object PlaybackCenter {
     private fun checkMainThread() = check(Looper.myLooper() == Looper.getMainLooper())
 }
 
+
+internal suspend fun readPlayingTrack(url: String, playId: String, fetch: suspend (String) -> HttpResult?): TrackRead? {
+    val answer = fetch(url)?.takeIf { it.status == 200 } ?: return null
+    return TrackRead(boostReadTrackValue(answer.body, playId), readTrackMedia(answer.body))
+}
 
 internal class LibraryPlayTime(
     private val clock: AudioClock = AudioClock(),

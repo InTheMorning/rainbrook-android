@@ -93,8 +93,11 @@ class DownloadCenterTest {
         val playable = "https://example.com/b.mp3"
         val alternate = "https://example.com/c.mp3"
         val candidates = listOf(
-            MediaCandidate(MediaCandidateKind.DEFAULT_ALTERNATE, "audio/x-unknown", listOf(unsupported)),
-            MediaCandidate(MediaCandidateKind.ENCLOSURE, "audio/mpeg", listOf(playable, alternate)),
+            MediaCandidate(kind = MediaCandidateKind.DEFAULT_ALTERNATE, mimeType = "audio/x-unknown",
+                sources = listOf(unsupported), title = null, bitrate = null, height = null, lang = null, codecs = null,
+                rel = null),
+            MediaCandidate(kind = MediaCandidateKind.ENCLOSURE, mimeType = "audio/mpeg", sources = listOf(playable, alternate),
+                title = null, bitrate = null, height = null, lang = null, codecs = null, rel = null),
         )
         center.send(DownloadEvent.Enqueue(listOf(DownloadJob("f", "t", unsupported, candidates, 0u)), 0u))
         assertEquals(playable, tasks.jobs.values.single().audioUrl)

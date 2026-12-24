@@ -28,14 +28,30 @@ private fun kindText(value: FollowKind): String = when (value) {
 }
 // A case record with no candidates reads as one candidate from its audio address, as the stored record of the crate
 // reads (musicindex-lib api/src/library/stored.rs).
-private fun candidates(v: JSONObject): List<MediaCandidate> = (v.optional("candidates") as? JSONArray)?.objects()?.map { c ->
-    val sources = c.getJSONArray("sources")
-    MediaCandidate(MediaCandidateKind.valueOf(c.getString("kind").uppercase()), c.optional("mimeType") as? String,
-        List(sources.length()) { sources.getString(it) })
-} ?: mediaCandidates(ItemMedia(MediaEnclosureInput(v.optString("audioURL", v.optString("audio_url")), null), emptyList()), null)
+private fun media(v: JSONObject, key: String): List<MediaCandidate>? =
+    v.optJSONArray(key)?.objects()?.map { c ->
+        MediaCandidate(
+            kind = MediaCandidateKind.valueOf(c.getString("kind").uppercase()),
+            mimeType = (c.optional("mimeType") ?: c.optional("mime_type")) as? String,
+            sources = c.getJSONArray("sources").objectsOfStrings(),
+            title = c.optional("title") as? String,
+            bitrate = (c.optional("bitrate") as? Number)?.toLong(),
+            height = (c.optional("height") as? Number)?.toLong(),
+            lang = c.optional("lang") as? String,
+            codecs = c.optional("codecs") as? String,
+            rel = c.optional("rel") as? String,
+        )
+    }
+
+private fun JSONArray.objectsOfStrings(): List<String> = List(length()) { getString(it) }
+
+private fun candidates(v: JSONObject): List<MediaCandidate> = media(v, "candidates")
+    ?: mediaCandidates(ItemMedia(MediaEnclosureInput(v.optString("audioURL", v.optString("audio_url")), null), emptyList()), null)
+
 private fun obj(v: List<MediaCandidate>): JSONArray = JSONArray(v.map { c ->
     JSONObject().put("kind", c.kind.name.lowercase()).put("mimeType", c.mimeType ?: JSONObject.NULL)
-        .put("sources", JSONArray(c.sources))
+        .put("sources", JSONArray(c.sources)).put("title", c.title).put("bitrate", c.bitrate)
+        .put("height", c.height).put("lang", c.lang).put("codecs", c.codecs).put("rel", c.rel)
 })
 private fun follow(v: JSONObject) = Follow(kind(v.getString("kind")), v.getString("key"), v.getString("name"))
 private fun obj(v: Follow): JSONObject = JSONObject().put("kind", kindText(v.kind)).put("key", v.key).put("name", v.name)
@@ -107,6 +123,8 @@ private fun libraryTrack(v: JSONObject) = LibraryTrack(
     channelValueBlocks = opaque(v.optional("channelValueBlocks")),
     pubDate = (v.optional("pubDate") as? Number)?.toLong(),
     hasSongs = v.optional("hasSongs") as? Boolean,
+    isExplicit = v.optBoolean("isExplicit", v.optBoolean("is_explicit")),
+    versions = media(v, "versions").orEmpty(),
 )
 private fun obj(v: LibraryTrack): JSONObject = JSONObject().apply {
     putGroup(v.group)
@@ -128,6 +146,8 @@ private fun obj(v: LibraryTrack): JSONObject = JSONObject().apply {
     put("durationSeconds", v.durationSeconds)
     put("audioURL", v.audioUrl)
     put("candidates", obj(v.candidates))
+    if (v.versions.isNotEmpty()) put("versions", obj(v.versions))
+    if (v.isExplicit) put("isExplicit", true)
     put("match", v.match)
     put("itemGuid", v.itemGuid)
     put("channelValueBlocks", parsed(v.channelValueBlocks))
@@ -150,6 +170,7 @@ private fun libraryRelease(v: JSONObject) = LibraryRelease(
     releaseDate = (v.optional("releaseDate") as? Number)?.toLong(),
     artworkUrl = v.optional("artworkURL") as? String,
     tracks = v.getJSONArray("tracks").objects().map(::libraryTrack),
+    isExplicit = v.optBoolean("isExplicit", v.optBoolean("is_explicit")),
 )
 private fun obj(v: LibraryRelease): JSONObject = JSONObject().apply {
     putGroup(v.group)
@@ -167,6 +188,7 @@ private fun obj(v: LibraryRelease): JSONObject = JSONObject().apply {
     put("releaseDate", v.releaseDate)
     put("artworkURL", v.artworkUrl)
     put("tracks", JSONArray(v.tracks.map(::obj)))
+    if (v.isExplicit) put("isExplicit", true)
 }
 private fun bytes(v: JSONObject, key: String, root: File): ByteArray? = when {
     v.has(key + "_fixture") -> File(root, v.getString(key + "_fixture")).readBytes()
@@ -244,6 +266,7 @@ private fun sortText(s: ListSort): String = when(s) {
 private fun obj(r: LibraryArtistRow): JSONObject = JSONObject().apply {
     put("id", r.id); put("title", r.title); put("artwork_url", r.artworkUrl ?: JSONObject.NULL)
     put("cover_image_urls", JSONArray(r.coverImageUrls))
+    put("is_explicit", r.isExplicit)
     put("kind", when(r.kind) { LibraryArtistKind.STATED -> "Stated"; LibraryArtistKind.INFERRED -> "Inferred"; LibraryArtistKind.NAMES -> "Names"; LibraryArtistKind.OTHER -> "Other"; LibraryArtistKind.NO_ARTIST -> "NoArtist" })
     put("route", when(val route = r.route) {
         null -> JSONObject.NULL
@@ -262,7 +285,8 @@ private fun obj(r: LibrarySearchRow): JSONObject = when(r) {
 private fun obj(v: LibraryListsView): JSONObject = JSONObject().apply {
     put("sorts", JSONArray(v.sorts.map(::sortText))); put("releases", JSONArray(v.releases.map(::obj)))
     put("public_rows", JSONArray(v.publicRows.map(::obj)))
-    put("tracks", JSONArray(v.tracks.map(::obj))); put("artists", JSONArray(v.artists.map(::obj)))
+    put("tracks", JSONArray(v.tracks.map(::obj)))
+    put("artists", JSONArray(v.artists.map(::obj)))
     put("sections", JSONArray(v.sections.map { rows -> JSONArray(rows.map { JSONObject().put("letter", it.letter).put("ids", JSONArray(it.ids)) }) }))
     put("search", JSONArray(v.search.map(::obj)))
     put("needs_facts", v.needsFacts); put("missing_feed_guids", JSONArray(v.missingFeedGuids))
@@ -301,6 +325,7 @@ class LibraryCasesTest {
                         actual.put("lists", obj(v.lists))
                         lists.getJSONArray("artists").objects().forEach { row ->
                             if (!row.has("cover_image_urls")) row.put("cover_image_urls", JSONArray())
+                            if (!row.has("is_explicit")) row.put("is_explicit", false)
                         }
                     }
                     check(normalized(effects) == normalized(step.getJSONArray("effects"))) { "${c.getString("name")} step $index effects: $effects" }
@@ -346,15 +371,18 @@ class LibraryCasesTest {
                     p.getBoolean("two_way_validated"), p.optional("role_agreement") as? String,
                     p.optional("publisher_rel") as? String, p.optional("music_rel") as? String)
             }
-            val release = FeedPageRelease(v.getString("feed_guid"), v.getString("title"),
-                (v.optional("release_date") as? Number)?.toLong(), v.optional("image_url") as? String,
-                v.optional("release_kind") as? String, v.getLong("track_count").toULong(),
-                v.getString("type_word"), v.optional("release_artist") as? String,
-                v.optional("release_artist_source") as? String, publishers)
+            val release = FeedPageRelease(feedGuid = v.getString("feed_guid"), title = v.getString("title"),
+                releaseDate = (v.optional("release_date") as? Number)?.toLong(), imageUrl = v.optional("image_url") as? String,
+                releaseKind = v.optional("release_kind") as? String, trackCount = v.getLong("track_count").toULong(),
+                typeWord = v.getString("type_word"), releaseArtist = v.optional("release_artist") as? String,
+                releaseArtistSource = v.optional("release_artist_source") as? String, publishers = publishers,
+                    isExplicit = v.optBoolean("isExplicit", v.optBoolean("is_explicit")))
             val actual = feedPageLibraryTrack(queueItem(case.getJSONObject("item")), release)
             val expected = case.getJSONObject("expected")
-            assertEquals(case.getString("name"), queueItem(expected), FeedPageItem(actual.group, actual.feedGuid,
-                actual.trackGuid, actual.title, actual.artist, actual.imageUrl, actual.audioUrl, actual.candidates, actual.durationSecs))
+            assertEquals(case.getString("name"), queueItem(expected), FeedPageItem(group = actual.group, feedGuid = actual.feedGuid,
+                trackGuid = actual.trackGuid, title = actual.title, artist = actual.artist, imageUrl = actual.imageUrl,
+                    audioUrl = actual.audioUrl, candidates = actual.candidates, durationSecs = actual.durationSecs,
+                    isExplicit = actual.isExplicit, versions = actual.versions, pubDate = actual.pubDate))
         }
     }
 
@@ -378,7 +406,7 @@ private fun page(script: JSONObject): FeedPageView = FeedPage("https://node.exam
     var effects = page.update(pageOpen(script))
     for (response in script.getJSONArray("responses").objects()) {
         val request = effects.single() as ListEffect.Send
-        if (response.has("url")) check(request.url == response.getString("url"))
+        if (response.has("url")) check(request.url == response.getString("url")) { "Add page request: ${request.url}" }
         val body = response.optJSONObject("body") ?: response
         effects = page.update(FeedPageEvent.Response(request.request, response.optInt("status", 200).toUShort(), null, body.toString().toByteArray(), 0u))
     }
@@ -393,8 +421,12 @@ private fun page(script: JSONObject): FeedPageView = FeedPage("https://node.exam
     } else check(effects.isEmpty())
     if (script.optBoolean("replace_state_with_idle")) view.copy(state = ListState.Idle) else view
 }
-private fun queueItem(v: JSONObject) = FeedPageItem(group(v), v.getString("feed_guid"), v.getString("track_guid"), v.getString("title"), v.optional("artist") as? String,
-    v.optional("image_url") as? String, v.getString("audio_url"), candidates(v), (v.optional("duration_secs") as? Number)?.toLong())
+private fun queueItem(v: JSONObject) = FeedPageItem(group = group(v), feedGuid = v.getString("feed_guid"),
+    trackGuid = v.getString("track_guid"), title = v.getString("title"), artist = v.optional("artist") as? String,
+    imageUrl = v.optional("image_url") as? String, audioUrl = v.getString("audio_url"), candidates = candidates(v),
+        durationSecs = (v.optional("duration_secs") as? Number)?.toLong(),
+    isExplicit = v.optBoolean("is_explicit"), versions = media(v, "versions").orEmpty(),
+    pubDate = (v.optional("pub_date") as? Number)?.toLong())
 private fun runAdds(cases: List<JSONObject>) {
     for (c in cases) {
         val pages = c.getJSONArray("pages").objects().map(::page)

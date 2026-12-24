@@ -162,6 +162,7 @@
     <string name="delete_station">Delete Station</string>
     <string name="station_name">Station name</string>
     <string name="station_stream">Stream</string>
+    <string name="choose_source">Choose source</string>
     <string name="alternate_stream">Alternate stream</string>
     <string name="live_value_address">Live value address</string>
     <string name="station_optional">Optional</string>

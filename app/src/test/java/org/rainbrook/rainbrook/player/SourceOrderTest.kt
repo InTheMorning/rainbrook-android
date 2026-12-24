@@ -22,6 +22,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.MediaCandidate
 import uniffi.musicindex_ffi.MediaCandidateKind
+import uniffi.musicindex_ffi.MediaKind
+import uniffi.musicindex_ffi.selectedCandidates
 import uniffi.musicindex_ffi.SourceAction
 import uniffi.musicindex_ffi.SourceFailure
 import uniffi.musicindex_ffi.SourceInput
@@ -56,8 +58,10 @@ class SourceOrderTest {
 
     private fun action(json: JSONObject): SourceAction = when (val kind = json.getString("kind")) {
         "try" -> SourceAction.Try(
-            json.getInt("candidate").toUInt(), json.getInt("source").toUInt(), json.getString("url"),
-            if (json.isNull("mime_type")) null else json.getString("mime_type"), json.getInt("no_audio_seconds").toUInt())
+            candidate = json.getInt("candidate").toUInt(), source = json.getInt("source").toUInt(),
+            url = json.getString("url"), mimeType = json.opt("mime_type") as? String,
+            noAudioSeconds = json.getInt("no_audio_seconds").toUInt(),
+            mediaKind = MediaKind.valueOf(json.getString("media_kind").uppercase()))
         "load_error" -> SourceAction.LoadError(if (json.isNull("last")) null else failure(json.getJSONObject("last")))
         "keep" -> SourceAction.Keep
         else -> error("Unknown action kind $kind")
@@ -66,9 +70,16 @@ class SourceOrderTest {
     private fun candidate(json: JSONObject): MediaCandidate {
         val sources = json.getJSONArray("sources")
         return MediaCandidate(
-            MediaCandidateKind.valueOf(json.getString("kind").uppercase()),
-            if (json.isNull("mime_type")) null else json.getString("mime_type"),
-            List(sources.length()) { sources.getString(it) })
+            kind = MediaCandidateKind.valueOf(json.getString("kind").uppercase()),
+            mimeType = json.opt("mime_type") as? String,
+            sources = List(sources.length()) { sources.getString(it) },
+            title = json.opt("title") as? String,
+            bitrate = (json.opt("bitrate") as? Number)?.toLong(),
+            height = (json.opt("height") as? Number)?.toLong(),
+            lang = json.opt("lang") as? String,
+            codecs = json.opt("codecs") as? String,
+            rel = json.opt("rel") as? String,
+        )
     }
 
     private fun cases(key: String) = run {
@@ -101,7 +112,8 @@ class SourceOrderTest {
             val candidates = List(candidatesJson.length()) { candidate(candidatesJson.getJSONObject(it)) }
             val steps = trial.getJSONArray("steps")
             // A case can start with an input other than the start, so the test steps the crate trial directly.
-            SourceTrial(candidates).use { crate ->
+            val selected = trial.optJSONObject("selected")?.let(::candidate)
+            SourceTrial(if (selected == null) candidates else selectedCandidates(candidates, selected)).use { crate ->
                 for (step in 0 until steps.length()) {
                     val json = steps.getJSONObject(step)
                     val expected = action(json.getJSONObject("expected"))
@@ -123,7 +135,7 @@ class SourceOrderTest {
 
     @Test fun aFailedResponseGivesTheSecondStationSource() {
         SourceOrder("station", listOf(enclosure(a), enclosure(b))).use { order ->
-            assertEquals(SourceAction.Try(0u, 0u, a, null, 15u), order.first)
+            assertEquals(SourceAction.Try(0u, 0u, a, null, 15u, MediaKind.AUDIO), order.first)
             val next = order.failed(sourceFailure(httpError(404))!!)
             assertTrue(next is SourceAction.Try)
             assertEquals(b, (next as SourceAction.Try).url)
@@ -165,7 +177,8 @@ class SourceOrderTest {
     }
 
     private fun enclosure(url: String, mimeType: String? = null) =
-        MediaCandidate(MediaCandidateKind.ENCLOSURE, mimeType, listOf(url))
+        MediaCandidate(kind = MediaCandidateKind.ENCLOSURE, mimeType = mimeType, sources = listOf(url), title = null,
+            bitrate = null, height = null, lang = null, codecs = null, rel = null)
 
     @Test fun storedCandidatesKeepTheirSequenceAndTheCrateRemovesAnUnplayableType() {
         val stored = listOf(enclosure(a, "audio/x-unknown"), enclosure(b), enclosure("https://stream.example/c", "audio/mpeg"))
@@ -179,6 +192,7 @@ class SourceOrderTest {
 
     @Test fun anItemWithOnlyAnAddressGivesOneEnclosureCandidate() {
         val candidates = itemCandidates(MediaItem.fromUri(a))
-        assertEquals(listOf(MediaCandidate(MediaCandidateKind.ENCLOSURE, null, listOf(a))), candidates)
+        assertEquals(listOf(MediaCandidate(kind = MediaCandidateKind.ENCLOSURE, mimeType = null, sources = listOf(a),
+            title = null, bitrate = null, height = null, lang = null, codecs = null, rel = null)), candidates)
     }
 }

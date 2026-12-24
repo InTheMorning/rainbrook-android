@@ -45,7 +45,7 @@ class FieldPanelRowsTest {
     @Test fun aFieldErrorShowsNoNameRows() {
         val fields = fields("after:x")
         val request = requireNotNull(fields("artist:ab").names)
-        val library = LibraryNameRow("Library:ab artist", "Ab Artist")
+        val library = LibraryNameRow(id = "Library:ab artist", name = "Ab Artist", isExplicit = false)
         assertNotNull(fields.error)
         assertTrue(fieldPanelRows(fields, request to names, "Music Index", request to listOf(library), "Library").isEmpty())
     }
@@ -63,7 +63,7 @@ class FieldPanelRowsTest {
 
     @Test fun libraryNamesComeFirstAndKeepTheirBindingKeys() {
         val name = "Ab Artist"
-        val library = LibraryNameRow("Library:ab artist", name)
+        val library = LibraryNameRow(id = "Library:ab artist", name = name, isExplicit = false)
         for (text in listOf("artist:ab", "release:ab")) {
             val fields = fields(text)
             val request = requireNotNull(fields.names)

@@ -225,8 +225,12 @@ class AccessibilityAuditTest {
 
     /** The rows of the Up Next sheet. The sheet is a modal window, which the root view does not hold. */
     @Test fun upNextRows() {
-        val items = listOf(QueueItem(MediumGroup.MUSIC, "a", "feed", "one", "First title", "First artist", null, "https://example.com/1.mp3", emptyList(), 185.0),
-            QueueItem(MediumGroup.MUSIC, "b", "feed", "two", "Second title", null, null, "https://example.com/2.mp3", emptyList(), null))
+        val items = listOf(QueueItem(group = MediumGroup.MUSIC, id = "a", feedGuid = "feed", trackGuid = "one",
+            title = "First title", artist = "First artist", imageUrl = null, audioUrl = "https://example.com/1.mp3",
+            candidates = emptyList(), durationSeconds = 185.0, isExplicit = false, versions = emptyList()),
+            QueueItem(group = MediumGroup.MUSIC, id = "b", feedGuid = "feed", trackGuid = "two", title = "Second title",
+                artist = null, imageUrl = null, audioUrl = "https://example.com/2.mp3", candidates = emptyList(),
+                durationSeconds = null, isExplicit = false, versions = emptyList()))
         content { Column { items.forEach { QueueItemRow(it) } } }
         audit("UpNextRows")
     }
@@ -248,7 +252,7 @@ class AccessibilityAuditTest {
         lateinit var library: LibraryContent
         compose.runOnUiThread {
             val app = context.applicationContext as RainbrookApplication
-            library = LibraryContent.create(context, MutableStateFlow(""), app.node, MutableStateFlow(null), MutableStateFlow("en"),
+            library = LibraryContent.create(context, app.savedFilter, app.node, MutableStateFlow(null), MutableStateFlow("en"),
                 restoreUpNext = {})
         }
         var state by mutableStateOf(LibraryState())

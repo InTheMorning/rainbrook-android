@@ -26,9 +26,9 @@ data class PageScreenState(
         val hasItems = rows.any { row -> row.item != null }
         val count = rows.size.toUInt()
         val hasFunding = it.fundingLinks.isNotEmpty()
-        val actions = pageActions(it.kind, hasItems, hasFunding, count, downloads, language)
+        val actions = pageActions(it.kind, hasItems, hasFunding, count, downloads, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
         if (canPlay == hasItems) actions else {
-            val playback = pageActions(it.kind, canPlay, hasFunding, count, downloads, language)
+            val playback = pageActions(it.kind, canPlay, hasFunding, count, downloads, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
             actions.copy(play = playback.play, menu = actions.menu.filterNot { item ->
                 item == PageMenuItem.PLAY_NEXT || item == PageMenuItem.ADD_TO_QUEUE
             })

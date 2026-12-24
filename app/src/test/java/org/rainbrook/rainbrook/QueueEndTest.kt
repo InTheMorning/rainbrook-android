@@ -5,13 +5,17 @@ package org.rainbrook.rainbrook
 import android.net.Uri
 import android.os.Looper
 import java.io.File
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.ListenerSet
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,8 +59,9 @@ class QueueEndTest {
 
     @Test fun nextAtQueueEndCuesTheFirstTrackAndPlayStartsIt() {
         PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
-        val first = QueueItem(MediumGroup.MUSIC, "first", "feed", "first", "First track",
-            null, null, "android.resource://org.musicindex.rainbrook/${R.raw.chime}", emptyList(), null)
+        val first = QueueItem(group = MediumGroup.MUSIC, id = "first", feedGuid = "feed", trackGuid = "first", title = "First track",
+            artist = null, imageUrl = null, audioUrl = "android.resource://org.musicindex.rainbrook/${R.raw.chime}",
+                candidates = emptyList(), durationSeconds = null, isExplicit = false, versions = emptyList())
         val last = first.copy(id = "last", trackGuid = "last", title = "Last track")
         PlaybackCenter.queue(QueueEvent.StartContext(listOf(first, last), 1u, "Playlist"))
 
@@ -114,12 +119,53 @@ class QueueEndTest {
         }
     }
 
+    /** The player reports an item change of a listener call after that call ends. The play and its trial must stay. */
+    @Test fun aSourceChangeInAPlayerErrorKeepsThePlayAndTheTrial() {
+        PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
+        val urls = listOf("https://example.com/first.mp3", "https://example.com/second.mp3", "https://example.com/third.mp3")
+        val item = playableItem().copy(audioUrl = urls[0], candidates = urls.map { url ->
+            MediaCandidate(kind = MediaCandidateKind.ENCLOSURE, mimeType = "audio/mpeg", sources = listOf(url),
+                title = null, bitrate = null, height = null, lang = null, codecs = null, rel = null)
+        })
+        PlaybackCenter.queue(QueueEvent.StartContext(listOf(item), 0u, "Playlist"))
+
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            val engine = ReflectionHelpers.getField<ExoPlayer>(service.get(), "engine")
+            ReflectionHelpers.getField<MediaSession>(service.get(), "session").player.play()
+            val order = ReflectionHelpers.getField<Any?>(service.get(), "sourceOrder")
+            val play = PlaybackCenter.playingSources.value?.play
+            assertNotNull(order)
+            assertNotNull(play)
+
+            val listeners = ReflectionHelpers.getField<ListenerSet<Player.Listener>>(engine, "listeners")
+            val listener = ReflectionHelpers.getField<Player.Listener>(service.get(), "listener")
+            val error = PlaybackException("Format", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED)
+            for (next in urls.drop(1)) {
+                listeners.sendEvent(-1) { if (it === listener) it.onPlayerError(error) }
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(next, engine.currentMediaItem?.localConfiguration?.uri.toString())
+                assertSame(order, ReflectionHelpers.getField<Any?>(service.get(), "sourceOrder"))
+                assertSame(play, PlaybackCenter.playingSources.value?.play)
+                assertEquals(next, PlaybackCenter.playingSources.value?.currentUrl)
+            }
+
+            // After the last source, the item shows its error and the trial does not start again.
+            listeners.sendEvent(-1) { if (it === listener) it.onPlayerError(error) }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(urls.last(), engine.currentMediaItem?.localConfiguration?.uri.toString())
+        } finally {
+            service.destroy()
+        }
+    }
+
     @Test fun anUnplayableItemStopsPlaybackAndKeepsTheFailureState() {
         PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
         val first = playableItem()
         val url = "https://example.com/unplayable"
         val unplayable = first.copy(id = "unplayable", audioUrl = url, candidates = listOf(
-            MediaCandidate(MediaCandidateKind.ENCLOSURE, "video/unsupported", listOf(url)),
+            MediaCandidate(kind = MediaCandidateKind.ENCLOSURE, mimeType = "video/unsupported", sources = listOf(url),
+                title = null, bitrate = null, height = null, lang = null, codecs = null, rel = null),
         ))
         PlaybackCenter.queue(QueueEvent.StartContext(listOf(first, unplayable), 0u, "Playlist"))
 
@@ -158,6 +204,7 @@ class QueueEndTest {
         }
     }
 
-    private fun playableItem() = QueueItem(MediumGroup.MUSIC, "first", "feed", "first", "First track",
-        null, null, "android.resource://org.musicindex.rainbrook/${R.raw.chime}", emptyList(), null)
+    private fun playableItem() = QueueItem(group = MediumGroup.MUSIC, id = "first", feedGuid = "feed", trackGuid = "first", title = "First track",
+        artist = null, imageUrl = null, audioUrl = "android.resource://org.musicindex.rainbrook/${R.raw.chime}",
+            candidates = emptyList(), durationSeconds = null, isExplicit = false, versions = emptyList())
 }

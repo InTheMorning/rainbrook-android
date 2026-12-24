@@ -152,6 +152,7 @@
     <string name="delete_station">Supprimer la station</string>
     <string name="station_name">Nom de la station</string>
     <string name="station_stream">Flux audio</string>
+    <string name="choose_source">Choisir la source</string>
     <string name="alternate_stream">Autre flux audio</string>
     <string name="live_value_address">Adresse de la valeur en direct</string>
     <string name="station_optional">Facultatif</string>

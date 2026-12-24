@@ -124,6 +124,7 @@ class LibraryContent(
     private var removalNumber = 0uL
     private var pillTimer: Job? = null
     val views = runner.views
+    internal fun savedItems() = model.savedItems()
     // A node change or a model replacement can give the same view.
     private val fieldNamesRevision = MutableStateFlow(0L)
     val saved: StateFlow<SavedItems> = views.map { view ->

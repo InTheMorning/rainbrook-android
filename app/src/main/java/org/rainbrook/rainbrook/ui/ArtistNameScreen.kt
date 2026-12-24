@@ -49,7 +49,7 @@ fun ArtistNameScreen(
     val rowModel = LocalLibraryRows.current
     val complete = !view.hasMore && view.state == ListState.Idle
     val downloads = artistPageDownloads(library, view.rows.map { it.feedGuid }, complete)
-    val actions = pageActions(PageKind.ARTIST, canPlay, false, downloads.trackCount, downloads.states, language = stringResource(R.string.language_tag))
+    val actions = pageActions(PageKind.ARTIST, canPlay, false, downloads.trackCount, downloads.states, privateFeed = false, language = stringResource(R.string.language_tag))
     // The node gives no release count. The page knows the count only after the last page of the list.
     val count = view.rows.size.toLong().takeIf { complete }
     val language = stringResource(R.string.language_tag)

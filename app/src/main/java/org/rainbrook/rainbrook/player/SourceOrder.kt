@@ -33,24 +33,43 @@ val PLAYABLE_TYPES = listOf(
 /** The media candidates of an item, as JSON text in the extras of the media item. */
 const val MEDIA_CANDIDATES = "org.rainbrook.rainbrook.MEDIA_CANDIDATES"
 
-/** Keeps the candidates of a record in the extras of its media item (musicindex ADR 0150 R-SOURCEORDER-3 item 4). */
-fun Bundle.putCandidates(candidates: List<MediaCandidate>) {
+private const val MEDIA_VERSIONS = "org.rainbrook.rainbrook.MEDIA_VERSIONS"
+
+fun Bundle.putCandidates(candidates: List<MediaCandidate>) = putMedia(MEDIA_CANDIDATES, candidates)
+
+fun Bundle.putVersions(versions: List<MediaCandidate>) = putMedia(MEDIA_VERSIONS, versions)
+
+private fun Bundle.putMedia(key: String, candidates: List<MediaCandidate>) {
     if (candidates.isEmpty()) return
-    putString(MEDIA_CANDIDATES, JSONArray(candidates.map { candidate ->
+    putString(key, JSONArray(candidates.map { candidate ->
         JSONObject().put("kind", candidate.kind.name).put("mimeType", candidate.mimeType ?: JSONObject.NULL)
-            .put("sources", JSONArray(candidate.sources))
+            .put("sources", JSONArray(candidate.sources)).put("title", candidate.title)
+            .put("bitrate", candidate.bitrate).put("height", candidate.height).put("lang", candidate.lang)
+            .put("codecs", candidate.codecs).put("rel", candidate.rel)
     }).toString())
 }
 
-private fun storedCandidates(item: MediaItem): List<MediaCandidate> {
-    val text = item.mediaMetadata.extras?.getString(MEDIA_CANDIDATES) ?: return emptyList()
+internal fun storedCandidates(item: MediaItem): List<MediaCandidate> = storedMedia(item, MEDIA_CANDIDATES)
+
+internal fun storedVersions(item: MediaItem): List<MediaCandidate> = storedMedia(item, MEDIA_VERSIONS)
+
+private fun storedMedia(item: MediaItem, key: String): List<MediaCandidate> {
+    val text = item.mediaMetadata.extras?.getString(key) ?: return emptyList()
     val array = JSONArray(text)
     return List(array.length()) { index ->
         val json = array.getJSONObject(index)
         val sources = json.getJSONArray("sources")
-        MediaCandidate(MediaCandidateKind.valueOf(json.getString("kind")),
-            if (json.isNull("mimeType")) null else json.getString("mimeType"),
-            List(sources.length()) { sources.getString(it) })
+        MediaCandidate(
+            kind = MediaCandidateKind.valueOf(json.getString("kind")),
+            mimeType = json.opt("mimeType") as? String,
+            sources = List(sources.length()) { sources.getString(it) },
+            title = json.opt("title") as? String,
+            bitrate = (json.opt("bitrate") as? Number)?.toLong(),
+            height = (json.opt("height") as? Number)?.toLong(),
+            lang = json.opt("lang") as? String,
+            codecs = json.opt("codecs") as? String,
+            rel = json.opt("rel") as? String,
+        )
     }
 }
 
@@ -94,22 +113,40 @@ fun sourceFailure(error: PlaybackException): SourceFailure? {
  */
 class SourceOrder(val mediaId: String, candidates: List<MediaCandidate>) : AutoCloseable {
     private val trial = SourceTrial(candidates)
+    var hasAudio = false
+        private set
 
     /** The first action. A `Try` gives the source to play first. */
     val first: SourceAction = trial.step(SourceInput.Start)
 
     fun failed(failure: SourceFailure): SourceAction = trial.step(SourceInput.Failed(failure))
 
-    fun audioStarted(): SourceAction = trial.step(SourceInput.AudioStarted)
+    fun audioStarted(): SourceAction {
+        hasAudio = true
+        return trial.step(SourceInput.AudioStarted)
+    }
 
     /** The recovery of the player ended with no playback after the first audio (R-SOURCEORDER-2 item 4). */
-    fun recoveryEnded(): SourceAction = trial.step(SourceInput.RecoveryEnded)
+    fun recoveryEnded(): SourceAction {
+        hasAudio = false
+        return trial.step(SourceInput.RecoveryEnded)
+    }
 
     override fun close() = trial.close()
 }
 
+/**
+ * Marks an item that changes only the source of the current play. In a call from a listener, the player reports the
+ * change after that call ends, so a flag of the caller cannot identify it.
+ */
+private object SourceSwitch
+
+internal fun MediaItem?.isSourceSwitch(): Boolean = this?.localConfiguration?.tag === SourceSwitch
+
 @OptIn(UnstableApi::class)
-internal fun prepareTrialSource(player: Player, item: MediaItem) {
-    if (isStationItem(item)) player.setMediaItem(item) else player.setMediaItem(item, player.currentPosition)
+internal fun prepareTrialSource(player: Player, item: MediaItem,
+    positionMs: Long? = if (isStationItem(item)) null else player.currentPosition) {
+    val next = item.buildUpon().setTag(SourceSwitch).build()
+    if (positionMs == null) player.setMediaItem(next) else player.setMediaItem(next, positionMs)
     player.prepare()
 }

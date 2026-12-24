@@ -356,9 +356,14 @@ class CoverLoaderTest {
     }
 
     @Test fun privateSourcePassesPageQueueMetadataAndShownTrack() {
-        val item = FeedPageItem(MediumGroup.MUSIC, "feed", "track", "Title", null, "https://example/cover", "https://example/audio", emptyList(), 10)
-        val row = FeedPageRow(1u, "Title", false, null, false, 10, null, false, item, 0u)
-        val state = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Idle, null, null, null, listOf(row), true)
+        val item = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "track", title = "Title",
+            artist = null, imageUrl = "https://example/cover", audioUrl = "https://example/audio", candidates = emptyList(),
+            durationSecs = 10, isExplicit = false, versions = emptyList())
+        val row = FeedPageRow(id = 1u, title = "Title", titleIsFallback = false, artist = null, artistIsFallback = false,
+            durationSecs = 10, imageUrl = null, pending = false, item = item, queueIndex = 0u, isExplicit = item.isExplicit)
+        val state = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle, header = null,
+            footer = null, release = null, rows = listOf(row), canPlay = true, isWithheld = false, explicitNote = null,
+            hiddenCount = 0u, explicitUnknown = false)
             .screenState(CoverSource.PrivateFeed)
         val queue = state.queueFrom(row)!!
         val metadata = MediaMetadata.Builder().setTitle(item.title).setArtworkUri(item.imageUrl!!.toUri())

@@ -313,16 +313,57 @@ class ListRunnerTest {
     }
 
     @Test fun feedPageCasesRunThroughTheTransport() = runTest {
-        replayCases("musicindex.feedPageCases", { FeedPageBinding(FeedPage(it)) }, ::feedEvent) { view ->
-            JSONObject().put("state", stateText(view.state)).put("can_play", view.canPlay)
-                .put("can_add_release", view.canAddRelease)
-                .put("rows", org.json.JSONArray(view.rows.map { row ->
-                    JSONObject().put("id", row.id.toLong()).put("title", row.title).put("pending", row.pending)
-                }))
+        replayCases("musicindex.feedPageCases", { FeedPageBinding(FeedPage(it)) }, ::feedEvent, viewJson = ::feedView)
+    }
+
+    private fun feedView(view: FeedPageView): JSONObject {
+        val header = view.header?.let { value ->
+            JSONObject().put("kind", value.kind.name.lowercase()).put("title", value.title)
+                .put("image_url", value.imageUrl ?: JSONObject.NULL).put("type_word", value.typeWord ?: JSONObject.NULL)
+                .put("metadata_line", value.metadataLine?.let { JSONObject().put("words", it.words) } ?: JSONObject.NULL)
+                .put("description", value.description ?: JSONObject.NULL)
+                .put("subtitle", value.subtitle?.let { JSONObject().put("text", it.text) } ?: JSONObject.NULL)
+                .put("funding_links", org.json.JSONArray(value.fundingLinks.map { JSONObject().put("url", it.url) }))
+                .put("actions", JSONObject().put("play", value.actions.play.name.lowercase())
+                    .put("right", value.actions.right?.name?.lowercase() ?: JSONObject.NULL)
+                    .put("menu", org.json.JSONArray(value.actions.menu.map { it.name.lowercase() })))
         }
+        val explicit = JSONObject().put("withheld", view.isWithheld)
+            .put("note", view.explicitNote ?: JSONObject.NULL)
+            .put("unknown", view.explicitUnknown).put("hidden_count", view.hiddenCount.toLong())
+            .put("header_mark", view.header?.isExplicit ?: JSONObject.NULL)
+            .put("release_mark", view.release?.isExplicit ?: JSONObject.NULL)
+            .put("row_marks", org.json.JSONArray(view.rows.map { it.isExplicit }))
+            .put("item_marks", org.json.JSONArray(view.rows.mapNotNull { it.item?.isExplicit }))
+            .put("queue", pageQueue(view.rows, null)?.let { queue ->
+                org.json.JSONArray(queue.items.map { it.trackGuid })
+            } ?: JSONObject.NULL)
+        fun works(rows: List<PageWork>) = org.json.JSONArray(rows.map { JSONObject().put("feed_guid", it.feedGuid) })
+        return JSONObject().put("state", stateText(view.state)).put("can_play", view.canPlay)
+            .put("can_add_release", view.canAddRelease).put("header", header ?: JSONObject.NULL)
+            .put("release", view.release?.let { JSONObject().put("track_count", it.trackCount.toLong()) } ?: JSONObject.NULL)
+            .put("footer", view.footer?.let { JSONObject() } ?: JSONObject.NULL)
+            .put("works", view.works?.let { JSONObject().put("listed", works(it.listed)).put("claims", works(it.claims)) }
+                ?: JSONObject.NULL)
+            .put("explicit", explicit)
+            .put("rows", org.json.JSONArray(view.rows.map { row ->
+                JSONObject().put("id", row.id.toLong()).put("title", row.title).put("pending", row.pending)
+                    .put("queue_index", row.queueIndex?.toLong() ?: JSONObject.NULL)
+            }))
     }
 
     private fun feedEvent(event: JSONObject): FeedPageEvent = when (event.getString("type")) {
+        "explicit_items" -> {
+            val feeds = event.getJSONArray("feed_guids")
+            val tracks = event.getJSONObject("tracks")
+            FeedPageEvent.ExplicitItems(show = event.getBoolean("show"), saved = SavedItems(
+                feedGuids = List(feeds.length()) { feeds.getString(it) },
+                tracks = tracks.keys().asSequence().associateWith { key ->
+                    val entries = tracks.getJSONArray(key)
+                    List(entries.length()) { entries.getString(it) }
+                },
+            ))
+        }
         "node_options" -> FeedPageEvent.NodeOptions(nodeOptions(200u, event.getJSONObject("body").toString().toByteArray()))
         "open" -> FeedPageEvent.Open(when (event.getString("kind")) {
             "release" -> FeedPageKind.RELEASE
@@ -610,6 +651,23 @@ class ListRunnerTest {
         @Volatile var aborted = false
     }
 
+    private fun assertSubset(context: String, expected: Any?, actual: Any?) {
+        when (expected) {
+            is JSONObject -> {
+                assertTrue(context, actual is JSONObject)
+                val fields = actual as JSONObject
+                expected.keys().forEach { key -> assertSubset("$context.$key", expected.get(key), fields.get(key)) }
+            }
+            is org.json.JSONArray -> {
+                assertTrue(context, actual is org.json.JSONArray)
+                val rows = actual as org.json.JSONArray
+                assertEquals(context, expected.length(), rows.length())
+                for (index in 0 until rows.length()) assertSubset("$context[$index]", expected.get(index), rows.get(index))
+            }
+            else -> assertEquals(context, jsonValue(expected), jsonValue(actual))
+        }
+    }
+
     private fun <E, V> TestScope.replayCases(
         property: String,
         binding: (String) -> ListBinding<E, V>,
@@ -689,6 +747,11 @@ class ListRunnerTest {
                     }
                     assertEquals(context, expectedUrls, sends.map { it.url })
                     assertEquals(context, expectedUrls.sorted(), urls.toList().sorted())
+                    val subset = step.optJSONObject("expect")
+                    if (subset != null && original is FeedPageBinding) {
+                        assertSubset(context, subset, viewJson(runner.views.value))
+                        continue
+                    }
                     val expected = step.getJSONObject("view").let { view ->
                         if (original is ArtistBrowseBinding) {
                             val rows = view.getJSONArray("rows")
@@ -709,7 +772,8 @@ class ListRunnerTest {
                     }
                     checkNeeds(original, step, context)
                     val actual = viewJson(runner.views.value)
-                    assertEquals(context, jsonValue(expected), jsonValue(actual))
+                    if (original is FeedPageBinding) assertSubset(context, expected, actual)
+                    else assertEquals(context, jsonValue(expected), jsonValue(actual))
                 }
             } finally {
                 runner.close()

@@ -8,9 +8,14 @@ import uniffi.musicindex_ffi.*
 /** The app calls the crate rule for the start state (Rainbrook ADR 0034 §Persistence). The crate cases hold the rule. */
 class LaunchShownTest {
     private fun station(id: String, streams: List<String>) =
-        StationRow(id, StationKind.Typed, "Station", null, StationState.Unread, streams.map { MediaCandidate(MediaCandidateKind.ENCLOSURE, null, listOf(it)) }, emptyList(), null, true, false)
-    private fun live(id: String, streamUrl: String?) = LiveTabRow(false, MediumGroup.MUSIC, "live", false, id,
-        LiveTabSection.LIVE_NOW, "feed", "Live show", "Feed", null, null, null, streamUrl, emptyList(), emptyList(), true, true)
+        StationRow(id = id, kind = StationKind.Typed, name = "Station", imageUrl = null, state = StationState.Unread,
+            candidates = streams.map { MediaCandidate(kind = MediaCandidateKind.ENCLOSURE, mimeType = null,
+            sources = listOf(it), title = null, bitrate = null, height = null, lang = null, codecs = null, rel = null) },
+            liveValues = emptyList(), trackInfo = null, canPlay = true, showsLiveDot = false, versions = emptyList())
+    private fun live(id: String, streamUrl: String?) = LiveTabRow(isExplicit = false, group = MediumGroup.MUSIC, status = "live", added = false, id = id,
+        section = LiveTabSection.LIVE_NOW, feedGuid = "feed", title = "Live show", feedTitle = "Feed", imageUrl = null,
+            scheduledStart = null, scheduledEnd = null, streamUrl = streamUrl, candidates = emptyList(),
+            liveValues = emptyList(), showsLiveDot = true, canPlay = true, versions = emptyList())
 
     @Test fun appCallsTheCrateWithOnlyPlayableRows() {
         val stations = listOf(station("playable", listOf("https://stream.example/live")), station("no-stream", emptyList()))

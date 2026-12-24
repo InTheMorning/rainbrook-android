@@ -402,8 +402,10 @@ class CoverCopiesTest {
     }
 
     private fun queueItem(feedGuid: String, cover: String) = QueueItem(
-        MediumGroup.MUSIC, "id", feedGuid, "track", "Title", null, cover,
-        originals.cover("/audio.mp3").url, emptyList(), null,
+        group = MediumGroup.MUSIC, id = "id", feedGuid = feedGuid, trackGuid = "track", title = "Title", artist = null, imageUrl = cover,
+        audioUrl = originals.cover("/audio.mp3").url, candidates = emptyList(), durationSeconds = null,
+        isExplicit = false,
+        versions = emptyList(),
     )
 }
 

@@ -201,8 +201,10 @@ class LibraryUndoTest {
         val restored = mutableListOf<List<IndexedQueueItem>>()
         withLibrary(restoreUpNext = { restored.add(it) }) { library, _, _ ->
             val items = listOf(1u, 3u).map { index ->
-                IndexedQueueItem(index, QueueItem(MediumGroup.MUSIC, "id-$index", "feed", "track-$index", "Track $index", "Artist",
-                    null, "https://example.org/$index.mp3", emptyList(), 60.0))
+                IndexedQueueItem(index, QueueItem(group = MediumGroup.MUSIC, id = "id-$index", feedGuid = "feed",
+                    trackGuid = "track-$index", title = "Track $index", artist = "Artist",
+                    imageUrl = null, audioUrl = "https://example.org/$index.mp3", candidates = emptyList(),
+                        durationSeconds = 60.0, isExplicit = false, versions = emptyList()))
             }
             library.removedFromUpNext(items)
             runCurrent()

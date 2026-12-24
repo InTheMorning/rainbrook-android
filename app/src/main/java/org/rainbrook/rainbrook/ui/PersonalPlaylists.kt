@@ -32,6 +32,7 @@ import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
 import androidx.compose.foundation.isSystemInDarkTheme
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.page.playItem
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
@@ -149,7 +150,6 @@ internal fun PlaylistReorderHandle(index: Int, count: Int, active: Boolean, move
     }
 }
 
-private fun LibraryTrack.playItem() = FeedPageItem(group, feedGuid, trackGuid, title, artist.ifEmpty { null }, artworkUrl, audioUrl, candidates, durationSeconds)
 
 @Composable
 fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent, onBack: () -> Unit,
@@ -174,7 +174,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = playlist != null)
     val trackCount = entries.size.toUInt()
-    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, trackCount, downloads, language = language)
+    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, trackCount, downloads, privateFeed = false, language = language)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     val artwork = remember(playlist) {

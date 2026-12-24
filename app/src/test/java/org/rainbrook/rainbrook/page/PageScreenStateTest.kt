@@ -7,17 +7,25 @@ import uniffi.musicindex_ffi.*
 
 class PageScreenStateTest {
     @Test fun pendingRowsShowLoadingOnlyBeforeFailure() {
-        val row = FeedPageRow(0u, "Track", false, null, false, null, null, true, null, null)
-        val loading = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Loading, null, null, null, listOf(row), false).screenState(CoverSource.Index)
+        val row = FeedPageRow(id = 0u, title = "Track", titleIsFallback = false, artist = null, artistIsFallback = false,
+            durationSecs = null, imageUrl = null, pending = true, item = null, queueIndex = null, isExplicit = false)
+        val loading = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Loading,
+            header = null, footer = null, release = null, rows = listOf(row), canPlay = false, isWithheld = false,
+            explicitNote = null, hiddenCount = 0u, explicitUnknown = false).screenState(CoverSource.Index)
         assertTrue(loading.showsLoading(row))
         assertFalse(loading.copy(state = ListState.Failed("Failed")).showsLoading(row))
         assertFalse(loading.showsLoading(row.copy(pending = false)))
     }
 
     @Test fun releaseAddFollowsTheBindingAndNotPlay() {
-        val item = FeedPageItem(MediumGroup.MUSIC, "feed", "one", "One", null, null, "https://audio.example/one.mp3", emptyList(), null)
-        val loaded = FeedPageRow(0u, "One", false, null, false, null, null, false, item, 0u)
-        val partial = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Idle, null, null, null, listOf(loaded), true)
+        val item = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "one", title = "One", artist = null,
+            imageUrl = null, audioUrl = "https://audio.example/one.mp3", candidates = emptyList(), durationSecs = null,
+            isExplicit = false, versions = emptyList())
+        val loaded = FeedPageRow(id = 0u, title = "One", titleIsFallback = false, artist = null, artistIsFallback = false,
+            durationSecs = null, imageUrl = null, pending = false, item = item, queueIndex = 0u, isExplicit = item.isExplicit)
+        val partial = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle,
+            header = null, footer = null, release = null, rows = listOf(loaded), canPlay = true, isWithheld = false,
+            explicitNote = null, hiddenCount = 0u, explicitUnknown = false)
         for (state in listOf(ListState.Loading, ListState.Paused(1uL), ListState.Failed("Failed"), ListState.Idle)) {
             val screen = partial.copy(state = state).screenState(CoverSource.Index)
             assertTrue(screen.canPlay)
@@ -27,7 +35,9 @@ class PageScreenStateTest {
     }
 
     @Test fun trackAddIsNotAvailableOnAFailedPage() {
-        val view = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Loading, null, null, null, emptyList(), false)
+        val view = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Loading,
+            header = null, footer = null, release = null, rows = emptyList(), canPlay = false, isWithheld = false,
+            explicitNote = null, hiddenCount = 0u, explicitUnknown = false)
         assertTrue(view.screenState(CoverSource.Index).canAddTrack)
         assertTrue(view.copy(state = ListState.Paused(1uL)).screenState(CoverSource.Index).canAddTrack)
         assertTrue(view.copy(state = ListState.Idle).screenState(CoverSource.Index).canAddTrack)
@@ -37,12 +47,17 @@ class PageScreenStateTest {
     @Test fun copiesBindingTextAndFallbacksWithoutPageRules() {
         val subtitle = PageSubtitle("An unusual fallback", true,
             link = SearchListRowTarget.Curator("curator", "Source name"))
-        val header = FeedPageHeader(PageKind.RELEASE, "Bound title", "Unexpected type", null, null, subtitle,
-            "https://image.example", listOf(RelaySupportLink("https://support.example", "Support", "Support")),
-            pageActions(PageKind.RELEASE, false, true, 0u, language = "en"))
-        val rows = listOf(FeedPageRow(9u, "Bound row", true, "An unusual artist fallback", true, 89,
-            "https://image.example/row", false, null, null))
-        val view = FeedPageView(MediumGroup.MUSIC, FeedPageKind.RELEASE, ListState.Failed("Bound failure"), header, null, null, rows, false)
+        val header = FeedPageHeader(kind = PageKind.RELEASE, title = "Bound title", typeWord = "Unexpected type",
+            metadataLine = null, description = null, subtitle = subtitle,
+            imageUrl = "https://image.example", fundingLinks = listOf(RelaySupportLink("https://support.example", "Support", "Support")),
+            actions = pageActions(kind = PageKind.RELEASE, canPlay = false, hasFunding = true, trackCount = 0u,
+                downloads = null, language = "en", privateFeed = false), isExplicit = false)
+        val rows = listOf(FeedPageRow(id = 9u, title = "Bound row", titleIsFallback = true,
+            artist = "An unusual artist fallback", artistIsFallback = true, durationSecs = 89,
+            imageUrl = "https://image.example/row", pending = false, item = null, queueIndex = null, isExplicit = false))
+        val view = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE,
+            state = ListState.Failed("Bound failure"), header = header, footer = null, release = null, rows = rows,
+            canPlay = false, isWithheld = false, explicitNote = null, hiddenCount = 0u, explicitUnknown = false)
         val screen = view.screenState(CoverSource.Index)
         assertEquals(header, screen.header)
         assertEquals(subtitle, screen.header!!.subtitle)

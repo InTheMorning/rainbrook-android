@@ -65,7 +65,8 @@ class QueuePlayerTest {
     @Test fun icecastPauseStopsAndPlayPreparesAgain() {
         val source = Source()
         source.item = stationMediaItem(
-            uniffi.musicindex_ffi.StationPlay("station", emptyList(), emptyList(), null), "Station", "en")
+            uniffi.musicindex_ffi.StationPlay(id = "station", candidates = emptyList(), liveValues = emptyList(),
+                trackInfo = null, versions = emptyList()), "Station", "en")
         val player = QueuePlayer(source.player, {}, {})
         player.pause()
         player.play()
@@ -78,7 +79,8 @@ class QueuePlayerTest {
         val player = QueuePlayer(source.player, {}, {})
         player.pause()
         source.item = stationMediaItem(
-            uniffi.musicindex_ffi.StationPlay("station", emptyList(), emptyList(), null), "Station", "en")
+            uniffi.musicindex_ffi.StationPlay(id = "station", candidates = emptyList(), liveValues = emptyList(),
+                trackInfo = null, versions = emptyList()), "Station", "en")
         source.live = true
         player.playWhenReady = false
         assertEquals(listOf("pause", "pause"), source.calls)
@@ -235,8 +237,9 @@ class QueuePlayerTest {
         assertEquals("Space Witch", title)
     }
 
-    private fun item(group: MediumGroup) = QueueItem(group, "one", "feed", "track", "Item",
-        null, null, "https://example.com/audio.mp3", emptyList(), null)
+    private fun item(group: MediumGroup) = QueueItem(group = group, id = "one", feedGuid = "feed", trackGuid = "track", title = "Item",
+        artist = null, imageUrl = null, audioUrl = "https://example.com/audio.mp3", candidates = emptyList(),
+            durationSeconds = null, isExplicit = false, versions = emptyList())
 
     private val privateTrack = LibraryTrack(
         group = MediumGroup.MUSIC,
@@ -262,5 +265,7 @@ class QueuePlayerTest {
         itemGuid = null,
         channelValueBlocks = null,
         pubDate = null,
+        isExplicit = false,
+        versions = emptyList(),
     )
 }

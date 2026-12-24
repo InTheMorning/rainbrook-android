@@ -133,12 +133,20 @@ class PageSelectionUiTest {
         val library = library()
         val context = RuntimeEnvironment.getApplication()
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
-        val track = FeedPageItem(MediumGroup.MUSIC, "feed", "one", "Playable", "Artist", null, "https://audio.example/one", emptyList(), 30)
-        val header = FeedPageHeader(PageKind.RELEASE, "Release", null, null, null, null, null, emptyList(),
-            pageActions(PageKind.RELEASE, true, false, 10u, language = "en"))
+        val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "one", title = "Playable",
+            artist = "Artist", imageUrl = null, audioUrl = "https://audio.example/one", candidates = emptyList(),
+            durationSecs = 30, isExplicit = false, versions = emptyList())
+        val header = FeedPageHeader(kind = PageKind.RELEASE, title = "Release", typeWord = null, metadataLine = null,
+            description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
+            actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, trackCount = 10u,
+                downloads = null, language = "en", privateFeed = false), isExplicit = false)
         val state = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
-            FeedPageRow(0u, "Playable", false, "Artist", false, 30, null, false, track, 0u),
-            FeedPageRow(1u, "Unavailable", false, null, false, null, null, false, null, null)), ListState.Idle, true, false)
+            FeedPageRow(id = 0u, title = "Playable", titleIsFallback = false, artist = "Artist", artistIsFallback = false,
+                durationSecs = 30, imageUrl = null, pending = false, item = track, queueIndex = 0u,
+                isExplicit = track.isExplicit),
+            FeedPageRow(id = 1u, title = "Unavailable", titleIsFallback = false, artist = null, artistIsFallback = false,
+                durationSecs = null, imageUrl = null, pending = false, item = null, queueIndex = null,
+                isExplicit = false)), ListState.Idle, true, false)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
             controller.get().setContent { MaterialTheme {
@@ -160,11 +168,17 @@ class PageSelectionUiTest {
         val library = library()
         val context = RuntimeEnvironment.getApplication()
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
-        fun header(count: Int) = FeedPageHeader(PageKind.PUBLIC_PLAYLIST, "Mix", null, null, null, null, null, emptyList(),
-            pageActions(PageKind.PUBLIC_PLAYLIST, true, false, count.toUInt(), language = "en"))
+        fun header(count: Int) = FeedPageHeader(kind = PageKind.PUBLIC_PLAYLIST, title = "Mix", typeWord = null,
+            metadataLine = null, description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
+            actions = pageActions(kind = PageKind.PUBLIC_PLAYLIST, canPlay = true, hasFunding = false,
+                trackCount = count.toUInt(), downloads = null, language = "en", privateFeed = false), isExplicit = false)
         fun state(count: Int) = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header(count), (1..count).map { number ->
-            val track = FeedPageItem(MediumGroup.MUSIC, "feed", "t$number", "Song $number", "Artist", null, "https://audio.example/$number", emptyList(), 30)
-            FeedPageRow(number.toULong(), "Song $number", false, "Artist", false, 30, null, false, track, number.toULong())
+            val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "t$number",
+                title = "Song $number", artist = "Artist", imageUrl = null, audioUrl = "https://audio.example/$number",
+                candidates = emptyList(), durationSecs = 30, isExplicit = false, versions = emptyList())
+            FeedPageRow(id = number.toULong(), title = "Song $number", titleIsFallback = false, artist = "Artist",
+                artistIsFallback = false, durationSecs = 30, imageUrl = null, pending = false, item = track,
+                queueIndex = number.toULong(), isExplicit = track.isExplicit)
         }, ListState.Idle, true, false)
         var count by mutableStateOf(7)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -402,13 +416,17 @@ class PageSelectionUiTest {
     }
 
     private fun feedState(kind: PageKind, tracks: List<LibraryTrack>): PageScreenState {
-        val header = FeedPageHeader(kind, "Feed page", null, null, null, null, null, emptyList(),
-            pageActions(kind, true, false, tracks.size.toUInt(), language = "en"))
+        val header = FeedPageHeader(kind = kind, title = "Feed page", typeWord = null, metadataLine = null, description = null,
+            subtitle = null, imageUrl = null, fundingLinks = emptyList(),
+            actions = pageActions(kind = kind, canPlay = true, hasFunding = false, trackCount = tracks.size.toUInt(),
+                downloads = null, language = "en", privateFeed = false), isExplicit = false)
         val rows = tracks.mapIndexed { index, track ->
-            val item = FeedPageItem(track.group, track.feedGuid, track.trackGuid, track.title, track.artist,
-                null, track.audioUrl, track.candidates, track.durationSeconds)
-            FeedPageRow(index.toULong(), track.title, false, track.artist, false, track.durationSeconds,
-                null, false, item, index.toULong())
+            val item = FeedPageItem(group = track.group, feedGuid = track.feedGuid, trackGuid = track.trackGuid, title = track.title, artist = track.artist,
+                imageUrl = null, audioUrl = track.audioUrl, candidates = track.candidates, durationSecs = track.durationSeconds,
+                    isExplicit = track.isExplicit, versions = track.versions)
+            FeedPageRow(id = index.toULong(), title = track.title, titleIsFallback = false, artist = track.artist,
+                artistIsFallback = false, durationSecs = track.durationSeconds,
+                imageUrl = null, pending = false, item = item, queueIndex = index.toULong(), isExplicit = item.isExplicit)
         }
         return PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, rows, ListState.Idle, true, false)
     }

@@ -814,7 +814,7 @@ class SearchModelTest {
         }, fieldNames = { field, prefix ->
             requests.add(field to prefix)
             library.map { names -> names.filter { it.startsWith(prefix, ignoreCase = true) }
-                .map { LibraryNameRow("Library:${it.lowercase()}", it) } }
+                .map { LibraryNameRow(id = "Library:${it.lowercase()}", name = it, isExplicit = false) } }
         }) { model, _ ->
             model.onText("release:a")
             runCurrent()

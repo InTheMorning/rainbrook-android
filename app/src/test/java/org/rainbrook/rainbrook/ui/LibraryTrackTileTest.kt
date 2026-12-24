@@ -99,9 +99,9 @@ class LibraryTrackTileTest {
 
     private fun tile() = compose.onNodeWithTag("library-tile")
 
-    private fun menuLabels() = trackRowActions(
+    private fun menuLabels() = TrackRowControls(trackRowActions(
         TrackRowInput(TrackRowPlace.LIST, LibraryItemState.NotInLibrary, false, true, false), "en"
-    ).menu.map { it.label }
+    )) {}.actions.menu.map { it.label }
 
     private val track = LibraryTrack(
         group = MediumGroup.MUSIC,
@@ -127,5 +127,7 @@ class LibraryTrackTileTest {
         itemGuid = null,
         channelValueBlocks = null,
         pubDate = null,
+        isExplicit = false,
+        versions = emptyList(),
     )
 }

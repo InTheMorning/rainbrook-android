@@ -12,17 +12,19 @@ import uniffi.musicindex_ffi.boostTrackValueUrl
  */
 class BoostTrackValueUrlTest {
     private fun queueItem(group: MediumGroup) =
-        FeedPageItem(group, "s", "e", "Episode", null, null, "https://audio.example/e", emptyList(), null)
+        FeedPageItem(group = group, feedGuid = "s", trackGuid = "e", title = "Episode", artist = null, imageUrl = null,
+            audioUrl = "https://audio.example/e", candidates = emptyList(), durationSecs = null, isExplicit = false,
+            versions = emptyList())
 
     @Test fun podcastQueueItemGivesThePodcastValueUrl() {
         val item = queueItem(MediumGroup.PODCAST)
-        assertEquals("https://api.musicindex.org/podcast/v1/feeds/s/tracks/e?include=payment_routes%2Cvalue_time_splits",
+        assertEquals("https://api.musicindex.org/podcast/v1/feeds/s/tracks/e?include=payment_routes%2Cvalue_time_splits%2Csource_enclosures",
             boostTrackValueUrl("https://api.musicindex.org", item.feedGuid, item.trackGuid, item.group))
     }
 
     @Test fun musicQueueItemGivesTheMusicValueUrl() {
         val item = queueItem(MediumGroup.MUSIC)
-        assertEquals("https://api.musicindex.org/v1/feeds/s/tracks/e?include=payment_routes",
+        assertEquals("https://api.musicindex.org/v1/feeds/s/tracks/e?include=payment_routes%2Csource_enclosures",
             boostTrackValueUrl("https://api.musicindex.org", item.feedGuid, item.trackGuid, item.group))
     }
 }

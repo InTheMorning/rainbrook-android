@@ -121,8 +121,13 @@ class PlaybackService : MediaSessionService() {
         }
     private var loadedQueueId: String? = null
     private var changingItem = false
+    private var switchingSource = false
+    // The player calls onEvents after the call that changed the item, so this value waits for it.
+    private var itemChanged = false
+    private var demandPositionActive = false
+    private val sources get() = PlaybackCenter.sources
     private var uncheckedResume: Pair<String, Long>? = null
-    // The source order of the item until its first audio (musicindex ADR 0150 R-SOURCEORDER-2).
+    // The source order stays for the current play (musicindex ADR 0150 R-SOURCEORDER-2).
     private var sourceOrder: SourceOrder? = null
     private var noAudioWait: Runnable? = null
     private var loadError: String? = null
@@ -197,6 +202,10 @@ class PlaybackService : MediaSessionService() {
             if (playWhenReady) saveLastSource(engine.currentMediaItem)
             if (!playWhenReady) {
                 cancelNoAudioWait()
+                if (demandPositionActive) {
+                    demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
+                    demand(OnDemandEvent.Pause)
+                }
                 saveResume()
             } else if (!playedPhase && engine.playbackState != Player.STATE_IDLE) {
                 startSourceOrder()
@@ -234,7 +243,7 @@ class PlaybackService : MediaSessionService() {
                     if (!fromLimit && engine.playerError == null) {
                         driver.stop()
                         clearLimitsExtras()
-                        endSourceOrder()
+                        if (engine.currentMediaItem == null) endSourceOrder()
                     }
                 }
             }
@@ -274,7 +283,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             if (oldPosition.mediaItem?.mediaId != newPosition.mediaItem?.mediaId) {
-                if (oldPosition.mediaItem?.mediaId == "queue:" + PlaybackCenter.queue.value.current?.id) {
+                if (!sources.playsVersion && oldPosition.mediaItem?.mediaId == "queue:" + PlaybackCenter.queue.value.current?.id) {
                     PlaybackCenter.queue(QueueEvent.SetResumeSeconds(oldPosition.positionMs / 1000.0))
                 }
             }
@@ -300,8 +309,13 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (mediaItem?.mediaId != limitsMediaId) {
-                stationReload = null
+            if (mediaItem.isSourceSwitch()) return
+            itemChanged = true
+            endSourceOrder()
+            demandPositionActive = false
+            stationReload = null
+            updatePlayingSources(mediaItem)
+            if (mediaItem?.mediaId != limitsMediaId || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
                 lostLivePosition = false
                 displayWaits.newItem()
                 limitsMediaId = mediaItem?.mediaId
@@ -312,13 +326,12 @@ class PlaybackService : MediaSessionService() {
             }
             val nextId = mediaItem?.mediaId?.takeIf { it.startsWith("queue:") }
             if (nextId != null) boost.selectedTrack(null, false)
-            if (nextId != loadedQueueId) {
+            if (nextId != loadedQueueId || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
                 loadedQueueId = nextId
                 if (nextId == null) {
                     demand(OnDemandEvent.Pause)
                 } else {
-                    val current = PlaybackCenter.plays.view().current
-                    if (current != null && nextId != "queue:" + current.itemId) demand(OnDemandEvent.Leave(false))
+                    demand(OnDemandEvent.Leave(false))
                     if (engine.isPlaying) startDemand()
                 }
             }
@@ -339,7 +352,8 @@ class PlaybackService : MediaSessionService() {
                     ?.let { boost.playingSource(playingShowSource(it)) }
             }
             libraryPlayTime.update(player.currentMediaItem, player.isPlaying, player.duration,
-                itemChanged = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
+                itemChanged = itemChanged)
+            itemChanged = false
             // Player.stop() keeps the play request and the media item, and sets STATE_IDLE.
             // Rainbrook ADR 0011 and ADR 0035: a pause keeps the player state, so it also keeps the ICY session.
             updateChime()
@@ -423,6 +437,7 @@ class PlaybackService : MediaSessionService() {
             .setBitmapLoader(CoverBitmapLoader(this))
             .setCallback(callback).setSessionActivity(activity).build()
         player.addListener(listener)
+        PlaybackCenter.sourceSelectionHandler = ::chooseSource
         // The stored last source decides what the mini player shows. Playback does not start (Rainbrook ADR 0034 §Persistence).
         val saved = PlaybackCenter.queue.value
         val stations = StationsModel.shared.views.value.rows
@@ -492,7 +507,8 @@ class PlaybackService : MediaSessionService() {
                 engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
                     .setMaxAudioBitrate(stream.maximumBitrate ?: Int.MAX_VALUE).build()
                 engine.setMediaItem(playbackItem(stationMediaItem(
-                    StationPlay(current.id, current.candidates, current.liveValues, current.trackInfo), current.name, language), stream))
+                    StationPlay(id = current.id, candidates = current.candidates, versions = current.versions,
+                        liveValues = current.liveValues, trackInfo = current.trackInfo), current.name, language), stream))
                 engine.prepare()
                 engine.play()
             }
@@ -528,11 +544,13 @@ class PlaybackService : MediaSessionService() {
         boost.clock.playing(isPlaying)
         boost.refresh()
         armBoostWait()
-        if (isPlaying) startDemand() else {
+        if (isPlaying) {
+            startDemand()
+        } else if (!switchingSource) {
             if (engine.currentMediaItem?.mediaId?.startsWith("queue:") == true) {
                 demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
             }
-            demand(OnDemandEvent.Pause)
+            if (!engine.playWhenReady || engine.playbackState != Player.STATE_BUFFERING) demand(OnDemandEvent.Pause)
             saveResume()
         }
     }
@@ -563,7 +581,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun stopAtLimit(action: LimitsAction) {
-        endSourceOrder()
+        cancelNoAudioWait()
         playedPhase = false
         dropping = false
         driverAction = true
@@ -591,13 +609,15 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun saveResume() {
-        if (changingItem) return
+        if (changingItem || sources.playsVersion) return
         if (engine.currentMediaItem?.mediaId == "queue:" + PlaybackCenter.queue.value.current?.id) {
             PlaybackCenter.queue(QueueEvent.SetResumeSeconds(engine.currentPosition / 1000.0))
         }
     }
 
     private fun demand(event: OnDemandEvent) {
+        if (event is OnDemandEvent.Leave) sources.trackPlay(null)
+        if (event is OnDemandEvent.Leave || event == OnDemandEvent.Pause) demandPositionActive = false
         val result = PlaybackCenter.plays.update(event)
         val current = PlaybackCenter.plays.view().current
         boost.currentPlay(current?.takeIf { engine.currentMediaItem?.mediaId == "queue:" + it.itemId })
@@ -611,10 +631,19 @@ class PlaybackService : MediaSessionService() {
     private fun startDemand() {
         val item = PlaybackCenter.queue.value.current ?: return
         if (engine.currentMediaItem?.mediaId != "queue:" + item.id) return
+        val position = engine.currentPosition / 1000.0
+        if (demandPositionActive) {
+            demand(OnDemandEvent.Seek(position))
+            return
+        }
         demand(OnDemandEvent.Start(item.id, UUID.randomUUID().toString(),
             engine.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0) ?: item.durationSeconds,
-            engine.currentPosition / 1000.0))
-        PlaybackCenter.plays.view().current?.let { boost.startOnDemandPlay(it.playId, item) }
+            position))
+        demandPositionActive = true
+        PlaybackCenter.plays.view().current?.let {
+            sources.trackPlay(it.playId)
+            boost.startOnDemandPlay(it.playId, item)
+        }
     }
 
     private fun nextQueue() {
@@ -657,6 +686,10 @@ class PlaybackService : MediaSessionService() {
                 demand(OnDemandEvent.Leave(false))
                 saveResume()
                 engine.stop()
+                if (sources.selected != null) {
+                    val queue = PlaybackCenter.queue.value
+                    queue.current?.let { setQueueItem(it, (queue.resumeSeconds * 1000).toLong()) }
+                }
             }
             else -> Unit
         }
@@ -705,19 +738,65 @@ class PlaybackService : MediaSessionService() {
         })
     }
 
+    private fun updatePlayingSources(item: MediaItem?) {
+        if (item == null) {
+            sources.clear()
+            return
+        }
+        val queueItem = PlaybackCenter.queue.value.current?.takeIf { item.mediaId == "queue:" + it.id }
+        val downloaded = (item.localConfiguration?.uri ?: item.requestMetadata.mediaUri)?.scheme == "file"
+        if (queueItem != null) {
+            sources.start(item.mediaId, queueItem, downloaded)
+        } else {
+            val kind = when {
+                item.mediaId.startsWith("queue:") -> SelectionItem.TRACK
+                item.mediaId.startsWith("live:") ||
+                    loadedStation(item, StationsModel.shared.views.value.rows)?.kind is StationKind.Feed -> SelectionItem.LIVE_ITEM
+                else -> SelectionItem.TYPED_STATION
+            }
+            sources.start(item.mediaId, kind, storedCandidates(item), storedVersions(item), downloaded)
+        }
+    }
+
+    private fun chooseSource(play: Any, entry: SourceEntry) {
+        val current = sources.state.value ?: return
+        val item = engine.currentMediaItem ?: return
+        if (current.mediaId != item.mediaId) return
+        val candidates = sources.select(play, entry, language) ?: return
+        val position = selectionStart(current.item, entry.group, engine.currentPosition / 1000.0)
+        endSourceOrder()
+        val order = SourceOrder(item.mediaId, candidates)
+        sourceOrder = order
+        val action = order.first as? SourceAction.Try ?: return
+        saveResume()
+        resetSourceRecovery()
+        playSource(order, action, position?.let { (it * 1000).toLong() })
+    }
+
     /** Checks the sources of the current item. The wait for audio starts when the listener starts playback. */
     private fun startSourceOrder() {
         val item = engine.currentMediaItem ?: return
         if (sourceOrder?.mediaId != item.mediaId) {
             endSourceOrder()
-            val order = SourceOrder(item.mediaId, itemCandidates(item))
+            val selected = sources.selected
+            val candidates = if (selected == null) itemCandidates(item) else {
+                selectedCandidates(playableCandidates(sources.state.value?.candidates.orEmpty()), selected.candidate)
+            }
+            val order = SourceOrder(item.mediaId, candidates)
             sourceOrder = order
             val first = order.first
             // The item starts at the first source of the crate. A different address changes to that source.
-            if (first is SourceAction.Try && first.url != item.localConfiguration?.uri?.toString() &&
-                first.url != item.requestMetadata.mediaUri?.toString()) {
-                playSource(order, first)
-                return
+            if (first is SourceAction.Try) {
+                val currentUrl = sources.state.value?.currentUrl
+                val playingUrl = if (selected == null) item.requestMetadata.mediaUri?.toString() else currentUrl
+                if (first.url != item.localConfiguration?.uri?.toString() && first.url != playingUrl) {
+                    val start = if (selected?.group == SourceGroup.VERSION && !sources.playsVersion && !isStationItem(item)) {
+                        0L
+                    } else null
+                    playSource(order, first, start)
+                    return
+                }
+                sources.trying(first)
             }
         }
         waitForAudio(sourceOrder ?: return)
@@ -758,7 +837,7 @@ class PlaybackService : MediaSessionService() {
         val order = sourceOrder ?: return false
         if (failure == null) { endSourceOrder(); return false }
         cancelNoAudioWait()
-        return when (val action = order.failed(failure)) {
+        return when (val action = if (order.hasAudio) order.recoveryEnded() else order.failed(failure)) {
             is SourceAction.Try -> {
                 PlaybackCenter.log("Source failed: $name, next source ${action.url}")
                 playSource(order, action)
@@ -775,31 +854,51 @@ class PlaybackService : MediaSessionService() {
      */
     private fun recoverySource(): Boolean {
         val order = sourceOrder ?: return false
-        val action = order.recoveryEnded() as? SourceAction.Try ?: return false
+        val action = order.recoveryEnded()
+        if (action !is SourceAction.Try) {
+            endSourceOrder()
+            return false
+        }
         PlaybackCenter.log("Recovery ended, next source ${action.url}")
-        playedPhase = false
-        dropping = false
-        driver.sourceChange()
+        resetSourceRecovery()
         playSource(order, action)
         return true
     }
 
-    /** Plays the source of [action] in place of the current source. The item and its position stay. */
-    private fun playSource(order: SourceOrder, action: SourceAction.Try) {
+    private fun resetSourceRecovery() {
+        playedPhase = false
+        dropping = false
+        driver.sourceChange()
+        if (engine.playWhenReady) driver.play()
+        clearLimitsExtras()
+    }
+
+    private fun playSource(order: SourceOrder, action: SourceAction.Try, startMs: Long? = null) {
         val item = engine.currentMediaItem ?: return
+        val wasVersion = sources.playsVersion
+        sources.trying(action)
         val replace = { next: MediaItem ->
-            if (sourceOrder === order) {
+            if (sourceOrder === order && engine.currentMediaItem?.mediaId == order.mediaId) {
+                val position = if (isStationItem(next)) null else
+                    startMs ?: if (wasVersion && !sources.playsVersion) 0L else engine.currentPosition
+                if (position != null && demandPositionActive) {
+                    if (engine.isPlaying) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
+                    demand(OnDemandEvent.Seek(position / 1000.0))
+                }
+                uncheckedResume = null
                 changingItem = true
+                switchingSource = true
                 try {
-                    prepareTrialSource(engine, next)
+                    prepareTrialSource(engine, next, position)
                 } finally {
+                    switchingSource = false
                     changingItem = false
                 }
                 waitForAudio(order)
             }
         }
         if (!isStationItem(item)) {
-            replace(item.buildUpon().setUri(action.url).setMimeType(action.mimeType).build())
+            replace(item.withTrialSource(action.url, action.mimeType))
             return
         }
         resolver.execute {
@@ -1220,6 +1319,8 @@ class PlaybackService : MediaSessionService() {
         playTick.stop()
         saveResume()
         demand(OnDemandEvent.Pause)
+        PlaybackCenter.sourceSelectionHandler = null
+        sources.clear()
         boost.currentPlay(null)
         boost.clock.playing(false)
         engine.removeListener(listener)
