@@ -80,6 +80,7 @@ import org.rainbrook.rainbrook.navigation.SettingsRows
 import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.search.SavedFilterEditor
 import org.rainbrook.rainbrook.search.savedFilterRowValue
+import uniffi.musicindex_ffi.liveStatement
 
 @Composable
 fun SettingsRoot(
@@ -136,6 +137,12 @@ fun SettingsRoot(
                             Page.About -> SettingsRow(index, count, R.drawable.info_default, R.string.about, onAbout)
                             else -> error("The Settings root has no row for $page.")
                         }
+                    }
+                    if (Page.SavedFilter in group) {
+                        // The statement shows with each value of the setting (musicindex ADR 0164 R-EXPLICIT-7).
+                        Text(liveStatement(stringResource(R.string.language_tag)),
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.about.*
+import uniffi.musicindex_ffi.contentConcernLabel
 
 class LicensesModel(assets: AssetManager) : ViewModel() {
     private val mutable = MutableStateFlow<Result<List<LicenseEntry>>?>(null)
@@ -62,13 +63,20 @@ private fun AboutPage(title: String, onBack: () -> Unit, content: @Composable Co
 @Composable
 fun AboutScreen(onBack: () -> Unit, onLicenses: () -> Unit) {
     val uriHandler = LocalUriHandler.current
+    val contentConcern = LocalContentConcern.current
+    val language = stringResource(R.string.language_tag)
     AboutPage(stringResource(R.string.about), onBack) {
         LazyColumn {
             items(AboutRows.rows) { row ->
-                ListItem(
+                if (row.email != null) {
+                    ListItem(supportingContent = { Text(row.email) },
+                        modifier = Modifier.clickable(onClick = contentConcern)) {
+                        Text(contentConcernLabel(language))
+                    }
+                } else ListItem(
                     trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
                     modifier = Modifier.clickable { row.address?.let(uriHandler::openUri) ?: onLicenses() }) {
-                    Text(stringResource(row.label))
+                    row.label?.let { Text(stringResource(it)) }
                 }
             }
             item {

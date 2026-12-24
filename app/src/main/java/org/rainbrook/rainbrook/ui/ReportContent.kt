@@ -25,10 +25,17 @@ import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.ReportKind
 import uniffi.musicindex_ffi.ReportMessage
 import uniffi.musicindex_ffi.ReportSubject
+import uniffi.musicindex_ffi.contentConcernLabel
 import uniffi.musicindex_ffi.reportLabel
 import uniffi.musicindex_ffi.reportMessage
 
 internal val LocalReportContent = staticCompositionLocalOf<(ReportSubject) -> Unit> { {} }
+
+/** Opens an email to the contact address with no prepared text (musicindex ADR 0164 R-EXPLICIT-8 item 3). */
+internal val LocalContentConcern = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** The text of the dialog for a phone with no email app. */
+private data class EmailFallback(val title: String, val text: String)
 
 internal fun reportIntent(message: ReportMessage): Intent {
     val address = AboutLinks.REPORT_ADDRESS
@@ -36,6 +43,8 @@ internal fun reportIntent(message: ReportMessage): Intent {
     val body = Uri.encode(message.text)
     return Intent(Intent.ACTION_SENDTO, "mailto:$address?subject=$subject&body=$body".toUri())
 }
+
+internal fun contentConcernIntent() = Intent(Intent.ACTION_SENDTO, "mailto:${AboutLinks.REPORT_ADDRESS}".toUri())
 
 internal fun LibraryItem.Track.reportSubject(title: String) =
     ReportSubject(if (group == MediumGroup.PODCAST) ReportKind.EPISODE else ReportKind.TRACK,
@@ -54,23 +63,30 @@ internal fun rememberCopyText(): (String) -> Unit {
 internal fun ReportContent(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val language = stringResource(R.string.language_tag)
-    var fallback by remember { mutableStateOf<ReportMessage?>(null) }
-    val report: (ReportSubject) -> Unit = { subject ->
-        reportMessage(subject, BuildValues.current.version.orEmpty(), language)?.let { message ->
-            try {
-                context.startActivity(reportIntent(message))
-            } catch (_: ActivityNotFoundException) {
-                fallback = message
-            }
+    var fallback by remember { mutableStateOf<EmailFallback?>(null) }
+    val send = { intent: Intent, noEmailApp: EmailFallback ->
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            fallback = noEmailApp
         }
     }
-    CompositionLocalProvider(LocalReportContent provides report, content = content)
-    fallback?.let { message ->
-        val text = "${AboutLinks.REPORT_ADDRESS}\n\n${message.subject}\n\n${message.text}"
+    val report: (ReportSubject) -> Unit = { subject ->
+        reportMessage(subject, BuildValues.current.version.orEmpty(), language)?.let { message ->
+            send(reportIntent(message), EmailFallback(reportLabel(language),
+                "${AboutLinks.REPORT_ADDRESS}\n\n${message.subject}\n\n${message.text}"))
+        }
+    }
+    val contentConcern = {
+        send(contentConcernIntent(), EmailFallback(contentConcernLabel(language), AboutLinks.REPORT_ADDRESS))
+    }
+    CompositionLocalProvider(LocalReportContent provides report, LocalContentConcern provides contentConcern,
+        content = content)
+    fallback?.let { (title, text) ->
         val copy = rememberCopyText()
         AlertDialog(
             onDismissRequest = { fallback = null },
-            title = { Text(reportLabel(language)) },
+            title = { Text(title) },
             text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { TextButton(onClick = { copy(text) }) { Text(stringResource(R.string.copy)) } },
             dismissButton = { TextButton(onClick = { fallback = null }) { Text(stringResource(R.string.close)) } },

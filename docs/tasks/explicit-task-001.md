@@ -1,9 +1,10 @@
 # Task explicit-001: The Explicit Items, Their Mark And The Report
 
-- Status: done, except the section Added On 2026-12-24 and the visual check of the operator
+- Status: done, except the visual check of the operator
 - Date: 2026-12-24
 - Owning decision: musicindex ADR 0164 R-EXPLICIT-1 to R-EXPLICIT-6 (`~/build/musicindex/docs/adr/0164-*.md`)
-- Library: musicindex-lib `49498160b9db7d02d58f4ca604554e7b8f1a233f`. The app has this pin.
+- Library: musicindex-lib `49498160b9db7d02d58f4ca604554e7b8f1a233f`. The section Added On 2026-12-24 needs
+  `95f8bb391ed1af473f7095bffdab862ff5d40d2e`.
 - Prose rules: `~/.agents/skills/asd-ste100/SKILL.md`
 - Design rules: `~/.agents/skills/drunk-user-design/SKILL.md`
 
@@ -134,3 +135,4 @@ Operator decision for musicindex ADR 0164 R-EXPLICIT-6, relayed by the orchestra
   with `feedback`. The two icon meanings go to musicindex-assets (musicindex ADR 0147 R-ASSETS-3 item 6).
 - The menu of a curator row of **New** has no report. The binding gives the entry, but `ReportKind` has no curator.
 - **Add** and **Download** on a page with hidden tracks save only the tracks that show.
+- With no email app, a tap on **Report a Content Concern** opens the dialog with the address, **Copy** and **Close**.

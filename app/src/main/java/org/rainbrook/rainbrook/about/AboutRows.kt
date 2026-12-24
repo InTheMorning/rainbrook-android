@@ -10,12 +10,14 @@ object AboutLinks {
     const val SOURCE_CODE = "https://github.com/InTheMorning/rainbrook-android"
 }
 
-data class AboutRow(val label: Int, val address: String? = null, val page: Page? = null)
+/** A row with [email] shows this address as its value. The binding gives its label (musicindex ADR 0164 R-EXPLICIT-8). */
+data class AboutRow(val label: Int? = null, val address: String? = null, val page: Page? = null, val email: String? = null)
 
 object AboutRows {
     val rows = listOf(
         AboutRow(R.string.privacy_policy, AboutLinks.PRIVACY_POLICY),
         AboutRow(R.string.support, AboutLinks.SUPPORT),
+        AboutRow(email = AboutLinks.REPORT_ADDRESS),
         AboutRow(R.string.source_code, AboutLinks.SOURCE_CODE),
         AboutRow(R.string.licenses, page = Page.Licenses),
     )

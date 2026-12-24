@@ -44,6 +44,41 @@ class ReportContentTest {
         assertEquals(null, uri.fragment)
     }
 
+    @Test fun theContentConcernRowOpensAnEmailWithNoText() {
+        val sent = mutableListOf<Intent>()
+        compose.setContent {
+            val original = LocalContext.current
+            val context = object : ContextWrapper(original) {
+                override fun startActivity(intent: Intent) { sent += intent }
+            }
+            CompositionLocalProvider(LocalContext provides context) { ReportContent { AboutScreen({}, {}) } }
+        }
+        compose.onNodeWithText(AboutLinks.REPORT_ADDRESS).assertExists()
+        compose.onNodeWithText("Report a Content Concern").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("mailto:${AboutLinks.REPORT_ADDRESS}"), sent.map { it.dataString })
+            assertEquals(listOf(Intent.ACTION_SENDTO), sent.map { it.action })
+        }
+    }
+
+    @Test fun theContentConcernDialogCopiesTheAddressWhenEmailIsUnavailable() {
+        compose.setContent {
+            val original = LocalContext.current
+            val noEmail = object : ContextWrapper(original) {
+                override fun startActivity(intent: Intent) { throw ActivityNotFoundException() }
+            }
+            CompositionLocalProvider(LocalContext provides noEmail) { ReportContent { AboutScreen({}, {}) } }
+        }
+        compose.onNodeWithText("Report a Content Concern").performClick()
+        compose.onNodeWithText("Copy").performClick()
+        compose.runOnIdle {
+            val clipboard = RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
+            assertEquals(AboutLinks.REPORT_ADDRESS, clipboard.primaryClip?.getItemAt(0)?.text.toString())
+        }
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Copy").assertDoesNotExist()
+    }
+
     @Test fun theDialogCopiesTheAddressAndMessageWhenEmailIsUnavailable() {
         val subject = ReportSubject(ReportKind.TRACK, "Café & tea?", "feed", "track")
         val message = requireNotNull(reportMessage(subject, BuildValues.current.version.orEmpty(), "en"))

@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `49498160b9db7d02d58f4ca604554e7b8f1a233f`.
+  The binding is at musicindex-lib `95f8bb391ed1af473f7095bffdab862ff5d40d2e`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -39,6 +39,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - **Show explicit content** follows **Saved filter** in Settings. The switch is off by default. `SavedFilterStore` keeps the
   switch value in its own key. The binding uses this value and the node capabilities for catalog requests. Some rows from
   the live node have no explicit flag. The Library keeps its saved items.
+  The live statement of the binding shows below the switch with each value (musicindex ADR 0164 R-EXPLICIT-7).
 - `ExplicitTitle` shows a boxed **E** after a title with the explicit flag. TalkBack reads **Explicit** after the
   title. Library release, artist and track tiles have no mark. A withheld page uses the binding header and actions.
   It shows the title, the mark and the binding note. The page has no artwork area.
@@ -50,7 +51,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   time at each build. It reads `RAINBROOK_GIT_REVISION` and `RAINBROOK_BUILT_AT` from the environment, then as
   Gradle properties, then Git and the clock (R-VERSION-8 item 1). The F-Droid recipe gives the Gradle properties of
   its commit. `BuildValues` gives the line.
-- Settings has **About** after **Diagnostics** (musicindex ADR 0145). `AboutLinks` holds the three addresses.
+- Settings has **About** after **Diagnostics** (musicindex ADR 0145). `AboutLinks` holds the web addresses and the
+  contact address. **Report a Content Concern** shows the contact address and opens an email with no text (musicindex
+  ADR 0164 R-EXPLICIT-8).
   **Licenses** lists the app, musicindex-lib, then each Rust crate, the Rust standard library and each release Gradle
   library by name. `scripts/build-musicindex-ffi.sh` copies the Rust notices file of the pin. The Gradle task
   `writeLicenseNotices` writes `gradle-notices.json` from the resolved release libraries and the texts in

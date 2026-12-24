@@ -39,6 +39,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.defaultNode
 import uniffi.musicindex_ffi.savedFilterCheck
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import uniffi.musicindex_ffi.liveStatement
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w480dp-h1000dp")
@@ -113,6 +117,22 @@ class SettingsCorrectionsUiTest {
             }
         }
         compose.onNodeWithText(invalidFilter).assertExists()
+    }
+
+    @Test fun theLiveStatementShowsWithEachValueOfTheExplicitSetting() {
+        var showExplicit by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                SettingsRoot(rememberLazyListState(), "", WalletState(), false,
+                    downloadWhatYouAdd = false, onLibrary = {}, onBoosts = {}, onPlayback = {}, onWallet = {},
+                    onSavedFilter = {}, nodeAddress = defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {},
+                    showExplicit = showExplicit, onShowExplicit = { showExplicit = it })
+            }
+        }
+        compose.onNodeWithText(liveStatement("en")).assertExists()
+        compose.onNodeWithText("Show explicit content").performClick()
+        compose.runOnIdle { assertTrue(showExplicit) }
+        compose.onNodeWithText(liveStatement("en")).assertExists()
     }
 
     private fun SemanticsNode.tags(): Sequence<String> = sequence {
