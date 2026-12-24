@@ -126,7 +126,7 @@ fun SettingsRoot(
                                 nodeHost(nodeAddress))
                             Page.Diagnostics -> SettingsRow(index, group.size, R.drawable.troubleshoot_default,
                                 R.string.diagnostics, onDiagnostics)
-                            Page.About -> SettingsRow(index, group.size, R.drawable.info_i_default, R.string.about, onAbout)
+                            Page.About -> SettingsRow(index, group.size, R.drawable.info_default, R.string.about, onAbout)
                             else -> error("The Settings root has no row for $page.")
                         }
                     }
