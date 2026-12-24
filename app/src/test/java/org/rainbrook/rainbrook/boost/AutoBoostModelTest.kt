@@ -212,7 +212,7 @@ class AutoBoostModelTest {
         answer.complete(parts)
         val outcome = sent.await()
         val entry = model.history.value.single()
-        assertEquals(boostStatusText(boostResultSummary(parts)), outcome.text)
+        assertEquals(BoostText.Status(boostResultSummary(parts)), outcome.text)
         assertEquals(outcome.text, model.status.value)
         assertEquals(entry.id, outcome.entryId)
         assertEquals(entry.copy(dateSeconds = 123L, kind = BoostEntryKind.MANUAL, title = "Song", artist = "Artist",
@@ -233,7 +233,8 @@ class AutoBoostModelTest {
         val sheet = org.rainbrook.rainbrook.ui.BoostSheetState(target, "100", payTarget = model.pinnedManualTarget(target))
         for (i in 1..9) model.payload(payload("block$i"))
         val skip = boostDecideManual(100, target, BoostPairing()) as BoostDecision.Skip
-        assertEquals(ManualBoostOutcome(boostSkipText(skip.reason), null),
+        val text = BoostText.Skip(skip.reason).takeIf { boostSkipText(skip.reason, "en") != null }
+        assertEquals(ManualBoostOutcome(text, null),
             model.sendManualBoost(target, 100, ""))
         assertEquals(0, calls)
         sheet.send(model::sendManualBoost)
@@ -251,8 +252,8 @@ class AutoBoostModelTest {
         assertEquals(ManualBoostOutcome(null, null), model.sendManualBoost(null, 100, ""))
         model.payload(payload())
         model.selectedTrack(track(), false)
-        assertEquals(ManualBoostOutcome(boostNoWalletText(), null), model.sendManualBoost(model.manualTarget.value, 100, ""))
-        assertEquals(boostNoWalletText(), model.status.value)
+        assertEquals(ManualBoostOutcome(BoostText.NoWallet, null), model.sendManualBoost(model.manualTarget.value, 100, ""))
+        assertEquals(BoostText.NoWallet, model.status.value)
         assertTrue(model.history.value.isEmpty())
         assertTrue(history.entries.isEmpty())
         assertEquals(0, calls)
@@ -490,6 +491,8 @@ class AutoBoostModelTest {
         model.onDemandMoment(moment(play(seconds = 8.0)))
         testScheduler.runCurrent()
         assertEquals(BoostDecision.Skip(BoostSkipReason.NoPayload), model.newestDecision)
+        assertNull(model.status.value)
+        assertNull(model.autoBoostLine.value)
         assertTrue(model.history.value.isEmpty())
     }
 
@@ -525,8 +528,8 @@ class AutoBoostModelTest {
         val entry = history.entries.single()
         assertEquals(entry.copy(kind = BoostEntryKind.AUTO, title = item.title, artist = item.artist,
             amountSats = 321, parts = listOf(part)), entry)
-        assertEquals(autoBoostLineAfter(item.title, 321, listOf("Artist"), boostResultSummary(listOf(part))),
-            model.autoBoostLine.value)
+        val line = autoBoostLineAfter(item.title, 321, listOf("Artist"), boostResultSummary(listOf(part)))
+        assertEquals(BoostText.Line(line), model.autoBoostLine.value)
         model.currentPlay(play(id = "next"))
         assertNull(model.autoBoostLine.value)
     }
@@ -613,7 +616,8 @@ class AutoBoostModelTest {
         testScheduler.runCurrent()
         val reason = BoostSkipReason.TooShort(8)
         assertEquals(BoostDecision.Skip(reason), model.newestDecision)
-        assertEquals("${item.title}. ${boostSkipText(reason)}", model.autoBoostLine.value)
+        assertEquals(BoostText.Skip(reason), model.status.value)
+        assertEquals(BoostText.Titled(item.title, BoostText.Skip(reason)), model.autoBoostLine.value)
     }
 
     @Test fun queueMomentWithoutAWalletShowsTheResultAndMark() = runTest {
@@ -624,7 +628,7 @@ class AutoBoostModelTest {
         model.startOnDemandPlay("play", item)
         model.onDemandMoment(moment(play(item, seconds = 8.0)))
         testScheduler.runCurrent()
-        assertEquals("${item.title}. ${boostNoWalletText()}", model.autoBoostLine.value)
+        assertEquals(BoostText.Titled(item.title, BoostText.NoWallet), model.autoBoostLine.value)
         assertTrue(model.mark.value)
         assertEquals(0L, model.pulseCount.value)
         assertEquals(0L, limits.spent)
@@ -646,7 +650,8 @@ class AutoBoostModelTest {
         assertNull(model.manualTarget.value)
         val amount = AutoBoostAmount.Amount(settings.amountSats)
         assertEquals(autoBoostHeart(true, amount, null, 4.0, 8.0, false), model.heart.value)
-        assertEquals(autoBoostLineBefore(true, amount, null, 4.0, 8.0), model.autoBoostLine.value)
+        assertEquals(autoBoostLineBefore(true, amount, null, 4.0, 8.0)?.let { BoostText.Line(it) },
+            model.autoBoostLine.value)
         feed.complete(feedAnswer())
         testScheduler.runCurrent()
         val payload = requireNotNull(trackValue("play").payload)
@@ -654,7 +659,8 @@ class AutoBoostModelTest {
         assertEquals(target, model.manualTarget.value)
         assertEquals(listOf(boostOnDemandTarget(item.feedGuid) to "Release"), model.manualOverrideTargets(target))
         assertEquals(autoBoostHeart(true, amount, true, 4.0, 8.0, false), model.heart.value)
-        assertEquals(autoBoostLineBefore(true, amount, true, 4.0, 8.0), model.autoBoostLine.value)
+        assertEquals(autoBoostLineBefore(true, amount, true, 4.0, 8.0)?.let { BoostText.Line(it) },
+            model.autoBoostLine.value)
 
         model.startOnDemandPlay("no-value", item)
         model.currentPlay(play(item, id = "no-value"))
@@ -722,7 +728,7 @@ class AutoBoostModelTest {
         assertEquals(2L, updated.parts.single().attempts)
         assertEquals(listOf(updated), history.entries)
         assertEquals(boostRetrySpentSats(entry.parts, updated.parts), limits.spent)
-        assertEquals(boostRetryText(boostResultSummary(updated.parts)), model.status.value)
+        assertEquals(BoostText.Retry(boostResultSummary(updated.parts)), model.status.value)
         assertEquals(0L, model.reservedSats)
         assertTrue(model.retrying.value.isEmpty())
     }
@@ -763,7 +769,7 @@ class AutoBoostModelTest {
         complete(model)
         testScheduler.advanceUntilIdle()
         assertEquals(1, calls)
-        assertEquals(boostSkipText(BoostSkipReason.OverDailyLimit(0)), model.status.value)
+        assertEquals(BoostText.Skip(BoostSkipReason.OverDailyLimit(0)), model.status.value)
         val entry = model.history.value.single()
         model.retry(entry.id)
         assertEquals(2, calls)
@@ -809,7 +815,7 @@ class AutoBoostModelTest {
         now += 9000
         complete(model)
         assertEquals(BoostSkipReason.TooShort(10), (model.newestDecision as BoostDecision.Skip).reason)
-        assertEquals(boostSkipText(BoostSkipReason.TooShort(10)), model.status.value)
+        assertEquals(BoostText.Skip(BoostSkipReason.TooShort(10)), model.status.value)
         val last = model.newestDecision
         model.sessionEnded()
         assertEquals(0.0, model.heart.value.fill, 0.0)
@@ -818,14 +824,14 @@ class AutoBoostModelTest {
         assertNull(model.nextAudioTime())
     }
 
-    @Test fun outOfScopeAmountSetsSkipTextOnlyWhenEnabled() {
+    @Test fun outOfScopeAmountHasNoStatusWithEitherSetting() {
         settings.stationsAndLiveItems = false
         val model = model()
         model.payload(payload())
         start(model)
         now += 20_000
         complete(model)
-        assertEquals(boostSkipText(BoostSkipReason.OutOfScope), model.status.value)
+        assertNull(model.status.value)
         settings.isEnabled = false
         val off = model()
         off.payload(payload())
@@ -974,7 +980,7 @@ class AutoBoostModelTest {
             is BoostPayerEffect.Fetch -> BoostPayerInput.FetchFailed
             else -> BoostPayerInput.WalletFailed
         })
-        assertEquals(boostStatusText(boostResultSummary(effect.parts)), model.status.value)
+        assertEquals(BoostText.Status(boostResultSummary(effect.parts)), model.status.value)
         model.icyText("sixth", track("sixth"))
         assertFalse(model.mark.value)
     }
@@ -1018,7 +1024,7 @@ class AutoBoostModelTest {
         now += 10_000
         model.icyText("fourth", track("fourth"))
         assertEquals(2L, model.pulseCount.value)
-        assertEquals(boostStatusText(boostResultSummary(parts)), model.status.value)
+        assertEquals(BoostText.Status(boostResultSummary(parts)), model.status.value)
         assertFalse(model.mark.value)
         assertEquals(0L, model.reservedSats)
         assertEquals(2 * boostSpentSats(boostResultSummary(parts)), limits.spent)
@@ -1030,7 +1036,7 @@ class AutoBoostModelTest {
         start(model)
         now += 10_000
         complete(model)
-        assertEquals(boostNoWalletText(), model.status.value)
+        assertEquals(BoostText.NoWallet, model.status.value)
         assertEquals(0L, model.pulseCount.value)
         assertEquals(0L, model.reservedSats)
         assertTrue(model.mark.value)

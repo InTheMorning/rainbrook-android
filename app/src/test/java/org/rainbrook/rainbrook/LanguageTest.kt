@@ -19,8 +19,40 @@ class LanguageTest {
 
     @Test fun eachTranslationHasTheEnglishResourceNames() {
         val english = resourceNames(resources.resolve("values/strings.xml").readText())
-        for ((folder, language) in translationFolders()) {
-            checkTranslation(english, folder.resolve("strings.xml").readText(), language, folder.name)
+        val folders = translationFolders()
+        for ((folder, language) in folders) {
+            val xml = folder.resolve("strings.xml").readText()
+            val base = folders.firstOrNull { (_, tag) -> tag != language && tag == language.substringBefore('-') }
+            if (base == null) checkTranslation(english, xml, language, folder.name)
+            else checkRegion(resourceNames(base.first.resolve("strings.xml").readText()), xml, language, base.second)
+        }
+    }
+
+    @Test fun regionNameWithNoBaseTextNamesTheResourceAndTheFile() {
+        val sample = """
+            <resources>
+                <string name="retry">Réessayer</string>
+                <string name="scan">Balayer</string>
+            </resources>
+        """.trimIndent()
+        checkRegion(setOf("retry", "scan", "close"), sample, "fr-CA", "fr")
+        val failure = assertThrows(AssertionError::class.java) {
+            checkRegion(setOf("retry"), sample, "fr-CA", "fr")
+        }
+        assertEquals(
+            "ADR 0162 R-LANG-8: `fr-CA` has `scan`, but `fr` has no text for it. " +
+                "Add the name to app/src/main/res/values-fr/strings.xml, or delete it from `fr-CA`.",
+            failure.message,
+        )
+    }
+
+    @Test fun eachLanguageTagMatchesTheLanguageOfTheLabels() {
+        for ((folder, language) in listOf(resources.resolve("values") to "en") + translationFolders()) {
+            val file = folder.resolve("strings.xml")
+            val tag = xmlRoot(file.readText()).elements()
+                .singleOrNull { it.tagName == "string" && it.getAttribute("name") == "language_tag" }
+            assertEquals("ADR 0162 R-LANG-5 requires `language_tag` in `app/${file.invariantSeparatorsPath}`.",
+                language, tag?.textContent)
         }
     }
 
@@ -87,6 +119,16 @@ class LanguageTest {
                 "Add the name to app/src/main/res/$folder/strings.xml."
         }
         assertTrue(message, missing.isEmpty())
+    }
+
+    /** Android gets an absent text of a region from the base language, so a region has only the texts that differ. */
+    private fun checkRegion(base: Set<String>, xml: String, language: String, baseLanguage: String) {
+        val unknown = resourceNames(xml) - base
+        val message = unknown.sorted().joinToString("\n") { name ->
+            "ADR 0162 R-LANG-8: `$language` has `$name`, but `$baseLanguage` has no text for it. " +
+                "Add the name to app/src/main/res/values-$baseLanguage/strings.xml, or delete it from `$language`."
+        }
+        assertTrue(message, unknown.isEmpty())
     }
 
     private fun resourceNames(xml: String): Set<String> = xmlRoot(xml).elements()

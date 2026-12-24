@@ -12,7 +12,7 @@ import org.rainbrook.rainbrook.player.firstSource
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.*
 
-data class ManualBoostOutcome(val text: String?, val entryId: String?)
+data class ManualBoostOutcome(val text: BoostText?, val entryId: String?)
 
 /**
  * The inputs of the player info menu that the play gives (Rainbrook ADR 0048 items 49 to 51). The lib selects the
@@ -93,8 +93,8 @@ class AutoBoostModel(
     val playInfo = mutablePlayInfo.asStateFlow()
     private var currentPlay: CurrentPlay? = null
     private var lastDemandPlayId: String? = null
-    private var resultLine: String? = null
-    private val mutableAutoBoostLine = MutableStateFlow<String?>(null)
+    private var resultLine: BoostText? = null
+    private val mutableAutoBoostLine = MutableStateFlow<BoostText?>(null)
     val autoBoostLine = mutableAutoBoostLine.asStateFlow()
 
     private var playing = PlayingShowSource()
@@ -106,7 +106,7 @@ class AutoBoostModel(
     private var shownPlayId: String? = null
     var reservedSats = 0L
         private set
-    private val mutableStatus = MutableStateFlow<String?>(null)
+    private val mutableStatus = MutableStateFlow<BoostText?>(null)
     val status = mutableStatus.asStateFlow()
     private val mutablePulseCount = MutableStateFlow(0L)
     val pulseCount = mutablePulseCount.asStateFlow()
@@ -181,7 +181,8 @@ class AutoBoostModel(
     suspend fun sendManualBoost(target: ManualBoostTarget?, amountSats: Long, message: String): ManualBoostOutcome {
         val decision = boostDecideManual(amountSats, target, pairing)
         if (decision is BoostDecision.Skip) {
-            return ManualBoostOutcome(boostSkipText(decision.reason), null)
+            val text = BoostText.Skip(decision.reason).takeIf { it.text("en") != null }
+            return ManualBoostOutcome(text, null)
         }
         decision as BoostDecision.Pay
         val sender = BoostSender(message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
@@ -190,7 +191,7 @@ class AutoBoostModel(
         val (parts, text) = try {
             val uri = walletText()
             if (uri == null) {
-                val text = boostNoWalletText()
+                val text = BoostText.NoWallet
                 mutableStatus.value = text
                 return ManualBoostOutcome(text, null)
             }
@@ -199,7 +200,7 @@ class AutoBoostModel(
             val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amountSats, sender, context), uri)
             val counts = boostResultSummary(parts)
             boostSpentSats(counts).takeIf { it > 0 }?.let { limits.record(it) }
-            val text = boostStatusText(counts)
+            val text = BoostText.Status(counts)
             mutableStatus.value = text
             parts to text
         } finally {
@@ -266,7 +267,7 @@ class AutoBoostModel(
                 val limit = spendingLimitRecording(limits.limit(day), reservedSats, day)
                 if (!spendingLimitPermits(limit, amount, day)) {
                     spendingLimitRemaining(limit, day)?.let { remaining ->
-                        mutableStatus.value = boostSkipText(BoostSkipReason.OverDailyLimit(remaining))
+                        mutableStatus.value = BoostText.Skip(BoostSkipReason.OverDailyLimit(remaining))
                         logger("Boost retry stopped ($attempt). The amount exceeds the daily limit.")
                         return false
                     }
@@ -276,7 +277,7 @@ class AutoBoostModel(
             try {
                 val uri = walletText()
                 if (uri == null) {
-                    mutableStatus.value = boostNoWalletText()
+                    mutableStatus.value = BoostText.NoWallet
                     logger("Boost retry stopped ($attempt). There is no wallet.")
                     return false
                 }
@@ -286,7 +287,7 @@ class AutoBoostModel(
                 val updated = entry.copy(parts = newParts)
                 saveHistory(boostHistoryUpdate(history.value, updated))
                 val result = boostResultSummary(newParts)
-                mutableStatus.value = boostRetryText(result)
+                mutableStatus.value = BoostText.Retry(result)
                 if (entry.kind == BoostEntryKind.AUTO) {
                     heartMark.record(boostResultFailed(result), null, shownPlayId)
                     refresh()
@@ -471,8 +472,14 @@ class AutoBoostModel(
         // ADR 0047 §The limits: the disabled check comes first, so an override gives no text while auto-boost is off.
         val amount = when (val value = amount(completed.track, completed.inScope)) {
             is AutoBoostAmount.Amount -> value
-            is AutoBoostAmount.Never -> return skipped(BoostSkipReason.Never(value.target))
-            AutoBoostAmount.NotPermitted -> return skipped(BoostSkipReason.OutOfScope)
+            is AutoBoostAmount.Never -> {
+                skipped(BoostSkipReason.Never(value.target))
+                return
+            }
+            AutoBoostAmount.NotPermitted -> {
+                skipped(BoostSkipReason.OutOfScope)
+                return
+            }
         }
         val day = limits.today()
         val decision = boostDecide(settings.isEnabled, amount.sats, completed.track, pairing, paidBlocks.toList(),
@@ -494,8 +501,8 @@ class AutoBoostModel(
         newestDecision = decision
         when (decision) {
             is BoostDecision.Skip -> {
-                skipped(decision.reason)
-                if (onDemand && title != null) boostSkipText(decision.reason)?.let { resultLine = "$title. $it" }
+                val text = skipped(decision.reason)
+                if (onDemand && title != null && text != null) resultLine = BoostText.Titled(title, text)
             }
             is BoostDecision.Pay -> {
                 reservedSats += sats
@@ -507,9 +514,9 @@ class AutoBoostModel(
                     val paidParts = try {
                         val uri = walletText()
                         if (uri == null) {
-                            val text = boostNoWalletText()
+                            val text = BoostText.NoWallet
                             mutableStatus.value = text
-                            if (onDemand) resultLine = "$title. $text"
+                            if (onDemand && title != null) resultLine = BoostText.Titled(title, text)
                             heartMark.record(true, playId, currentHeartPlayId())
                             logger("Boost not paid: no wallet")
                             null
@@ -523,9 +530,10 @@ class AutoBoostModel(
                             val result = boostResultSummary(parts)
                             // ADR 0047 §The limits: the lib gives the paid and unknown sats, rounded up.
                             boostSpentSats(result).takeIf { it > 0 }?.let { limits.record(it) }
-                            mutableStatus.value = boostStatusText(result)
+                            mutableStatus.value = BoostText.Status(result)
                             if (onDemand && title != null) {
-                                resultLine = autoBoostLineAfter(title, sats, decision.payload.destinations.mapNotNull { it.name }, result)
+                                val recipients = decision.payload.destinations.mapNotNull { it.name }
+                                resultLine = BoostText.Line(autoBoostLineAfter(title, sats, recipients, result))
                             }
                             heartMark.record(boostResultFailed(result), playId, currentHeartPlayId())
                             logger("Boost done: ${result.paidParts} paid, ${result.unknownParts} unknown, ${result.totalParts} total parts")
@@ -559,9 +567,13 @@ class AutoBoostModel(
         return true
     }
 
-    private fun skipped(reason: BoostSkipReason) {
-        logger("Boost skipped: $reason: ${boostSkipText(reason).orEmpty()}")
-        if (settings.isEnabled) boostSkipText(reason)?.let { mutableStatus.value = it }
+    private fun skipped(reason: BoostSkipReason): BoostText.Skip? {
+        val skip = BoostText.Skip(reason)
+        val line = skip.text("en")
+        logger("Boost skipped: $reason: ${line.orEmpty()}")
+        if (line == null) return null
+        if (settings.isEnabled) mutableStatus.value = skip
+        return skip
     }
 
     private fun currentHeartPlayId(): String? = currentPlay?.playId ?: trigger.running()?.id
@@ -604,7 +616,9 @@ class AutoBoostModel(
         mutableHeart.value = if (hasPlay) {
             autoBoostHeart(enabled, amount, hasValue, playedSeconds, thresholdSeconds, reduceMotion)
         } else emptyHeart()
-        val before = if (hasPlay) autoBoostLineBefore(enabled, amount, hasValue, playedSeconds, thresholdSeconds) else null
+        val before = if (hasPlay) {
+            autoBoostLineBefore(enabled, amount, hasValue, playedSeconds, thresholdSeconds)?.let { BoostText.Line(it) }
+        } else null
         mutableAutoBoostLine.value = if (play == null && running != null) before else resultLine ?: before
     }
     fun setReduceMotion(value: Boolean) { reduceMotion = value; refresh() }

@@ -75,11 +75,12 @@ fun BoostSheet(
     onSend: () -> Unit,
 ) {
     val autoBoostLine by model.autoBoostLine.collectAsState()
+    val line = autoBoostLine?.text(stringResource(R.string.language_tag))
     val history by model.history.collectAsState()
     val retrying by model.retrying.collectAsState()
     val preview = model.manualPreview(state.payTarget, state.amount ?: 0)
     ModalBottomSheet(onDismissRequest = onClose) {
-        BoostSheetContent(state, settings, onClose, onSettings, onSend, preview, autoBoostLine) {
+        BoostSheetContent(state, settings, onClose, onSettings, onSend, preview, line) {
             BoostHistoryList(history, retrying, model::launchRetry, openedEntryId = state.entryId, closedRow = true)
         }
     }
@@ -116,7 +117,8 @@ internal fun BoostSheetContent(
         }
         val outcome = state.outcome
         if (outcome != null) {
-            Text(outcome.text ?: stringResource(R.string.boost_no_track), Modifier.politeLiveRegion())
+            val text = outcome.text?.text(stringResource(R.string.language_tag))
+            Text(text ?: stringResource(R.string.boost_no_track), Modifier.politeLiveRegion())
         } else {
             OutlinedTextField(state.amountText, { state.amountText = it }, enabled = !state.sending,
                 label = { Text(stringResource(R.string.amount)) },

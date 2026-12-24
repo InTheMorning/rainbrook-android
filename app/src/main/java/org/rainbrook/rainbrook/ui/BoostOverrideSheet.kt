@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.*
 import uniffi.musicindex_ffi.BoostOverrideChoice
+import uniffi.musicindex_ffi.CountUnit
 import uniffi.musicindex_ffi.boostCountText
 
 internal fun boostOverrideMenuLabel(resources: Resources, choice: BoostOverrideChoice?): String = when (choice) {
@@ -29,7 +30,7 @@ internal fun boostOverrideMenuLabel(resources: Resources, choice: BoostOverrideC
 
 /** The count text of the binding, for example "5,000 sats" (lib `boostCountText`). */
 internal fun boostSatsText(resources: Resources, sats: Long): String =
-    boostCountText(sats, resources.getString(R.string.boost_sat), resources.getString(R.string.boost_sats))
+    boostCountText(sats, CountUnit.SAT, resources.getString(R.string.language_tag))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

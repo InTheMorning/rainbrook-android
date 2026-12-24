@@ -5,11 +5,19 @@
 - Owning decision: musicindex ADR 0162 R-LANG-6 and R-LANG-8
 
 `app/src/main/res/values-fr/strings.xml` has a French text for each name, because `LanguageTest` needs it.
-229 texts use the words of `~/build/musicindex/docs/glossary.md` at `350b71d`. The table gives the other 46 texts.
+222 texts use the words of `~/build/musicindex/docs/glossary.md` at `6289a45`. The table gives the other 46 texts.
 The glossary has no row for the complete text, so the French is a proposal of this session.
 
-Operator choice, 2026-12-24: "Track" is "Piste" and "Playlist" is "Liste de lecture". "Titre" is only a title.
-"Song" stays "Morceau".
+Operator choice, 2026-12-24: "Track" is "Piste". "Titre" is only a title. "Song" stays "Morceau".
+
+Operator choice, 2026-12-24: the app also has Quebec French, `fr-CA`. `app/src/main/res/values-fr-rCA/strings.xml` has
+only the texts that differ. Android gets each other text from `values-fr`. The words that differ are:
+
+| English | `fr` | `fr-CA` |
+| --- | --- | --- |
+| Playlist | Playlist | Liste de lecture |
+| Podcast, podcaster | Podcast, podcasteur | Balado, baladodiffuseur |
+| Scan | Scanner | Balayer |
 
 A visual check is open: a person who reads French examines each text, and examines that the labels fit on a small
 phone.

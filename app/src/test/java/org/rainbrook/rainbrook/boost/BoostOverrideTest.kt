@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.rainbrook.rainbrook.ui.boostOverrideMenuLabel
+import org.rainbrook.rainbrook.ui.boostSatsText
 import uniffi.musicindex_ffi.*
 
 internal class FakeOverrides(var values: List<BoostOverride> = emptyList()) : BoostOverrideStorage {
@@ -113,6 +114,14 @@ class BoostOverrideStoreTest {
         assertEquals("Auto-boost: 5,000 sats", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(5000)))
         assertEquals("Auto-boost: 1 sat", boostOverrideMenuLabel(resources, BoostOverrideChoice.Amount(1)))
         assertEquals("Auto-boost", boostOverrideMenuLabel(resources, null))
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun satsTextUsesEnglishResources() {
+        val resources = RuntimeEnvironment.getApplication().resources
+        assertEquals("1 sat", boostSatsText(resources, 1))
+        assertEquals("5,000 sats", boostSatsText(resources, 5_000))
     }
 
     @Test fun neverUsesTheCompleteOffLabel() {

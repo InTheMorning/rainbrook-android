@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Draft Quebec French text (musicindex ADR 0162 R-LANG-6). A person who reads French must examine it.
+     musicindex/docs/glossary.md owns the words. This file has only the texts that differ from values-fr. Android
+     gets each other text from values-fr. -->
+<resources>
+    <!-- The app gives this language tag to the binding. -->
+    <string name="language_tag">fr-CA</string>
+    <string name="scope_podcasts">Balados</string>
+    <string name="library_playlists">Listes de lecture</string>
+    <string name="new_playlist">Nouvelle liste de lecture</string>
+    <string name="live_podcasts">Balados</string>
+    <string name="playlists_save_error">Impossible d’enregistrer les listes de lecture. Réessayez.</string>
+    <string name="playlists_empty">Créez une liste de lecture avec + Nouvelle.</string>
+    <string name="add_to_playlist">Ajouter à la liste de lecture…</string>
+    <string name="delete_playlist">Supprimer la liste de lecture</string>
+    <string name="remove_from_playlist">Retirer de la liste de lecture</string>
+    <string name="playlist_deleted">Cette liste de lecture a été supprimée.</string>
+    <string name="your_playlist_phone">Votre liste de lecture · sur ce téléphone</string>
+    <string name="wallet_scan">Balayer le code QR</string>
+    <string name="wallet_scan_help">Balayez le code QR de connexion de votre portefeuille.</string>
+    <string name="wallet_camera_access">Autorisez l’accès à l’appareil photo dans les paramètres du téléphone pour balayer un code QR.</string>
+    <string name="wallet_connect_scan_help">Copiez le texte de connexion de votre portefeuille, puis touchez Coller. Vous pouvez aussi balayer son code QR de connexion.</string>
+    <string name="boost_text_notice">Les artistes et les baladodiffuseurs qui reçoivent un boost reçoivent aussi le message du boost et votre nom.</string>
+    <string name="boost_sheet_message_notice">Les artistes et les baladodiffuseurs qui reçoivent ce boost reçoivent aussi le message.</string>
+</resources>

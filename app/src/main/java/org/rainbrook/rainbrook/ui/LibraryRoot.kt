@@ -85,6 +85,7 @@ import uniffi.musicindex_ffi.PodcastView
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.LibrarySection
 import uniffi.musicindex_ffi.LibraryTrack
+import uniffi.musicindex_ffi.CountUnit
 import uniffi.musicindex_ffi.boostCountText
 import uniffi.musicindex_ffi.FeedPageEvent
 import uniffi.musicindex_ffi.FeedPageKind
@@ -504,12 +505,12 @@ private fun LibrarySelectionFooter(segment: LibrarySegment, rows: uniffi.musicin
         LibrarySegment.Releases -> LibrarySelectionItems.Releases(releases.map { it.feedGuid }, releases.map { it.title })
         else -> LibrarySelectionItems.Tracks(trackRows.map { it.trackGuid }, trackRows.map { it.title })
     }
-    val (one, many) = when (segment) {
-        LibrarySegment.Artists -> R.string.unit_artist to R.string.unit_artists
-        LibrarySegment.Releases -> R.string.unit_release to R.string.unit_releases
-        else -> R.string.unit_track to R.string.unit_tracks
+    val unit = when (segment) {
+        LibrarySegment.Artists -> CountUnit.ARTIST
+        LibrarySegment.Releases -> CountUnit.RELEASE
+        else -> CountUnit.TRACK
     }
-    val count = boostCountText(chosen.size.toLong(), stringResource(one), stringResource(many))
+    val count = boostCountText(chosen.size.toLong(), unit, stringResource(R.string.language_tag))
     val downloads = content.downloads
     LibrarySelectionBar(count,
         canDownload = tracks.any { downloads?.canDownload(it.trackGuid) == true },

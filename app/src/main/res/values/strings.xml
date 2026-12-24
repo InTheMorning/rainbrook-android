@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The app gives this language tag to the binding. -->
+    <string name="language_tag">en</string>
     <string name="app_name" translatable="false">Rainbrook</string>
     <string name="action_play">Play</string>
     <string name="action_stop">Stop</string>
@@ -67,12 +69,6 @@
     <string name="select_all">Select all</string>
     <!-- The opposite of Select all. -->
     <string name="clear_selection">Clear</string>
-    <string name="unit_release">release</string>
-    <string name="unit_releases">releases</string>
-    <string name="unit_artist">artist</string>
-    <string name="unit_artists">artists</string>
-    <string name="unit_track">track</string>
-    <string name="unit_tracks">tracks</string>
     <string name="sort_and_view">Sort and View</string>
     <string name="menu_show">Show</string>
     <string name="menu_view">View</string>
@@ -229,7 +225,6 @@
     <string name="connect_a_wallet">Connect a Wallet</string>
     <string name="each_boost">Each boost</string>
     <string name="boost_amount">Boost amount</string>
-    <string name="boost_sat">sat</string>
     <string name="boost_sats">sats</string>
     <string name="boost_message">Boost message</string>
     <string name="boost_your_name">Your name</string>

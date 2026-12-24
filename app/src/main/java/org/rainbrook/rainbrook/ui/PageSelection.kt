@@ -77,7 +77,8 @@ internal fun PageSelectionBar(selection: MutableState<LibrarySelection>, library
         else library.add(targets, source, download)
     }
     fun finish(action: () -> Unit) { action(); selection.value = selection.value.end() }
-    LibrarySelectionBar(boostCountText(selection.value.selected.size.toLong(), stringResource(R.string.unit_track), stringResource(R.string.unit_tracks)),
+    val count = boostCountText(selection.value.selected.size.toLong(), CountUnit.TRACK, stringResource(R.string.language_tag))
+    LibrarySelectionBar(count,
         canDownload = downloadable,
         canRemoveDownload = guids.any { library.downloads?.hasDownload(it) == true },
         canRemove = if (playlistId != null) !playlistEntries.isNullOrEmpty() else removable.isNotEmpty(),

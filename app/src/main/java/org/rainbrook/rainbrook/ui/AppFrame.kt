@@ -316,7 +316,8 @@ fun AppFrame(
                         Page.Diagnostics -> DiagnosticsScreen(onBack) { nav = nav.push(Page.PlaybackLog) }
                         Page.Boosts -> BoostsScreen(boosts, walletState.summary != null, onBack,
                             { nav = nav.push(Page.Wallet) }, { boosts.openAutoBoost(); nav = nav.push(Page.AutoBoost) },
-                            { nav = nav.push(Page.BoostHistory) }, PlaybackCenter.autoBoost.status.collectAsState().value)
+                            { nav = nav.push(Page.BoostHistory) }, PlaybackCenter.autoBoost.status.collectAsState().value
+                                ?.text(stringResource(R.string.language_tag)))
                         Page.BoostHistory -> BoostHistoryScreen(PlaybackCenter.autoBoost, onBack)
                         Page.AutoBoost -> AutoBoostScreen(boosts, walletState.summary != null, onBack)
                         Page.Wallet -> WalletScreen(wallet, onBack)

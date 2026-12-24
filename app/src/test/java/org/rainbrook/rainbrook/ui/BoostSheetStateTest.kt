@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.ui
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
+import org.rainbrook.rainbrook.boost.BoostText
 import org.rainbrook.rainbrook.boost.ManualBoostOutcome
 import uniffi.musicindex_ffi.*
 
@@ -40,10 +41,10 @@ class BoostSheetStateTest {
         state.send { _, _, _ -> error("Send already in progress") }
         assertEquals(1, sends)
         assertEquals(org.rainbrook.rainbrook.R.string.boost_override_cancel, state.closeLabel)
-        answer.complete(ManualBoostOutcome("Paid", "boost-id"))
+        answer.complete(ManualBoostOutcome(BoostText.Line("Paid"), "boost-id"))
         sending.join()
         assertFalse(state.sending)
-        assertEquals("Paid", state.outcome?.text)
+        assertEquals(BoostText.Line("Paid"), state.outcome?.text)
         assertEquals("boost-id", state.entryId)
         assertEquals(org.rainbrook.rainbrook.R.string.close, state.closeLabel)
         state.send { _, _, _ -> error("Send already complete") }

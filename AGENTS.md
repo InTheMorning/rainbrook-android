@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `2034e2d05845453cfaaa64909cf7e6795dfe52b6`.
+  The binding is at musicindex-lib `c2784c9f91fcc4c6ef66f526d2d09c9606c9c624`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -150,11 +150,14 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   item 4). The app gives the crate only the stations with a stream and the live rows with a stream URL. While the app
   waits for the first read of the Live tab, the queue item shows. The orchestrator selected the result for a deleted
   station and for a live item that is not live now on 2026-12-12. That selection is open for the operator.
-- `res/xml/locales_config.xml` declares the languages `en` and `fr` for the language setting of Android. The app has no
-  language picker (musicindex ADR 0162 R-LANG-3 item 3). The French text is a draft
-  (`docs/tasks/language-task-002.md`). The texts of the binding stay in English.
-  `LanguageTest` finds a name with no text in a language folder, and a language folder that is not in the declaration
-  (R-LANG-8).
+- `res/xml/locales_config.xml` declares the languages `en`, `fr` and `fr-CA` for the language setting of Android. The
+  app has no language picker (musicindex ADR 0162 R-LANG-3 item 3). The French texts are drafts
+  (`docs/tasks/language-task-002.md`). `values-fr-rCA` has only the texts that differ from `values-fr`.
+  `LanguageTest` finds a name with no text in a language folder, a `fr-CA` name with no `fr` text, and a language folder
+  that is not in the declaration (R-LANG-8).
+- The string `language_tag` gives the language of the shown labels to the binding (R-LANG-5 item 5). `AutoBoostModel`
+  keeps `BoostText`, not a finished sentence, and the screen gets the text in its language. The texts of the binding
+  stay in English until the lib has French texts.
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
   Firebase (ADR 0002 R-FDROID-2). The release APK has no dependency metadata block. The draft F-Droid recipe is in
   `scripts/fdroid/`, and `scripts/fdroid-test-build.sh` runs it on the host with fdroidserver (task fdroid-001).

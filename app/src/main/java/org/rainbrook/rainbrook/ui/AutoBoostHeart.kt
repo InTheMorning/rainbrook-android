@@ -52,13 +52,14 @@ fun AutoBoostHeart(onBoost: () -> Unit = {}) {
     val pulseCount by model.pulseCount.collectAsState()
     val mark by model.mark.collectAsState()
     val status by model.status.collectAsState()
+    val statusText = status?.text(stringResource(R.string.language_tag))
     val reduceMotion = rememberReduceMotion()
     val wallet = walletModel { WalletModel.create(context) }
     val walletState by wallet.state.collectAsState()
     LaunchedEffect(model, reduceMotion) {
         model.setReduceMotion(reduceMotion)
     }
-    AutoBoostHeartView(heart, walletState.summary != null, pulseCount, mark, status, reduceMotion, manualTarget != null, onBoost)
+    AutoBoostHeartView(heart, walletState.summary != null, pulseCount, mark, statusText, reduceMotion, manualTarget != null, onBoost)
 }
 
 @Composable

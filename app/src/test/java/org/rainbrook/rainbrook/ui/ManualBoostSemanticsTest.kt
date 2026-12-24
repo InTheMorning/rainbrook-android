@@ -21,6 +21,7 @@ import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.boost.FakeLimit
 import org.rainbrook.rainbrook.boost.FakeOverrides
 import org.rainbrook.rainbrook.boost.FakeSettings
+import org.rainbrook.rainbrook.boost.BoostText
 import org.rainbrook.rainbrook.boost.ManualBoostOutcome
 import org.rainbrook.rainbrook.boost.retryableHistoryEntry
 import org.rainbrook.rainbrook.wallet.QrScannerContent
@@ -126,7 +127,7 @@ class ManualBoostSemanticsTest {
                 it.config.contains(SemanticsProperties.ProgressBarRangeInfo) &&
                     it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Loading")
             })
-            result.complete(ManualBoostOutcome("Paid", null))
+            result.complete(ManualBoostOutcome(BoostText.Line("Paid"), null))
             runBlocking { sending.join() }
             assertEquals(LiveRegionMode.Polite,
                 nodes().withText("Paid")?.config?.getOrNull(SemanticsProperties.LiveRegion))

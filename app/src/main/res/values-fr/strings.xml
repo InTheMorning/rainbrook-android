@@ -2,6 +2,8 @@
 <!-- Draft French text (musicindex ADR 0162 R-LANG-6). A person who reads French must examine it.
      musicindex/docs/glossary.md owns the words. -->
 <resources>
+    <!-- The app gives this language tag to the binding. -->
+    <string name="language_tag">fr</string>
     <string name="action_play">Lire</string>
     <string name="action_stop">Arrêter</string>
     <string name="destination_live">Direct</string>
@@ -62,16 +64,10 @@
     <string name="library_new_count">Nouveautés %1$d</string>
     <string name="library_new_empty_title">Aucune nouveauté</string>
     <string name="library_new_empty_text">Les nouvelles sorties et les nouvelles pistes de ce que vous suivez s’affichent ici.</string>
-    <string name="library_playlists">Listes de lecture</string>
+    <string name="library_playlists">Playlists</string>
     <string name="select">Sélectionner</string>
     <string name="select_all">Tout sélectionner</string>
     <string name="clear_selection">Tout désélectionner</string>
-    <string name="unit_release">sortie</string>
-    <string name="unit_releases">sorties</string>
-    <string name="unit_artist">artiste</string>
-    <string name="unit_artists">artistes</string>
-    <string name="unit_track">piste</string>
-    <string name="unit_tracks">pistes</string>
     <string name="sort_and_view">Tri et affichage</string>
     <string name="menu_show">Afficher</string>
     <string name="menu_view">Affichage</string>
@@ -83,7 +79,7 @@
     <string name="add_private_feed_row">Ajouter un flux privé…</string>
     <string name="add_private_feed">Ajouter un flux privé</string>
     <string name="new_action">Nouvelle</string>
-    <string name="new_playlist">Nouvelle liste de lecture</string>
+    <string name="new_playlist">Nouvelle playlist</string>
     <string name="library_shows">Émissions</string>
     <string name="library_episodes">Épisodes</string>
     <string name="library_shows_empty">Aucune émission pour le moment. Ajoutez une émission ou un épisode depuis Rechercher.</string>
@@ -170,15 +166,15 @@
     <string name="live_add">Ajouter</string>
     <string name="live_added">Ajoutée</string>
     <string name="live_empty">Rien n’est en direct ou sur le point de commencer.</string>
-    <string name="playlists_save_error">Impossible d’enregistrer les listes de lecture. Réessayez.</string>
-    <string name="playlists_empty">Créez une liste de lecture avec + Nouvelle.</string>
+    <string name="playlists_save_error">Impossible d’enregistrer les playlists. Réessayez.</string>
+    <string name="playlists_empty">Créez une playlist avec + Nouvelle.</string>
     <string name="playlist_name">Nom</string>
     <string name="playlist_create">Créer</string>
-    <string name="add_to_playlist">Ajouter à la liste de lecture…</string>
-    <string name="delete_playlist">Supprimer la liste de lecture</string>
-    <string name="remove_from_playlist">Retirer de la liste de lecture</string>
-    <string name="playlist_deleted">Cette liste de lecture a été supprimée.</string>
-    <string name="your_playlist_phone">Votre liste de lecture · sur ce téléphone</string>
+    <string name="add_to_playlist">Ajouter à la playlist…</string>
+    <string name="delete_playlist">Supprimer la playlist</string>
+    <string name="remove_from_playlist">Retirer de la playlist</string>
+    <string name="playlist_deleted">Cette playlist a été supprimée.</string>
+    <string name="your_playlist_phone">Votre playlist · sur ce téléphone</string>
     <plurals name="playlist_count">
         <item quantity="one">%1$d piste</item>
         <item quantity="many">%1$d pistes</item>
@@ -218,7 +214,6 @@
     <string name="connect_a_wallet">Connecter un portefeuille</string>
     <string name="each_boost">Chaque boost</string>
     <string name="boost_amount">Montant du boost</string>
-    <string name="boost_sat">sat</string>
     <string name="boost_sats">sats</string>
     <string name="boost_message">Message du boost</string>
     <string name="boost_your_name">Votre nom</string>
