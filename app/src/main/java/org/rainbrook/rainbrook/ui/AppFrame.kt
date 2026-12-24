@@ -30,7 +30,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -105,7 +107,7 @@ private val librarySaver = Saver<LibraryState, List<String>>(save = { it.encode(
 
 private val navSaver = Saver<NavState, List<String>>(save = { it.encode() }, restore = { NavState.decode(it) })
 
-private val Destination.title: Int get() = when (this) {
+internal val Destination.title: Int get() = when (this) {
     Destination.Live -> R.string.destination_live
     Destination.Library -> R.string.destination_library
     Destination.Settings -> R.string.settings
@@ -379,7 +381,7 @@ fun AppFrame(
                                 },
                                 icon = { Icon(painterResource(destination.icon(nav.selected == destination)), null) },
                                 badge = newItems?.takeIf { it.count > 0u }?.let { { LibraryTabBadge(it) } },
-                                label = { Text(stringResource(destination.title)) },
+                                label = { TabLabel(stringResource(destination.title)) },
                                 alwaysShowLabel = true,
                             )
                         }
@@ -461,4 +463,15 @@ internal fun LibraryTabBadge(view: NewView) {
     Badge(Modifier.clearAndSetSemantics { view.badgeLabel?.let { contentDescription = it } }) {
         Text(view.count.toString())
     }
+}
+
+/** The largest measured font scale at which "Bibliothèque" fits on one line at a width of 360 dp. */
+internal const val TAB_LABEL_MAX_FONT_SCALE = 1.15f
+
+/** A tab label on one line. Only this text has a limit on its size (docs/tasks/tab-label-task-001.md). */
+@Composable
+internal fun TabLabel(text: String) {
+    val density = LocalDensity.current
+    val limited = Density(density.density, density.fontScale.coerceAtMost(TAB_LABEL_MAX_FONT_SCALE))
+    CompositionLocalProvider(LocalDensity provides limited) { Text(text, maxLines = 1) }
 }

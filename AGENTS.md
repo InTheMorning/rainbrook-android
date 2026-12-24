@@ -192,6 +192,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - ADR 0013 gives the navigation of design B: the destinations **Live**, **Library**, **Settings** and **Search**,
   the mini player, the player screen and the back behavior. Each destination has its own saved stack. Diagnostics
   shows the binding probe.
+  Each tab label is on one line. `TabLabel` limits the font scale of the tab labels to 1.15, and `TabLabelTest` checks
+  the labels of `en`, `fr` and `fr-CA` at 360 dp (`docs/tasks/tab-label-task-001.md`).
 - ADR 0012 gives the iPhone look to the pages, the tray, the search field, the player and the mini player. The
   tasks `look-task-001` and subsequent tasks change the screens from the Material 3 look. A new screen uses the look
   of ADR 0012.
