@@ -200,7 +200,7 @@ fun LibraryRoot(
                 LibrarySegment.New, LibrarySegment.Playlists, LibrarySegment.Podcasts -> false
             }
             if (selection.isActive) TextButton(onClick = { selection = selection.toggleAll(selectable) }) {
-                Text(stringResource(if (selection.allSelected(selectable)) R.string.clear else R.string.select_all))
+                Text(stringResource(if (selection.allSelected(selectable)) R.string.clear_selection else R.string.select_all))
             } else if (hasRows) TextButton(onClick = { selection = selection.start() }) { Text(stringResource(R.string.select)) }
             val list = state.segment.list
             if (list != null) Box {

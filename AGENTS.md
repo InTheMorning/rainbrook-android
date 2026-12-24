@@ -151,7 +151,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   waits for the first read of the Live tab, the queue item shows. The orchestrator selected the result for a deleted
   station and for a live item that is not live now on 2026-12-12. That selection is open for the operator.
 - `res/xml/locales_config.xml` declares the languages `en` and `fr` for the language setting of Android. The app has no
-  language picker (musicindex ADR 0162 R-LANG-3 item 3). The app has no French text now, so French shows English.
+  language picker (musicindex ADR 0162 R-LANG-3 item 3). The French text is a draft
+  (`docs/tasks/language-task-002.md`). The texts of the binding stay in English.
   `LanguageTest` finds a name with no text in a language folder, and a language folder that is not in the declaration
   (R-LANG-8).
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or

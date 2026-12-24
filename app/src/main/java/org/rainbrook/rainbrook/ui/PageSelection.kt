@@ -27,7 +27,7 @@ internal fun rememberPageSelection(vararg keys: Any?): MutableState<LibrarySelec
 @Composable
 internal fun PageSelectAll(selection: MutableState<LibrarySelection>, selectable: Set<String>) {
     TextButton(onClick = { selection.value = selection.value.toggleAll(selectable) }) {
-        Text(stringResource(if (selection.value.allSelected(selectable)) R.string.clear else R.string.select_all))
+        Text(stringResource(if (selection.value.allSelected(selectable)) R.string.clear_selection else R.string.select_all))
     }
 }
 
