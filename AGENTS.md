@@ -44,6 +44,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   title. Library release, artist and track tiles have no mark. A withheld page uses the binding header and actions.
   It shows the title, the mark and the binding note. The page has no artwork area.
 - **Report This Content** is the last item of the applicable page and row menus (musicindex ADR 0164).
+  The menu of a station from a feed also has it. The menu of a typed station does not.
   `ReportContent` opens an email draft with the text from the binding. If the phone has no email app, a dialog
   shows the address and the message with **Copy** and **Close**.
 - The Settings root ends with the footer and the version line of musicindex ADR 0083 R-VERSION-4, with **Copy**

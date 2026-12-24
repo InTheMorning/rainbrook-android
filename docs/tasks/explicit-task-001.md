@@ -136,3 +136,4 @@ Operator decision for musicindex ADR 0164 R-EXPLICIT-6, relayed by the orchestra
 - The menu of a curator row of **New** has no report. The binding gives the entry, but `ReportKind` has no curator.
 - **Add** and **Download** on a page with hidden tracks save only the tracks that show.
 - With no email app, a tap on **Report a Content Concern** opens the dialog with the address, **Copy** and **Close**.
+- The menu of a station from a feed has the report of its live item (ADR 0164 R-EXPLICIT-6 item 1).

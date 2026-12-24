@@ -112,17 +112,12 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                                     IconButton(onClick = { menu = true }) {
                                         Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, item.name))
                                     }
-                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                        if (item.kind == StationKind.Typed) DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.edit_station_action)) },
-                                            onClick = { menu = false; onEditor(item.id) })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.delete_station)) }, onClick = {
-                                            menu = false
+                                    StationMenu(item, menu, onDismiss = { menu = false }, onEdit = { onEditor(item.id) },
+                                        onDelete = {
                                             model.send(StationEvent.Delete(item.id), onError = { error = it }) { result ->
                                                 result.deletion?.let(onDeleted)
                                             }
                                         })
-                                    }
                                 }
                             }
                         },
@@ -281,5 +276,22 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
             error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)), Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.error) }
         }
+    }
+}
+
+/** The menu of a station. A station of a feed has the report as its last item (musicindex ADR 0164 R-EXPLICIT-6). */
+@Composable
+internal fun StationMenu(item: StationRow, expanded: Boolean, onDismiss: () -> Unit, onEdit: () -> Unit,
+    onDelete: () -> Unit) {
+    val report = LocalReportContent.current
+    val subject = item.reportSubject()
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (item.kind == StationKind.Typed) DropdownMenuItem(
+            text = { Text(stringResource(R.string.edit_station_action)) }, onClick = { onDismiss(); onEdit() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.delete_station)) },
+            onClick = { onDismiss(); onDelete() })
+        if (subject != null) DropdownMenuItem(
+            text = { Text(reportLabel(stringResource(R.string.language_tag))) },
+            onClick = { onDismiss(); report(subject) })
     }
 }

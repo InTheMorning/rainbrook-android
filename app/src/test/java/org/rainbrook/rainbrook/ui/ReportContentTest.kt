@@ -8,6 +8,9 @@ import android.net.Uri
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -21,9 +24,13 @@ import org.rainbrook.rainbrook.about.AboutLinks
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.ReportKind
 import uniffi.musicindex_ffi.ReportMessage
 import uniffi.musicindex_ffi.ReportSubject
+import uniffi.musicindex_ffi.StationKind
+import uniffi.musicindex_ffi.StationRow
+import uniffi.musicindex_ffi.StationState
 import uniffi.musicindex_ffi.reportMessage
 
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +84,32 @@ class ReportContentTest {
         }
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Copy").assertDoesNotExist()
+    }
+
+    private fun station(kind: StationKind, state: StationState) = StationRow(id = "id", kind = kind, name = "Show",
+        imageUrl = null, state = state, candidates = emptyList(), versions = emptyList(), liveValues = emptyList(),
+        trackInfo = null, canPlay = true, showsLiveDot = false)
+
+    @Test fun onlyAStationOfAFeedHasTheReport() {
+        val feed = station(StationKind.Feed(MediumGroup.PODCAST, "feed"), StationState.Ready("live", "live"))
+        val offAir = feed.copy(state = StationState.OffAir)
+        var shown by mutableStateOf(feed)
+        val reports = mutableListOf<ReportSubject>()
+        compose.setContent {
+            CompositionLocalProvider(LocalReportContent provides { reports += it }) {
+                StationMenu(shown, expanded = true, onDismiss = {}, onEdit = {}, onDelete = {})
+            }
+        }
+        compose.onNodeWithText("Report This Content").performClick()
+        compose.runOnIdle { shown = offAir }
+        compose.onNodeWithText("Report This Content").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ReportSubject(ReportKind.LIVE_ITEM, "Show", "feed", "live"),
+                ReportSubject(ReportKind.LIVE_ITEM, "Show", "feed", null)), reports)
+            shown = station(StationKind.Typed, StationState.Ready(null, ""))
+        }
+        compose.onNodeWithText("Report This Content").assertDoesNotExist()
+        compose.onNodeWithText("Delete Station", substring = true).assertExists()
     }
 
     @Test fun theDialogCopiesTheAddressAndMessageWhenEmailIsUnavailable() {
