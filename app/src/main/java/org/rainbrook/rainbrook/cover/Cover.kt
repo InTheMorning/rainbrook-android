@@ -50,6 +50,7 @@ internal val cacheOnlyKey = Extras.Key(false)
 internal val useKey = Extras.Key(CoverUse.Page)
 internal class EarlyLoad {
     @Volatile var started = false
+    @Volatile var rowVisible = false
 }
 
 internal val earlyLoadKey = Extras.Key<EarlyLoad?>(null)

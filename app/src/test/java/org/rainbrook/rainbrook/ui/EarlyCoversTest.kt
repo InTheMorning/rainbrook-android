@@ -108,6 +108,47 @@ class EarlyCoversTest {
         assertEquals(emptyList<Int>(), earlyRows(0..4, 5, false, true))
     }
 
+    @Test fun theDirectionComesFromTheVisibleRows() {
+        val direction = EarlyDirection()
+        fun backward(visible: IntRange?) = direction.apply { update(visible) }.backward
+        assertFalse(backward(20..24))
+        assertTrue(backward(5..9))
+        assertTrue(backward(5..9))
+        assertFalse(backward(40..44))
+        assertTrue(backward(39..43))
+        direction.rowsChanged()
+        assertTrue(backward(60..64))
+        assertFalse(backward(61..65))
+    }
+
+    @Test fun theSameKeyTwoTimesKeepsTheFirstRow() {
+        val rows = listOf("a", "b", "a", "c").map { earlyCoverRow(it) { null } }
+        assertEquals(mapOf<Any, Int>("a" to 0, "b" to 1, "c" to 3), earlyRowIndexes(rows))
+    }
+
+    @Test fun onlyAConnectionErrorOfAVisibleRowCountsForThePause() = runBlocking {
+        cache.respond = { release.await(10, TimeUnit.SECONDS) }
+        repeat(3) { loader.execute(earlyRequest(original.cover("/early-$it"))) }
+        assertEquals(3, cache.requests.get())
+        repeat(3) { index ->
+            loader.execute(earlyRequest(original.cover("/shown-$index")).also { it.extras[earlyLoadKey]!!.rowVisible = true })
+        }
+        assertEquals(6, cache.requests.get())
+        assertTrue(loader.execute(earlyRequest(original.cover("/paused"))) is ErrorResult)
+        assertEquals(6, cache.requests.get())
+    }
+
+    @Test fun aRowOfTilesLoadsTheTwoCopiesOfTheTileSide() {
+        val recording = RecordingLoader(loader)
+        val covers = List(2) { original.cover("/tile-$it") }
+        val row = EarlyRow("tiles") { covers.map { SizedCover(it, 156.dp) } }
+        // A phone of 360 dp has tiles of 156 dp, and 3 pixels for each dp.
+        val keys = row.covers.map { EarlyCoverLoads.Key(it.cover!!, coverSide((it.size.value * 3).toInt())) }
+        EarlyCoverLoads(context, recording).update(emptySet(), keys.toSet(), animate = false)
+        assertEquals(covers, recording.requests.map { it.cover })
+        assertEquals(listOf(512, 512), recording.sides)
+    }
+
     @Test fun aRowUsesTheEarlyCopyInItsFirstComposition() {
         val cover = original.cover()
         val loaded = runBlocking { loader.execute(earlyRequest(cover, side = 512)) } as SuccessResult
@@ -311,6 +352,7 @@ class EarlyCoversTest {
         val request = recording.requests.single()
         request.load.started = true
         loads.update(setOf(cover), emptySet(), animate = false)
+        assertTrue(request.load.rowVisible)
         loads.clear()
         assertFalse(request.disposable.isDisposed)
     }
@@ -400,6 +442,7 @@ class EarlyCoversTest {
         data class Request(val cover: Cover, val load: EarlyLoad, val disposable: Disposable)
 
         val requests = CopyOnWriteArrayList<Request>()
+        val sides = CopyOnWriteArrayList<Int>()
 
         override fun enqueue(request: ImageRequest): Disposable {
             val scheduled = if (immediateFetch) request.newBuilder()
@@ -410,6 +453,7 @@ class EarlyCoversTest {
                 override val isDisposed get() = job.isCancelled
                 override fun dispose() { job.cancel() }
             }
+            sides += request.extras[coverInputKey]!!.side
             requests += Request(request.extras[coverInputKey]!!.cover, request.extras[earlyLoadKey]!!, disposable)
             return disposable
         }

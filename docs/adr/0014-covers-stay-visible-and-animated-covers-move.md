@@ -81,11 +81,15 @@ visible. These items tell how this app applies the rule.
 6. When Data Saver is on, there is no early load. This is also the rule when the user permits unrestricted data for
    the app.
 
+7. The direction comes from the range of visible rows. It is down until the range moves up. Thus a jump of the
+   letter rail also changes the direction.
+8. A 404 of an early load starts the wait of one hour for that copy. A connection error of an early load counts for
+   the pause of five minutes only when its row is visible at the time of the error.
+
 ## Alternatives Considered
 
 - **Let Compose make the next 10 rows before they are visible.** Those rows use the usual request, which loads an
   original after a failed copy. The limit of the source and the sequence of the downloads also do not apply.
-
 - **Read the memory cache with a key of the app.** The memory key of Coil includes the size. A key of the app is a
   second rule for the same entry, and it can go out of step with Coil.
 - **Continue the full request after the view goes away.** The decode then uses time and memory for an image that no

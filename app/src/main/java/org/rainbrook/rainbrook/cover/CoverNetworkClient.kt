@@ -73,7 +73,11 @@ internal class CoverNetworkClient(
                     if (copy) copies.httpAnswer(request.url, response.code)
                 }
             } catch (e: IOException) {
-                if (copy && view.isActive) copies.connectionError(request.url)
+                if (copy && view.isActive) {
+                    // musicindex ADR 0161 R-COVER-11 item 11: only a cover of a visible row counts for the pause.
+                    if (request.extras[earlyLoadKey]?.rowVisible == false) copies.downloadFailed(request.url)
+                    else copies.connectionError(request.url)
+                }
                 throw e
             }
             try {
