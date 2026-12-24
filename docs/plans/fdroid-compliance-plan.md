@@ -7,6 +7,8 @@
   the public GitLab API), and the GitHub API for `InTheMorning/rainbrook-android`.
 - Sources: ADR 0002, `docs/tasks/fdroid-task-001.md`, Rainbrook `docs/plans/app-store-submission-plan.md`, and
   musicindex-research `research_notes/client-apps/store-compliance-operator-actions.md`.
+- Operator choice: on 2026-12-24 the operator selected a developer key for a tester APK (ADR 0002 R-FDROID-4). This
+  choice gives the key of D1 alternative B. The key of the F-Droid release and D2 stay open.
 - Request: the operator asked on 2026-12-16 that both phone apps work toward store compliance.
 
 ## Terms

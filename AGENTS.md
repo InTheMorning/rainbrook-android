@@ -180,6 +180,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   Firebase (ADR 0002 R-FDROID-2). The release APK has no dependency metadata block. The draft F-Droid recipe is in
   `scripts/fdroid/`, and `scripts/fdroid-test-build.sh` runs it on the host with fdroidserver (task fdroid-001).
   F-Droid signs the release with its own key (ADR 0002 R-FDROID-4).
+- Before that release, testers get an APK with the developer key of the operator. The operator runs
+  `scripts/build-tester-apk.sh` on the host, and `apksigner` asks for the password. Gradle has no signing
+  configuration, and an agent does not read the key (ADR 0002 R-FDROID-4). `docs/runbooks/tester-apk.md` has the steps.
 - The package `cover` has the one cover loader, `CoverLoader`, made with Coil. Each screen and the system controls load
   covers through it. It has a memory cache and a disk cache in `cacheDir/covers`.
   `TrackArtwork` shows a cover in the memory cache in the first frame, and a download continues into the disk cache
