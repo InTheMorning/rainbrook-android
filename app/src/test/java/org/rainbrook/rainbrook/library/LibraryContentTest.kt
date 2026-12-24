@@ -53,19 +53,15 @@ class LibraryContentTest {
             model.sort(LibraryList.RELEASES, ListSort.Z_TO_A)
             runCurrent()
             assertEquals(ListSort.Z_TO_A, model.views.value.lists.sorts[1])
+            val releasesBefore = model.views.value.lists.releases
+            val searchBefore = model.views.value.lists.search
+            val namesBefore = names.last()
             options.value = nodeOptions(200u, "{}".toByteArray())
             filter.value = "-artist:\"${release.artist}\""
             runCurrent()
-            assertTrue(names.last().isEmpty())
-            LibraryModel.withBaseUrl(defaultNode()).use { expected ->
-                expected.update(LibraryEvent.Load(files.readLibrary(), files.readFollows()))
-                expected.update(LibraryEvent.SavedFilter(filter.value))
-                expected.update(LibraryEvent.Sort(LibraryList.RELEASES, ListSort.Z_TO_A))
-                assertEquals(expected.view().lists.releases, model.views.value.lists.releases)
-            }
-            filter.value = ""
-            runCurrent()
-            assertEquals(release.title, names.last().single().name)
+            assertEquals(releasesBefore, model.views.value.lists.releases)
+            assertEquals(searchBefore, model.views.value.lists.search)
+            assertEquals(namesBefore, names.last())
             model.removeRelease(release.feedGuid)
             runCurrent()
             assertEquals(false, memberships.last())

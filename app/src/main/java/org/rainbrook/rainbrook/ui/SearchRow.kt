@@ -357,25 +357,15 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ((
 
 @Composable
 fun LibrarySearchRow(row: uniffi.musicindex_ffi.LibrarySearchRow, onPage: (org.rainbrook.rainbrook.navigation.Page) -> Unit) {
-    val view = LocalPlaylistContent.current?.views?.collectAsState()?.value
-    if (view != null && view.lists.search.firstOrNull() == row) LibraryFilterNote(view.lists.searchMissing)
     when (row) {
         is uniffi.musicindex_ffi.LibrarySearchRow.Release -> LibraryReleaseRow(row.release, row.matchedTrack) {
             onPage(libraryReleasePage(row.release.feedGuid, row.release.title, row.release.group))
         }
         is uniffi.musicindex_ffi.LibrarySearchRow.Track -> {
+            val view = LocalPlaylistContent.current?.views?.collectAsState()?.value
             val page = libraryTrackPage(row.track, view)
             LibraryTrackRow(row.track, page?.let { { onPage(it) } })
         }
-    }
-}
-
-@Composable
-internal fun LibraryFilterNote(missing: List<String>) {
-    if (missing.isNotEmpty()) {
-        Text(stringResource(R.string.library_filter_missing, missing.joinToString(", ")),
-            Modifier.padding(16.dp).politeLiveRegion(), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -5,7 +5,7 @@
 - Owning decision: musicindex ADR 0162 R-LANG-6 and R-LANG-8
 
 `app/src/main/res/values-fr/strings.xml` has a French text for each name, because `LanguageTest` needs it.
-220 texts use the words of `~/build/musicindex/docs/glossary.md` at `6289a45`. The table gives the other 45 texts.
+220 texts use the words of `~/build/musicindex/docs/glossary.md` at `6289a45`. The table gives the other 44 texts.
 The glossary has no row for the complete text, so the French is a proposal of this session.
 
 Operator choice, 2026-12-24: "Track" is "Piste". "Titre" is only a title. "Song" stays "Morceau".
@@ -42,14 +42,13 @@ phone.
 | `node_invalid_list` | The node gave a list that is not valid. | Le nœud a donné une liste qui n’est pas valide. |
 | `node_connection` | Rainbrook cannot connect to the node. | Rainbrook ne peut pas se connecter au nœud. |
 | `node_index_status` | The index answered with status %1$d. | L’index a répondu avec l’état %1$d. |
-| `saved_filter_help` | Search and Library hide each result that this filter removes. Use a minus sign before each term. Example: -host:wavlake.com hides the releases from wavlake.com. Clear the field to show all results. | Rechercher et Bibliothèque masquent chaque résultat que ce filtre retire. Mettez un signe moins devant chaque terme. Exemple : -host:wavlake.com masque les sorties de wavlake.com. Effacez le champ pour afficher tous les résultats. |
+| `saved_filter_help` | Search and Live hide each result that this filter removes. Library shows each saved item. Use a minus sign before each term. Example: -host:wavlake.com hides the releases from wavlake.com. Clear the field to show all results. | Rechercher et Direct masquent chaque résultat que ce filtre retire. Bibliothèque affiche chaque élément enregistré. Mettez un signe moins devant chaque terme. Exemple : -host:wavlake.com masque les sorties de wavlake.com. Effacez le champ pour afficher tous les résultats. |
 | `scope_count_more` | %1$s, %2$d or more results | %1$s, %2$d résultats ou plus |
 | `scope_count` | %1$s, %2$d results | %1$s, %2$d résultats |
 | `library_new_empty_text` | New releases and tracks from what you follow show here. | Les nouvelles sorties et les nouvelles pistes de ce que vous suivez s’affichent ici. |
 | `library_shows_empty` | No shows yet. Add a show or an episode from Search. | Aucune émission pour le moment. Ajoutez une émission ou un épisode depuis Rechercher. |
 | `library_episodes_empty` | No episodes yet. Add an episode from a show page. | Aucun épisode pour le moment. Ajoutez un épisode depuis la page d’une émission. |
 | `more_named` | More, %1$s | Plus, %1$s |
-| `library_filter_missing` | This list does not apply %1$s of the saved filter | Cette liste n’applique pas %1$s du filtre enregistré |
 | `library_matched_track` | track "%1$s" | piste « %1$s » |
 | `names_failed` | Names from Music Index did not load. The next change of the text tries again. | Les noms de Music Index n’ont pas pu être chargés. La prochaine modification du texte relancera la demande. |
 | `unplayable_queue_item` | Rainbrook has no audio that it can play for this item. | Rainbrook n’a pas d’audio qu’il peut lire pour cet élément. |

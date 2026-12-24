@@ -121,7 +121,7 @@ class LibraryContent(
     private var removalNumber = 0uL
     private var pillTimer: Job? = null
     val views = runner.views
-    // A filter change or a model replacement can give the same view.
+    // A node change or a model replacement can give the same view.
     private val fieldNamesRevision = MutableStateFlow(0L)
     val saved: StateFlow<SavedItems> = views.map { view ->
         SavedItems(view.releases.map { it.feedGuid }.toSet(), view.allTracks.map { it.trackGuid }.toSet())
@@ -174,7 +174,6 @@ class LibraryContent(
                                 add(LibraryEvent.Sort(list, sort))
                             }
                             add(LibraryEvent.PodcastView(previous.lists.podcasts.view))
-                            add(LibraryEvent.SavedFilter(text))
                             add(LibraryEvent.Search(searchText))
                         }
                     }
@@ -183,9 +182,9 @@ class LibraryContent(
                 }
                 runner.dispatch {
                     buildList {
-                        add(LibraryEvent.SavedFilter(text))
                         if (node != null) {
                             add(LibraryEvent.NodeOptions(node))
+                            // The followed feeds supply rows to the Live tab.
                             add(LibraryEvent.Filter(catalogFilter(text, node)))
                         }
                     }

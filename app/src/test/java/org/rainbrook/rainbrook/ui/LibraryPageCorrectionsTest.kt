@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
@@ -77,7 +78,7 @@ class LibraryPageCorrectionsTest {
         }
     }
 
-    @Test fun libraryAndSearchShowTheFilterNoteAndTheMatchedTrack() {
+    @Test fun libraryAndSearchShowTheMatchedTrackWithoutAFilterNote() {
         val files = LibraryFiles(temporary.root)
         LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
@@ -101,11 +102,7 @@ class LibraryPageCorrectionsTest {
                 }
             }
         }
-        val view = library.views.value
-        val missing = "This list does not apply ${view.lists.missing.joinToString(", ")} of the saved filter"
-        assertTrue(view.lists.missing.isNotEmpty())
-        assertEquals(view.lists.missing, view.lists.searchMissing)
-        assertEquals(2, compose.onAllNodesWithText(missing).fetchSemanticsNodes().size)
+        compose.onAllNodesWithText("of the saved filter", substring = true).assertCountEquals(0)
         compose.onNodeWithText("track \"Matching song\"", substring = true).assertExists()
     }
 

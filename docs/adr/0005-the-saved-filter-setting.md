@@ -5,6 +5,8 @@
 - Date: 2026-12-09
 - Revised: 2026-12-11. Mechanical criterion 1 tests the sequence of the two rows, because ADR 0004 R-NAV-7 item 3
   adds the row **Playback** before them.
+- Revised: 2026-12-24. R-FILTER-2 item 2 has the new help text, because the saved filter does not apply to the Library
+  (musicindex ADR 0128 R-QUERY-25 item 7, an operator choice).
 - Owner: operator
 - Bar: crosses repositories. musicindex ADR 0128 "What This Record Leaves Open" item 2 gives the place, the label and
   the help text of the field to an app ADR.
@@ -43,8 +45,9 @@ text. The row opens a page with the field and its help text.
 
 1. The page has the title **Saved filter** and a back button. It has one text field on one line, with no automatic
    correction and no automatic capital letter. The empty field shows the example `-host:wavlake.com`.
-2. The help text below the field is: "Search and Library hide each result that this filter removes. Use a minus
-   sign before each term. Example: -host:wavlake.com hides the releases from wavlake.com. Clear the field to show all results."
+2. The help text below the field is: "Search and Live hide each result that this filter removes. Library
+   shows each saved item. Use a minus sign before each term. Example: -host:wavlake.com hides the releases from
+   wavlake.com. Clear the field to show all results."
 3. The page has no **Save** button. The app saves the text when the person presses the keyboard key **Done**, and
    when the person leaves the page. The app removes the spaces at the start and the end before the check. After a
    save with **Done**, the field loses the focus and the keyboard closes. When the check gives an error, the field

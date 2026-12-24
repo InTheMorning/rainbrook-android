@@ -196,8 +196,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `LibraryBinding` uses `ListRunner` for requests and timers. `LibraryFiles` writes `library.json` and `follows.json`
   atomically in `filesDir` (musicindex ADR 0121 R-IO-1).
 - The Library root shows the release, artist, track and public follow lists of `LibraryView` in model sequence.
-  The model owns sorting and the saved filter (musicindex ADR 0128 R-QUERY-27). The Show and View selections stay
-  in `LibraryState` (ADR 0013 R-NAV-13).
+  The model owns sorting. The Library shows each saved item. The saved filter applies only to Search, Browse, the
+  Live tab and the public playlists (musicindex ADR 0128 R-QUERY-25 items 7 and 8). The Show and
+  View selections stay in `LibraryState` (ADR 0013 R-NAV-13).
   **Select** starts the selection of **Releases**, **Artists** or **Tracks** in **Rows** and in **Tiles** (Rainbrook
   ADR 0044 items 17 to 24). `LibrarySelection` keeps the selected ids, and the selection bar has **Download**,
   **Remove Download** and **Remove from Library**. A selection removal gives one undo pill with the count.

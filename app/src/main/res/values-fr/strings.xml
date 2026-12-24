@@ -32,7 +32,7 @@
     <string name="node_index_status">L’index a répondu avec l’état %1$d.</string>
     <string name="saved_filter_off">Désactivé</string>
     <string name="warning">Avertissement</string>
-    <string name="saved_filter_help">Rechercher et Bibliothèque masquent chaque résultat que ce filtre retire. Mettez un signe moins devant chaque terme. Exemple\u00A0: -host:wavlake.com masque les sorties de wavlake.com. Effacez le champ pour afficher tous les résultats.</string>
+    <string name="saved_filter_help">Rechercher et Direct masquent chaque résultat que ce filtre retire. Bibliothèque affiche chaque élément enregistré. Mettez un signe moins devant chaque terme. Exemple\u00A0: -host:wavlake.com masque les sorties de wavlake.com. Effacez le champ pour afficher tous les résultats.</string>
     <string name="diagnostics">Diagnostic</string>
     <string name="open_player">Ouvrir le lecteur</string>
     <string name="close_player">Fermer le lecteur</string>
@@ -105,7 +105,6 @@
     <string name="route_hide_address">Masquer l’adresse</string>
     <string name="route_custom_key">Clé personnalisée</string>
     <string name="route_custom_value">Valeur personnalisée</string>
-    <string name="library_filter_missing">Cette liste n’applique pas %1$s du filtre enregistré</string>
     <string name="library_matched_track">piste «\u00A0%1$s\u00A0»</string>
     <string name="state_open">Ouvert</string>
     <string name="state_closed">Fermé</string>

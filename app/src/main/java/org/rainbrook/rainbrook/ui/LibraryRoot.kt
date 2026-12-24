@@ -317,7 +317,6 @@ fun LibraryRoot(
                     }
                 }
                 LibrarySegment.Releases -> {
-                    if (rows.missing.isNotEmpty()) item(key = "filter") { LibraryFilterNote(rows.missing) }
                     entries(releaseLines, { it.feedGuid }, ::releaseLabel,
                         { row -> LibraryReleaseRow(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } },
                         { row -> LibraryReleaseTile(row) { onPage(libraryReleasePage(row.feedGuid, row.title, row.group)) } })
@@ -328,7 +327,6 @@ fun LibraryRoot(
                     showNote(releases.isEmpty(), R.string.note_releases, R.string.no_release_matches_filter)
                 }
                 LibrarySegment.Tracks -> {
-                    if (rows.missing.isNotEmpty()) item(key = "filter") { LibraryFilterNote(rows.missing) }
                     entries(trackLines, { it.trackGuid }, ::trackLabel,
                         { row ->
                             val page = libraryTrackPage(row, view)
