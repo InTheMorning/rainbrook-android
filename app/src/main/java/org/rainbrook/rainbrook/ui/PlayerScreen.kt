@@ -179,9 +179,9 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         val sideControls = transportPreviousNext(source)
                         val leading = when (sideControls) {
                             PreviousNext.QUEUE_TRACKS -> R.drawable.skip_previous_fill1 to R.string.previous
-                            PreviousNext.SKIP_BACK_FORWARD -> R.drawable.replay_default to R.string.back_15_seconds
+                            PreviousNext.SKIP_BACK_FORWARD -> R.drawable.replay_15_default to R.string.back_15_seconds
                             PreviousNext.BACK_ONLY ->
-                                if (windowRow != null) R.drawable.replay_default to R.string.back_15_seconds else null
+                                if (windowRow != null) R.drawable.replay_15_default to R.string.back_15_seconds else null
                             PreviousNext.EPISODE_SONGS, PreviousNext.NONE -> null
                         }
                         val trailing = when (sideControls) {
