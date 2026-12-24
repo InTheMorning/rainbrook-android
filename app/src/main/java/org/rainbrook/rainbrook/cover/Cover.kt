@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.cover
 import android.content.Context
 import coil3.Extras
 import coil3.decode.BitmapFactoryDecoder
+import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
@@ -51,6 +52,19 @@ internal val useKey = Extras.Key(CoverUse.Page)
 internal class EarlyLoad {
     @Volatile var started = false
     @Volatile var rowVisible = false
+    private var stopped = false
+    private var check: Disposable? = null
+
+    @Synchronized fun startCheck(enqueue: () -> Disposable): Disposable? {
+        if (stopped) return null
+        return enqueue().also { check = it }
+    }
+
+    @Synchronized fun stop() {
+        stopped = true
+        check?.dispose()
+        check = null
+    }
 }
 
 internal val earlyLoadKey = Extras.Key<EarlyLoad?>(null)

@@ -8,6 +8,9 @@ import coil3.size.Size
 import java.io.IOException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 
 private const val MISSING_MILLIS = 60 * 60 * 1000L
 private const val CONNECTION_PAUSE_MILLIS = 5 * 60 * 1000L
@@ -19,6 +22,7 @@ internal class CoverCopies(private val clock: () -> Long) {
     private val missingUntil = mutableMapOf<String, Long>()
     private val failures = mutableMapOf<String, Long>()
     private val results = mutableMapOf<Variant, Result>()
+    private val waitingViews = MutableStateFlow<Map<String, Int>>(emptyMap())
     private var connectionErrors = 0
     private var pausedUntil: Long? = null
 
@@ -53,6 +57,22 @@ internal class CoverCopies(private val clock: () -> Long) {
 
     @Synchronized fun loaded(variant: Variant, result: Result) {
         results[variant] = result
+    }
+
+    suspend fun awaitView(address: String) {
+        waitingViews.first { address in it }
+    }
+
+    suspend fun <T> withWaitingView(address: String, load: suspend () -> T): T {
+        waitingViews.update { it + (address to (it.getOrDefault(address, 0) + 1)) }
+        try {
+            return load()
+        } finally {
+            waitingViews.update {
+                val count = it.getValue(address)
+                if (count == 1) it - address else it + (address to (count - 1))
+            }
+        }
     }
 }
 
@@ -108,7 +128,11 @@ internal class CoverCopyInterceptor(
             }
         }
 
-        val result = tryCopy(cacheOnly = !copies.allows(address))
+        val result = when {
+            !copies.allows(address) -> tryCopy(cacheOnly = true)
+            early -> tryCopy(cacheOnly = false)
+            else -> copies.withWaitingView(address) { tryCopy(cacheOnly = false) }
+        }
         if (early || result is SuccessResult) return result
 
         currentCoroutineContext().ensureActive()

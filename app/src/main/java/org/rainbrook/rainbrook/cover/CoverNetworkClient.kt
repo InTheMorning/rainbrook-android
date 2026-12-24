@@ -4,6 +4,7 @@ import coil3.getOrDefault
 import coil3.network.*
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineStart
@@ -13,6 +14,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -61,11 +63,24 @@ internal class CoverNetworkClient(
         val builder = Request.Builder().url(request.url)
         request.headers.asMap().forEach { (name, values) -> values.forEach { builder.addHeader(name, it) } }
         val call = client.newCall(builder.build())
-        if (copy) call.timeout().timeout(copyTimeoutMillis, TimeUnit.MILLISECONDS)
+        val early = request.extras[earlyLoadKey]
+        if (copy && early == null) call.timeout().timeout(copyTimeoutMillis, TimeUnit.MILLISECONDS)
         val started = clock()
         // The read of the body blocks its thread. Only a cancel of the call from a different thread stops it.
         val cancel = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
             try { awaitCancellation() } finally { call.cancel() }
+        }
+        val timedOut = AtomicBoolean(false)
+        val timeout = if (copy && early != null) launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
+            copies.awaitView(request.url)
+            delay(copyTimeoutMillis)
+            timedOut.set(true)
+            call.cancel()
+        } else null
+        fun connectionError() {
+            // musicindex ADR 0161 R-COVER-11 item 11: only a cover of a visible row counts for the pause.
+            if (early?.rowVisible == false) copies.downloadFailed(request.url)
+            else copies.connectionError(request.url)
         }
         try {
             val answer = try {
@@ -73,11 +88,7 @@ internal class CoverNetworkClient(
                     if (copy) copies.httpAnswer(request.url, response.code)
                 }
             } catch (e: IOException) {
-                if (copy && view.isActive) {
-                    // musicindex ADR 0161 R-COVER-11 item 11: only a cover of a visible row counts for the pause.
-                    if (request.extras[earlyLoadKey]?.rowVisible == false) copies.downloadFailed(request.url)
-                    else copies.connectionError(request.url)
-                }
+                if (copy && view.isActive) connectionError()
                 throw e
             }
             try {
@@ -93,10 +104,13 @@ internal class CoverNetworkClient(
                     ))
                 }
             } catch (e: IOException) {
-                if (copy && answer.isSuccessful && view.isActive) copies.downloadFailed(request.url)
+                if (copy && answer.isSuccessful && view.isActive) {
+                    if (timedOut.get()) connectionError() else copies.downloadFailed(request.url)
+                }
                 throw e
             }
         } finally {
+            timeout?.cancel()
             cancel.cancel()
         }
     }

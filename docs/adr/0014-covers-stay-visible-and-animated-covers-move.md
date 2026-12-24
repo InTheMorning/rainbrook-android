@@ -19,7 +19,8 @@
   cells and the page header (R-COVERVIEW-3 item 1).
 - Revised: 2026-12-24. R-COVERVIEW-4 is new. It applies musicindex ADR 0161 R-COVER-11 item 11.
 - Tasks: [cover-display-001](../tasks/cover-display-task-001.md),
-  [early-covers-001](../tasks/early-covers-task-001.md)
+  [early-covers-001](../tasks/early-covers-task-001.md),
+  [early-covers-002](../tasks/early-covers-task-002.md)
 
 ## Context
 
@@ -78,13 +79,15 @@ visible. These items tell how this app applies the rule.
 3. The request of an early load has the same memory key as the request of its row (R-COVERVIEW-1 item 3).
 4. A row gets a free download permit before each early load that waits. An early load in progress keeps its permit.
 5. R-COVERVIEW-2 item 1 does not apply to an early load. When its row is no longer near, the download stops.
+   The check of a copy older than 7 days that this early load started also stops. A later load starts the check again.
 6. When Data Saver is on, there is no early load. This is also the rule when the user permits unrestricted data for
-   the app.
-
+   the app. When Data Saver comes on, the early loads and their checks stop as in item 5.
 7. The direction comes from the range of visible rows. It is down until the range moves up. Thus a jump of the
-   letter rail also changes the direction.
+   letter rail also changes the direction. The range stays when no row shows for a time.
 8. A 404 of an early load starts the wait of one hour for that copy. A connection error of an early load counts for
    the pause of five minutes only when its row is visible at the time of the error.
+9. An early load has no limit of 2 seconds, because R-COVER-11 item 5 does not apply to it. When a view or the player
+   waits for the same copy, the limit starts at that time. After the limit, the view loads the original.
 
 ## Alternatives Considered
 

@@ -15,6 +15,7 @@ import coil3.network.*
 import coil3.request.*
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -155,7 +156,7 @@ private class StaleCoverInterceptor(private val disk: DiskCache, private val clo
                 stored.headers["Last-Modified"] != null -> headers["If-Modified-Since"] = stored.headers["Last-Modified"]!!
             }
             // The decode closes its snapshot before the refresh starts.
-            loader.enqueue(request.newBuilder()
+            fun enqueue() = loader.enqueue(request.newBuilder()
                 .memoryCachePolicy(CachePolicy.WRITE_ONLY)
                 .diskCachePolicy(CachePolicy.WRITE_ONLY)
                 .httpHeaders(headers.build())
@@ -163,6 +164,15 @@ private class StaleCoverInterceptor(private val disk: DiskCache, private val clo
                 .target(null)
                 .listener(null)
                 .build())
+            val early = request.extras[earlyLoadKey]
+            val check = if (early == null) enqueue() else early.startCheck(::enqueue)
+            if (check == null) {
+                refreshed.remove(address)
+            } else {
+                check.job.invokeOnCompletion { cause ->
+                    if (cause is CancellationException) refreshed.remove(address)
+                }
+            }
         }
         return result
     }

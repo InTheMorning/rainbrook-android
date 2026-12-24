@@ -43,8 +43,9 @@ internal class EarlyDirection {
     fun rowsChanged() { last = null }
 
     fun update(visible: IntRange?) {
+        if (visible == null || visible.isEmpty()) return
         val before = last
-        if (visible != null && before != null) {
+        if (before != null) {
             if (visible.last > before.last) backward = false
             else if (visible.first < before.first) backward = true
         }
@@ -102,8 +103,12 @@ internal class EarlyCoverLoads(private val context: Context, private val loader:
     private fun cancel(entries: Collection<Entry>) {
         // Cancel the waiting loads before the downloads release their permits.
         val (waiting, active) = entries.partition { !it.load.started }
-        waiting.forEach { it.disposable.dispose() }
-        active.forEach { it.disposable.dispose() }
+        fun cancel(entry: Entry) {
+            if (!entry.load.rowVisible) entry.load.stop()
+            entry.disposable.dispose()
+        }
+        waiting.forEach(::cancel)
+        active.forEach(::cancel)
     }
 }
 

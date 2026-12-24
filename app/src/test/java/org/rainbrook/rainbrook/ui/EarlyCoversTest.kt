@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -72,6 +73,7 @@ class EarlyCoversTest {
     private lateinit var loader: ImageLoader
     private val paths = CopyOnWriteArrayList<String>()
     private val release = CountDownLatch(1)
+    private val copyTimeoutMillis = 1_000L
     @Volatile private var base: String? = null
 
     @Before fun setUp() {
@@ -84,7 +86,8 @@ class EarlyCoversTest {
             answer(it)
         }
         base = cache.cover("/art").url
-        loader = createCoverLoader(context, temporary.newFolder(), imageCache = { base }, copyTimeoutMillis = 1_000)
+        loader = createCoverLoader(context, temporary.newFolder(), imageCache = { base },
+            copyTimeoutMillis = copyTimeoutMillis)
         CoverLoader.testLoader = loader
     }
 
@@ -121,13 +124,21 @@ class EarlyCoversTest {
         assertFalse(backward(61..65))
     }
 
+    @Test fun theDirectionKeepsTheLastRangeWhenNoRowShows() {
+        val direction = EarlyDirection()
+        direction.update(50..55)
+        direction.update(null)
+        direction.update(20..25)
+        assertTrue(direction.backward)
+    }
+
     @Test fun theSameKeyTwoTimesKeepsTheFirstRow() {
         val rows = listOf("a", "b", "a", "c").map { earlyCoverRow(it) { null } }
         assertEquals(mapOf<Any, Int>("a" to 0, "b" to 1, "c" to 3), earlyRowIndexes(rows))
     }
 
     @Test fun onlyAConnectionErrorOfAVisibleRowCountsForThePause() = runBlocking {
-        cache.respond = { release.await(10, TimeUnit.SECONDS) }
+        cache.respond = { it.close() }
         repeat(3) { loader.execute(earlyRequest(original.cover("/early-$it"))) }
         assertEquals(3, cache.requests.get())
         repeat(3) { index ->
@@ -173,6 +184,75 @@ class EarlyCoversTest {
         assertEquals(0, original.requests.get())
     }
 
+    @Test fun anEarlyCopyThatArrivesAfterTheViewTimeoutGoesIntoMemory() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        cache.respond = {
+            entered.complete(Unit)
+            assertTrue(release.await(10, TimeUnit.SECONDS))
+            answer(it)
+        }
+        val cover = original.cover()
+        val early = async { loader.execute(earlyRequest(cover)) }
+        withTimeout(5_000) { entered.await() }
+        delay(copyTimeoutMillis + 200)
+        release.countDown()
+        assertTrue(withTimeout(5_000) { early.await() } is SuccessResult)
+
+        val row = loader.execute(coverRequest(context, cover, 192, CoverUse.Page)) as SuccessResult
+        assertEquals(DataSource.MEMORY_CACHE, row.dataSource)
+        assertEquals(1, cache.requests.get())
+        assertEquals(0, original.requests.get())
+    }
+
+    @Test fun thePlayerStartsTheTimeoutOfAnEarlyCopy() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        cache.respond = {
+            entered.complete(Unit)
+            release.await(10, TimeUnit.SECONDS)
+        }
+        val cover = original.cover()
+        val early = async { loader.execute(earlyRequest(cover)) }
+        withTimeout(5_000) { entered.await() }
+        delay(copyTimeoutMillis + 200)
+        assertFalse(early.isCompleted)
+
+        val started = System.nanoTime()
+        val player = withTimeout(5_000) {
+            loader.execute(coverRequest(context, cover, 192, CoverUse.Playback))
+        } as SuccessResult
+        assertTrue(System.nanoTime() - started >= TimeUnit.MILLISECONDS.toNanos(copyTimeoutMillis))
+        assertEquals(cover.url, player.request.data)
+        assertTrue(early.await() is ErrorResult)
+        assertEquals(1, cache.requests.get())
+        assertEquals(1, original.requests.get())
+    }
+
+    @Test fun aViewRequestsTheCopyWhenTheEarlyLoadStops() = runBlocking(Dispatchers.Default) {
+        loader.shutdown()
+        loader = createCoverLoader(context, temporary.newFolder(), mainContext = Dispatchers.Unconfined,
+            imageCache = { base })
+        val entered = CompletableDeferred<Unit>()
+        cache.respond = {
+            if (entered.complete(Unit)) release.await(10, TimeUnit.SECONDS)
+            else answer(it)
+        }
+        val cover = original.cover()
+        val key = EarlyCoverLoads.Key(cover, 192)
+        val loads = EarlyCoverLoads(context, loader)
+        loads.update(emptySet(), setOf(key), animate = true)
+        withTimeout(5_000) { entered.await() }
+
+        val view = loader.enqueue(coverRequest(context, cover, 192, CoverUse.Page).newBuilder()
+            .fetcherCoroutineContext(Dispatchers.Unconfined)
+            .build())
+        assertFalse(view.job.isCompleted)
+        loads.clear()
+        val row = withTimeout(5_000) { view.job.await() } as SuccessResult
+        assertEquals(copyPath(cover), URI(row.request.data.toString()).rawPath)
+        assertEquals(2, cache.requests.get())
+        assertEquals(0, original.requests.get())
+    }
+
     @Test fun anEarlyFailureLeavesTheOriginalForTheRow() = runBlocking {
         val missing = original.cover("/missing")
         cache.respond = { it.sendResponseHeaders(404, -1) }
@@ -187,12 +267,15 @@ class EarlyCoversTest {
         assertTrue(loader.execute(earlyRequest(missing)) is ErrorResult)
     }
 
-    @Test fun anHttpErrorAConnectionErrorAndATimeoutDoNotLoadTheOriginal() = runBlocking {
-        cache.respond = { it.sendResponseHeaders(503, -1) }
+    @Test fun anHttpErrorAndConnectionErrorsDoNotLoadTheOriginal() = runBlocking {
+        cache.respond = {
+            it.responseHeaders.set("Connection", "close")
+            it.sendResponseHeaders(503, -1)
+        }
         assertTrue(loader.execute(earlyRequest(original.cover("/error"))) is ErrorResult)
-        cache.respond = { release.await(10, TimeUnit.SECONDS) }
+        cache.respond = { it.close() }
         assertTrue(withTimeout(5_000) {
-            loader.execute(earlyRequest(original.cover("/timeout")))
+            loader.execute(earlyRequest(original.cover("/closed")))
         } is ErrorResult)
         cache.close()
         assertTrue(loader.execute(earlyRequest(original.cover("/connection"))) is ErrorResult)
@@ -216,6 +299,66 @@ class EarlyCoversTest {
         withTimeout(5_000) { while (cache.requests.get() < 2) delay(10) }
         assertEquals(List(2) { copyPath(original.cover()) }, paths)
         assertEquals(0, original.requests.get())
+    }
+
+    @Test fun clearingTheWindowStopsAWaitingCheckAndLetsTheNextLoadCheckAgain() = runBlocking(Dispatchers.Default) {
+        loader.shutdown()
+        var now = System.currentTimeMillis()
+        val folder = temporary.newFolder()
+        fun newLoader() = createCoverLoader(context, folder, clock = { now }, mainContext = Dispatchers.Unconfined,
+            imageCache = { base })
+        val old = original.cover("/old")
+        val oldPath = copyPath(old)
+        loader = newLoader()
+        assertTrue(loader.execute(earlyRequest(old)) is SuccessResult)
+        loader.shutdown()
+        now += TimeUnit.DAYS.toMillis(8)
+        loader = newLoader()
+
+        val blockers = List(6) { original.cover("/block-$it") }
+        val blockerPaths = blockers.map { copyPath(it) }
+        val first = CountDownLatch(1)
+        val entered = CountDownLatch(6)
+        val checked = CompletableDeferred<Unit>()
+        cache.respond = {
+            val path = it.requestURI.rawPath
+            paths += path
+            if (path in blockerPaths) {
+                entered.countDown()
+                (if (path == blockerPaths.first()) first else release).await(10, TimeUnit.SECONDS)
+            }
+            answer(it)
+            if (path == oldPath) checked.complete(Unit)
+        }
+        blockers.forEach { loader.enqueue(earlyRequest(it)) }
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val recording = RecordingLoader(loader, execute = true, immediateFetch = true)
+            val loads = EarlyCoverLoads(context, recording)
+            loads.update(emptySet(), setOf(EarlyCoverLoads.Key(old, 192)), animate = true)
+            val load = recording.requests.single().disposable
+            val cached = withTimeout(5_000) { load.job.await() } as SuccessResult
+            assertEquals(DataSource.DISK, cached.dataSource)
+            assertEquals(1, paths.count { it == oldPath })
+
+            loads.clear()
+            val next = loader.enqueue(earlyRequest(original.cover("/next")).newBuilder()
+                .fetcherCoroutineContext(Dispatchers.Unconfined)
+                .build())
+            first.countDown()
+            val nextResult = withTimeout(5_000) { next.job.await() }
+            assertTrue((nextResult as? ErrorResult)?.throwable?.stackTraceToString(), nextResult is SuccessResult)
+            assertEquals(1, paths.count { it == oldPath })
+
+            loader.memoryCache!!.clear()
+            val later = loader.execute(earlyRequest(old)) as SuccessResult
+            assertEquals(DataSource.DISK, later.dataSource)
+            withTimeout(5_000) { checked.await() }
+            assertEquals(2, paths.count { it == oldPath })
+            assertEquals(0, original.requests.get())
+        } finally {
+            first.countDown()
+        }
     }
 
     @Test fun missingCopyAddressesDoNotLoadAnyCover() = runBlocking {
