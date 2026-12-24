@@ -1,6 +1,5 @@
 package org.rainbrook.rainbrook.ui
 
-import org.rainbrook.rainbrook.cover.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import uniffi.musicindex_ffi.*
@@ -54,7 +55,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
+import androidx.media3.session.MediaController
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.player.PlayerVideoState
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,7 +71,14 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     contextTitle: String? = null,
     liveItem: LiveTabRow? = null,
     showLiveDot: Boolean = false,
+    video: PlayerVideoState? = null,
+    videoController: MediaController? = null,
 ) {
+    var fullScreen by rememberSaveable { mutableStateOf(false) }
+    val showsFullScreen = fullScreen && video?.hasPictureTrack != false
+    LaunchedEffect(video?.hasPictureTrack) {
+        if (video?.hasPictureTrack == false) fullScreen = false
+    }
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
     val scrollState = rememberScrollState()
@@ -127,6 +137,12 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 val compact = maxHeight < 480.dp
                 LaunchedEffect(compact) {
                     if (compact) scrollState.scrollTo(0)
+                }
+                @Composable
+                fun Artwork(size: Dp) {
+                    PlayerArtwork(track?.cover, size, video.takeUnless { showsFullScreen }, videoController) {
+                        fullScreen = true
+                    }
                 }
                 @Composable
                 fun Controls() {
@@ -232,8 +248,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(24.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        TrackArtwork(track?.cover, CoverUse.Playback,
-                            size = artworkSize, thenOriginal = true)
+                        Artwork(artworkSize)
                         Column(Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -244,11 +259,12 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        TrackArtwork(track?.cover, CoverUse.Playback, thenOriginal = true)
+                        Artwork(240.dp)
                         Controls()
                     }
                 }
             }
         }
     }
+    if (showsFullScreen) FullScreenVideo(video, videoController) { fullScreen = false }
 }

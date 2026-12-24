@@ -44,6 +44,7 @@ import org.rainbrook.rainbrook.boost.infoMenuStation
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.session.MediaController
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -57,6 +58,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.player.PlayerVideoState
 import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
@@ -142,6 +144,8 @@ fun AppFrame(
     onPlayQueue: (PageQueue) -> Unit,
     liveItem: LiveTabRow? = null,
     atLiveOffset: Boolean = false,
+    video: PlayerVideoState? = null,
+    videoController: MediaController? = null,
 ) {
     var library by rememberSaveable(stateSaver = librarySaver) { mutableStateOf(LibraryState()) }
     var nav by rememberSaveable(stateSaver = navSaver) { mutableStateOf(NavState()) }
@@ -421,7 +425,8 @@ fun AppFrame(
                         }
                         PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction, playInfo.libraryItem,
                             contextTitle = queue.contextTitle, liveItem = liveItem,
-                            showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset))
+                            showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset),
+                            video = video, videoController = videoController)
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }

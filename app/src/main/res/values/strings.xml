@@ -121,6 +121,7 @@
     <string name="shuffle">Shuffle</string>
     <string name="description_more">MORE</string>
     <string name="close">Close</string>
+    <string name="full_screen">Full Screen</string>
     <!-- The source of a name row of the field list, as on musicindex.org (musicindex ADR 0112 R-QUERY-19 item 2). -->
     <string name="name_row_source">Music Index</string>
     <string name="names_failed">Names from Music Index did not load. The next change of the text tries again.</string>

@@ -273,6 +273,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.
+- `MainActivity` reads the picture track, picture size and first picture from the Media3 controller.
+  `PlayerScreen` shows the cover until the first picture. A tap opens the video in full screen.
+  The full-screen layer stays open when the phone turns. Audio continues in the background
+  (musicindex ADR 0165 R-VIDEO-1 to R-VIDEO-3).
 - `pageQueue` of the binding gives the items and the start of each queue of a feed page. For playback and **Up Next**,
   the app first removes each item that the player cannot play, but the tapped row stays. A page with no playable item
   has no active **Play**. A playlist and a download keep each item.

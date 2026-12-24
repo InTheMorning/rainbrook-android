@@ -6,6 +6,7 @@ import org.rainbrook.rainbrook.player.*
 import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import android.os.Handler
 import android.os.Looper
 import android.content.ComponentName
@@ -33,7 +34,8 @@ import org.rainbrook.rainbrook.ui.RainbrookTheme
 /** The activity controls the player of [PlaybackService] through a Media3 controller. */
 class MainActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
-    private var controller: MediaController? = null
+    private var controller by mutableStateOf<MediaController?>(null)
+    private var video by mutableStateOf<PlayerVideoState?>(null)
     private var state: PlaybackState by mutableStateOf(PlaybackState.Stopped)
     private var source by mutableStateOf(TransportSource.ICECAST_STATION)
     private var duration by mutableStateOf<Double?>(null)
@@ -68,11 +70,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private val listener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            video = video?.clearFirstFrame()
+        }
+
+        override fun onRenderedFirstFrame() {
+            controller?.let { video = videoFor(it).firstFrame() }
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             update(player)
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            video = video?.clearFirstFrame()
             controller?.let(::update)
         }
     }
@@ -114,6 +125,8 @@ class MainActivity : ComponentActivity() {
                     onPlayQueue = ::playQueue,
                     liveItem = liveItem,
                     atLiveOffset = liveAtOffset,
+                    video = video,
+                    videoController = controller,
                 )
             }
         }
@@ -145,6 +158,7 @@ class MainActivity : ComponentActivity() {
                 windowDuration = null
                 position = null
                 waitingForNetwork = false
+                video = PlayerVideoState()
                 return@addListener
             }
             controller = connected
@@ -156,8 +170,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         handler.removeCallbacks(tick)
-        controller?.removeListener(listener)
+        controller?.let {
+            it.removeListener(listener)
+            it.clearVideoSurface()
+        }
         controller = null
+        video = null
         controllerFuture?.let(MediaController::releaseFuture)
         controllerFuture = null
         super.onStop()
@@ -189,6 +207,7 @@ class MainActivity : ComponentActivity() {
         stationSource = !sourceLoaded || isStationItem(item)
         item?.mediaMetadata?.extras?.getString(STATION_NAME)?.let { station = it }
         state = playbackState(player, extras)
+        video = videoFor(player)
         source = transportSource(player)
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
             ?: PlaybackCenter.queue.value.current?.takeIf { transportSeekRange(source) == SeekRange.ITEM }?.durationSeconds
@@ -205,6 +224,12 @@ class MainActivity : ComponentActivity() {
         track = if (metadata.extras?.getBoolean(PlaybackService.EXTRA_SHOWN_TRACK) == true) {
             metadata.shownTrack().let { if (stationSource) it.copy(artist = metadata.displayArtist()) else it }
         } else null
+    }
+
+    private fun videoFor(player: Player): PlayerVideoState {
+        val hasPictureTrack = player.currentMediaItem != null && player.playerError == null &&
+            player.currentTracks.isTypeSupported(C.TRACK_TYPE_VIDEO)
+        return (video ?: PlayerVideoState()).source(hasPictureTrack, player.videoSize, player.isPlaying)
     }
 
     private fun screenFor(language: String, loadErrorText: String?): PlayerScreenView {
