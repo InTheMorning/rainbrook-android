@@ -88,7 +88,7 @@ class NodeCenter(
             checkNodeAddress(fields.address)
             val url = serviceListUrl(fields.address)
             val overrides = fields.overrides()
-            listOfNotNull(overrides.index, overrides.imageCache, overrides.lyrics).forEach { checkNodeAddress(it) }
+            listOfNotNull(overrides.index, overrides.imageCache).forEach { checkNodeAddress(it) }
             val list = try {
                 val reply = http(url, null, Abort())
                 when (reply.status) {
@@ -99,7 +99,8 @@ class NodeCenter(
             } catch (_: IOException) {
                 ListResponse.Failed
             }
-            val services = nodeServices(fields.address, list, overrides)
+            // The app accepts the lyrics base of the list, but does not keep it (musicindex ADR 0157 R-NODE-4 item 5).
+            val services = nodeServices(fields.address, list, overrides).copy(lyrics = null)
             val capabilities = nodeOptionsUrl(services.index)
             val status = http(capabilities, null, Abort()).status
             if (status == 200) Read.ServicesFound(services)

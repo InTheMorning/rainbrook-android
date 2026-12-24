@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.node
 
 import androidx.lifecycle.ViewModelStore
 import java.io.IOException
+import java.lang.reflect.Modifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -22,16 +23,16 @@ import uniffi.musicindex_ffi.defaultNode
 class NodeSettingsModelTest {
     private val address = "https://node.example"
     private val listUrl = "$address/.well-known/musicindex.json"
-    private val advertised = Services("https://index.example", "https://images.example", "https://lyrics.example",
+    private val advertised = Services("https://index.example", "https://images.example", lyrics = null,
         "https://relay.example")
     private val list = HttpResult(200, """
-        {"version":1,"index":"${advertised.index}/","image_cache":"${advertised.imageCache}","lyrics":"${advertised.lyrics}","relay":"${advertised.relay}"}
+        {"version":1,"index":"${advertised.index}/","image_cache":"${advertised.imageCache}","lyrics":"https://lyrics.example","relay":"${advertised.relay}"}
     """.trimIndent().toByteArray())
     private val now = 1_800_000_000L
     private val old = StoredNode(
         NodeFields("https://old-node.example", index = "https://old-index.example",
-            imageCache = "https://old-images.example", lyrics = "https://old-lyrics.example"),
-        Services("https://old-index.example", "https://old-images.example", "https://old-lyrics.example",
+            imageCache = "https://old-images.example"),
+        Services("https://old-index.example", "https://old-images.example", lyrics = null,
             "https://old-relay.example"),
         now - 100,
     )
@@ -84,6 +85,23 @@ class NodeSettingsModelTest {
         val services = requireNotNull(old.services)
         f.values.remove("rainbrook.node.services.relay")
         assertEquals(old.copy(services = services.copy(relay = services.index)), f.store.read())
+    }
+
+    /** musicindex ADR 0157 R-NODE-4 item 5 and Check 2. */
+    @Test fun theSettingsHaveNoLyricsOverrideAndIgnoreAStoredOne() = withModel { f ->
+        assertEquals("musicindex ADR 0157 R-NODE-4 item 5: the node settings have no lyrics override. Remove the field.",
+            listOf("address", "index", "imageCache"),
+            NodeFields::class.java.declaredFields.filterNot { Modifier.isStatic(it.modifiers) }.map { it.name })
+        f.values["rainbrook.node.override.lyrics"] = "ftp://lyrics.example"
+        f.values["rainbrook.node.services.lyrics"] = "https://lyrics.example"
+        assertEquals(old, f.store.read())
+
+        f.http.replies[listUrl] = list
+        f.http.replies["${advertised.index}/v1/node/capabilities"] = HttpResult(200, byteArrayOf())
+        val center = NodeCenter(f.store, f.http, StandardTestDispatcher(testScheduler)) { now }
+        assertEquals(NodeResult.Saved, center.save(NodeFields(address)))
+        assertNull(center.services.value.lyrics)
+        assertTrue(f.values.filterKeys { "lyrics" in it }.values.all { it == null })
     }
 
     @Test fun savesTheNodeAndTheCheckedServices() = withModel { f ->
@@ -146,7 +164,7 @@ class NodeSettingsModelTest {
     }
 
     @Test fun invalidNodeOrOverrideSendsNoRequest() = withModel { f ->
-        for (draft in listOf(NodeFields("bad"), NodeFields(address, lyrics = "http://localhost"))) {
+        for (draft in listOf(NodeFields("bad"), NodeFields(address, imageCache = "http://localhost"))) {
             f.model.edit(draft)
             f.model.save()
             runCurrent()

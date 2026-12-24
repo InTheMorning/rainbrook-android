@@ -12,11 +12,10 @@
     <!-- Node settings use the terms in musicindex docs/glossary.md, Cover Copies And Node Services. -->
     <string name="node">Node</string>
     <string name="node_address">Node address</string>
-    <string name="node_address_help">The node gives the addresses of the index, the image cache and the lyrics.</string>
+    <string name="node_address_help">The node gives the addresses of the index and the image cache.</string>
     <string name="node_overrides">Overrides</string>
     <string name="node_index">Index</string>
     <string name="node_image_cache">Image cache</string>
-    <string name="node_lyrics">Lyrics</string>
     <string name="node_none">None</string>
     <string name="node_overrides_help">Leave a field empty to use the address from the node.</string>
     <string name="node_save">Save</string>

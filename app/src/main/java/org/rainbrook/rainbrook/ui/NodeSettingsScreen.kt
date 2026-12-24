@@ -88,9 +88,6 @@ fun NodeSettingsScreen(model: NodeSettingsModel, onBack: () -> Unit) {
                 NodeField(R.string.node_image_cache, fields.imageCache, services.imageCache ?: none, "nodeImageCache", enabled) {
                     model.edit(fields.copy(imageCache = it))
                 }
-                NodeField(R.string.node_lyrics, fields.lyrics, services.lyrics ?: none, "nodeLyrics", enabled) {
-                    model.edit(fields.copy(lyrics = it))
-                }
                 NodeFooter(R.string.node_overrides_help)
                 Button(onClick = model::save, enabled = enabled,
                     modifier = Modifier.testTag("nodeSave")) {

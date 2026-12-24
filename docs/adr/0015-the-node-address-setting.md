@@ -26,6 +26,8 @@ Before this record, the app had the constant `NODE_BASE_URL` and two literal ind
    from `NodeCenter`. No other file holds a base.
 2. At start, `NodeCenter` uses the last good bases immediately. With no saved bases, it uses `nodeServices` of the lib
    with the result `NotFound` and the saved overrides.
+3. The app accepts the field `lyrics` of the service list, but it does not keep or use that base. It ignores a lyrics
+   value that an earlier build stored (musicindex ADR 0157 R-NODE-4 items 1 and 5).
 
 ### R-NODEAPP-2: Apply immediately
 

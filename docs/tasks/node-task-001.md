@@ -47,8 +47,8 @@ All Kotlin paths are below `app/src/main/java/org/rainbrook/rainbrook/`.
 
 ## Work
 
-1. Package `node`. `NodeStore` keeps in the SharedPreferences file `rainbrook`: the node address, the three
-   overrides, the last good `Services` (index, image cache, lyrics) and the time of the last good list read (Unix
+1. Package `node`. `NodeStore` keeps in the SharedPreferences file `rainbrook`: the node address, the two
+   overrides, the last good `Services` (index, image cache) and the time of the last good list read (Unix
    seconds). Tests use a map. The default node is `defaultNode()` of the lib. Do not write a host in Kotlin.
 2. `NodeCenter` (ADR 0015 R-NODEAPP-1): one object of the process with `services: StateFlow<Services>` and
    `index: String` (the current index base). At start it uses the last good `Services` immediately. With no saved
@@ -60,7 +60,7 @@ All Kotlin paths are below `app/src/main/java/org/rainbrook/rainbrook/`.
    - Call `nodeServices(node, response, overrides)`.
    - Then one GET to `INDEX/v1/node/capabilities` with the new index base. Only status 200 passes.
    - The result is the new `Services` or a cause (step 6).
-4. `NodeSettingsModel` (a `ViewModel`) for the page, with the fields node address, index, image cache and lyrics as
+4. `NodeSettingsModel` (a `ViewModel`) for the page, with the fields node address, index and image cache as
    text, a `checking` flag, and a result line. Save:
    - Check the node address and each nonempty override with `checkNodeAddress`. A refusal sends no request.
    - Run the node read (step 3). Only when all steps pass, write the values and the new `Services` and the read time
@@ -102,8 +102,8 @@ All Kotlin paths are below `app/src/main/java/org/rainbrook/rainbrook/`.
      name `node`.
    - The page "Node", with the look of the page of the saved filter:
      - Field "Node address", placeholder the text of `defaultNode()`. Footer: "The node gives the addresses of the
-       index, the image cache and the lyrics."
-     - Section "Overrides" with the fields "Index", "Image cache" and "Lyrics". Each placeholder is the base of the
+       index and the image cache."
+     - Section "Overrides" with the fields "Index" and "Image cache". Each placeholder is the base of the
        current `Services`, or "None" when it has no base. Footer: "Leave a field empty to use the address from the
        node."
      - Button "Save". While the read runs, it shows "Checking…", and the fields and the buttons are disabled.

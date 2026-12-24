@@ -10,9 +10,8 @@ data class NodeFields(
     val address: String = defaultNode(),
     val index: String = "",
     val imageCache: String = "",
-    val lyrics: String = "",
 ) {
-    fun overrides() = Overrides(index.ifEmpty { null }, imageCache.ifEmpty { null }, lyrics.ifEmpty { null }, relay = null)
+    fun overrides() = Overrides(index.ifEmpty { null }, imageCache.ifEmpty { null }, lyrics = null, relay = null)
 }
 
 internal data class StoredNode(
@@ -30,13 +29,11 @@ class NodeStore(private val values: NodeValues) {
     internal fun read() = StoredNode(
         NodeFields(values.read("rainbrook.node.address") ?: defaultNode(),
             values.read("rainbrook.node.override.index").orEmpty(),
-            values.read("rainbrook.node.override.imageCache").orEmpty(),
-            values.read("rainbrook.node.override.lyrics").orEmpty()),
+            values.read("rainbrook.node.override.imageCache").orEmpty()),
         values.read("rainbrook.node.services.index")?.let { index ->
             // A value from before the relay base has no relay. The lib then uses the index base (musicindex ADR 0157 R-NODE-8).
             val relay = values.read("rainbrook.node.services.relay") ?: index
-            Services(index, values.read("rainbrook.node.services.imageCache"),
-                values.read("rainbrook.node.services.lyrics"), relay)
+            Services(index, values.read("rainbrook.node.services.imageCache"), lyrics = null, relay)
         },
         values.read("rainbrook.node.readAt")?.toLongOrNull(),
     )
@@ -45,12 +42,13 @@ class NodeStore(private val values: NodeValues) {
         "rainbrook.node.address" to node.fields.address,
         "rainbrook.node.override.index" to node.fields.index,
         "rainbrook.node.override.imageCache" to node.fields.imageCache,
-        "rainbrook.node.override.lyrics" to node.fields.lyrics,
         "rainbrook.node.services.index" to node.services?.index,
         "rainbrook.node.services.imageCache" to node.services?.imageCache,
-        "rainbrook.node.services.lyrics" to node.services?.lyrics,
         "rainbrook.node.services.relay" to node.services?.relay,
         "rainbrook.node.readAt" to node.readAt?.toString(),
+        // An earlier build stored these two. A write removes them (musicindex ADR 0157 R-NODE-4 item 5).
+        "rainbrook.node.override.lyrics" to null,
+        "rainbrook.node.services.lyrics" to null,
     ))
 
     companion object {

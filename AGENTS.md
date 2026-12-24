@@ -323,8 +323,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `filterFields` of the node to the search, recent feeds, artist browse, recent tracks and artist names lists. Search
   shows the note of a `Partial` or `TooManyExclusions` state. The row **Saved filter** of **Settings** opens the page
   with the field (ADR 0005).
-- The row **Node** of **Settings** opens the node address and the overrides for the index, the image cache and the
-  lyrics (musicindex ADR 0157, ADR 0015). The lib checks each address and gives the bases (`checkNodeAddress`,
+- The row **Node** of **Settings** opens the node address and the overrides for the index and the image cache
+  (musicindex ADR 0157, ADR 0015). The lib checks each address and gives the bases (`checkNodeAddress`,
   `nodeServices`). A change reads the service list and `/v1/node/capabilities` before the app keeps it, and applies
   the new bases with no restart. `NodeCenter` holds the current bases, and no other file holds an index host. The
   start reads the list again when the last good read is more than one day old. A guard in `scripts/check.sh` finds a
