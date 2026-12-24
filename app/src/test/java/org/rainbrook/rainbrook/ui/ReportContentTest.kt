@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
@@ -24,13 +25,19 @@ import org.rainbrook.rainbrook.about.AboutLinks
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import uniffi.musicindex_ffi.FeedPageEvent
+import uniffi.musicindex_ffi.FeedPageKind
 import uniffi.musicindex_ffi.MediumGroup
+import uniffi.musicindex_ffi.NewRow
+import uniffi.musicindex_ffi.NewRowKind
 import uniffi.musicindex_ffi.ReportKind
 import uniffi.musicindex_ffi.ReportMessage
 import uniffi.musicindex_ffi.ReportSubject
 import uniffi.musicindex_ffi.StationKind
 import uniffi.musicindex_ffi.StationRow
 import uniffi.musicindex_ffi.StationState
+import uniffi.musicindex_ffi.TrackRowAction
+import uniffi.musicindex_ffi.TrackRowItem
 import uniffi.musicindex_ffi.reportMessage
 
 @RunWith(RobolectricTestRunner::class)
@@ -110,6 +117,26 @@ class ReportContentTest {
         }
         compose.onNodeWithText("Report This Content").assertDoesNotExist()
         compose.onNodeWithText("Delete Station", substring = true).assertExists()
+    }
+
+    @Test fun aCuratorRowOfNewReportsItsPlaylist() {
+        val open = FeedPageEvent.Open(FeedPageKind.PUBLIC_PLAYLIST, "playlist", null, MediumGroup.MUSIC)
+        val row = NewRow(isExplicit = false, id = "new", kind = NewRowKind.CURATOR, title = "Mix", subtitle = "Curator",
+            imageUrl = null, newCount = 1u, foundAt = 0, accessibilityLabel = "Mix", pageOpen = open,
+            menu = listOf(TrackRowItem(TrackRowAction.REPORT, "Report This Content", false)))
+        val reports = mutableListOf<ReportSubject>()
+        val heard = mutableListOf<String>()
+        compose.setContent {
+            CompositionLocalProvider(LocalReportContent provides { reports += it }) {
+                LibraryNewRow(row, open, null, onHeard = { heard += it }, onClick = {})
+            }
+        }
+        compose.onNodeWithContentDescription("More", substring = true).performClick()
+        compose.onNodeWithText("Report This Content").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ReportSubject(ReportKind.PLAYLIST, "Mix", "playlist", null)), reports)
+            assertEquals(emptyList<String>(), heard)
+        }
     }
 
     @Test fun theDialogCopiesTheAddressAndMessageWhenEmailIsUnavailable() {

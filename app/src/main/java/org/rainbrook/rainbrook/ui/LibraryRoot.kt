@@ -574,7 +574,7 @@ private val MenuEntry.title: Int get() = when (this) {
 }
 
 @Composable
-private fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: LibraryTrack?,
+internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: LibraryTrack?,
     onHeard: (String) -> Unit, onClick: () -> Unit) {
     val controls = if (row.kind == NewRowKind.TRACK) {
         val item = LibraryItem.Track(open.feedGuid, requireNotNull(open.trackGuid), open.group)
@@ -585,17 +585,12 @@ private fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: LibraryT
             markHeard = { onHeard(row.id) })
     } else {
         val report = LocalReportContent.current
-        // A report has no kind for a curator (musicindex ADR 0164 R-EXPLICIT-6).
-        val kind = when (row.kind) {
-            NewRowKind.RELEASE -> ReportKind.RELEASE
-            NewRowKind.PLAYLIST -> ReportKind.PLAYLIST
-            else -> null
-        }
-        val menu = if (kind == null) row.menu.filterNot { it.action == TrackRowAction.REPORT } else row.menu
+        // A curator row is a new playlist of a followed curator, so its GUID is that of the playlist.
+        val kind = if (row.kind == NewRowKind.RELEASE) ReportKind.RELEASE else ReportKind.PLAYLIST
         val slide = row.menu.filter { it.action == TrackRowAction.MARK_HEARD }
-        TrackRowControls(TrackRowActions(menu, emptyList(), null, slide, TrackRowAction.MARK_HEARD)) { action ->
+        TrackRowControls(TrackRowActions(row.menu, emptyList(), null, slide, TrackRowAction.MARK_HEARD)) { action ->
             if (action != TrackRowAction.REPORT) onHeard(row.id)
-            else if (kind != null) report(ReportSubject(kind, row.title, open.feedGuid, null))
+            else report(ReportSubject(kind, row.title, open.feedGuid, null))
         }
     }
     val entity = when (row.kind) {

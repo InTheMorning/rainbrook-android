@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `aa60bc01dfb998186c11be20c93b04133b087c83`.
+  The binding is at musicindex-lib `c481ec8530be8b9c6599805791e834ae511ecff8`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -173,7 +173,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `ListRunner` publishes its view again after a language change, with no request.
   A model, a saved state and the session extras keep a code, not a finished sentence, because the process stays alive
   after a language change. Examples are `BoostText`, `WalletError`, `StationError` and the name of a `LimitsAction`.
-  The texts of the binding stay in English until the lib has French texts.
+  The binding gives French texts for a French tag. These texts are also drafts.
   `labelLocale` gives the language of the labels to each date and number, and keeps the region of the system when the
   languages agree (R-LANG-5 item 5).
 - The first distribution path is F-Droid. The app has no proprietary dependency, such as Google Play Services or
