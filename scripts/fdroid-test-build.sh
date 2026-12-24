@@ -42,6 +42,8 @@ root, lib, data, sdk, commit = sys.argv[1:]
 root, data = Path(root), Path(data)
 recipe = yaml.safe_load((root / "scripts/fdroid/org.musicindex.rainbrook.yml").read_text())
 recipe["Repo"] = str(root)
+# PyYAML reads the word yes as a Boolean. fdroidserver then looks for the build flavor "True".
+recipe["Builds"][0]["gradle"] = ["yes"]
 recipe["Builds"][0]["commit"] = commit
 # musicindex ADR 0083 R-VERSION-8 item 1: the recipe gives the build values of its commit as Gradle properties.
 import subprocess
