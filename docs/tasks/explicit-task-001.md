@@ -41,7 +41,8 @@ A delegate does not commit. It leaves the change in the working tree and reports
    ellipsis before the mark, so the mark always shows. TalkBack reads "Explicit" ("Explicite") after the title and does
    not read the letter. Make one composable for the title and the mark, and use it in each row and in the page header.
    The rows are those of Search, Browse, Live, the Library, "New", the playlists, the pages and **Up Next**.
-2. A tile has no mark when its form has no space after the title. Report each location with no mark.
+2. Each Library tile of a release, an artist or a track with `isExplicit` shows the same mark after its title
+   (musicindex ADR 0164 R-EXPLICIT-5 item 1).
 3. A page shows `explicitNote` of its view below its list. The crate gives the text.
 4. A withheld page shows its title, its mark and the note. It uses `header.actions` and makes no call of `pageActions`.
    It shows no cover, not a placeholder for a missing cover.

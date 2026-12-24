@@ -41,7 +41,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the live node have no explicit flag. The Library keeps its saved items.
   The live statement of the binding shows below the switch with each value (musicindex ADR 0164 R-EXPLICIT-7).
 - `ExplicitTitle` shows a boxed **E** after a title with the explicit flag. TalkBack reads **Explicit** after the
-  title. Library release, artist and track tiles have no mark. A withheld page uses the binding header and actions.
+  title. The Library tiles also have the mark. A withheld page uses the binding header and actions.
   It shows the title, the mark and the binding note. The page has no artwork area.
 - **Report This Content** is the last item of the applicable page and row menus (musicindex ADR 0164).
   The menu of a station from a feed also has it. The menu of a typed station does not.

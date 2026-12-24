@@ -83,6 +83,7 @@ internal fun LibraryTile(
     item: LibraryItem? = null,
     artwork: EntityCoverArt? = null,
     trackControls: TrackRowControls? = null,
+    isExplicit: Boolean = false,
     stateIcon: @Composable () -> Unit = {},
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
@@ -112,7 +113,7 @@ internal fun LibraryTile(
                 }
             }
         }
-        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        ExplicitTitle(title, isExplicit, style = MaterialTheme.typography.titleSmall, maxLines = lines)
         if (trackControls == null) privateMark?.let { Text(it, style = small, color = secondary) }
         subtitle?.takeIf { it.isNotEmpty() }?.let {
             Text(it, style = small, color = secondary, maxLines = if (trackControls == null) lines else 1,
@@ -157,7 +158,7 @@ internal fun LibraryReleaseTile(row: uniffi.musicindex_ffi.LibraryRelease, onCli
     LibraryTile(text?.title ?: row.title, text?.secondLine ?: row.artist,
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.FEED, false,
         storedTypeWordText(row.typeWord, stringResource(R.string.language_tag)), onClick, privateMark = text?.mark, releaseDate = row.releaseDate,
-        item = item) { EntityStateIcon(item) }
+        item = item, isExplicit = row.isExplicit) { EntityStateIcon(item) }
 }
 
 @Composable
@@ -173,5 +174,5 @@ internal fun LibraryTrackTile(row: LibraryTrack, onClick: () -> Unit) {
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.TRACK, false,
         itemTypeWord(row.medium, stringResource(R.string.language_tag)), onClick, privateMark = text?.mark,
         durationSecs = row.durationSeconds, item = item,
-        trackControls = controls)
+        trackControls = controls, isExplicit = row.isExplicit)
 }

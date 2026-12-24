@@ -42,4 +42,16 @@ class PrivateReleaseTypeWordTest {
             }
         }
     }
+
+    // Musicindex ADR 0164 R-EXPLICIT-5 item 1: a tile has the mark of its row.
+    @Test fun anExplicitReleaseRowAndTileHaveTheMark() {
+        val release = release().copy(isExplicit = true)
+        for (content in listOf<@androidx.compose.runtime.Composable () -> Unit>(
+            { LibraryReleaseRow(release) {} }, { LibraryReleaseTile(release) {} })) {
+            withContent(content) { nodes ->
+                val texts = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                assertTrue(texts.toString(), texts.any { it.endsWith(", Explicit") })
+            }
+        }
+    }
 }

@@ -349,7 +349,7 @@ fun LibraryRoot(
                     }, { row ->
                         val artwork = remember(row, releasesById) { EntityArtworkInput.libraryArtist(row, releasesById).resolve() }
                         LibraryTile(row.title, null, null, row.linkState?.let { RowDotColor.ARTIST }, row.hollow, row.typeWord,
-                            { openArtist(row.route, onPage) }, linkState = row.linkState, artwork = artwork)
+                            { openArtist(row.route, onPage) }, linkState = row.linkState, artwork = artwork, isExplicit = row.isExplicit)
                     })
                     note(rows.artists.isEmpty(), R.string.note_artists)
                 }

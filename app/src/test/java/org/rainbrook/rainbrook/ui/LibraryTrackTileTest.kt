@@ -59,6 +59,20 @@ class LibraryTrackTileTest {
         compose.onNodeWithText("Track · 1:05").assertExists()
     }
 
+    // Musicindex ADR 0164 R-EXPLICIT-5 item 1: a tile has the mark of its row.
+    @Test fun anExplicitTrackTileHasTheMarkAfterItsTitle() {
+        show(track.copy(isExplicit = true))
+
+        compose.onNodeWithText("First Track, Explicit", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun aTrackTileWithNoFlagHasNoMark() {
+        show()
+
+        compose.onNodeWithText("First Track", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("First Track, Explicit", useUnmergedTree = true).assertDoesNotExist()
+    }
+
     @Test fun aTapOpensTheTrackAndALongPressOpensTheTrackMenu() {
         var clicks = 0
         show { clicks++ }
