@@ -4,11 +4,10 @@ import org.rainbrook.rainbrook.station.StationErrorSaver
 import uniffi.musicindex_ffi.stationErrorText
 import uniffi.musicindex_ffi.StationError
 import java.net.URI
-import java.text.DateFormat
-import java.util.Date
 import org.rainbrook.rainbrook.live.LiveModel
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.search.shownNote
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.semantics.heading
@@ -197,8 +196,7 @@ private fun LiveItemLabel(row: LiveTabRow, modifier: Modifier, onClick: () -> Un
                         LiveDot()
                         Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
                     } else if (row.section == LiveTabSection.STARTING_SOON) row.scheduledStart?.let { start ->
-                        val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, labelLocale())
-                        Text(format.format(Date(start * 1000)),
+                        Text(PageDates.dateTime(start, labelLocale()),
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }

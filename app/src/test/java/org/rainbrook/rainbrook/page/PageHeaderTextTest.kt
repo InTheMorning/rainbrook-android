@@ -29,6 +29,17 @@ class PageHeaderTextTest {
         assertEquals("2025", PageDates.part(newYear, PageDatePart.YEAR, Locale.US, TimeZone.getTimeZone("America/New_York")))
     }
 
+    // A narrow row showed "21 h" and "00" on two lines.
+    @Test fun theTimeOfALiveItemHasOnlyNoBreakSpaces() {
+        val evening = 1_764_968_400L // 2025-12-05 21:00 UTC.
+        val french = PageDates.dateTime(evening, Locale.CANADA_FRENCH, utc)
+        assertTrue(french, french.endsWith("21\u00A0h\u00A000"))
+        assertTrue(french, french.contains("2025"))
+        val english = PageDates.dateTime(evening, Locale.US, utc)
+        assertTrue(english, english.endsWith("9:00\u00A0PM"))
+        assertTrue(english, english.startsWith("Dec 5, 2025"))
+    }
+
     @Test fun joinsTheMetadataLineWithTheDateOfTheApp() {
         assertEquals("Album · 2025", PageDates.metadataText(releaseMetadataLine("Album", time)!!, Locale.US, "en", utc))
         assertEquals("Playlist · updated Dec 2025", PageDates.metadataText(playlistMetadataLine(time, "en"), Locale.US, "en", utc))

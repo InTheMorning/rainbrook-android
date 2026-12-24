@@ -22,10 +22,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import java.text.DateFormat
-import java.util.Date
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.AutoBoostModel
+import org.rainbrook.rainbrook.page.PageDates
 import uniffi.musicindex_ffi.*
 
 @Composable
@@ -66,7 +65,6 @@ fun BoostHistoryList(
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val tag = stringResource(R.string.language_tag)
     val locale = labelLocale()
-    val dateFormat = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (entries.isEmpty()) Text(stringResource(R.string.boost_history_empty), color = secondary)
         for (entry in entries) {
@@ -77,7 +75,7 @@ fun BoostHistoryList(
                 }) {
                     Text(entry.title, style = MaterialTheme.typography.titleSmall)
                     entry.artist?.let { Text(it, color = secondary) }
-                    Text(dateFormat.format(Date(entry.dateSeconds * 1000)), color = secondary)
+                    Text(PageDates.dateTime(entry.dateSeconds, locale), color = secondary)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(stringResource(when (entry.kind) {
                             BoostEntryKind.AUTO -> R.string.boost_history_auto

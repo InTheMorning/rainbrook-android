@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.page
 
 import android.text.format.DateFormat
+import java.text.DateFormat as JavaDateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,6 +34,19 @@ object PageDates {
     fun metadataText(line: PageMetadataLine, locale: Locale, language: String,
         zone: TimeZone = TimeZone.getDefault()): String? =
         pageMetadataText(line, line.date?.let { part(it.unixSecs, it.part, locale, zone) }, language).ifEmpty { null }
+
+    /**
+     * The date and the time of a live item that starts soon, or of a boost. The time has only no-break spaces, so a
+     * line never breaks in "21 h 00".
+     */
+    fun dateTime(unixSecs: Long, locale: Locale, zone: TimeZone = TimeZone.getDefault()): String {
+        val date = Date(unixSecs * 1000)
+        val time = JavaDateFormat.getTimeInstance(JavaDateFormat.SHORT, locale).apply { timeZone = zone }.format(date)
+        return JavaDateFormat.getDateTimeInstance(JavaDateFormat.MEDIUM, JavaDateFormat.SHORT, locale)
+            .apply { timeZone = zone }.format(date).replace(time, time.replace(anySpace, "\u00A0"))
+    }
+
+    private val anySpace = Regex("\\p{Zs}")
 
     private fun format(unixSecs: Long, skeleton: String, locale: Locale, zone: TimeZone): String {
         val format = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
