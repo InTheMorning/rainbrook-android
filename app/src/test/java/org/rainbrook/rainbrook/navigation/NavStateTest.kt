@@ -139,7 +139,8 @@ class NavStateTest {
         listOf("a,b", "line\nbreak", "").forEach { title ->
             val pages = listOf(Page.Release("f", title), Page.Playlist("p", title), Page.PersonalPlaylist("personal", title),
                 Page.Curator("c", title), Page.ArtistPublisher("a", title), Page.ArtistName(title, title),
-                Page.Podcast("s", null, title), Page.Podcast("s", "e", title))
+                Page.Podcast("s", null, title), Page.Podcast("s", "e", title),
+                Page.Singles("singles:a", title), Page.ArtistPublisher("a", title).atSingles(), Page.ArtistName(title, title).atSingles())
             val original = pages.fold(NavState().select(Destination.Search).state) { state, page -> state.push(page) }
             assertEquals(original, NavState.decode(original.encode()))
             assertEquals(pages, original.stacks.getValue(Destination.Search).drop(1))

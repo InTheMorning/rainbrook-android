@@ -99,9 +99,17 @@ import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.TrackRowActions
 import uniffi.musicindex_ffi.TrackRowPlace
 
+/** The cover size of each entry of a line, in a list with [width] pixels. */
+@Composable
+internal fun libraryCoverSizes(layout: LibraryLayout, width: Int): List<Dp> =
+    if (layout == LibraryLayout.Tiles) with(LocalDensity.current) {
+        val tiles = (width - 2 * TILE_HORIZONTAL_PADDING.roundToPx() - TILE_SPACING.roundToPx()).coerceAtLeast(0)
+        listOf((tiles / 2).toDp(), (tiles - tiles / 2).toDp())
+    } else listOf(48.dp)
+
 internal data class LibraryLine<T>(val key: String, val heading: String, val entries: List<T>)
 
-private fun <T> libraryLines(
+internal fun <T> libraryLines(
     entries: List<T>, id: (T) -> String, sections: List<LibrarySection>, layout: LibraryLayout,
 ): List<LibraryLine<T>> {
     val ids = entries.map(id).toSet()
@@ -124,7 +132,7 @@ private fun <T> libraryLines(
     }
 }
 
-private fun <T> List<LibraryLine<T>>.earlyRows(sizes: List<Dp>, art: (T) -> EntityCoverArt) = map { line ->
+internal fun <T> List<LibraryLine<T>>.earlyRows(sizes: List<Dp>, art: (T) -> EntityCoverArt) = map { line ->
     EarlyRow(line.key) { line.entries.flatMapIndexed { index, entry -> art(entry).sizedCovers(sizes[index]) } }
 }
 
@@ -456,11 +464,7 @@ fun LibraryRoot(
                 modifier = if (refreshing) position.loadingLabel() else position)
         }) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val sizes = if (state.view == LibraryLayout.Tiles) with(LocalDensity.current) {
-                    val width = (constraints.maxWidth - 2 * TILE_HORIZONTAL_PADDING.roundToPx() -
-                        TILE_SPACING.roundToPx()).coerceAtLeast(0)
-                    listOf((width / 2).toDp(), (width - width / 2).toDp())
-                } else listOf(48.dp)
+                val sizes = libraryCoverSizes(state.view, constraints.maxWidth)
                 val early = when (state.segment) {
                     LibrarySegment.New -> remember(rows.new.sections) {
                         rows.new.sections.flatMap { section ->
@@ -591,10 +595,12 @@ private val MenuEntry.title: Int get() = when (this) {
         LibraryShow.DownloadedOnly -> R.string.show_downloaded_only
         LibraryShow.PrivateFeedsOnly -> R.string.show_private_feeds_only
     }
-    is MenuEntry.View -> when (value) {
-        LibraryLayout.Rows -> R.string.view_rows
-        LibraryLayout.Tiles -> R.string.view_tiles
-    }
+    is MenuEntry.View -> value.title
+}
+
+internal val LibraryLayout.title: Int get() = when (this) {
+    LibraryLayout.Rows -> R.string.view_rows
+    LibraryLayout.Tiles -> R.string.view_tiles
 }
 
 @Composable

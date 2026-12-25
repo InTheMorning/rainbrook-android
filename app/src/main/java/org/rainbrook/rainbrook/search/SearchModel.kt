@@ -62,7 +62,10 @@ class SearchModel(
     private var runner: ListRunner<SearchListEvent, SearchListView>? = null
     private val pending = ArrayDeque<SearchListEvent>()
     private var rowNeed: RowNeed? = null
-    private val recentRunner = ListRunner(RecentFeedsBinding(RecentFeedsList(base)), indexHttp, clock,
+    // musicindex ADR 0169 R-SINGLES-4: the kind of the browse tab Releases. The crate gives the groups only with a kind.
+    private var releaseFilter = ReleaseFilter.ALL
+    private val recentList = RecentFeedsList(base)
+    private val recentRunner = ListRunner(RecentFeedsBinding(recentList), indexHttp, clock,
         viewModelScope, events, io, language)
     private val tracksRunner = ListRunner(RecentTracksBinding(RecentTracksList(base)), indexHttp, clock,
         viewModelScope, events, io, language)
@@ -171,7 +174,7 @@ class SearchModel(
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
             var lastSent = catalogFilter(savedFilter.value, loaded, showExplicit.value)
             sendFilter(lastSent)
-            recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
+            recentRunner.send(RecentFeedsEvent.Open(releasesQuery()))
             if (tracksOpened) tracksRunner.send(RecentTracksEvent.Open)
             if (podcastsOpened) podcastsRunner.send(RecentFeedsEvent.Open(podcastQuery))
             artistBrowsers.values.forEach { it.configure(loaded) }
@@ -350,7 +353,19 @@ class SearchModel(
     }
     fun releasePodcastRows(need: RowNeed) = podcastsRunner.release(need)
 
-    fun retryRecent() = recentRunner.send(RecentFeedsEvent.Open(RecentFeedsQuery(null, null, null)))
+    private fun releasesQuery() = RecentFeedsQuery(null, null, null, releases = releaseFilter)
+
+    fun selectReleases(filter: ReleaseFilter) {
+        if (filter == releaseFilter) return
+        releaseFilter = filter
+        if (runner != null) retryRecent()
+    }
+
+    /** The page of a group of singles, or null when the list does not have the group (musicindex ADR 0169 R-SINGLES-6). */
+    suspend fun singlesPage(groupId: String, language: String): SinglesPage? =
+        recentRunner.read { recentList.singlesPage(groupId, null, language) }
+
+    fun retryRecent() = recentRunner.send(RecentFeedsEvent.Open(releasesQuery()))
     fun needRecentRows(lastRow: String?): RowNeed {
         val need = RowNeed(ListEdge(lastRow))
         recentRunner.need(need)

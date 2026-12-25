@@ -58,7 +58,7 @@ data class LibraryState(
     val layouts: Map<LibrarySegment, LibraryLayout> = listSegments.associateWith { LibraryLayout.Rows },
 ) {
     /** The layout of the current segment. */
-    val view: LibraryLayout get() = layouts[segment] ?: LibraryLayout.Rows
+    val view: LibraryLayout get() = layout(segment)
 
     fun select(segment: LibrarySegment): LibraryState = copy(segment = segment)
 
@@ -77,11 +77,14 @@ data class LibraryState(
     fun choose(entry: MenuEntry): LibraryState = when (entry) {
         is MenuEntry.Sort -> this
         is MenuEntry.Show -> copy(show = entry.value)
-        is MenuEntry.View -> if (segment.list == null) this else copy(layouts = layouts + (segment to entry.value))
+        is MenuEntry.View -> if (segment.list == null) this else withLayout(segment, entry.value)
     }
 
+    fun layout(segment: LibrarySegment): LibraryLayout = layouts[segment] ?: LibraryLayout.Rows
+    fun withLayout(segment: LibrarySegment, layout: LibraryLayout) = copy(layouts = layouts + (segment to layout))
+
     fun encode(): List<String> = listOf("library3", segment.name, show.name) +
-        listSegments.map { (layouts[it] ?: LibraryLayout.Rows).name }
+        listSegments.map { layout(it).name }
 
     companion object {
         fun decode(values: List<String>): LibraryState = runCatching {

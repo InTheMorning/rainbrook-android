@@ -67,6 +67,7 @@ import uniffi.musicindex_ffi.*
 import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.TransportSource
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.LibraryViewStore
 import org.rainbrook.rainbrook.RainbrookApplication
@@ -246,7 +247,7 @@ fun AppFrame(
     }
     val playQueue: (PageQueue) -> Unit = { libraryContent.action(); onPlayQueue(it) }
     val pageModels: PageModels = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        PageModels.create(searchModel.options, savedFilter, index, app.labelLanguage.tag, libraryContent)
+        PageModels.create(searchModel.options, savedFilter, index, app.labelLanguage.tag, libraryContent, searchModel::singlesPage)
     } })
     val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
         val items = PlaybackCenter.newItems(tracks)
@@ -304,7 +305,11 @@ fun AppFrame(
                                 { nav = nav.push(Page.StationEditor(it)) }, libraryContent::removedStation,
                                 liveModel, libraryContent, { libraryContent.action(); onLiveRow(it) }, { nav = nav.push(it) },
                                 sourceLoaded && stationSource)
-                            Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search)
+                            Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search,
+                                library.layout(LibrarySegment.Releases)) {
+                                library = library.withLayout(LibrarySegment.Releases, it)
+                                libraryViews.set(library.layouts)
+                            }
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText, walletState, boostState.isEnabled,
                                 downloadWhatYouAdd = downloadWhatYouAdd,
@@ -353,6 +358,8 @@ fun AppFrame(
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent, playArtistQueue, artistUpNext, pageModels::artistItems)
+                        is Page.Singles -> SinglesScreen(page, pageModels.singles(page), onBack, { nav = nav.push(it) }, search,
+                            playArtistQueue, pageModels::singlesItems)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
                         Page.Node -> {
                             val model: NodeSettingsModel = viewModel(factory = viewModelFactory { initializer {

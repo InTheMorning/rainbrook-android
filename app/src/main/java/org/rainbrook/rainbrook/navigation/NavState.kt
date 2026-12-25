@@ -38,8 +38,18 @@ sealed interface Page {
     }
     data class Playlist(val feedGuid: String, val title: String) : Page
     data class Curator(val feedGuid: String, val name: String) : Page
-    data class ArtistName(val key: String, val name: String) : Page
-    data class ArtistPublisher(val feedGuid: String, val name: String) : Page
+    /** With [singles], the page opens at its section of singles (musicindex ADR 0169 R-SINGLES-6 item 4). */
+    data class ArtistName(val key: String, val name: String, val singles: Boolean = false) : Page
+    data class ArtistPublisher(val feedGuid: String, val name: String, val singles: Boolean = false) : Page
+    /** A group of singles of the browse tab Releases (musicindex ADR 0169 R-SINGLES-6). */
+    data class Singles(val groupId: String, val artist: String) : Page
+}
+
+/** The same page, open at its section of singles when it has that section. */
+fun Page.atSingles(): Page = when (this) {
+    is Page.ArtistName -> copy(singles = true)
+    is Page.ArtistPublisher -> copy(singles = true)
+    else -> this
 }
 
 /** The groups of the Settings root, in their sequence (ADR 0013 R-NAV-7 item 3). */
@@ -150,8 +160,13 @@ data class NavState(
                     is Page.Podcast -> { add("podcast"); add(page.feedGuid); add(page.trackGuid.orEmpty()); add(page.title) }
                     is Page.Playlist -> { add("playlist"); add(page.feedGuid); add(page.title) }
                     is Page.Curator -> { add("curator"); add(page.feedGuid); add(page.name) }
-                    is Page.ArtistName -> { add("artistName"); add(page.key); add(page.name) }
-                    is Page.ArtistPublisher -> { add("artistPublisher"); add(page.feedGuid); add(page.name) }
+                    is Page.ArtistName -> { add(if (page.singles) "artistNameSingles" else "artistName"); add(page.key); add(page.name) }
+                    is Page.ArtistPublisher -> {
+                        add(if (page.singles) "artistPublisherSingles" else "artistPublisher")
+                        add(page.feedGuid)
+                        add(page.name)
+                    }
+                    is Page.Singles -> { add("singles"); add(page.groupId); add(page.artist) }
                 }
             }
         }
@@ -194,7 +209,10 @@ data class NavState(
                         "playlist" -> Page.Playlist(iterator.next(), iterator.next())
                         "curator" -> Page.Curator(iterator.next(), iterator.next())
                         "artistName" -> Page.ArtistName(iterator.next(), iterator.next())
+                        "artistNameSingles" -> Page.ArtistName(iterator.next(), iterator.next(), singles = true)
                         "artistPublisher" -> Page.ArtistPublisher(iterator.next(), iterator.next())
+                        "artistPublisherSingles" -> Page.ArtistPublisher(iterator.next(), iterator.next(), singles = true)
+                        "singles" -> Page.Singles(iterator.next(), iterator.next())
                         else -> error("Unknown page")
                     }
                 }

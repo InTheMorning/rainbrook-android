@@ -68,6 +68,7 @@ import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.search.shownNote
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.AllSection
 import org.rainbrook.rainbrook.search.SearchModel
@@ -104,7 +105,8 @@ private fun NeedRows(model: SearchModel, scope: SearchListScope, lastRow: String
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, browseStates: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
+fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, browseStates: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit,
+    releasesLayout: LibraryLayout = LibraryLayout.Rows, onReleasesLayout: (LibraryLayout) -> Unit = {}) {
     val text by model.text.collectAsState()
     val typingDelay by model.typingDelay.collectAsState()
     val openedText by model.openedText.collectAsState()
@@ -191,6 +193,9 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                 SortMenu(view.sort.title, SearchListSort.entries, { it.title }, model::sort)
             } else if (artistBrowser != null && artistView != null && artistView.sorts.size > 1) {
                 SortMenu(artistView.sort.title, artistView.sorts, { it.title }, artistBrowser::sort)
+            } else if (browseTab == BrowseTab.RELEASES) {
+                // Rainbrook ADR 0050 item 9: the menu has the view of the Library Releases.
+                SortMenu(releasesLayout.title, LibraryLayout.entries, { it.title }, onReleasesLayout, label = R.string.menu_view)
             }
         })
         val fieldFill = SuiteColors.value("button-fill", isSystemInDarkTheme())
@@ -264,7 +269,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             }
         }
         if (query.isEmpty()) {
-            BrowseTabs(model, browseStates, onPage, onSearch)
+            BrowseTabs(model, browseStates, onPage, onSearch, releasesLayout)
         } else {
             val durations = groups.flatMap { section -> when (section) {
                 is AllSection.Index -> section.rows.map { it.durationSecs }
@@ -385,12 +390,13 @@ internal fun SearchEmptyResult(query: String) {
 }
 
 @Composable
-internal fun <T> SortMenu(currentTitle: Int, values: List<T>, title: (T) -> Int, onSelect: (T) -> Unit) {
+internal fun <T> SortMenu(currentTitle: Int, values: List<T>, title: (T) -> Int, onSelect: (T) -> Unit,
+    label: Int = R.string.sort) {
     var expanded by remember { mutableStateOf(false) }
     val current = stringResource(currentTitle)
     Box {
         IconButton(onClick = { expanded = true }, modifier = Modifier.semantics { stateDescription = current }) {
-            Icon(painterResource(R.drawable.sort_default), stringResource(R.string.sort))
+            Icon(painterResource(R.drawable.sort_default), stringResource(label))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             values.forEach { value ->

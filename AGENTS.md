@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `2864e4769caff99a9c0c8567a989e4eede50f176`.
+  The binding is at musicindex-lib `53d3264ea953203ae7290d05b8d1a551c83cbf8b`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -405,8 +405,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   R-AGREED-3 item 7). `browseTabs` of the binding gives the sequence and `browseTabTitle` gives each title.
   **Podcasts** and **Backstage** show from the first view.
   It reads `RecentFeedsList` with the group podcast on its first selection, and a row opens the show page. A 404 gives
-  the `note` of the view and no rows (musicindex ADR 0149 R-PODSEARCH-4). The other browse tabs and
-  **Podcasts** have rows only. Android has no **Rows** and **Tiles** switch in Search. **Artists** reads `ArtistBrowseList` and has the
+  the `note` of the view and no rows (musicindex ADR 0149 R-PODSEARCH-4). The menu **View**
+  of **Releases** has **Rows** and **Tiles** and shares the stored view of the Library **Releases** (item 9). The other
+  browse tabs have rows only. **Artists** reads `ArtistBrowseList` and has the
   letter rail. The crate gives the letter groups and the letters of the rail. The app keeps the touch, the scroll
   position and the selected letter (items 20 to 29). **Tracks** reads `RecentTracksList`. It shows only when the node
   states the capability `recent_tracks` (item 17). **Backstage** reads `ArtistBrowseList.backstage` and shows the rows
@@ -415,6 +416,14 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `SearchModel` gives the flag `browseAgreedRoleOtherThan` of the node options to the list, and the search list gets
   `searchAgreedRoleOtherThan` in the list options. The crate sends the node filter only with a flag (Stophammer
   ADR 0133). A curator row opens the curator page (Rainbrook ADR 0050 item 19).
+- **Releases** shows the kind row **All**, **Albums and EPs** and **Singles** when `RecentFeedsView.releaseFilters` has
+  entries (musicindex ADR 0169 R-SINGLES-4). A selection opens the list again with `RecentFeedsQuery.releases`.
+  The list draws `RecentFeedsView.items`: a release, or one row or tile for a group of singles. A group opens
+  `Page.Singles`. `SinglesPageModel` keeps the `SinglesPage` of the binding while the page is open. When the list no
+  longer has the group, for example after a cold start, the page closes (R-SINGLES-6).
+  The artist page, the name-only artist page and a Backstage page show the sections of the binding, **Albums and EPs**
+  and **Singles** (`releaseSections`, R-SINGLES-5). **All Singles** of a group opens the artist page at **Singles**, or
+  a search for the name when the binding gives that target. Play and Shuffle keep the sequence of all releases.
 - The search scopes are **All**, **Releases**, **Tracks**, **Artists**, **Backstage** and **Podcasts**.
   `searchScopeTitle` of the binding gives each title (musicindex ADR 0158 R-AGREED-3 items 6 and 7).
   From a font scale of 1.8, the text of a list row wraps and the duration is below the second line (Rainbrook ADR 0044

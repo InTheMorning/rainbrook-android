@@ -11,8 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
@@ -31,15 +29,15 @@ internal const val NEAR_ITEMS = 20
  */
 internal fun endKey(empty: Boolean) = if (empty) "empty-end" else "end"
 
-/** Asks for more rows while the end of the list is near, also after a return to the screen. */
+/** Asks for more rows while the end of the list is near or with [always], also after a return to the screen. */
 @Composable
-internal fun <N> NeedAtEnd(state: LazyListState, lastRow: String?, need: (String?) -> N, release: (N) -> Unit) {
+internal fun <N> NeedAtEnd(state: LazyListState, lastRow: String?, need: (String?) -> N, release: (N) -> Unit, always: Boolean = false) {
     val nearEnd by remember(state) { derivedStateOf {
         val layout = state.layoutInfo
         (layout.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layout.totalItemsCount - 1 - NEAR_ITEMS
     } }
-    DisposableEffect(state, nearEnd, lastRow) {
-        val value = if (nearEnd) need(lastRow) else null
+    DisposableEffect(state, nearEnd || always, lastRow) {
+        val value = if (nearEnd || always) need(lastRow) else null
         onDispose { value?.let(release) }
     }
 }
@@ -50,22 +48,18 @@ internal fun LazyListScope.recentFeedItems(
     retry: () -> Unit,
     supported: Boolean? = true,
     emptyName: String? = null,
-    heading: Boolean = false,
     podcast: Boolean = false,
+    body: LazyListScope.() -> Unit = { recentFeedRows(view.rows, onPage, if (podcast) "podcast" else "release", podcast) },
 ) {
     view.filter.shownNote()?.let { note -> item(key = "filter") {
         Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     } }
-    if (heading) item(key = "heading") {
-        Text(stringResource(R.string.scope_releases), Modifier.padding(16.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium)
-    }
     // musicindex ADR 0149 R-PODSEARCH-4 item 3: after a 404 the crate gives the note in place of the rows.
     view.note?.let { note -> item(key = "note") {
         Text(note, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     } }
-    recentFeedRows(view.rows, onPage, if (podcast) "podcast" else "release", podcast)
+    body()
     item(key = endKey(view.rows.isEmpty())) {
         when {
             supported == false -> Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp).politeLiveRegion())
@@ -98,7 +92,7 @@ internal fun ListFailure(text: String, retry: () -> Unit) {
     }
 }
 
-private fun recentFeedKey(prefix: String, id: String) = "$prefix:$id"
+internal fun recentFeedKey(prefix: String, id: String) = "$prefix:$id"
 
 internal fun recentFeedEarlyRows(rows: List<RecentFeedRow>, podcast: Boolean = false): List<EarlyRow> {
     val prefix = if (podcast) "podcast" else "release"
@@ -110,10 +104,14 @@ internal fun recentFeedEarlyRows(rows: List<RecentFeedRow>, podcast: Boolean = f
 internal fun LazyListScope.recentFeedRows(rows: List<RecentFeedRow>, onPage: (Page) -> Unit,
     prefix: String = "release", podcast: Boolean = false) {
     items(rows, key = { recentFeedKey(prefix, it.id) }) { row ->
-        RecentFeedRowContent(row.feedGuid, row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, onPage, podcast,
-            row.typeWord, row.isExplicit)
+        RecentFeedRowContent(row, onPage, podcast)
     }
 }
+
+@Composable
+internal fun RecentFeedRowContent(row: RecentFeedRow, onPage: (Page) -> Unit, podcast: Boolean = false) =
+    RecentFeedRowContent(row.feedGuid, row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, onPage, podcast,
+        row.typeWord, row.isExplicit)
 
 @Composable
 internal fun RecentFeedRowContent(feedGuid: String, title: String, subtitle: String?, subtitleIsFallback: Boolean,

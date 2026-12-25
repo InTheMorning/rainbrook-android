@@ -31,6 +31,7 @@ import uniffi.musicindex_ffi.rowTargetPageOpen
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.RecentFeedRow
 import uniffi.musicindex_ffi.SavedItems
+import uniffi.musicindex_ffi.SinglesPage
 import uniffi.musicindex_ffi.artistPlayItems
 import uniffi.musicindex_ffi.NodeOptions
 import uniffi.musicindex_ffi.TrackInformationEvent
@@ -56,6 +57,7 @@ class PageModels(
     private val savedItems: () -> SavedItems = { SavedItems(emptyList(), emptyMap()) },
     private val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
     private val awaitLibrary: suspend () -> Unit = {},
+    private val readSingles: suspend (String, String) -> SinglesPage? = { _, _ -> null },
 ) : ViewModel() {
     companion object {
         fun create(
@@ -64,11 +66,12 @@ class PageModels(
             index: String,
             language: StateFlow<String>,
             library: LibraryContent,
+            readSingles: suspend (String, String) -> SinglesPage?,
         ): PageModels {
             val transport = HttpUrlConnectionTransport()
             return PageModels(listHttp(transport), options, savedFilter.text, NodeOptions::artistNewest,
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, index, language, library::savedItems, savedFilter.showExplicit, library::awaitLoaded)
+                ProcessLifecycleOwner.get().lifecycle, index, language, library::savedItems, savedFilter.showExplicit, library::awaitLoaded, readSingles)
         }
     }
 
@@ -139,14 +142,24 @@ class PageModels(
     suspend fun publisherItems(works: List<uniffi.musicindex_ffi.PageWork>): List<FeedPageItem> =
         artistWorkItems(works.map { it.feedGuid to it.newestItemAt })
 
-    private suspend fun artistWorkItems(releases: List<Pair<String, Long?>>): List<FeedPageItem> = coroutineScope {
-        val pages = releases.map { (guid, date) ->
-            async { ArtistRelease(date, readRelease(guid, MediumGroup.MUSIC) {
+    private suspend fun artistWorkItems(releases: List<Pair<String, Long?>>): List<FeedPageItem> =
+        artistPlayItems(releaseQueues(releases.map { it.first }).zip(releases) { items, (_, date) -> ArtistRelease(date, items) })
+
+    /** The tracks of the releases in the sequence of the page (musicindex ADR 0169 R-SINGLES-6 item 2). */
+    suspend fun singlesItems(releases: List<RecentFeedRow>): List<FeedPageItem> =
+        releaseQueues(releases.map { it.feedGuid }).flatten()
+
+    private suspend fun releaseQueues(feedGuids: List<String>): List<List<FeedPageItem>> = coroutineScope {
+        feedGuids.map { guid ->
+            async { readRelease(guid, MediumGroup.MUSIC) {
                 it.state is ListState.Failed || (it.state == ListState.Idle && it.header != null)
-            }.queue()) }
-        }
-        artistPlayItems(pages.awaitAll())
+            }.queue() }
+        }.awaitAll()
     }
+
+    fun singles(page: Page.Singles): SinglesPageModel = models.getOrPut(page) {
+        SinglesPageModel(page.groupId, readSingles, viewModelScope, language)
+    } as SinglesPageModel
 
     fun artistName(page: Page.ArtistName): ArtistNamePageModel = models.getOrPut(page) {
         ArtistNamePageModel(page.key, http, options, savedFilter, artistNewest, clock, viewModelScope, events, io,

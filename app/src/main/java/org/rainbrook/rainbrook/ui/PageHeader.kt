@@ -58,6 +58,9 @@ import uniffi.musicindex_ffi.*
 /** True for the actions of a header with a glow. Their buttons then have a tint plate (musicindex ADR 0131 R-ACT-14 item 1). */
 private val LocalHeaderGlow = compositionLocalOf { false }
 
+/** The height of the top bar below the status bar. */
+internal val PAGE_BAR_HEIGHT = 64.dp
+
 /** The glow needs a cover, and the blur needs API 31. */
 internal fun hasHeaderGlow(cover: Cover?, sdk: Int = Build.VERSION.SDK_INT): Boolean =
     cover != null && sdk >= Build.VERSION_CODES.S
@@ -106,7 +109,7 @@ internal fun PageScaffold(
                     HeaderGlow(cover, dark, Modifier.matchParentSize())
                     Column {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                        Spacer(Modifier.height(64.dp))
+                        Spacer(Modifier.height(PAGE_BAR_HEIGHT))
                         CompositionLocalProvider(LocalHeaderGlow provides hasHeaderGlow(cover)) {
                             header(titlePlaced)
                         }
@@ -249,8 +252,9 @@ internal fun PageHeaderContent(
     metadata: String? = null,
     play: PagePlay,
     onPlay: () -> Unit,
-    onShuffle: () -> Unit,
+    onShuffle: (() -> Unit)?,
     right: (@Composable () -> Unit)? = null,
+    playLabel: String = stringResource(R.string.action_play),
     description: String? = null,
     below: @Composable () -> Unit = {},
     isExplicit: Boolean = false,
@@ -284,7 +288,7 @@ internal fun PageHeaderContent(
                 color = muted, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(12.dp))
-        PageActionRow(play, onPlay, onShuffle, right)
+        PageActionRow(play, playLabel, onPlay, onShuffle, right)
         below()
         description?.let { PageDescription(it, title, muted) }
     }
@@ -293,22 +297,22 @@ internal fun PageHeaderContent(
 /**
  * The action row (R-PAGEHEADER-3): Shuffle at the left, a large Play in the center and one circular button at the
  * right. Play stays in the center when the page has no right button. A page that cannot play shows Play and Shuffle
- * as not available (item 4).
+ * as not available (item 4). The page of a group of singles has no Shuffle (musicindex ADR 0169 R-SINGLES-6).
  */
 @Composable
-private fun PageActionRow(play: PagePlay, onPlay: () -> Unit, onShuffle: () -> Unit, right: (@Composable () -> Unit)?) {
+private fun PageActionRow(play: PagePlay, playLabel: String, onPlay: () -> Unit, onShuffle: (() -> Unit)?, right: (@Composable () -> Unit)?) {
     if (play == PagePlay.NONE && right == null) return
     val enabled = play == PagePlay.AVAILABLE
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            if (play != PagePlay.NONE) CircleButton(R.drawable.shuffle_default, stringResource(R.string.shuffle), enabled,
+            if (play != PagePlay.NONE && onShuffle != null) CircleButton(R.drawable.shuffle_default, stringResource(R.string.shuffle), enabled,
                 onShuffle)
         }
         if (play != PagePlay.NONE) Button(onClick = onPlay, enabled = enabled,
             modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 132.dp)) {
             Icon(painterResource(R.drawable.play_arrow_fill1), null)
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.action_play))
+            Text(playLabel)
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { right?.invoke() }
     }

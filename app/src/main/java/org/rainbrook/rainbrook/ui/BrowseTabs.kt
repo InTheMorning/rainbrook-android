@@ -17,13 +17,15 @@ import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
+import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.*
 import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
+fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit,
+    releasesLayout: LibraryLayout = LibraryLayout.Rows) {
     val language = stringResource(R.string.language_tag)
     val tab by model.browseTab.collectAsState()
     val tabs by model.browseTabs.collectAsState()
@@ -40,9 +42,22 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
     when (tab) {
         BrowseTab.RELEASES -> {
             NeedAtEnd(releasesState, recent.rows.lastOrNull()?.id, model::needRecentRows, model::releaseRecentRows)
-            EarlyCovers(releasesState, remember(recent.rows) { recentFeedEarlyRows(recent.rows) })
-            LazyColumn(state = releasesState, modifier = Modifier.fillMaxSize()) {
-                recentFeedItems(recent, onPage, model::retryRecent)
+            // musicindex ADR 0169 R-SINGLES-4: a node without the filters gives no options, and the kind row does not show.
+            val options = recent.releaseFilters
+            options.firstOrNull { it.selected }?.let { selected ->
+                Tray(options.map { it.filter }, selected.filter, label = { kind -> options.first { it.filter == kind }.label },
+                    onSelect = {
+                        if (it != selected.filter) releasesState.requestScrollToItem(0)
+                        model.selectReleases(it)
+                    }, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp), fitLabels = true)
+            }
+            val lines = remember(recent.items, recent.rows, releasesLayout) { releaseLines(recent, releasesLayout) }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val sizes = libraryCoverSizes(releasesLayout, constraints.maxWidth)
+                EarlyCovers(releasesState, remember(lines, sizes) { releaseEarlyRows(recent, lines, sizes) })
+                LazyColumn(state = releasesState, modifier = Modifier.fillMaxSize()) {
+                    recentFeedItems(recent, onPage, model::retryRecent) { releaseItems(recent, lines, releasesLayout, onPage) }
+                }
             }
         }
         BrowseTab.PODCASTS -> {

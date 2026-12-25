@@ -96,6 +96,9 @@ class ListRunner<E, V>(
         loadNeeded()
     }
 
+    /** Reads the binding object on the events dispatcher. A closed list gives null. */
+    suspend fun <T> read(get: () -> T?): T? = withContext(events) { if (closed.get()) null else get() }
+
     suspend fun replace(http: ListHttp, build: () -> Pair<ListBinding<E, V>, List<E>>) = withContext(events) {
         if (closed.get()) return@withContext
         val (replacement, initial) = build()

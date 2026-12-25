@@ -165,7 +165,7 @@ class SearchModelTest {
         val urls = mutableListOf<String>()
         withModel(index = index, get = { url -> urls.add(url); HttpResult(200, empty) }) { model, _ ->
             runCurrent()
-            assertEquals("$index/v1/feeds/recent", urls.single { it.endsWith("/feeds/recent") })
+            assertEquals("$index/v1/feeds/recent", urls.map { it.substringBefore('?') }.single { it.endsWith("/feeds/recent") })
 
             for ((tab, path) in listOf(BrowseTab.ARTISTS to "artist-names", BrowseTab.BACKSTAGE to "feeds/by-name")) {
                 urls.clear()
@@ -378,6 +378,42 @@ class SearchModelTest {
             assertEquals(2, urls.count { it.contains("cursor=next") })
             assertFalse(model.recent.value.canLoadMore)
             model.releaseRecentRows(need)
+        }
+    }
+
+    /** musicindex ADR 0169 R-SINGLES-4 and R-SINGLES-6: the kind goes to the query, and a group gives its page. */
+    @Test fun theKindRowOpensTheListAgainAndAGroupGivesItsPage() = runTest {
+        val urls = mutableListOf<String>()
+        val options = """{"list_filters":{"feeds/recent":{"feed":["kind","tracks","min_tracks","not_explicit"]}}}""".toByteArray()
+        val rows = listOf("a", "b", "c").joinToString(",") { """{"feed_guid":"$it","title":"Single $it","feed_url":"https://feed.example/$it",
+            "copy_count":0,"created_at":0,"updated_at":0,"explicit":false,"episode_count":1,"newest_item_at":100,"release_artist":"Ada"}""" }
+        val page = """{"data":[$rows],"pagination":{"has_more":false,"cursor":null},"meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
+        withModel(get = { url ->
+            urls.add(url)
+            HttpResult(200, when {
+                url.endsWith("/v1/node/capabilities") -> options
+                url.contains("/feeds/recent") -> page
+                else -> empty
+            })
+        }) { model, _ ->
+            runCurrent()
+            fun recent() = urls.filter { it.contains("/feeds/recent") }
+            assertEquals(listOf("All", "Albums and EPs", "Singles"), model.recent.value.releaseFilters.map { it.label })
+            assertFalse(recent().single().contains("tracks="))
+            val group = (model.recent.value.items.single() as RecentFeedItem.Singles).group
+            var opened: SinglesPage? = null
+            backgroundScope.launch { opened = model.singlesPage(group.id, "en") }
+            runCurrent()
+            assertEquals(listOf("a", "b", "c"), opened!!.rows.map { it.feedGuid })
+            assertEquals("Play 3 Singles", opened!!.playLabel)
+            model.selectReleases(ReleaseFilter.ALL)
+            runCurrent()
+            assertEquals(1, recent().size)
+            model.selectReleases(ReleaseFilter.SINGLES)
+            runCurrent()
+            assertEquals(2, recent().size)
+            assertTrue(recent().last().contains("tracks=1"))
+            assertEquals(ReleaseFilter.SINGLES, model.recent.value.releaseFilters.single { it.selected }.filter)
         }
     }
 

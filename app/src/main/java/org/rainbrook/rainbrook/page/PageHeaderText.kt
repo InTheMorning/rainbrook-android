@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.page
 import android.text.format.DateFormat
 import java.text.DateFormat as JavaDateFormat
 import java.text.SimpleDateFormat
+import java.time.Instant
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -11,9 +12,11 @@ import uniffi.musicindex_ffi.PageDatePart
 import uniffi.musicindex_ffi.PageKind
 import uniffi.musicindex_ffi.PageMenuItem
 import uniffi.musicindex_ffi.PageMetadataLine
+import uniffi.musicindex_ffi.SpanDay
 import uniffi.musicindex_ffi.pageMetadataText
 import uniffi.musicindex_ffi.pageTrackOrder
 import uniffi.musicindex_ffi.shuffleOrder
+import uniffi.musicindex_ffi.singlesSpanText
 
 /**
  * The date texts of a page header (musicindex ADR 0166 R-PAGEHEADER-5 item 4). The crate gives each date as Unix
@@ -34,6 +37,17 @@ object PageDates {
     fun metadataText(line: PageMetadataLine, locale: Locale, language: String,
         zone: TimeZone = TimeZone.getDefault()): String? =
         pageMetadataText(line, line.date?.let { part(it.unixSecs, it.part, locale, zone) }, language).ifEmpty { null }
+
+    /** The date range of a group of singles, for example "Oct 8 to Oct 20" (musicindex ADR 0169 R-SINGLES-4 item 6). */
+    fun span(oldestSecs: Long, newestSecs: Long, locale: Locale, language: String,
+        zone: TimeZone = TimeZone.getDefault()): String =
+        singlesSpanText(spanDay(oldestSecs, locale, zone), spanDay(newestSecs, locale, zone), language)
+
+    private fun spanDay(unixSecs: Long, locale: Locale, zone: TimeZone): SpanDay {
+        val day = Instant.ofEpochSecond(unixSecs).atZone(zone.toZoneId())
+        return SpanDay(day.year, day.monthValue.toUInt(), day.dayOfMonth.toUInt(),
+            format(unixSecs, "MMMd", locale, zone), date(unixSecs, locale, zone))
+    }
 
     /**
      * The date and the time of a live item that starts soon, or of a boost. The time has only no-break spaces, so a

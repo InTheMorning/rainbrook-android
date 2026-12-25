@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -316,10 +317,17 @@ fun PublisherPageScreen(
     } else header?.actions
     val menu = PageMenu.shown(actions?.menu.orEmpty())
     val title = header?.title ?: follow.name
-    PageScaffold(title, cover, onBack,
+    // A curator page has no sections (musicindex ADR 0169 R-SINGLES-5 item 7).
+    val sections = works?.sections.orEmpty()
+    val listState = rememberLazyListState()
+    val loading = view.state == ListState.Loading
+    rememberSinglesScroll((page as? Page.ArtistPublisher)?.singles == true, listState, sections,
+        before = if (loading || view.state is ListState.Failed) 2 else 1,
+        loading = loading || (works == null && view.state !is ListState.Failed))
+    PageScaffold(title, cover, onBack, list = listState,
         information = header?.information.takeIf { page is Page.ArtistPublisher && actions?.information == true },
         earlyRows = remember(works) {
-            listed.map { publisherEarlyRow("listed", it) } +
+            (if (sections.isEmpty()) listed else sections.shownRows(listed)).map { publisherEarlyRow("listed", it) } +
                 works?.claims.orEmpty().map { publisherEarlyRow("claim", it) }
         },
         menu = if (menu.isEmpty()) null else { close ->
@@ -357,9 +365,8 @@ fun PublisherPageScreen(
         (view.state as? ListState.Failed)?.let { failed ->
             item { ListFailure(failed.text, model::retry) }
         }
-        itemsIndexed(works?.listed.orEmpty(), key = { _, work -> publisherWorkKey("listed", work) }) { _, work ->
-            PublisherWorkRow(work, onPage, onSearch)
-        }
+        if (sections.isEmpty()) items(listed, key = { publisherWorkKey("listed", it) }) { PublisherWorkRow(it, onPage, onSearch) }
+        else releaseSections(sections, listed, { publisherWorkKey("listed", it) }) { PublisherWorkRow(it, onPage, onSearch) }
         if (!works?.claims.isNullOrEmpty()) {
             item {
                 Text(stringResource(R.string.claims_heading), Modifier.padding(16.dp).semantics { heading() },

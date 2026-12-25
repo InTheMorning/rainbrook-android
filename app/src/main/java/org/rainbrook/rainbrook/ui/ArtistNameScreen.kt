@@ -22,12 +22,13 @@ import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.inShuffleOrder
+import org.rainbrook.rainbrook.search.shownNote
 import uniffi.musicindex_ffi.*
 
 /**
  * The artist page (musicindex ADR 0166): a circular image, the name, "Artist · N releases", Shuffle, Play and Follow,
- * then the releases. Play and Shuffle load each page of the list and use the tracks of all releases, newest release
- * first.
+ * then the sections "Albums and EPs" and "Singles" (musicindex ADR 0169 R-SINGLES-5). Play and Shuffle load each page
+ * of the list and use the tracks of all releases, newest release first.
  */
 @Composable
 fun ArtistNameScreen(
@@ -65,7 +66,10 @@ fun ArtistNameScreen(
         }
     }
     val menu = PageMenu.shown(actions.menu)
-    NeedAtEnd(listState, view.rows.lastOrNull()?.id, model::needRows, model::releaseRows)
+    val waiting = rememberSinglesScroll(page.singles, listState, view.sections,
+        before = 1 + listOfNotNull(view.filter.shownNote(), view.note).size,
+        loading = supported == null || (supported == true && !complete && view.state !is ListState.Failed))
+    NeedAtEnd(listState, view.rows.lastOrNull()?.id, model::needRows, model::releaseRows, always = waiting)
     PageScaffold(page.name, null, onBack,
         menu = if (menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> withItems { onUpNext(it, place) } }, {},
@@ -92,8 +96,10 @@ fun ArtistNameScreen(
                 onShuffle = { withItems { onPlay(PageQueue(it.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, page.name)) } },
                 right = { FollowCircleButton(Follow(FollowKind.ARTIST_NAME, page.key, page.name), library) },
                 below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel()) })
-        }, list = listState, earlyRows = remember(view.rows) { recentFeedEarlyRows(view.rows) }) {
-        recentFeedItems(view, onPage, model::retry, supported, page.name, heading = true)
+        }, list = listState, earlyRows = remember(view.rows, view.sections) { recentFeedEarlyRows(view.sections.shownRows(view.rows)) }) {
+        recentFeedItems(view, onPage, model::retry, supported, page.name) {
+            releaseSections(view.sections, view.rows, { recentFeedKey("release", it.id) }) { RecentFeedRowContent(it, onPage) }
+        }
     }
 }
 

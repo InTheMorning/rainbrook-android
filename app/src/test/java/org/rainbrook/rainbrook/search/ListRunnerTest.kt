@@ -188,7 +188,10 @@ class ListRunnerTest {
         }
     }
     @Test fun recentFeedsCasesRunThroughTheTransport() = runTest {
-        replayCases("musicindex.recentFeedsCases", { RecentFeedsBinding(RecentFeedsList(it)) }, ::recentEvent) { view ->
+        var list: RecentFeedsList? = null
+        var kept: SinglesPage? = null
+        replayCases("musicindex.recentFeedsCases", { RecentFeedsBinding(RecentFeedsList(it).also { made -> list = made }) }, ::recentEvent,
+            afterStep = { step, view, language -> kept = checkSingles(requireNotNull(list), step, view, kept, language) }) { view ->
             JSONObject().put("rows", org.json.JSONArray(view.rows.map { row ->
                 JSONObject().put("id", row.id).put("feed_guid", row.feedGuid).put("title", row.title)
                     .put("type_word", row.typeWord ?: JSONObject.NULL)
@@ -196,9 +199,70 @@ class ListRunnerTest {
                     .put("subtitle", row.subtitle ?: JSONObject.NULL).put("subtitle_is_fallback", row.subtitleIsFallback)
                     .put("confirmed_publisher", publisher(row.confirmedPublisher))
                     .put("unconfirmed_publisher", publisher(row.unconfirmedPublisher))
+                    .put("newest_item_at", row.newestItemAt ?: JSONObject.NULL).put("kind", row.kind?.name?.lowercase() ?: JSONObject.NULL)
             })).put("state", stateText(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
+                .put("row_ids", JSONArray(view.rows.map { it.id })).put("items", JSONArray(view.items.map(::recentItem)))
+                .put("release_filters", JSONArray(view.releaseFilters.map {
+                    JSONObject().put("filter", it.filter.name.lowercase()).put("label", it.label).put("selected", it.selected)
+                })).put("filter_no_row", view.filter == FilterState.NoRow).put("sections", sections(view.sections))
                 .apply { view.note?.let { put("note", it) } }
                 .put("marks", JSONArray(view.rows.map { it.isExplicit })).put("explicit_unknown", view.explicitUnknown)
+        }
+    }
+
+    private fun sections(sections: List<ReleaseSection>) = JSONArray(sections.map { section ->
+        JSONObject().put("kind", section.kind.name.lowercase()).put("title", section.title)
+            .put("count", section.count?.toLong() ?: JSONObject.NULL).put("rows", JSONArray(section.rows.map { it.toLong() }))
+    })
+
+    private fun recentItem(item: RecentFeedItem): JSONObject = when (item) {
+        is RecentFeedItem.Release -> JSONObject().put("row", item.row.toLong())
+        is RecentFeedItem.Singles -> item.group.let { group ->
+            JSONObject().put("id", group.id).put("artist", group.artist).put("rows", JSONArray(group.rows.map { it.toLong() }))
+                .put("newest_date", group.newestDate).put("oldest_date", group.oldestDate).put("open", group.open)
+                .put("count_text", group.countText).put("cover_image_urls", JSONArray(group.coverImageUrls))
+                .put("target", singlesTarget(group.target))
+        }
+    }
+
+    private fun singlesTarget(target: SearchListRowTarget): JSONObject = when (target) {
+        is SearchListRowTarget.ArtistPublisher -> JSONObject().put("feed_guid", target.feedGuid).put("name", target.name)
+        is SearchListRowTarget.ArtistName -> JSONObject().put("artist_key", target.artistKey).put("name", target.name)
+        is SearchListRowTarget.Search -> JSONObject().put("query", target.query)
+        else -> error("Unexpected target $target")
+    }
+
+    private fun singlesPage(page: SinglesPage?): Any = page?.let {
+        JSONObject().put("artist", it.artist).put("newest_date", it.newestDate).put("oldest_date", it.oldestDate)
+            .put("rows", JSONArray(it.rows.map { row -> row.id })).put("play_label", it.playLabel).put("all_label", it.allLabel)
+            .put("all_target", singlesTarget(it.allTarget))
+    } ?: JSONObject.NULL
+
+    /** Runs the group page and label checks of one step (musicindex ADR 0169). Gives the page that the step keeps. */
+    private fun checkSingles(list: RecentFeedsList, step: JSONObject, view: RecentFeedsView, kept: SinglesPage?, language: String): SinglesPage? {
+        var page = kept
+        fun checks(key: String) = step.optJSONArray(key)?.let { values -> List(values.length()) { values.getJSONObject(it) } }.orEmpty()
+        checks("pages").forEach { check ->
+            val actual = list.singlesPage(check.getString("id"), if (check.isNull("count")) null else check.getInt("count").toUInt(), language)
+            assertEquals(jsonValue(check.get("expected")), jsonValue(singlesPage(actual)))
+            if (check.optBoolean("keep")) page = actual
+        }
+        if (step.has("kept_page")) assertEquals(jsonValue(step.get("kept_page")), jsonValue(singlesPage(page)))
+        checks("group_labels").forEach { check ->
+            val group = view.items.filterIsInstance<RecentFeedItem.Singles>().single { it.group.id == check.getString("id") }.group
+            assertEquals(check.getString("expected"), singlesGroupLabel(group, check.getString("dates"), language))
+        }
+        return page
+    }
+
+    @Test fun singlesSpanCases() {
+        val cases = JSONObject(File(requireNotNull(System.getProperty("musicindex.recentFeedsCases"))).readText()).getJSONArray("span_cases")
+        fun day(value: JSONObject) = SpanDay(value.getInt("year"), value.getInt("month").toUInt(), value.getInt("day").toUInt(),
+            value.getString("month_day_text"), value.getString("date_text"))
+        for (index in 0 until cases.length()) {
+            val case = cases.getJSONObject(index)
+            assertEquals(case.getString("name"), case.getString("expected"),
+                singlesSpanText(day(case.getJSONObject("oldest")), day(case.getJSONObject("newest")), case.getString("language")))
         }
     }
 
@@ -339,12 +403,15 @@ class ListRunnerTest {
             .put("queue", pageQueue(view.rows, null)?.let { queue ->
                 org.json.JSONArray(queue.items.map { it.trackGuid })
             } ?: JSONObject.NULL)
-        fun works(rows: List<PageWork>) = org.json.JSONArray(rows.map { JSONObject().put("feed_guid", it.feedGuid) })
+        fun works(rows: List<PageWork>) = org.json.JSONArray(rows.map {
+            JSONObject().put("feed_guid", it.feedGuid).put("kind", it.kind?.name?.lowercase() ?: JSONObject.NULL)
+        })
         return JSONObject().put("state", stateText(view.state)).put("can_play", view.canPlay)
             .put("can_add_release", view.canAddRelease).put("header", header ?: JSONObject.NULL)
             .put("release", view.release?.let { JSONObject().put("track_count", it.trackCount.toLong()) } ?: JSONObject.NULL)
             .put("footer", view.footer?.let { JSONObject() } ?: JSONObject.NULL)
-            .put("works", view.works?.let { JSONObject().put("listed", works(it.listed)).put("claims", works(it.claims)) }
+            .put("works", view.works?.let { JSONObject().put("listed", works(it.listed)).put("claims", works(it.claims))
+                .put("sections", sections(it.sections)) }
                 ?: JSONObject.NULL)
             .put("explicit", explicit)
             .put("rows", org.json.JSONArray(view.rows.map { row ->
@@ -619,7 +686,13 @@ class ListRunnerTest {
         "open" -> {
             val q = event.getJSONObject("query")
             RecentFeedsEvent.Open(RecentFeedsQuery(q.nullableString("artist_key"), q.nullableString("medium"),
-                if (q.isNull("limit")) null else q.getInt("limit").toUInt(), group(q)))
+                if (q.isNull("limit")) null else q.getInt("limit").toUInt(), group(q), when (q.nullableString("releases")) {
+                    null -> null
+                    "all" -> ReleaseFilter.ALL
+                    "albums_and_eps" -> ReleaseFilter.ALBUMS_AND_EPS
+                    "singles" -> ReleaseFilter.SINGLES
+                    else -> error("Unknown release filter")
+                }))
         }
         "load_more" -> RecentFeedsEvent.LoadMore
         "response" -> RecentFeedsEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
@@ -682,6 +755,7 @@ class ListRunnerTest {
         binding: (String) -> ListBinding<E, V>,
         eventFrom: (JSONObject) -> E,
         caseBinding: ((String, JSONObject) -> ListBinding<E, V>)? = null,
+        afterStep: (JSONObject, V, String) -> Unit = { _, _, _ -> },
         viewJson: (V) -> JSONObject,
     ) {
         val data = JSONObject(File(requireNotNull(System.getProperty(property))).readText())
@@ -703,6 +777,7 @@ class ListRunnerTest {
                 }
             }
             var now = 0L
+            val language = MutableStateFlow("en")
             val dispatcher = StandardTestDispatcher(testScheduler)
             val urls = java.util.Collections.synchronizedList(mutableListOf<String>())
             val runner = ListRunner(recording, { url, body, abort ->
@@ -714,7 +789,7 @@ class ListRunnerTest {
                 try { request.answer.get(5, TimeUnit.SECONDS) } catch (error: java.util.concurrent.ExecutionException) {
                     throw error.cause!!
                 }
-            }, { now }, backgroundScope, dispatcher, Dispatchers.IO, language = MutableStateFlow("en"))
+            }, { now }, backgroundScope, dispatcher, Dispatchers.IO, language = language)
             fun settle(predicate: () -> Boolean) {
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
                 do {
@@ -735,6 +810,7 @@ class ListRunnerTest {
                     effects.clear()
                     urls.clear()
                     val previous = updates.get()
+                    language.value = step.optString("language", "en")
                     val kind = event.getString("type")
                     val request = if (event.has("request")) requests[event.getLong("request").toULong()] else null
                     if (request != null && !request.aborted && !request.answer.isDone && (kind == "response" || kind == "network_failed")) {
@@ -781,8 +857,15 @@ class ListRunnerTest {
                     }
                     checkNeeds(original, step, context)
                     val actual = viewJson(runner.views.value)
-                    // Only the cases of the explicit flag give these two keys.
-                    for (key in listOf("marks", "explicit_unknown")) if (!expected.has(key)) actual.remove(key)
+                    // Only some cases give these keys. A case with row_ids gives no rows.
+                    for (key in listOf("marks", "explicit_unknown", "rows", "row_ids", "items", "release_filters", "filter_no_row",
+                        "sections")) if (!expected.has(key)) actual.remove(key)
+                    if (original is RecentFeedsBinding) expected.optJSONArray("rows")?.let { rows ->
+                        for (rowIndex in 0 until rows.length()) for (key in listOf("newest_item_at", "kind")) {
+                            if (!rows.getJSONObject(rowIndex).has(key)) actual.getJSONArray("rows").optJSONObject(rowIndex)?.remove(key)
+                        }
+                    }
+                    afterStep(step, runner.views.value, language.value)
                     if (original is FeedPageBinding) assertSubset(context, expected, actual)
                     else assertEquals(context, jsonValue(expected), jsonValue(actual))
                 }

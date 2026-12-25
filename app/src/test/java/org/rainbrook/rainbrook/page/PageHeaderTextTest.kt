@@ -78,4 +78,12 @@ class PageHeaderTextTest {
         assertEquals((7 downTo 0).toList(), rowOrder(PageKind.RELEASE, 8, true))
         assertEquals((0 until 8).toList(), rowOrder(PageKind.RELEASE, 8, false))
     }
+
+    /** musicindex ADR 0169 R-SINGLES-4 item 6: the crate joins the two days of the reader. */
+    @Test fun joinsTheDateRangeOfAGroupInTheZoneOfTheReader() {
+        // 2024-10-08 01:00 UTC and 2024-10-20 12:00 UTC.
+        assertEquals("Oct 8 to Oct 20", PageDates.span(1_728_349_200, 1_729_425_600, Locale.US, "en", utc).replace('\u00A0', ' '))
+        assertEquals("Oct 7 to Oct 20", PageDates.span(1_728_349_200, 1_729_425_600, Locale.US, "en",
+            java.util.TimeZone.getTimeZone("America/New_York")).replace('\u00A0', ' '))
+    }
 }
