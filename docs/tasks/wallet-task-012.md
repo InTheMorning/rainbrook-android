@@ -68,11 +68,11 @@ Visual:
 the binding. The text is also true when a different wallet stays connected. A storage failure shows "The wallet is not
 connected".
 
+2026-12-25, relayed by the orchestrator session: the French texts are those of the glossary (musicindex `8a644be`).
+
 ## Open Points
 
 1. The app shows the wallet texts of the binding for `INSUFFICIENT_BALANCE` and `QUOTA_EXCEEDED`. musicindex-lib
    `6a35d6b` has clearer texts. The app gets them with the next binding revision.
-2. The French texts are drafts.
-3. The shown words need glossary rows (musicindex ADR 0087 R-WORD-13). The orchestrator session gets the list.
-4. If the phone turns while a question is open above the **Information** sheet, the sheet then covers the question.
+2. If the phone turns while a question is open above the **Information** sheet, the sheet then covers the question.
    The question stays open and shows again when the sheet closes. The app stores nothing before the answer.
