@@ -384,7 +384,8 @@ fun LibraryRoot(
                     entries(artistLines, { it.id }, { it.title }, { row ->
                         val artwork = remember(row, releasesById) { EntityArtworkInput.libraryArtist(row, releasesById).resolve() }
                         EntityRow(row.title, null, false, null, row.linkState?.let { RowDotColor.ARTIST to row.hollow },
-                            row.typeWord, null, linkState = row.linkState, artwork = artwork, isExplicit = row.isExplicit) {
+                            row.typeWord, null, linkState = row.linkState, artwork = artwork, isExplicit = row.isExplicit,
+                            typeFromHeading = true) {
                             openArtist(row.route, onPage)
                         }
                     }, { row ->

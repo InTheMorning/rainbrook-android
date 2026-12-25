@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -33,10 +34,16 @@ internal fun linkMarkerPresentation(state: LinkState?, hollow: Boolean?, hasType
     }, null, null)
 }
 
+/**
+ * The dot is not the only sign of the type. A type word shows, or the heading of the list gives the type (musicindex
+ * ADR 0032 R-DOT-1 item 5). An empty word is no word.
+ */
+internal fun showsTypeDot(word: String?, typeFromHeading: Boolean): Boolean = !word.isNullOrEmpty() || typeFromHeading
+
 @Composable
 internal fun LinkStateMarker(view: LinkMarkerPresentation, color: Color, modifier: Modifier = Modifier) {
     if (view.marker == LinkMarker.NONE) return
-    Canvas(modifier.size(EntityColors.dotSize.dp).semantics {
+    Canvas(modifier.size(EntityColors.dotSize.dp).testTag("type-dot").semantics {
         // TalkBack adds a period after the description, so the description has no period of its own.
         view.helpText?.let { contentDescription = it.trimEnd().trimEnd('.') }
     }) {

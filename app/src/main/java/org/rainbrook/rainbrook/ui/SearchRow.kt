@@ -78,7 +78,8 @@ fun EntityRow(
     coverSource: CoverSource = CoverSource.Index,
     privateMark: String? = null,
     linkState: uniffi.musicindex_ffi.LinkState? = null,
-    hasStateWord: Boolean = typeWord != null,
+    hasStateWord: Boolean = !typeWord.isNullOrEmpty(),
+    typeFromHeading: Boolean = false,
     playable: Boolean = true,
     artwork: EntityCoverArt? = null,
     titleMaxLines: Int? = null,
@@ -92,7 +93,7 @@ fun EntityRow(
             EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs,
                 modifier = modifier, entity = entity, state = control.state,
                 stateClick = control.click, stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource,
-                privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord,
+                privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord, typeFromHeading = typeFromHeading,
                 more = controls?.let { { LibraryTrackMenu(title, it.actions, it.run) } },
                 artwork = artwork, titleMaxLines = titleMaxLines, isExplicit = isExplicit, onClick = onClick)
             RowFailureText(item, 80.dp)
@@ -188,7 +189,8 @@ internal fun EntityRowContent(
     coverSource: CoverSource = CoverSource.Index,
     privateMark: String? = null,
     linkState: uniffi.musicindex_ffi.LinkState? = null,
-    hasStateWord: Boolean = typeWord != null,
+    hasStateWord: Boolean = !typeWord.isNullOrEmpty(),
+    typeFromHeading: Boolean = false,
     more: (@Composable () -> Unit)? = null,
     artwork: EntityCoverArt? = null,
     titleMaxLines: Int? = null,
@@ -199,7 +201,7 @@ internal fun EntityRowContent(
     val state = state.takeUnless { selecting }
     val rowMore = more.takeUnless { selecting }
     val language = stringResource(R.string.language_tag)
-    val shownTypeWord = typeWord ?: linkMarkerPresentation(linkState, dot?.second, hasStateWord, language).word
+    val shownTypeWord = typeWord?.takeIf { it.isNotEmpty() } ?: linkMarkerPresentation(linkState, dot?.second, hasStateWord, language).word
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
     val wraps = wrapsRowText()
     val lines = if (wraps) Int.MAX_VALUE else 1
@@ -224,7 +226,8 @@ internal fun EntityRowContent(
                 privateMark?.let { Text(it) }
                 val rowDot: @Composable (Modifier) -> Unit = { modifier ->
                     val presentation = linkMarkerPresentation(linkState, dot?.second, hasStateWord, language)
-                    if (color != null) LinkStateMarker(presentation, color, modifier)
+                    // With hasStateWord and no type word, the subtitle has the word.
+                    if (color != null && (hasStateWord || showsTypeDot(shownTypeWord, typeFromHeading))) LinkStateMarker(presentation, color, modifier)
                 }
                 if (wraps) Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

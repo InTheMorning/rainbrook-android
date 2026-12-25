@@ -81,7 +81,8 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
                     items(tracks.rows, key = { it.id }) { row ->
                         EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl,
                             RowDotColor.TRACK to false, null, row.durationSecs,
-                            item = LibraryItem.Track(row.feedGuid, row.trackGuid), isExplicit = row.isExplicit) { row.target.open(onPage, onSearch) }
+                            item = LibraryItem.Track(row.feedGuid, row.trackGuid), isExplicit = row.isExplicit,
+                            hasStateWord = true) { row.target.open(onPage, onSearch) }
                     }
                     item(key = endKey(tracks.rows.isEmpty())) { BrowseListEnd(tracks.state, model::retryTracks) }
                 }
