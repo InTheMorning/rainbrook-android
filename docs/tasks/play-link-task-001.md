@@ -18,9 +18,9 @@ Operator choices, open for the operator:
 
 1. `RadioLink.kt` parses a link to `PLAY` or `STOP`. The scheme is `rainbrook` and the host is `play` or `stop`, with
    the case ignored. The path is empty or "/". A user, a password, a port, a query or a fragment gives no action.
-2. `MainActivity` gets an intent filter for `VIEW` with `DEFAULT`, `BROWSABLE`, the scheme `rainbrook` and the hosts
-   `play` and `stop`. It reads the action in `onCreate` with no saved state and in `onNewIntent`. A start from the
-   list of recent apps (`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`) and a turn of the phone do not run an action again.
+2. `RadioLinkActivity` has the intent filter for `VIEW` with `DEFAULT`, `BROWSABLE`, the scheme `rainbrook` and the
+   hosts `play` and `stop`. It keeps the action in memory and starts `MainActivity` with no link. The system can start
+   the app task again with its first intent, and that intent then has no action.
 3. The action waits until the media controller connects. Then it runs one time.
 4. `PLAY` plays the selected station. When the current item is that station, it does the same as the main control in
    the state **Play**. When the station plays or connects, `PLAY` does nothing. For a different item, use
@@ -28,7 +28,7 @@ Operator choices, open for the operator:
 5. `STOP` stops the player for each source and keeps the queue position. Playback does not start. A `PLAY` that still
    waits for its station does not start after a `STOP`.
 6. `res/xml/shortcuts.xml` has the static shortcuts **Play Rainbrook** and **Stop Rainbrook**. Each one opens
-   `MainActivity` with its link. The icons use the plain glyphs `play` and `stop` of the app.
+   `RadioLinkActivity` with its link. The icons use the plain glyphs `play` and `stop` of the app.
    Add the texts to `values` and `values-fr`. The French texts are drafts: "Lire Rainbrook" and "Arrêter Rainbrook".
    Add a draft row to `docs/tasks/language-task-002.md` for each one.
 7. Add one bullet to `AGENTS.md` for the links and the shortcuts. Describe only the present.
@@ -47,9 +47,9 @@ Mechanical:
 
 1. `RadioLinkTest` accepts `rainbrook://play`, `RAINBROOK://Stop` and `rainbrook://play/`. It refuses each part of
    Work item 1 that is not permitted, and an unknown host.
-2. A test resolves the two links to `MainActivity` through the manifest.
-3. An action before the connection of the controller runs one time after it. A new `onCreate` with a saved state does
-   not run it.
+2. A test resolves the two links to `RadioLinkActivity` through the manifest.
+3. An action before the connection of the controller runs one time after it. `MainActivity` starts with
+   no link.
 4. A `PLAY` for a station that plays sends no command. A `STOP` after a waiting `PLAY` gives no playback.
 5. With no selected station, `PLAY` selects **Live** and starts no request.
 6. A test reads `shortcuts.xml` and finds the two links. `LanguageTest` passes.
@@ -58,6 +58,7 @@ Visual, on the emulator:
 
 1. A long press on the app icon shows the two shortcuts with their icons.
 2. **Play Rainbrook** starts the selected station after a stop of the app process. **Stop Rainbrook** stops it.
+3. After a Play link, a stop and an update of the open app, no playback starts.
 
 ## Rules for the delegate
 

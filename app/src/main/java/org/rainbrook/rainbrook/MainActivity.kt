@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private var playerRequest by mutableStateOf(false)
     private var liveRequest by mutableStateOf(false)
     private val radioLinks = RadioLinkRunner(
+        waiting = { (application as RainbrookApplication).radioLink },
         player = { controller },
         extras = { controller?.sessionExtras },
         selected = { StationsModel.shared.selected?.id },
@@ -109,7 +110,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // After the end of the process, the system sends the old intent again. Do not open the player again.
         if (savedInstanceState == null) readPlayerIntent(intent)
-        radioLinks.read(intent, restored = savedInstanceState != null)
         setContent {
             RainbrookTheme {
                 val tag = stringResource(R.string.language_tag)
@@ -151,7 +151,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readPlayerIntent(intent)
-        radioLinks.read(intent, restored = false)
         radioLinks.run()
     }
 

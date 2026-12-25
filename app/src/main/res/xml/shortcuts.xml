@@ -8,7 +8,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="org.musicindex.rainbrook"
-            android:targetClass="org.rainbrook.rainbrook.MainActivity"
+            android:targetClass="org.rainbrook.rainbrook.RadioLinkActivity"
             android:data="rainbrook://play" />
     </shortcut>
     <shortcut
@@ -18,7 +18,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="org.musicindex.rainbrook"
-            android:targetClass="org.rainbrook.rainbrook.MainActivity"
+            android:targetClass="org.rainbrook.rainbrook.RadioLinkActivity"
             android:data="rainbrook://stop" />
     </shortcut>
 </shortcuts>

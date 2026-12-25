@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -9,12 +10,16 @@ import androidx.media3.common.Player
 import java.io.File
 import java.lang.reflect.Proxy
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import org.rainbrook.rainbrook.player.STATION_ITEM
 import org.w3c.dom.Element
 
@@ -40,12 +45,12 @@ class RadioLinkTest {
             .forEach { assertNull(it, parse(it)) }
     }
 
-    @Test fun theManifestOpensTheMainActivityForTheTwoLinks() {
+    @Test fun theManifestOpensTheLinkActivityForTheTwoLinks() {
         val context = RuntimeEnvironment.getApplication()
         for (text in listOf("rainbrook://play", "rainbrook://stop")) {
             val intent = link(text).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(context.packageName)
             val found = context.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.name }
-            assertEquals(text, listOf(MainActivity::class.java.name), found)
+            assertEquals(text, listOf(RadioLinkActivity::class.java.name), found)
         }
     }
 
@@ -60,7 +65,7 @@ class RadioLinkTest {
         intents.forEach {
             assertEquals("android.intent.action.VIEW", it.getAttributeNS(android, "action"))
             assertEquals("org.musicindex.rainbrook", it.getAttributeNS(android, "targetPackage"))
-            assertEquals(MainActivity::class.java.name, it.getAttributeNS(android, "targetClass"))
+            assertEquals(RadioLinkActivity::class.java.name, it.getAttributeNS(android, "targetClass"))
         }
         assertTrue(File("src/main/AndroidManifest.xml").readText().contains("@xml/shortcuts"))
     }
@@ -87,7 +92,8 @@ class RadioLinkTest {
         val source = Source()
         var connected = true
         val calls = mutableListOf<String>()
-        val runner = RadioLinkRunner({ source.player.takeIf { connected } }, { null }, { selected },
+        val waiting = MutableStateFlow<RadioLink?>(null)
+        val runner = RadioLinkRunner({ waiting }, { source.player.takeIf { connected } }, { null }, { selected },
             { calls.add("main") }, { calls.add("station $it") }, { calls.add("cancel") }, { calls.add("live") })
     }
 
@@ -96,7 +102,7 @@ class RadioLinkTest {
     ).build()
 
     private fun Harness.open(action: String) {
-        runner.read(link("rainbrook://$action"), restored = false)
+        waiting.value = parse("rainbrook://$action")
         runner.run()
     }
 
@@ -110,22 +116,19 @@ class RadioLinkTest {
         assertEquals(listOf("station one"), harness.calls)
     }
 
-    @Test fun aRestoredActivityAndAStartFromTheRecentAppsRunNoAction() {
-        val harness = Harness()
-        harness.runner.read(link("rainbrook://play"), restored = true)
-        harness.runner.read(link("rainbrook://play").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY), restored = false)
-        harness.runner.read(Intent(Intent.ACTION_MAIN, Uri.parse("rainbrook://play")), restored = false)
-        harness.runner.run()
-        assertTrue(harness.calls.isEmpty())
-    }
-
-    @Test fun anIntentWithNoLinkKeepsTheWaitingAction() {
-        val harness = Harness().apply { connected = false }
-        harness.open("play")
-        harness.runner.read(Intent(Intent.ACTION_MAIN), restored = false)
-        harness.connected = true
-        harness.runner.run()
-        assertEquals(listOf("station one"), harness.calls)
+    // The system starts a task again with its first intent, so that intent must have no link.
+    @Test fun theLinkActivityGivesTheActionInMemoryAndStartsTheAppWithNoLink() {
+        val app = RainbrookApplication()
+        val activity = Robolectric.buildActivity(RadioLinkActivity::class.java, link("rainbrook://play")).get()
+        ReflectionHelpers.setField(Activity::class.java, activity, "mApplication", app)
+        ReflectionHelpers.callInstanceMethod<Unit>(Activity::class.java, activity, "onCreate",
+            ReflectionHelpers.ClassParameter.from(Bundle::class.java, null))
+        assertEquals(RadioLink.PLAY, app.radioLink.value)
+        val started = shadowOf(activity).nextStartedActivity
+        assertEquals(MainActivity::class.java.name, started.component?.className)
+        assertEquals(Intent.ACTION_MAIN, started.action)
+        assertNull(started.data)
+        assertTrue(activity.isFinishing)
     }
 
     @Test fun playForAStationThatPlaysOrConnectsSendsNoCommand() {
