@@ -255,6 +255,25 @@ class QueuePlayerTest {
         assertEquals("Space Witch", title)
     }
 
+    /**
+     * On 2026-12-25 Next of the app did nothing in the release build. R8 changed the method names that the listener
+     * compared, so the activity got the commands of the source player.
+     */
+    @Test fun theListenerDeclaresEachCallbackAndComparesNoMethodName() {
+        val source = Source()
+        QueuePlayer(source.player, {}, {}).addListener(object : Player.Listener {})
+        val wrapper = source.listeners.single()
+        val field = wrapper.javaClass.declaredFields.single { Player.Listener::class.java.isAssignableFrom(it.type) }
+        field.isAccessible = true
+        val type = requireNotNull(field.get(wrapper)).javaClass
+        assertFalse("R8 changes the method names in the release build. Do not use a Proxy that compares names. " +
+            "Write the callback in QueueListener.", Proxy.isProxyClass(type))
+        for (method in Player.Listener::class.java.methods) {
+            assertEquals("QueueListener must forward ${method.name}.", type,
+                type.getMethod(method.name, *method.parameterTypes).declaringClass)
+        }
+    }
+
     private fun item(group: MediumGroup) = QueueItem(group = group, id = "one", feedGuid = "feed", trackGuid = "track", title = "Item",
         artist = null, imageUrl = null, audioUrl = "https://example.com/audio.mp3", candidates = emptyList(),
             durationSeconds = null, isExplicit = false, versions = emptyList())

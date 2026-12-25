@@ -8,8 +8,6 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.MimeTypes
-import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Proxy
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.LockCommand
 import uniffi.musicindex_ffi.TransportSource
@@ -42,8 +40,6 @@ class QueuePlayer(
 
     override fun addListener(listener: Player.Listener) {
         if (listeners.containsKey(listener)) return
-        // Kotlin interface delegation ("by listener") does not forward the Java default methods of Player.Listener.
-        // A proxy forwards each callback, and only replaces the available commands.
         var commands = availableCommands
         fun publishCommands(current: Player.Commands): Boolean {
             if (current == commands) return false
@@ -51,33 +47,7 @@ class QueuePlayer(
             listener.onAvailableCommandsChanged(current)
             return true
         }
-        val forwarding = Proxy.newProxyInstance(Player.Listener::class.java.classLoader,
-            arrayOf(Player.Listener::class.java)) { proxy, method, args ->
-            when (method.name) {
-                "onAvailableCommandsChanged" -> Unit
-                "onEvents" -> {
-                    val events = args!![1] as Player.Events
-                    val current = this@QueuePlayer.availableCommands
-                    val flags = FlagSet.Builder()
-                    for (index in 0 until events.size()) {
-                        val event = events.get(index)
-                        if (event != Player.EVENT_AVAILABLE_COMMANDS_CHANGED) flags.add(event)
-                    }
-                    if (publishCommands(current)) {
-                        flags.add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
-                    }
-                    listener.onEvents(this@QueuePlayer, Player.Events(flags.build()))
-                }
-                "equals" -> proxy === args!![0]
-                "hashCode" -> System.identityHashCode(proxy)
-                "toString" -> "QueuePlayer listener of $listener"
-                else -> try {
-                    method.invoke(listener, *(args ?: emptyArray()))
-                } catch (error: InvocationTargetException) {
-                    throw error.targetException
-                }
-            }
-        } as Player.Listener
+        val forwarding = QueueListener(this, listener, ::publishCommands)
         listeners[listener] = Registration(forwarding, ::publishCommands)
         super.addListener(forwarding)
     }

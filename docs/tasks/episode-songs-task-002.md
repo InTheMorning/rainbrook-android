@@ -85,6 +85,13 @@ Operator choices, 2026-12-25:
 - A manual boost in the 0.05 s before the start of a song pays the previous song. The binding has this rule.
 - A duration of 0 or less is not known. **Next** then goes to the next song. The binding has this rule.
 
+## Defect corrected, 2026-12-25
+
+In the release build, **Next** of the app did nothing for an episode and for a music queue. The notification and the
+headset worked. The listener of `QueuePlayer` was a proxy that compared method names, and R8 changes those names. The
+activity then got the commands of the source player, which have no next item. `QueueListener` now has each callback,
+and `QueuePlayerTest` examines it. Check a change of the player commands with the release APK also.
+
 ## Rules for the delegate
 
 - Do not commit. Do not change `../musicindex-lib` or `vendor/`.
