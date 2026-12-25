@@ -19,7 +19,7 @@ import uniffi.musicindex_ffi.NodeOptions
 import uniffi.musicindex_ffi.QueueEvent
 import uniffi.musicindex_ffi.StationEvent
 
-class RainbrookApplication : Application() {
+open class RainbrookApplication : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val labelLanguage by lazy { LabelLanguage(getString(R.string.language_tag)) }
     val node by lazy { NodeCenter(NodeStore.create(this), HttpUrlConnectionTransport()) }
