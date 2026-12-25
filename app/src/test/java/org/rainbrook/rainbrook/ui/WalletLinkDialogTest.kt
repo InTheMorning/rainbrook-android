@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -23,8 +24,10 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import uniffi.musicindex_ffi.NwcException
 import uniffi.musicindex_ffi.NwcWalletSummary
 import uniffi.musicindex_ffi.nwcStorageFailureText
+import uniffi.musicindex_ffi.parseNwcUri
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "en")
@@ -53,6 +56,10 @@ class WalletLinkDialogTest {
         link = WalletLink.NotConnected(WalletError.Storage)
         compose.onNodeWithText("The wallet is not connected").assertExists()
         compose.onNodeWithText(nwcStorageFailureText("en")).assertExists()
+        val error = assertThrows(NwcException::class.java) { parseNwcUri("nostr+walletconnect://abc") }
+        link = WalletLink.NotConnected(WalletError.Connection(error))
+        compose.onNodeWithText("This is not a wallet connection link.").assertExists()
+        compose.onNodeWithText("The wallet is not connected").assertDoesNotExist()
         assertEquals(listOf(WalletLink.Connect(wallet), "close", replace, "close"), events)
     }
 

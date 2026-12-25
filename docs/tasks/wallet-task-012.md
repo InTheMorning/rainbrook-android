@@ -62,13 +62,17 @@ Visual:
 2. The operator connects a sub-wallet and sends a boost with keysend recipients and lightning address recipients.
    An agent cannot do this check, because it needs a wallet with sats.
 
+## Operator Choice
+
+2026-12-25, an orchestrator default: an incorrect link shows "This is not a wallet connection link." with the error of
+the binding. The text is also true when a different wallet stays connected. A storage failure shows "The wallet is not
+connected".
+
 ## Open Points
 
-1. An incorrect link shows "The wallet is not connected", also when a different wallet stays connected. A listener can
-   think that the app removed the wallet.
-2. The app shows the wallet texts of the binding for `INSUFFICIENT_BALANCE` and `QUOTA_EXCEEDED`. The
-   musicindex-lib session has the request for clearer texts.
-3. The French texts are drafts.
-4. The shown words need glossary rows (musicindex ADR 0087 R-WORD-13).
-5. If the phone turns while a question is open above the **Information** sheet, the sheet then covers the question.
+1. The app shows the wallet texts of the binding for `INSUFFICIENT_BALANCE` and `QUOTA_EXCEEDED`. musicindex-lib
+   `6a35d6b` has clearer texts. The app gets them with the next binding revision.
+2. The French texts are drafts.
+3. The shown words need glossary rows (musicindex ADR 0087 R-WORD-13). The orchestrator session gets the list.
+4. If the phone turns while a question is open above the **Information** sheet, the sheet then covers the question.
    The question stays open and shows again when the sheet closes. The app stores nothing before the answer.

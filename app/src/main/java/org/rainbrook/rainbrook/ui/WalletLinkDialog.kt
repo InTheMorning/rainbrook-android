@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.wallet.WalletError
 import org.rainbrook.rainbrook.wallet.WalletLink
 
 /** The questions and the result of a connection link. Only [onAccept] can change the stored wallet. */
@@ -17,7 +18,9 @@ fun WalletLinkDialog(link: WalletLink, onAccept: (WalletLink) -> Unit, onClose: 
         is WalletLink.Connect -> R.string.wallet_link_connect_question
         is WalletLink.Replace -> R.string.wallet_link_replace_question
         WalletLink.Connected -> R.string.wallet_link_connected
-        is WalletLink.NotConnected -> R.string.wallet_link_not_connected
+        is WalletLink.NotConnected ->
+            if (link.error is WalletError.Connection) R.string.wallet_link_incorrect
+            else R.string.wallet_link_not_connected
     }
     val text = when (link) {
         is WalletLink.Connect ->

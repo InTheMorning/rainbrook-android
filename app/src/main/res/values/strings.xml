@@ -224,6 +224,7 @@
     <string name="wallet_link_replace_text">Rainbrook deletes the connection to the wallet %1$s… on %2$s. To connect it again, you need its connection text.</string>
     <string name="wallet_link_replace">Replace</string>
     <string name="wallet_link_connected">Wallet connected</string>
+    <string name="wallet_link_incorrect">This is not a wallet connection link.</string>
     <string name="wallet_link_not_connected">The wallet is not connected</string>
     <string name="boosts">Boosts</string>
     <string name="auto_boost">Auto-boost</string>
