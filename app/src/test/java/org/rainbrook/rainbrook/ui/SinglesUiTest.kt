@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +38,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
@@ -100,6 +103,24 @@ class SinglesUiTest {
         )) }
         fun height(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().size.height
         assertEquals("musicindex ADR 0032 R-DOT-1 item 5: a dot needs its type word", height("plain"), height("group"))
+    }
+
+    @Test fun aReleaseTileShowsItsDotOnlyWithATypeWord() {
+        val words = listOf("Album", null, "")
+        var word by mutableStateOf(words.first())
+        show { LibraryTileRow(listOf({
+            LibraryTile("Title", "Ada", null, RowDotColor.FEED, false, word, {}, item = LibraryItem.Release("a")) {
+                Box(Modifier.size(24.dp).testTag("state"))
+            }
+        })) }
+        // The state icon starts at the edge of the tile when no dot and no word are before it.
+        val starts = words.map {
+            word = it
+            compose.waitForIdle()
+            fun left(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+            left("state") > left("library-tile")
+        }
+        assertEquals("musicindex ADR 0032 R-DOT-1 item 5: a dot needs its type word", listOf(true, false, false), starts)
     }
 
     @Test fun theGroupPageHasPlayAllSinglesAndTheRows() {

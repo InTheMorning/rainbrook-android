@@ -72,8 +72,8 @@ internal fun LibraryTileRow(tiles: List<@Composable () -> Unit>) {
 }
 
 /**
- * The cover fills the width of the column. The loader crops the image to a square. Without [showsType], the tile has
- * no line with the type dot, and [entity] gives only the color of the placeholder.
+ * The cover fills the width of the column. The loader crops the image to a square. The dot shows only with a type word
+ * (musicindex ADR 0032 R-DOT-1 item 5). Without the word, [entity] gives only the color of the placeholder.
  */
 @Composable
 internal fun LibraryTile(
@@ -93,12 +93,12 @@ internal fun LibraryTile(
     trackControls: TrackRowControls? = null,
     isExplicit: Boolean = false,
     lockedType: Boolean = false,
-    showsType: Boolean = true,
     stateIcon: @Composable () -> Unit = {},
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
-    val marker = linkMarkerPresentation(linkState, hollow, typeWord != null, stringResource(R.string.language_tag))
-    val shownTypeWord = typeWord ?: marker.word
+    val marker = linkMarkerPresentation(linkState, hollow, !typeWord.isNullOrEmpty(), stringResource(R.string.language_tag))
+    // A stored release with no known kind has an empty type word.
+    val shownTypeWord = typeWord?.takeIf { it.isNotEmpty() } ?: marker.word
     val lines = if (trackControls == null && wrapsRowText()) Int.MAX_VALUE else 2
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
@@ -129,9 +129,9 @@ internal fun LibraryTile(
             Text(it, style = small, color = secondary, maxLines = if (trackControls == null) lines else 1,
                 overflow = TextOverflow.Ellipsis)
         }
-        if (showsType && (color != null || shownTypeWord != null || item != null)) {
+        if (shownTypeWord != null || item != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (color != null) LinkStateMarker(marker, color)
+                if (color != null && shownTypeWord != null) LinkStateMarker(marker, color)
                 if (trackControls != null && privateMark != null) {
                     Icon(painterResource(R.drawable.lock_default), privateMark, Modifier.size(16.dp), tint = secondary)
                 }
