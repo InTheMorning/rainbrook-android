@@ -9,6 +9,8 @@
   of 2026-12-16, musicindex `451db6f`). That closes the artwork half of open point 2.
 - Revised: 2026-12-24, R-LOOK-2 item 7. Operator choice, 2026-12-24, as the orchestrator session relayed: the root of
   **Settings** gets the groups of Material 3, and the pages below it keep their look.
+- Revised: 2026-12-25, R-LOOK-5 items 4 to 8. Operator choice of 2026-12-25 for the two phone apps (musicindex ADR 0165
+  R-VIDEO-1 item 2, R-VIDEO-2 item 8 and R-VIDEO-4).
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -120,11 +122,18 @@ look, with the Android behavior.
 2. The layer has the card color, and its top corners are rounded. A small space above the layer shows the page color.
 3. The top bar has the close button at the start, in the accent color. The source name of Rainbrook ADR 0048 item
    40 is in the center (17 sp, semibold). A second line shows the episode name when there is one.
-4. The artwork fills the width less 24 dp at each side. It is square. Its corner radius is the art radius of
+4. The artwork is square and fills the width less the screen margin of 16 dp at each side. Only the available height
+   can make it smaller (musicindex ADR 0165 R-VIDEO-4 items 3 and 4). Its corner radius is the art radius of
    musicindex ADR 0021 R-ART-4 item 5: 6 % of the edge, rounded to a full dp, with a minimum of 4 dp. The iPhone uses
-   the same rule.
-5. The track title is bold and in the center. The artist and the status line are below it, in the center.
-6. In a landscape window, the artwork is at the start and the controls are at the end, as on the iPhone.
+   the same rule. An empty cover has the card fill, so the square shows its full size.
+5. The track title is bold and in the center. The artist is below it, in the center. The status, **Live now** and the
+   source line share one line of constant height below the artist.
+6. In a landscape window with a height below 480 dp, the artwork is at the start and the controls are at the end, as on
+   the iPhone. The transport buttons and the player row then share one line.
+7. The seek row has a slot of constant height. With no seek range and no window, the slot is empty, takes no input and
+   is not in the semantics tree (musicindex ADR 0165 R-VIDEO-4 items 1 and 2).
+8. When the height is too small for the full artwork and a title of two lines, the title has one line.
+   - Choice of this session, open for the operator.
 
 ### R-LOOK-6: The mini player
 
@@ -213,8 +222,8 @@ each item as open until a person does that check.
    rounded card and a small centered title.
 2. **Live**, **Library** and **Search**: the tray with the lit selected segment, and no underline.
 3. **Live** and **Search** show a large title. **Search** shows the rounded search field.
-4. The player screen: rounded top corners, a centered title, the wide artwork with rounded corners and the bold
-   centered track title.
+4. The player screen: rounded top corners, a centered title, the artwork with rounded corners at the full content
+   width and the bold centered track title. Behind a video, the blurred cover fills the square.
 5. The mini player shows the boost heart and no word **Boost**.
 6. The close button, back, predictive back and a drag down still close the player screen.
 7. TalkBack reads each segment with its position and its selected state, and **Boost** on the heart.

@@ -31,6 +31,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.cover.*
+import coil3.request.transformations
 import coil3.DrawableImage
 import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.AsyncImageModelEqualityDelegate
@@ -60,6 +61,7 @@ fun TrackArtwork(
     side: Int? = null,
     animate: Boolean = true,
     thenOriginal: Boolean = false,
+    blurred: Boolean = false,
     onFailure: () -> Unit = {},
     placeholder: @Composable () -> Unit = {
         Icon(painterResource(R.drawable.sensors_default), null,
@@ -77,10 +79,11 @@ fun TrackArtwork(
     val requestedSide = side ?: coverSide(with(density) { size.roundToPx() })
     val pixels = if (thenOriginal) requestedSide.coerceAtLeast(512) else requestedSide
     val canAnimate = rememberCoverAnimation(animate)
-    val request = remember(context, cover, pixels, use, canAnimate) {
+    val request = remember(context, cover, pixels, use, canAnimate, blurred) {
         coverRequest(context, cover, pixels, use, canAnimate).newBuilder()
             .useExistingImageAsPlaceholder(true)
             .apply { extras[finishDownloadKey] = true }
+            .apply { if (blurred) transformations(BlurredCover) }
             .build()
     }
     var firstCopy by remember(request, thenOriginal) { mutableStateOf<AsyncImagePainter.State.Success?>(null) }

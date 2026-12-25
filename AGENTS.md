@@ -352,8 +352,16 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.
 - `MainActivity` reads the picture track, picture size and first picture from the Media3 controller.
-  `PlayerScreen` shows the cover until the first picture. A tap opens the video in full screen.
-  The full-screen layer stays open when the phone turns. Audio continues in the background.
+  `PlayerScreen` shows the cover until the first picture. A blurred copy of the cover (`BlurredCover`) fills the
+  square behind the picture. Audio continues in the background.
+
+  A tap on the picture or a turn to landscape opens the video in full screen, and a turn to portrait closes it.
+  `FullScreenState` holds these rules. After **Close** in landscape, only a new turn to landscape opens it again
+  (musicindex ADR 0165 R-VIDEO-2 item 8).
+
+  `playerLayout` gives the size of the cover square: the content width, and less only when the height is too small.
+  The seek row and the line below the artist keep their height, so no control moves between two sources (musicindex
+  ADR 0165 R-VIDEO-4, ADR 0012 R-LOOK-5).
 
   The full-screen layer has the primary playback control and **Close**. It also has `PlayerSeekRow` when the item has a seek range.
   `PlayerScreen` uses the same seek row. The controls show and hide together.

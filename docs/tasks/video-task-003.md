@@ -41,8 +41,8 @@ A delegate does not commit. It leaves the change in the working tree and reports
 7. Hidden controls are not in the semantics tree. The picture then has a click action with the label of the new string
    `show_controls`: "Show controls", and "Afficher les commandes" in `values-fr`. The slider keeps its TalkBack label
    and value.
-8. The back action closes full screen also with hidden controls. A turn of the phone keeps full screen open. The
-   system bars stay hidden.
+8. The back action closes full screen also with hidden controls. The system bars stay hidden. `player-layout-task-001.md`
+   gives the behavior of a turn of the phone.
 9. Correct the paragraph about the video in `AGENTS.md`. Do not write history.
 
 Do not add a dependency. Do not use the `PlayerView` of Media3, because the app has its own seek row.

@@ -126,7 +126,7 @@ class PlayerScreenTitleTest {
             val status = nodes.single { "Connecting" in it.texts() }
             assertTrue(title.boundsInRoot.top < subtitle.boundsInRoot.top)
             assertTrue(subtitle.boundsInRoot.bottom < liveNow.boundsInRoot.top)
-            assertTrue(liveNow.boundsInRoot.bottom <= status.boundsInRoot.top)
+            assertTrue(liveNow.boundsInRoot.right <= status.boundsInRoot.left)
             assertTrue(subtitle.boundsInRoot.width > 0f)
             assertTrue(liveNow.boundsInRoot.width > 0f)
         }

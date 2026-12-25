@@ -85,6 +85,20 @@ private fun PlayerVideo(
     }
 }
 
+/**
+ * An empty cover has a neutral fill, so the square shows its full size (musicindex ADR 0165 R-VIDEO-4 item 3). It is the
+ * card fill, because the raised fill of ADR 0012 R-LOOK-1 is the page color in the light theme.
+ */
+@Composable
+private fun PlayerCover(cover: Cover?, size: Dp) {
+    TrackArtwork(cover, CoverUse.Playback, size = size, thenOriginal = true) {
+        Box(Modifier.size(size).background(MaterialTheme.colorScheme.surfaceContainer), Alignment.Center) {
+            Icon(painterResource(R.drawable.sensors_default), null, Modifier.size(size / 2),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 internal fun PlayerArtwork(
     cover: Cover?,
@@ -94,16 +108,21 @@ internal fun PlayerArtwork(
     onFullScreen: () -> Unit,
 ) {
     if (video?.hasPictureTrack != true) {
-        TrackArtwork(cover, CoverUse.Playback, size = size, thenOriginal = true)
+        PlayerCover(cover, size)
         return
     }
     val action = if (video.showsVideo) {
-        Modifier.background(Color.Black)
-            .clickable(onClickLabel = stringResource(R.string.full_screen), role = Role.Button, onClick = onFullScreen)
+        Modifier.clickable(onClickLabel = stringResource(R.string.full_screen), role = Role.Button, onClick = onFullScreen)
     } else Modifier
     Box(Modifier.size(size).clip(MaterialTheme.shapes.small).then(action)) {
-        if (controller != null) PlayerVideo(controller, video, Modifier.align(Alignment.Center))
-        if (!video.showsVideo) TrackArtwork(cover, CoverUse.Playback, size = size, thenOriginal = true)
+        // A still, blurred copy of the cover fills the square behind the picture (musicindex ADR 0165 R-VIDEO-1 item 2).
+        if (video.showsVideo) TrackArtwork(cover, CoverUse.Playback, size = size, animate = false, blurred = true) {
+            Box(Modifier.size(size).background(MaterialTheme.colorScheme.surfaceContainer))
+        }
+        if (controller != null) {
+            PlayerVideo(controller, video, Modifier.align(Alignment.Center).clip(MaterialTheme.shapes.small))
+        }
+        if (!video.showsVideo) PlayerCover(cover, size)
     }
 }
 
@@ -203,7 +222,7 @@ internal fun FullScreenVideo(
                             onSeek(it)
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
-                        showPlaceholder = false,
+                        keepsSlot = false,
                         colors = SliderDefaults.colors(
                             thumbColor = Color.White,
                             activeTrackColor = Color.White,

@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderColors
@@ -29,11 +31,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
@@ -43,6 +48,16 @@ import uniffi.musicindex_ffi.TransportSource
 import uniffi.musicindex_ffi.transportHasWindow
 import uniffi.musicindex_ffi.transportSeekRange
 
+/** The height of the slider and of the line of the times below it. */
+@Composable
+internal fun seekSlotHeight(): Dp = 48.dp + textLineHeight(LocalTextStyle.current)
+
+/** The height of one line. Android scales a large font less than a small one, and Compose keeps the line in proportion. */
+@Composable
+internal fun textLineHeight(style: TextStyle): Dp =
+    with(LocalDensity.current) { style.fontSize.toDp() } * (style.lineHeight.value / style.fontSize.value)
+
+/** With [keepsSlot], the row keeps its height when the source has no seek range (musicindex ADR 0165 R-VIDEO-4). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlayerSeekRow(
@@ -52,7 +67,7 @@ internal fun PlayerSeekRow(
     mediaId: String?,
     onSeek: (Double) -> Unit,
     modifier: Modifier = Modifier,
-    showPlaceholder: Boolean = true,
+    keepsSlot: Boolean = true,
     // The tick colors are the colors of the song marks, on the played part and on the other part.
     colors: SliderColors = SliderDefaults.colors(
         activeTickColor = MaterialTheme.colorScheme.onPrimary,
@@ -81,10 +96,13 @@ internal fun PlayerSeekRow(
         }
     }
 
-    if (!hasRange || (slider == null && !showPlaceholder)) return
+    if (!hasRange || (seekRow == null && windowRow == null) || (slider == null && !keepsSlot)) {
+        if (keepsSlot) Spacer(modifier.height(seekSlotHeight()))
+        return
+    }
     val spoken = seekRow?.spokenValue ?: windowRow?.spokenBehindLive.orEmpty()
     val positionLabel = stringResource(R.string.position)
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().heightIn(min = if (keepsSlot) seekSlotHeight() else 0.dp)) {
         if (slider != null) {
             SideEffect { slider.value = (draft ?: position).coerceIn(start, end) }
             Slider(
@@ -115,7 +133,7 @@ internal fun PlayerSeekRow(
                 Text(seekRow.elapsed, color = textColor)
                 Text(seekRow.remaining, color = textColor)
             }
-        } else Text(windowRow?.behindLive ?: " ", color = textColor)
+        } else windowRow?.behindLive?.let { Text(it, color = textColor) }
     }
 }
 

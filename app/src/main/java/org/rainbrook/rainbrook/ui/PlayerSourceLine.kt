@@ -36,6 +36,7 @@ import uniffi.musicindex_ffi.SourceSelection
 @Composable
 internal fun PlayerSourceLine(
     selection: SourceSelection,
+    modifier: Modifier = Modifier,
     onSelectQuality: (QualityEntry) -> Unit = {},
     onSelect: (SourceEntry) -> Unit,
 ) {
@@ -50,7 +51,7 @@ internal fun PlayerSourceLine(
     }
     val color = SuiteColors.value("text-muted", isSystemInDarkTheme())
     val label = groups.keys.firstOrNull()?.let { selection.currentLabel ?: title(it) } ?: selection.qualityTitle
-    Box {
+    Box(modifier) {
         Row(
             Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clickable(role = Role.Button, onClickLabel = stringResource(R.string.choose_source)) { open = true },

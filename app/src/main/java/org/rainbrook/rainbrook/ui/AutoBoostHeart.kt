@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.navigation.NavState
@@ -115,6 +116,10 @@ fun AutoBoostHeartView(
         Text(heart.amount?.let { NumberFormat.getIntegerInstance(labelLocale()).format(it) } ?: " ", style = MaterialTheme.typography.labelSmall, color = color)
     }
 }
+
+/** The height of the heart of the player, with the line of the amount. */
+@Composable
+internal fun boostHeartHeight(): Dp = 48.dp + textLineHeight(MaterialTheme.typography.labelSmall)
 
 /**
  * The boost heart of the player and of the mini player (ADR 0012 R-LOOK-6 item 2). Material Symbols has no heart with a

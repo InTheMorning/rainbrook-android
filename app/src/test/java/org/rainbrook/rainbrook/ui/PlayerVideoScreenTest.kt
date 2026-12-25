@@ -13,8 +13,10 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.media3.common.VideoSize
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +25,7 @@ import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.PlayerVideoState
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import uniffi.musicindex_ffi.MainControl
@@ -108,6 +111,50 @@ class PlayerVideoScreenTest {
             action.performClick()
             close.assertExists()
             compose.runOnIdle { controller.get().video = PlayerVideoState() }
+            close.assertDoesNotExist()
+        } finally {
+            controller.closeComposeActivity()
+        }
+    }
+
+    /** musicindex ADR 0165 R-VIDEO-1 item 2. The picture itself needs a controller, so the emulator shows its corners. */
+    @Test fun theCoverSquareStaysBehindThePicture() {
+        val controller = Robolectric.buildActivity(VideoActivity::class.java).setup()
+        try {
+            val fill = compose.onNodeWithTag("track-artwork-placeholder", useUnmergedTree = true)
+            compose.runOnIdle { controller.get().video = PlayerVideoState() }
+            val cover = fill.fetchSemanticsNode().boundsInRoot
+            compose.runOnIdle { controller.get().video = picture.firstFrame() }
+            assertEquals(cover, fill.fetchSemanticsNode().boundsInRoot)
+        } finally {
+            controller.closeComposeActivity()
+        }
+    }
+
+    /** musicindex ADR 0165 R-VIDEO-2 item 8. */
+    @Test fun aTurnOfThePhoneOpensAndClosesFullScreen() {
+        val controller = Robolectric.buildActivity(VideoActivity::class.java).setup()
+        try {
+            val close = compose.onNodeWithContentDescription(controller.get().getString(R.string.close))
+            fun turn(qualifier: String) {
+                RuntimeEnvironment.setQualifiers(qualifier)
+                controller.recreate()
+                compose.waitForIdle()
+            }
+            compose.runOnIdle { controller.get().video = picture.firstFrame() }
+            close.assertDoesNotExist()
+            turn("w891dp-h411dp-land")
+            close.assertExists()
+            compose.runOnIdle { controller.get().video = picture.firstFrame() }
+            close.assertExists()
+            close.performClick()
+            close.assertDoesNotExist()
+            turn("w411dp-h891dp-port")
+            close.assertDoesNotExist()
+            compose.runOnIdle { controller.get().video = picture.firstFrame() }
+            turn("w891dp-h411dp-land")
+            close.assertExists()
+            turn("w411dp-h891dp-port")
             close.assertDoesNotExist()
         } finally {
             controller.closeComposeActivity()

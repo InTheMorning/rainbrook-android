@@ -1,5 +1,13 @@
 package org.rainbrook.rainbrook.ui
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import org.rainbrook.rainbrook.player.FullScreenState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -7,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -46,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import uniffi.musicindex_ffi.*
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.semantics
@@ -77,11 +83,12 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     itemTitle: String? = null,
     songs: EpisodeSongList = EpisodeSongList(),
 ) {
-    var fullScreen by rememberSaveable { mutableStateOf(false) }
-    val showsFullScreen = fullScreen && video?.hasPictureTrack != false
-    LaunchedEffect(video?.hasPictureTrack) {
-        if (video?.hasPictureTrack == false) fullScreen = false
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var savedFullScreen by rememberSaveable(stateSaver = listSaver({ it.saved() }, FullScreenState::restored)) {
+        mutableStateOf(FullScreenState())
     }
+    val fullScreen = savedFullScreen.at(landscape, video?.hasPictureTrack)
+    SideEffect { savedFullScreen = fullScreen }
     var songsOpen by rememberSaveable { mutableStateOf(false) }
     // An episode that ends removes its songs.
     LaunchedEffect(songs.rows.isEmpty()) {
@@ -141,28 +148,19 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 }
             })
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val artworkSize = (maxHeight - 16.dp).coerceIn(0.dp, 240.dp)
-                val compact = maxHeight < 480.dp
-                LaunchedEffect(compact) {
-                    if (compact) scrollState.scrollTo(0)
-                }
+                val titleStyle = MaterialTheme.typography.titleLarge
+                val titleLine = textLineHeight(titleStyle)
+                val artistLine = textLineHeight(LocalTextStyle.current)
+                val layout = playerLayout(maxWidth, maxHeight, titleLine, artistLine, seekSlotHeight(), boostHeartHeight())
                 @Composable
-                fun Artwork(size: Dp) {
-                    PlayerArtwork(track?.cover, size, video.takeUnless { showsFullScreen }, videoController) {
-                        fullScreen = true
+                fun Artwork() {
+                    PlayerArtwork(track?.cover, layout.cover, video.takeUnless { fullScreen.open }, videoController) {
+                        savedFullScreen = fullScreen.opened()
                     }
                 }
+                // Each part has a constant height, so a change of the source moves nothing (musicindex ADR 0165 R-VIDEO-4).
                 @Composable
-                fun Controls() {
-                    if (showLiveDot) Row(
-                        Modifier.semantics(mergeDescendants = true) {},
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        LiveDot()
-                        Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
-                    }
-                    state.status?.let { Text(it, Modifier.politeLiveRegion(), textAlign = TextAlign.Center) }
+                fun Texts() {
                     val current = playingSource?.takeIf { it.mediaId == mediaId }
                     val language = stringResource(R.string.language_tag)
                     val selection = remember(current, language) { current?.selection(language) }
@@ -170,97 +168,132 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     val title = track?.takeUnless {
                         !showSourceLine && stationSource && liveItem == null && it.artist == null && it.title == station
                     }?.title ?: name.title.takeIf { showSourceLine }
-                    if (title != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
-                            maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
-                        track?.artist?.let { artist ->
-                            Spacer(Modifier.height(if (compact) 4.dp else 24.dp))
-                            Text(artist, textAlign = TextAlign.Center, maxLines = if (compact) 1 else 2,
-                                overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.heightIn(min = titleLine * layout.titleLines + artistLine),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (title != null) {
+                                Text(title, style = titleStyle, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                                    maxLines = layout.titleLines, overflow = TextOverflow.Ellipsis)
+                                track?.artist?.let { artist ->
+                                    Text(artist, textAlign = TextAlign.Center, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
-                        if (current != null && selection != null) key(current.play) {
-                            PlayerSourceLine(selection, onSelectQuality = { onSelectQuality(current.play, it) }) {
-                                onSelectSource(current.play, it)
+                        Row(Modifier.heightIn(min = PLAYER_BUTTON), Arrangement.spacedBy(PLAYER_GAP),
+                            Alignment.CenterVertically) {
+                            if (showLiveDot) Row(
+                                Modifier.semantics(mergeDescendants = true) {},
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                LiveDot()
+                                Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
+                            }
+                            state.status?.let {
+                                Text(it, Modifier.weight(1f, fill = false).politeLiveRegion(), textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (current != null && selection != null) key(current.play) {
+                                PlayerSourceLine(selection, Modifier.weight(1f, fill = false),
+                                    onSelectQuality = { onSelectQuality(current.play, it) }) {
+                                    onSelectSource(current.play, it)
+                                }
                             }
                         }
                     }
+                }
+                @Composable
+                fun Seek() {
                     PlayerSeekRow(state, source, duration, mediaId, onSeek, marks = songs.marks,
                         songsButton = if (songs.rows.isEmpty()) null else {
                             { SongsButton(songs.buttonText) { songsOpen = true } }
                         })
-                    val windowRow = state.windowRow
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        val sideControls = transportPreviousNext(source)
-                        val leading = when (sideControls) {
-                            PreviousNext.QUEUE_TRACKS, PreviousNext.EPISODE_SONGS ->
-                                R.drawable.skip_previous_fill1 to R.string.previous
-                            PreviousNext.SKIP_BACK_FORWARD -> R.drawable.replay_15_default to R.string.back_15_seconds
-                            PreviousNext.BACK_ONLY ->
-                                if (windowRow != null) R.drawable.replay_15_default to R.string.back_15_seconds else null
-                            PreviousNext.NONE -> null
-                        }
-                        val trailing = when (sideControls) {
-                            PreviousNext.QUEUE_TRACKS, PreviousNext.EPISODE_SONGS ->
-                                R.drawable.skip_next_fill1 to R.string.next
-                            PreviousNext.SKIP_BACK_FORWARD -> R.drawable.forward_30_default to R.string.forward_30_seconds
-                            PreviousNext.BACK_ONLY ->
-                                if (windowRow?.showsGoLive == true) R.drawable.skip_next_default to R.string.go_live else null
-                            PreviousNext.NONE -> null
-                        }
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            if (leading != null) IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
-                                Icon(painterResource(leading.first), stringResource(leading.second))
-                            }
-                        }
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            FilledIconButton(onClick = onMainAction, enabled = state.isControlEnabled, modifier = Modifier.size(80.dp)) {
-                                Icon(painterResource(controlIcon(state.control)), controlLabel(state.control), Modifier.size(40.dp))
-                            }
-                        }
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            if (trailing != null) IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
-                                Icon(painterResource(trailing.first), stringResource(trailing.second))
-                            }
+                }
+                val windowRow = state.windowRow
+                val sideControls = transportPreviousNext(source)
+                val leading = when (sideControls) {
+                    PreviousNext.QUEUE_TRACKS, PreviousNext.EPISODE_SONGS ->
+                        R.drawable.skip_previous_fill1 to R.string.previous
+                    PreviousNext.SKIP_BACK_FORWARD -> R.drawable.replay_15_default to R.string.back_15_seconds
+                    PreviousNext.BACK_ONLY ->
+                        if (windowRow != null) R.drawable.replay_15_default to R.string.back_15_seconds else null
+                    PreviousNext.NONE -> null
+                }
+                val trailing = when (sideControls) {
+                    PreviousNext.QUEUE_TRACKS, PreviousNext.EPISODE_SONGS ->
+                        R.drawable.skip_next_fill1 to R.string.next
+                    PreviousNext.SKIP_BACK_FORWARD -> R.drawable.forward_30_default to R.string.forward_30_seconds
+                    PreviousNext.BACK_ONLY ->
+                        if (windowRow?.showsGoLive == true) R.drawable.skip_next_default to R.string.go_live else null
+                    PreviousNext.NONE -> null
+                }
+                @Composable
+                fun SideButton(button: Pair<Int, Int>?, onClick: () -> Unit) {
+                    Box(Modifier.size(PLAYER_BUTTON)) {
+                        if (button != null) IconButton(onClick, Modifier.fillMaxSize()) {
+                            Icon(painterResource(button.first), stringResource(button.second))
                         }
                     }
-                    // ADR 0048 item 39: route, Info, Library state, Boost heart.
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically) {
+                }
+                @Composable
+                fun MainButton(size: Dp) {
+                    FilledIconButton(onClick = onMainAction, enabled = state.isControlEnabled, modifier = Modifier.size(size)) {
+                        Icon(painterResource(controlIcon(state.control)), controlLabel(state.control), Modifier.size(size / 2))
+                    }
+                }
+                // ADR 0048 item 39: route, Info, Library state, Boost heart.
+                @Composable
+                fun ItemButtons(transport: (@Composable () -> Unit)? = null) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                         AudioOutputButton()
                         PlayerInfoMenu(infoMenu, onInfoAction)
+                        transport?.invoke()
                         PlayerLibraryState(libraryItem, itemTitle ?: track?.title ?: station)
                         AutoBoostHeart(onBoost)
                     }
                     // The add of the Library state control gives its failure here, as a Search row does below the row.
                     RowFailureText(libraryItem, 16.dp)
                 }
-                if (compact) {
-                    Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Artwork(artworkSize)
-                        Column(Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                if (layout.sideBySide) {
+                    Row(Modifier.fillMaxSize().padding(horizontal = PLAYER_MARGIN),
+                        Arrangement.spacedBy(PLAYER_MARGIN), Alignment.CenterVertically) {
+                        Artwork()
+                        Column(Modifier.weight(1f).verticalScroll(scrollState),
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            Controls()
+                            Texts()
+                            Seek()
+                            ItemButtons {
+                                SideButton(leading, onPrevious)
+                                MainButton(PLAYER_SMALL_MAIN_BUTTON)
+                                SideButton(trailing, onNext)
+                            }
                         }
                     }
                 } else {
-                    Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+                    Column(Modifier.fillMaxSize().verticalScroll(scrollState).heightIn(min = maxHeight)
+                        .padding(horizontal = PLAYER_MARGIN, vertical = PLAYER_GAP),
+                        verticalArrangement = Arrangement.SpaceBetween,
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        Artwork(240.dp)
-                        Controls()
+                        Artwork()
+                        Box(Modifier.padding(top = PLAYER_GAP)) { Texts() }
+                        Box(Modifier.padding(top = PLAYER_GAP)) { Seek() }
+                        Row(Modifier.fillMaxWidth().padding(top = PLAYER_GAP), Arrangement.SpaceEvenly,
+                            Alignment.CenterVertically) {
+                            SideButton(leading, onPrevious)
+                            MainButton(PLAYER_MAIN_BUTTON)
+                            SideButton(trailing, onNext)
+                        }
+                        Column(Modifier.padding(top = PLAYER_GAP)) { ItemButtons() }
                     }
                 }
             }
         }
     }
     if (songsOpen && songs.rows.isNotEmpty()) EpisodeSongSheet(songs, onSeek) { songsOpen = false }
-    if (showsFullScreen) {
+    if (fullScreen.open) {
         FullScreenVideo(video, videoController, state, source, duration, mediaId, onMainAction, onSeek, songs.marks) {
-            fullScreen = false
+            savedFullScreen = fullScreen.closed()
         }
     }
 }
