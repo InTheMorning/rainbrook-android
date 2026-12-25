@@ -96,7 +96,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                                 StationState.OffAir -> Text(stringResource(R.string.off_air))
                                 is StationState.Failed -> Text(state.text)
                                 else -> if (item.kind == StationKind.Typed) {
-                                    Text(runCatching { URI(item.candidates.first().sources.first()).host }.getOrNull().orEmpty())
+                                    Text(runCatching { URI(item.stream.orEmpty()).host }.getOrNull().orEmpty())
                                 }
                             }
                         },
