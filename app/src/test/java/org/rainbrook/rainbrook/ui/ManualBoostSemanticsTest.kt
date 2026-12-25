@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Recomposer
@@ -66,6 +68,18 @@ class ManualBoostSemanticsTest {
         val button = nodes().single { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Boost") }
         assertEquals("ADR 0012 R-LOOK-6 item 2: the mini player shows the boost heart and no word. " +
             "Draw BoostHeartSymbol in a 48 dp button.", 48 * density, button.boundsInRoot.width, 0.5f)
+    }
+
+    // The player heart stayed blue with a wallet and no manual target (defect of 2026-12-25).
+    @Test fun heartIsGrayWhenItIsNotActive() {
+        for (colors in listOf(lightColorScheme(), darkColorScheme())) {
+            assertEquals("docs/tasks/boost-wallet-task-001.md, Design item 2: a heart that is not active is gray.",
+                colors.onSurface.copy(alpha = 0.38f), boostHeartColor(colors, walletConnected = true, hasManualTarget = false))
+            for (target in listOf(false, true)) {
+                assertEquals(colors.onSurfaceVariant, boostHeartColor(colors, walletConnected = false, hasManualTarget = target))
+            }
+            assertEquals(colors.primary, boostHeartColor(colors, walletConnected = true, hasManualTarget = true))
+        }
     }
 
     @Test fun routesKeepBindingOrderAndExpandAddress() {

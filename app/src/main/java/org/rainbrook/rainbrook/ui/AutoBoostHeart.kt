@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
@@ -39,6 +41,16 @@ import java.text.NumberFormat
  * manual target, and opens the boost sheet (operator request of 2026-12-20, task boost-wallet-001).
  */
 internal fun boostTapActive(walletConnected: Boolean, hasManualTarget: Boolean) = !walletConnected || hasManualTarget
+
+/**
+ * The color of the boost heart in the player and the mini player: gray with no wallet, and the usual color of a control
+ * that is not active with a wallet and no manual target (docs/tasks/boost-wallet-task-001.md, Design items 1 and 2).
+ */
+internal fun boostHeartColor(colors: ColorScheme, walletConnected: Boolean, hasManualTarget: Boolean): Color = when {
+    !walletConnected -> colors.onSurfaceVariant
+    !hasManualTarget -> colors.onSurface.copy(alpha = 0.38f)
+    else -> colors.primary
+}
 
 /** The navigation after a boost tap. With no wallet, the wallet screen opens. With a wallet, [openSheet] opens the sheet. */
 internal fun NavState.afterBoostTap(walletConnected: Boolean, openSheet: () -> Unit): NavState =
@@ -84,8 +96,9 @@ fun AutoBoostHeartView(
     }
     val errorColor = MaterialTheme.colorScheme.error
     val label = stringResource(R.string.boost)
-    val color = if (!walletConnected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
     val background = MaterialTheme.colorScheme.surface
+    // The opaque color keeps one gray where the fill covers the outline.
+    val color = boostHeartColor(MaterialTheme.colorScheme, walletConnected, hasManualTarget).compositeOver(background)
     val fill = heart.fill.toFloat()
     val active = boostTapActive(walletConnected, hasManualTarget)
     val setUp = stringResource(R.string.boost_set_up_wallet).takeIf { !walletConnected }
