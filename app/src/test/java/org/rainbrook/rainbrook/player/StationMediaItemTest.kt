@@ -152,7 +152,7 @@ class StationMediaItemTest {
         assertEquals("Live radio", metadata.artist)
         assertNull(metadata.displayArtist())
         val station = stationMediaItem(StationPlay(id = "station", candidates = streams("https://stream.example/live"),
-            liveValues = emptyList(), trackInfo = null, versions = emptyList()),
+            liveValues = emptyList(), trackInfo = null, versions = emptyList(), selectedBandwidth = null),
             "Station", "en")
         assertEquals("Live radio", station.mediaMetadata.artist)
     }
@@ -224,8 +224,12 @@ class StationMediaItemTest {
         val both = streams(first) + streams(second)
         val row = stationRow(both, null)
         val item = stationMediaItem(StationPlay(id = "typed", candidates = both, versions = emptyList(),
-            liveValues = emptyList(), trackInfo = null), "Station", "en")
+            liveValues = emptyList(), trackInfo = null, selectedBandwidth = 140_800), "Station", "en")
+        assertEquals(140_800L, item.stationBandwidth())
+        assertNull(launchStationItem(row, "en").stationBandwidth())
         assertFalse(stationNeedsReload(item, row, first, stopped = true))
+        assertTrue(stationNeedsReload(item, row, first, stopped = true, qualityFailed = true))
+        assertFalse(stationNeedsReload(item, row, first, stopped = false, qualityFailed = true))
         assertTrue(stationNeedsReload(item, row, second, stopped = true))
         assertFalse(stationNeedsReload(item, row, second, stopped = false))
         assertFalse(stationNeedsReload(item, row.copy(kind = StationKind.Feed(MediumGroup.MUSIC, "feed")), second,
@@ -242,7 +246,7 @@ class StationMediaItemTest {
     @Test fun typedStationItemGivesRelayEventAndKeepsStreamAndName() {
         val address = "https://api.musicindex.org/v1/liveitems/DFnUwDM1mzcljaF4pI9Q6w"
         val item = stationMediaItem(StationPlay(id = "typed", candidates = streams("https://stream.example/live"),
-            liveValues = emptyList(), trackInfo = address, versions = emptyList()), "Station", "en")
+            liveValues = emptyList(), trackInfo = address, versions = emptyList(), selectedBandwidth = null), "Station", "en")
         assertTrue(isStationItem(item))
         assertEquals("https://stream.example/live", item.localConfiguration!!.uri.toString())
         assertEquals("Station", item.mediaMetadata.title)
@@ -253,14 +257,14 @@ class StationMediaItemTest {
     @Test fun stationItemKeepsEachStreamAndPlaysTheFirst() {
         val candidates = streams("https://stream.example/a", "https://stream.example/b")
         val item = stationMediaItem(StationPlay(id = "feed", candidates = candidates, liveValues = emptyList(),
-            trackInfo = null, versions = emptyList()), "Feed", "en")
+            trackInfo = null, versions = emptyList(), selectedBandwidth = null), "Feed", "en")
         assertEquals("https://stream.example/a", item.localConfiguration!!.uri.toString())
         assertEquals(candidates, itemCandidates(item))
     }
 
     @Test fun feedStationItemGivesNoRelayEventAfterMetadataChange() {
         val item = stationMediaItem(StationPlay(id = "feed", candidates = streams("https://stream.example/live"),
-            liveValues = emptyList(), trackInfo = null, versions = emptyList()), "Feed", "en")
+            liveValues = emptyList(), trackInfo = null, versions = emptyList(), selectedBandwidth = null), "Feed", "en")
         val extras = Bundle(item.mediaMetadata.extras).apply { putBoolean("shown", true) }
         val changed = item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setTitle("Song").setExtras(extras).build()).build()
         assertTrue(isStationItem(changed))
@@ -295,7 +299,7 @@ class StationMediaItemTest {
         assertEquals(MediumGroup.PODCAST, source.liveGroup)
         assertEquals("Feed", source.liveItemTitle)
         val station = stationMediaItem(StationPlay(id = "station", candidates = streams("https://stream.example/live"),
-            liveValues = emptyList(), trackInfo = null, versions = emptyList()), "Radio", "en")
+            liveValues = emptyList(), trackInfo = null, versions = emptyList(), selectedBandwidth = null), "Radio", "en")
         assertNull(playingShowSource(station).liveFeedGuid)
     }
 
@@ -304,7 +308,7 @@ class StationMediaItemTest {
             LiveValueTag("https://relay.example.org/event?event_id=abc", "socket.io"),
             LiveValueTag("https://relay.example.org/v1/liveitems/abc", "musicindex"))
         val station = stationMediaItem(StationPlay(id = "feed", candidates = streams("https://stream.example/live"),
-            liveValues = values, trackInfo = null, versions = emptyList()), "Feed", "en")
+            liveValues = values, trackInfo = null, versions = emptyList(), selectedBandwidth = null), "Feed", "en")
         val row = LiveTabRow(isExplicit = false, group = MediumGroup.MUSIC, status = "live", added = false, id = "item", section = LiveTabSection.LIVE_NOW,
             feedGuid = "feed", title = "Live show", feedTitle = "Feed", imageUrl = null, scheduledStart = null,
                 scheduledEnd = null, streamUrl = "https://stream.example/live",
@@ -319,7 +323,7 @@ class StationMediaItemTest {
 
     @Test fun missingAndUnequalListsGiveNoLiveValues() {
         val item = stationMediaItem(StationPlay(id = "feed", candidates = streams("https://stream.example/live"),
-            liveValues = emptyList(), trackInfo = null, versions = emptyList()), "Feed", "en")
+            liveValues = emptyList(), trackInfo = null, versions = emptyList(), selectedBandwidth = null), "Feed", "en")
         assertEquals(emptyList<LiveValueTag>(), stationLiveValues(item))
         assertFalse(item.mediaMetadata.extras!!.containsKey(LIVE_VALUE_URIS))
         assertFalse(item.mediaMetadata.extras!!.containsKey(LIVE_VALUE_PROTOCOLS))
@@ -339,7 +343,7 @@ class StationMediaItemTest {
     @Test fun emptyOrRefusedAddressGivesNoRelayEvent() {
         listOf("", "not an address").forEach { address ->
             val item = stationMediaItem(StationPlay(id = "typed", candidates = streams("https://stream.example/live"),
-                liveValues = emptyList(), trackInfo = address, versions = emptyList()), "Station", "en")
+                liveValues = emptyList(), trackInfo = address, versions = emptyList(), selectedBandwidth = null), "Station", "en")
             assertNull(address, stationRelayEvent(item))
         }
     }

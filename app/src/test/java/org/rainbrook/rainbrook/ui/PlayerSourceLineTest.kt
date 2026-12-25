@@ -83,4 +83,25 @@ class PlayerSourceLineTest {
             activity.close()
         }
     }
+
+    @Test fun theQualityGroupCanOpenWithoutFormatsOrVersions() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val usual = QualityEntry("Usual quality", true, null)
+            val high = QualityEntry("720p", false,
+                HlsVariant(140_800, "https://example.com/high.m3u8", null, 720, null, false))
+            val selection = selection(emptyList()).copy(entries = emptyList(), showsControl = true,
+                qualityEntries = listOf(usual, high))
+            var chosen: QualityEntry? = null
+            activity.get().setContent {
+                MaterialTheme { PlayerSourceLine(selection, onSelectQuality = { chosen = it }) {} }
+            }
+            compose.onNodeWithText(selection.qualityTitle).performClick()
+            compose.onNodeWithText(usual.label).assertIsSelected()
+            compose.onNodeWithText(high.label).performClick()
+            assertEquals(high, chosen)
+        } finally {
+            activity.close()
+        }
+    }
 }

@@ -71,6 +71,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     videoController: MediaController? = null,
     playingSource: PlayingSource? = null,
     onSelectSource: (Any, SourceEntry) -> Unit = { _, _ -> },
+    onSelectQuality: (Any, QualityEntry) -> Unit = { _, _ -> },
 ) {
     var fullScreen by rememberSaveable { mutableStateOf(false) }
     val showsFullScreen = fullScreen && video?.hasPictureTrack != false
@@ -169,7 +170,9 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                                 overflow = TextOverflow.Ellipsis)
                         }
                         if (current != null && selection != null) key(current.play) {
-                            PlayerSourceLine(selection) { onSelectSource(current.play, it) }
+                            PlayerSourceLine(selection, onSelectQuality = { onSelectQuality(current.play, it) }) {
+                                onSelectSource(current.play, it)
+                            }
                         }
                     }
                     PlayerSeekRow(state, source, duration, mediaId, onSeek)

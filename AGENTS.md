@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `8b7b59d79b9c26a63abe5236fbb79b9821217dc0`.
+  The binding is at musicindex-lib `be8b4443ce75494ab727abeeb0576def56cb5c0c`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -147,8 +147,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The crate gives the three Live segments from the first view. After a 404, **Podcasts** shows the `note` of the
   segment and no rows (musicindex ADR 0140 R-LIVETAB-1 items 3 and 4).
 - For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the
-  variant with the Medium maximum, and an HLS item starts 30 seconds behind the live edge (Rainbrook ADR 0020). The
-  app has no quality or HLS buffer setting.
+  variant of the usual quality, with a maximum of 120,000 bits each second, and an HLS item starts 30 seconds behind the
+  live edge (Rainbrook ADR 0020). The app has no quality or HLS buffer setting in Settings.
+  `StreamResolver` gives the stream of `Quality` of the binding. When the variants use a separate audio playlist, the
+  player gets the master playlist and a maximum bitrate for sound and picture (musicindex ADR 0165 R-SELECT-7 item 10).
 - `PlaybackCenter` keeps the `PlaybackQueue`, `OnDemandPlays` and `PlaybackLog` of the binding in `queue.json` and
   `playback-log.json` (Rainbrook ADR 0034 and ADR 0022). `QueuePlayer` sends previous and next to the queue. The player
   screen shows `playerScreen` of the binding: the seek row of a track and the window row of an HLS station (Rainbrook
@@ -299,6 +301,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   A typed station with two streams has the entries **Stream** and **Alternate stream**. The app sends the selection as
   `StationEvent.SelectStream`, the crate stores it, and the next Play starts with that stream (R-SELECT-6). The station
   editor reads `stream` and `alternateStream` of the row, because `candidates` has the selected stream first.
+  The group **Quality** shows the variants of the HLS source of a station or a live item (R-SELECT-7). Each play has one
+  `Quality` in `PlayingSources`, and a selection continues the same play. The app sends the selection of a typed station
+  as `StationEvent.SelectQuality`, and the next Play starts with it. After a selected quality fails, the trial tries the
+  same source with the usual quality (`SourceInput.TrySameSource`), then the next source.
 - The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.

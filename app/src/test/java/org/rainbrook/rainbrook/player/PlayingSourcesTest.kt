@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.StreamResolver
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -36,6 +37,24 @@ class PlayingSourcesTest {
         candidates = listOf(audio, video), versions = listOf(version, otherVersion), durationSeconds = null,
     )
     private val mediaId = "queue:" + item.id
+    private val master = """
+        #EXTM3U
+        #EXT-X-STREAM-INF:BANDWIDTH=64000
+        low.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=140800
+        high.m3u8
+    """.trimIndent()
+    private val station = audio.copy(mimeType = null,
+        sources = listOf("https://media.example/master.m3u8", "https://mirror.example/master.m3u8"))
+
+    private fun startStation(sources: PlayingSources, storedBandwidth: Long? = null): PlayingSource {
+        val kind = SelectionItem.TYPED_STATION
+        val quality = requireNotNull(newQuality(kind, storedBandwidth, StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH))
+        val stream = StreamResolver.resolve(station.sources.first(), master, quality)
+        val prepared = PlayingSources.PreparedStation("station", stream, QualityMenu(quality, stream.variants))
+        sources.start("station", kind, listOf(station), emptyList(), prepared = prepared)
+        return requireNotNull(sources.state.value)
+    }
 
     @Test fun extrasKeepTheFactsAndReadOldCandidates() {
         val mediaItem = queueMediaItem(item)
@@ -54,6 +73,7 @@ class PlayingSourcesTest {
         sources.start(mediaId, item, downloaded = false)
         val initial = requireNotNull(sources.state.value)
         assertEquals(SelectionItem.TRACK, initial.item)
+        assertTrue(initial.selection("en").qualityEntries.isEmpty())
         assertEquals(item.candidates, initial.candidates)
         assertEquals(item.audioUrl, initial.currentUrl)
         sources.trackPlay("first")
@@ -66,6 +86,48 @@ class PlayingSourcesTest {
         sources.trackPlay("second")
         sources.trackMedia("first", TrackMedia(candidates = listOf(video), versions = emptyList()))
         assertEquals(item.candidates, sources.state.value?.candidates)
+    }
+
+    @Test fun qualitySelectionPublishesTheCheckMarkForTheSamePlay() {
+        val sources = PlayingSources()
+        val initial = startStation(sources)
+        val entries = initial.selection("en").qualityEntries
+        assertTrue(entries.first().isCurrent)
+        val high = entries.single { it.variant?.bandwidth == 140_800L }
+        assertFalse(sources.selectQuality(Any(), high, "en"))
+        assertFalse(sources.selectQuality(initial.play, entries.first(), "en"))
+        assertTrue(sources.selectQuality(initial.play, high, "en"))
+        val selected = requireNotNull(sources.state.value)
+        assertNotEquals(initial, selected)
+        assertSame(initial.play, selected.play)
+        assertSame(initial.quality?.state, selected.quality?.state)
+        assertEquals(high.copy(isCurrent = true), selected.selection("en").qualityEntries.single { it.isCurrent })
+    }
+
+    @Test fun aFailedQualityRetriesTheSameSourceBeforeAndAfterAudio() {
+        for (hasAudio in listOf(false, true)) {
+            val sources = PlayingSources()
+            val initial = startStation(sources, storedBandwidth = 140_800)
+            val quality = requireNotNull(initial.quality).state
+            SourceOrder(initial.mediaId, listOf(station)).use { order ->
+                val first = order.first as SourceAction.Try
+                assertEquals("https://media.example/high.m3u8", StreamResolver.resolve(first.url, master, quality).url)
+                if (hasAudio) order.audioStarted()
+                assertTrue(sources.qualityFailed())
+                val retry = order.trySameSource() as SourceAction.Try
+                assertEquals(first, retry)
+                assertFalse(order.hasAudio)
+                assertEquals("https://media.example/low.m3u8", StreamResolver.resolve(retry.url, master, quality).url)
+                assertFalse(sources.qualityFailed())
+                val next = order.failed(SourceFailure.Transport) as SourceAction.Try
+                sources.trying(next)
+                assertEquals(station.sources.last(), next.url)
+                assertTrue(sources.state.value!!.selection("en").qualityEntries.isEmpty())
+                assertTrue(sources.state.value!!.qualityFailed)
+            }
+            val replay = startStation(sources, storedBandwidth = 140_800)
+            assertEquals(140_800L, replay.selection("en").qualityEntries.single { it.isCurrent }.variant?.bandwidth)
+        }
     }
 
     @Test fun selectionKeepsTheTrialForThisPlay() {

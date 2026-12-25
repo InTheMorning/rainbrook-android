@@ -441,7 +441,7 @@ fun AppFrame(
                             contextTitle = queue.contextTitle, liveItem = liveItem,
                             showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset),
                             video = video, videoController = videoController, playingSource = playingSource,
-                            onSelectSource = PlaybackCenter::selectSource)
+                            onSelectSource = PlaybackCenter::selectSource, onSelectQuality = PlaybackCenter::selectQuality)
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }

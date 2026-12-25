@@ -53,6 +53,7 @@ class SourceOrderTest {
         "failed" -> SourceInput.Failed(failure(json.getJSONObject("failure")))
         "audio_started" -> SourceInput.AudioStarted
         "recovery_ended" -> SourceInput.RecoveryEnded
+        "try_same_source" -> SourceInput.TrySameSource
         else -> error("Unknown input kind $kind")
     }
 
@@ -163,6 +164,23 @@ class SourceOrderTest {
             prepareTrialSource(player, item)
         }
         assertEquals(listOf("setMediaItem", "prepare"), calls)
+    }
+
+    @Test fun aNewSourceOfAStoppedStationWaitsForPlay() {
+        for (state in listOf(Player.STATE_IDLE, Player.STATE_READY)) {
+            val calls = mutableListOf<String>()
+            val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+                when (method.name) {
+                    "getPlaybackState" -> state
+                    "getPlayWhenReady" -> false
+                    else -> { calls.add(method.name); Unit }
+                }
+            } as Player
+            val metadata = MediaMetadata.Builder().setExtras(Bundle().apply { putBoolean(STATION_ITEM, true) }).build()
+            prepareTrialSource(player,
+                MediaItem.Builder().setMediaId("station").setUri(b).setMediaMetadata(metadata).build())
+            assertEquals(if (state == Player.STATE_IDLE) listOf("setMediaItem") else listOf("setMediaItem", "prepare"), calls)
+        }
     }
 
     @Test fun playerErrorsGiveSourceFailures() {

@@ -8,7 +8,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.musicindex_ffi.HlsVariant
+import uniffi.musicindex_ffi.SelectionItem
 import uniffi.musicindex_ffi.hlsSelectVariant
+import uniffi.musicindex_ffi.newQuality
 
 /**
  * Runs the `variants` cases of `stream/cases/hls-cases.json` through [StreamResolver] (Rainbrook ADR 0020).
@@ -17,6 +19,10 @@ import uniffi.musicindex_ffi.hlsSelectVariant
  */
 class StreamResolverTest {
     private val medium = StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH
+    private fun resolve(url: String, text: String?, item: SelectionItem = SelectionItem.TYPED_STATION,
+        storedBandwidth: Long? = null): PlaybackStream {
+        return newQuality(item, storedBandwidth, medium).use { StreamResolver.resolve(url, text, it) }
+    }
 
     private fun cases(): List<JSONObject> {
         val path = System.getProperty("musicindex.hlsCases")
@@ -33,34 +39,56 @@ class StreamResolverTest {
             val base = case.getString("base_url")
             val expected = case.getJSONArray("expected").let { list ->
                 (0 until list.length()).map(list::getJSONObject).map {
-                    HlsVariant(it.getLong("bandwidth"), it.getString("url"))
+                    HlsVariant(it.getLong("bandwidth"), it.getString("url"),
+                        (it.opt("average_bandwidth") as? Number)?.toLong(),
+                        (it.opt("height") as? Number)?.toLong(),
+                        it.opt("codecs") as? String, it.getBoolean("separate_audio"))
                 }
             }
-            val stream = StreamResolver.resolve(base, case.getString("text"), medium)
+            val stream = resolve(base, case.getString("text"))
             val selected = hlsSelectVariant(medium, expected)
             val name = case.getString("name")
-            if (selected == null) {
-                assertEquals(name, PlaybackStream(base, isHls = true, maximumBitrate = medium.toInt()), stream)
-            } else {
-                assertEquals(name, PlaybackStream(selected.url, isHls = true, maximumBitrate = null), stream)
-            }
+            val url = selected?.takeUnless { it.separateAudio }?.url ?: base
+            val maximum = if (selected == null) medium.toInt() else
+                selected.takeIf { it.separateAudio }?.bandwidth?.toInt()
+            assertEquals(name, PlaybackStream(url, isHls = true, maximumBitrate = maximum, variants = expected), stream)
         }
     }
 
     @Test fun theLiveMasterPlaylistGivesTheMediumVariant() {
         val case = cases().single { it.getString("name") == "The live master playlist gives three variants in file order" }
-        val stream = StreamResolver.resolve(case.getString("base_url"), case.getString("text"), medium)
+        val stream = resolve(case.getString("base_url"), case.getString("text"))
         assertEquals("https://bastone.heycitizen.xyz/hls/aac_mid.m3u8", stream.url)
         assertNull(stream.maximumBitrate)
+    }
+
+    @Test fun separateAudioUsesTheMasterForTheUsualQualityAndTheStoredBandwidth() {
+        for (case in cases().filter { it.getString("name").startsWith("The audio group comes") }) {
+            val base = case.getString("base_url")
+            val text = case.getString("text")
+            val usual = resolve(base, text)
+            assertEquals("https://media.example/low.m3u8", usual.url)
+            assertNull(usual.maximumBitrate)
+            val stored = resolve(base, text, storedBandwidth = 140_800)
+            assertEquals(base, stored.url)
+            assertEquals(140_800, stored.maximumBitrate)
+            assertEquals(usual, resolve(base, text, SelectionItem.FEED_STATION, 140_800))
+            assertEquals(usual, resolve(base, text, SelectionItem.LIVE_ITEM, 140_800))
+
+            val allSeparate = text.replace("CODECS=\"mp4a.40.5\"", "CODECS=\"mp4a.40.5\",AUDIO=\"audio\"")
+            val usualWithSeparateAudio = resolve(base, allSeparate)
+            assertEquals(base, usualWithSeparateAudio.url)
+            assertEquals(64_000, usualWithSeparateAudio.maximumBitrate)
+        }
     }
 
     @Test fun aFailedReadPlaysTheUrlWithTheMaximum() {
         val hls = "https://radio.heycitizen.xyz/hls/heycitizens_test_radio/live.m3u8"
         assertEquals(PlaybackStream(hls, isHls = true, maximumBitrate = 120_000),
-            StreamResolver.resolve(hls, null, medium))
+            resolve(hls, null))
         val icecast = "https://bastone.heycitizen.xyz/stream"
         assertEquals(PlaybackStream(icecast, isHls = false, maximumBitrate = 120_000),
-            StreamResolver.resolve(icecast, null, medium))
+            StreamResolver.resolve(icecast, null, null))
     }
 
     @Test fun theReaderGivesOnlyAPlaylist() {

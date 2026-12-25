@@ -254,7 +254,10 @@ class MainActivity : ComponentActivity() {
                 if (isLaunchItem(current) && isStationItem(current)) {
                     StationsModel.shared.play(requireNotNull(current).mediaId, ::play)
                 } else if (current != null) {
-                    if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) player.prepare()
+                    if (!isStationItem(current) &&
+                        (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED)) {
+                        player.prepare()
+                    }
                     player.play()
                 } else {
                     val saved = PlaybackCenter.queue.value

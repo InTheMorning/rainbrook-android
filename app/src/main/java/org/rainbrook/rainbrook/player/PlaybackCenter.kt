@@ -48,10 +48,16 @@ object PlaybackCenter {
     internal val sources = PlayingSources()
     val playingSources = sources.state
     internal var sourceSelectionHandler: ((Any, SourceEntry) -> Unit)? = null
+    internal var qualitySelectionHandler: ((Any, QualityEntry) -> Unit)? = null
 
     fun selectSource(play: Any, entry: SourceEntry) {
         checkMainThread()
         sourceSelectionHandler?.invoke(play, entry)
+    }
+
+    fun selectQuality(play: Any, entry: QualityEntry) {
+        checkMainThread()
+        qualitySelectionHandler?.invoke(play, entry)
     }
 
     private val logState = MutableStateFlow<List<LogEntry>>(emptyList())

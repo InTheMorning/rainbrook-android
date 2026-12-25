@@ -66,7 +66,7 @@ class QueuePlayerTest {
         val source = Source()
         source.item = stationMediaItem(
             uniffi.musicindex_ffi.StationPlay(id = "station", candidates = emptyList(), liveValues = emptyList(),
-                trackInfo = null, versions = emptyList()), "Station", "en")
+                trackInfo = null, versions = emptyList(), selectedBandwidth = null), "Station", "en")
         val player = QueuePlayer(source.player, {}, {})
         player.pause()
         player.play()
@@ -80,7 +80,7 @@ class QueuePlayerTest {
         player.pause()
         source.item = stationMediaItem(
             uniffi.musicindex_ffi.StationPlay(id = "station", candidates = emptyList(), liveValues = emptyList(),
-                trackInfo = null, versions = emptyList()), "Station", "en")
+                trackInfo = null, versions = emptyList(), selectedBandwidth = null), "Station", "en")
         source.live = true
         player.playWhenReady = false
         assertEquals(listOf("pause", "pause"), source.calls)

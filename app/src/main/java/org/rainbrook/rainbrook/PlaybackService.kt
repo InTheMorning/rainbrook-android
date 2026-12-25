@@ -172,6 +172,7 @@ class PlaybackService : MediaSessionService() {
     private var lostLivePosition = false
     private var stationObserver: Job? = null
     private var stationReload: Any? = null
+    private var sourceRead: Any? = null
     private var client: RelayEventStreamClient? = null
     private var serial: ExecutorService? = null
     /** The station of the running relay. */
@@ -213,7 +214,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) {
+            if (isPlaying && sourceRead == null) {
                 playedPhase = true
                 // The order stays after the first audio for the end of a recovery (R-SOURCEORDER-2 item 4).
                 sourceOrder?.let { order ->
@@ -265,6 +266,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (sourceRead != null) return
             val recovered = recoverLivePosition(engine, error.errorCode, playedPhase) {
                 lostLivePosition = true
                 displayWaits.positionLost()
@@ -438,6 +440,7 @@ class PlaybackService : MediaSessionService() {
             .setCallback(callback).setSessionActivity(activity).build()
         player.addListener(listener)
         PlaybackCenter.sourceSelectionHandler = ::chooseSource
+        PlaybackCenter.qualitySelectionHandler = ::chooseQuality
         // The stored last source decides what the mini player shows. Playback does not start (Rainbrook ADR 0034 §Persistence).
         val saved = PlaybackCenter.queue.value
         val stations = StationsModel.shared.views.value.rows
@@ -481,38 +484,38 @@ class PlaybackService : MediaSessionService() {
         val item = engine.currentMediaItem ?: return false
         val row = loadedStation(item, StationsModel.shared.views.value.rows) ?: return false
         val candidates = playableCandidates(row.candidates)
-        val stopped = engine.playbackState == Player.STATE_IDLE
-        if (!stationNeedsReload(item, row, sources.state.value?.currentUrl, stopped)) return false
-        val url = firstSource(candidates) ?: return false
+        val stopped = engine.playbackState == Player.STATE_IDLE || engine.playbackState == Player.STATE_ENDED
+        val current = sources.state.value
+        if (!stationNeedsReload(item, row, current?.currentUrl, stopped, current?.qualityFailed == true)) return false
+        if (firstSource(candidates) == null) return false
         val request = Any()
         stationReload = request
-        resolver.execute {
-            val stream = StreamResolver.resolve(url, MasterPlaylistReader.read(url), StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)
-            handler.post {
-                if (stationReload !== request) return@post
-                stationReload = null
-                val current = loadedStation(engine.currentMediaItem, StationsModel.shared.views.value.rows) ?: return@post
-                if (current.id != row.id) return@post
-                if (playableCandidates(current.candidates) != candidates) {
+        val reload: (StationPlay) -> Unit = { play ->
+            loadStation(play, row.name, request) { next ->
+                val latest = loadedStation(engine.currentMediaItem, StationsModel.shared.views.value.rows)
+                if (latest?.id != row.id) return@loadStation
+                if (playableCandidates(latest.candidates) != itemCandidates(next)) {
                     if (!reloadStationOnPlay()) {
                         engine.prepare()
                         engine.play()
                     }
-                    return@post
+                    return@loadStation
                 }
                 endSourceOrder()
                 playedPhase = false
                 dropping = false
                 driver.sourceChange()
                 displayWaits.newItem()
-                engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
-                    .setMaxAudioBitrate(stream.maximumBitrate ?: Int.MAX_VALUE).build()
-                engine.setMediaItem(playbackItem(stationMediaItem(
-                    StationPlay(id = current.id, candidates = current.candidates, versions = current.versions,
-                        liveValues = current.liveValues, trackInfo = current.trackInfo), current.name, language), stream))
+                engine.setMediaItem(refreshStationItem(next, latest))
                 engine.prepare()
                 engine.play()
             }
+        }
+        if (row.kind == StationKind.Typed) {
+            StationsModel.shared.play(row.id, reload)
+        } else {
+            reload(StationPlay(id = row.id, candidates = row.candidates, versions = row.versions,
+                liveValues = row.liveValues, trackInfo = row.trackInfo, selectedBandwidth = null))
         }
         return true
     }
@@ -722,24 +725,59 @@ class PlaybackService : MediaSessionService() {
 
     private fun playStation() {
         val selected = StationsModel.shared.selected ?: return
+        val request = Any()
+        stationReload = request
         StationsModel.shared.play(selected.id, { play ->
-            val item = stationMediaItem(play, StationsModel.shared.views.value.rows.find { it.id == play.id }?.name.orEmpty(), language)
-            val url = item.localConfiguration?.uri?.toString() ?: return@play
-            resolver.execute {
-                val stream = StreamResolver.resolve(url, MasterPlaylistReader.read(url),
-                    StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)
-                handler.post {
-                    engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
-                        .setMaxAudioBitrate(stream.maximumBitrate ?: Int.MAX_VALUE).build()
-                    engine.setMediaItem(playbackItem(item, stream))
-                    engine.prepare()
-                    engine.play()
-                }
+            val name = StationsModel.shared.views.value.rows.find { it.id == play.id }?.name.orEmpty()
+            loadStation(play, name, request) { item ->
+                engine.setMediaItem(item)
+                engine.prepare()
+                engine.play()
             }
         })
     }
 
+    private fun loadStation(play: StationPlay, name: String, request: Any, onReady: (MediaItem) -> Unit) {
+        if (stationReload !== request) return
+        val item = stationMediaItem(play, name, language)
+        val url = item.requestMetadata.mediaUri.toString()
+        resolver.execute {
+            val masterText = MasterPlaylistReader.read(url)
+            handler.post {
+                if (stationReload !== request) return@post
+                stationReload = null
+                onReady(resolveStation(item, url, masterText))
+            }
+        }
+    }
+
+    private fun selectionItem(item: MediaItem): SelectionItem = when {
+        !isStationItem(item) -> SelectionItem.TRACK
+        item.mediaId.startsWith("live:") -> SelectionItem.LIVE_ITEM
+        loadedStation(item, StationsModel.shared.views.value.rows)?.kind is StationKind.Feed -> SelectionItem.FEED_STATION
+        else -> SelectionItem.TYPED_STATION
+    }
+
+    private fun resolveStation(item: MediaItem, url: String, masterText: String?): MediaItem {
+        val quality = newQuality(selectionItem(item), item.stationBandwidth(), StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)
+        val stream = StreamResolver.resolve(url, masterText, quality)
+        val menu = quality?.let { QualityMenu(it, stream.variants) }
+        val prepared = PlayingSources.PreparedStation(item.mediaId, stream, menu)
+        Log.i(TAG, "Stream of ${item.mediaId}: ${stream.url}, maximum ${stream.maximumBitrate}")
+        return playbackItem(item, stream).buildUpon().setTag(prepared).build()
+    }
+
+    private fun setBitrateLimits(stream: PlaybackStream?) {
+        val maximum = stream?.maximumBitrate ?: Int.MAX_VALUE
+        engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
+            .setMaxAudioBitrate(maximum)
+            .setMaxVideoBitrate(maximum)
+            .build()
+    }
+
     private fun updatePlayingSources(item: MediaItem?) {
+        val prepared = item?.localConfiguration?.tag as? PlayingSources.PreparedStation
+        setBitrateLimits(prepared?.stream)
         if (item == null) {
             sources.clear()
             return
@@ -749,13 +787,8 @@ class PlaybackService : MediaSessionService() {
         if (queueItem != null) {
             sources.start(item.mediaId, queueItem, downloaded)
         } else {
-            val kind = when {
-                item.mediaId.startsWith("queue:") -> SelectionItem.TRACK
-                item.mediaId.startsWith("live:") ||
-                    loadedStation(item, StationsModel.shared.views.value.rows)?.kind is StationKind.Feed -> SelectionItem.LIVE_ITEM
-                else -> SelectionItem.TYPED_STATION
-            }
-            sources.start(item.mediaId, kind, storedCandidates(item), storedVersions(item), downloaded)
+            sources.start(item.mediaId, selectionItem(item), storedCandidates(item), storedVersions(item), downloaded,
+                prepared)
         }
     }
 
@@ -767,6 +800,7 @@ class PlaybackService : MediaSessionService() {
         // The entry that plays after a failure can also become the stored stream (musicindex ADR 0165 R-SELECT-6).
         if (typedStation) StationsModel.shared.send(StationEvent.SelectStream(item.mediaId, entry.candidate))
         val candidates = sources.select(play, entry, language) ?: return
+        sources.qualitySourceChanged()
         endSourceOrder()
         if (typedStation) engine.replaceMediaItem(engine.currentMediaItemIndex, item.withCandidates(candidates))
         val order = SourceOrder(item.mediaId, candidates)
@@ -777,8 +811,27 @@ class PlaybackService : MediaSessionService() {
         playSource(order, action, sourceStartMs(entry.group))
     }
 
+    private fun chooseQuality(play: Any, entry: QualityEntry) {
+        val current = sources.state.value ?: return
+        val item = engine.currentMediaItem ?: return
+        if (current.mediaId != item.mediaId || !sources.selectQuality(play, entry, language)) return
+        if (current.item == SelectionItem.TYPED_STATION) {
+            StationsModel.shared.send(StationEvent.SelectQuality(item.mediaId, entry.variant?.bandwidth))
+        }
+        val order = sourceOrder ?: SourceOrder(item.mediaId, currentCandidates(item), current.currentUrl)
+            .also { sourceOrder = it }
+        val action = order.trySameSource() as? SourceAction.Try ?: return
+        resetSourceRecovery()
+        playSource(order, action)
+    }
+
     private fun sourceStartMs(group: SourceGroup): Long? =
         sources.startPosition(group, engine.currentPosition / 1000.0)?.let { (it * 1000).toLong() }
+
+    private fun currentCandidates(item: MediaItem): List<MediaCandidate> {
+        val selected = sources.selected ?: return itemCandidates(item)
+        return selectedCandidates(playableCandidates(sources.state.value?.candidates.orEmpty()), selected.candidate)
+    }
 
     /** Checks the sources of the current item. The wait for audio starts when the listener starts playback. */
     private fun startSourceOrder() {
@@ -786,10 +839,7 @@ class PlaybackService : MediaSessionService() {
         if (sourceOrder?.mediaId != item.mediaId) {
             endSourceOrder()
             val selected = sources.selected
-            val candidates = if (selected == null) itemCandidates(item) else {
-                selectedCandidates(playableCandidates(sources.state.value?.candidates.orEmpty()), selected.candidate)
-            }
-            val order = SourceOrder(item.mediaId, candidates)
+            val order = SourceOrder(item.mediaId, currentCandidates(item))
             sourceOrder = order
             val first = order.first
             // The item starts at the first source of the crate. A different address changes to that source.
@@ -816,12 +866,13 @@ class PlaybackService : MediaSessionService() {
 
     private fun endSourceOrder() {
         cancelNoAudioWait()
+        sourceRead = null
         sourceOrder?.close()
         sourceOrder = null
     }
 
     private fun waitForAudio(order: SourceOrder) {
-        if (noAudioWait != null || !engine.playWhenReady || engine.isPlaying || playedPhase) return
+        if (sourceRead != null || noAudioWait != null || !engine.playWhenReady || engine.isPlaying || playedPhase) return
         val wait = Runnable {
             noAudioWait = null
             if (sourceOrder !== order || !engine.playWhenReady || engine.isPlaying) return@Runnable
@@ -844,7 +895,12 @@ class PlaybackService : MediaSessionService() {
         val order = sourceOrder ?: return false
         if (failure == null) { endSourceOrder(); return false }
         cancelNoAudioWait()
-        return when (val action = if (order.hasAudio) order.recoveryEnded() else order.failed(failure)) {
+        val action = when {
+            sources.qualityFailed() -> order.trySameSource()
+            order.hasAudio -> order.recoveryEnded()
+            else -> order.failed(failure)
+        }
+        return when (action) {
             is SourceAction.Try -> {
                 PlaybackCenter.log("Source failed: $name, next source ${action.url}")
                 playSource(order, action)
@@ -861,7 +917,8 @@ class PlaybackService : MediaSessionService() {
      */
     private fun recoverySource(): Boolean {
         val order = sourceOrder ?: return false
-        val action = order.recoveryEnded()
+        if (sourceRead != null) return true
+        val action = if (sources.qualityFailed()) order.trySameSource() else order.recoveryEnded()
         if (action !is SourceAction.Try) {
             endSourceOrder()
             return false
@@ -882,6 +939,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun playSource(order: SourceOrder, action: SourceAction.Try, startMs: Long? = null) {
         val item = engine.currentMediaItem ?: return
+        cancelNoAudioWait()
         val wasVersion = sources.playsVersion
         sources.trying(action)
         val replace = { next: MediaItem ->
@@ -906,17 +964,21 @@ class PlaybackService : MediaSessionService() {
             }
         }
         if (!isStationItem(item)) {
+            setBitrateLimits(null)
             replace(item.withTrialSource(action.url, action.mimeType))
             return
         }
+        val read = Any()
+        sourceRead = read
         resolver.execute {
-            val stream = StreamResolver.resolve(action.url, MasterPlaylistReader.read(action.url),
-                StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)
+            val masterText = MasterPlaylistReader.read(action.url)
             handler.post {
-                if (sourceOrder !== order) return@post
-                val current = engine.currentMediaItem ?: return@post
-                engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
-                    .setMaxAudioBitrate(stream.maximumBitrate ?: Int.MAX_VALUE).build()
+                if (sourceRead !== read || sourceOrder !== order) return@post
+                sourceRead = null
+                val current = engine.currentMediaItem?.takeIf { it.mediaId == order.mediaId } ?: return@post
+                val stream = StreamResolver.resolve(action.url, masterText, sources.state.value?.quality?.state)
+                sources.variants(stream.variants)
+                setBitrateLimits(stream)
                 replace(playbackItem(current, stream))
             }
         }
@@ -938,26 +1000,20 @@ class PlaybackService : MediaSessionService() {
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> {
             val result = SettableFuture.create<MutableList<MediaItem>>()
+            stationReload = null
+            val urls = mediaItems.map { item ->
+                if (isStationItem(item)) (item.localConfiguration?.uri ?: item.requestMetadata.mediaUri)?.toString()
+                else null
+            }
             resolver.execute {
-                val resolved = mediaItems.map { item ->
-                    if (!isStationItem(item)) return@map (
-                        (item.requestMetadata.mediaUri?.let { item.buildUpon().setUri(it).build() } ?: item) to null)
-                    val url = (item.localConfiguration?.uri ?: item.requestMetadata.mediaUri).toString()
-                    val text = MasterPlaylistReader.read(url)
-                    val stream = StreamResolver.resolve(
-                        url, text, StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)
-                    Log.i(TAG, "Stream of ${item.mediaId}: ${stream.url}, maximum ${stream.maximumBitrate}")
-                    playbackItem(item, stream) to stream
-                }
+                val playlists = urls.map { it?.let(MasterPlaylistReader::read) }
                 handler.post {
-                    // ADR 0020 §Stream quality: a URL as it is gets the maximum of the quality.
-                    resolved.firstNotNullOfOrNull { it.second }?.let { stream ->
-                        mediaSession.player.trackSelectionParameters = mediaSession.player.trackSelectionParameters
-                            .buildUpon()
-                            .setMaxAudioBitrate(stream.maximumBitrate ?: Int.MAX_VALUE)
-                            .build()
-                    }
-                    result.set(resolved.map { it.first }.toMutableList())
+                    if (result.isCancelled) return@post
+                    result.set(mediaItems.mapIndexed { index, item ->
+                        val url = urls[index]
+                        if (url != null) resolveStation(item, url, playlists[index])
+                        else item.requestMetadata.mediaUri?.let { item.buildUpon().setUri(it).build() } ?: item
+                    }.toMutableList())
                 }
             }
             return result
@@ -1328,6 +1384,8 @@ class PlaybackService : MediaSessionService() {
         saveResume()
         demand(OnDemandEvent.Pause)
         PlaybackCenter.sourceSelectionHandler = null
+        PlaybackCenter.qualitySelectionHandler = null
+        stationReload = null
         sources.clear()
         boost.currentPlay(null)
         boost.clock.playing(false)

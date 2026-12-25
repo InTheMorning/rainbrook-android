@@ -83,6 +83,7 @@ internal fun MediaItem.queueTrackGuid(): String? =
 
 const val STATION_ITEM = "org.rainbrook.rainbrook.STATION_ITEM"
 const val STATION_NAME = "org.rainbrook.rainbrook.STATION_NAME"
+private const val STATION_BANDWIDTH = "org.rainbrook.rainbrook.STATION_BANDWIDTH"
 const val TRACK_INFO = "org.rainbrook.rainbrook.TRACK_INFO"
 const val LIVE_FEED_TITLE = "org.rainbrook.rainbrook.LIVE_FEED_TITLE"
 const val LIVE_FEED_GUID = "org.rainbrook.rainbrook.LIVE_FEED_GUID"
@@ -120,6 +121,7 @@ fun stationMediaItem(play: StationPlay, name: String, language: String): MediaIt
     .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist(trackLinesDefaultNowPlayingArtist(language)).setExtras(Bundle().apply {
         putBoolean(STATION_ITEM, true)
         putString(STATION_NAME, name)
+        play.selectedBandwidth?.let { putLong(STATION_BANDWIDTH, it) }
         putCandidates(play.candidates)
         putVersions(play.versions)
         putString(TRACK_INFO, play.trackInfo)
@@ -129,6 +131,9 @@ fun stationMediaItem(play: StationPlay, name: String, language: String): MediaIt
 }
 
 fun isStationItem(item: MediaItem?): Boolean = item?.mediaMetadata?.extras?.getBoolean(STATION_ITEM) == true
+
+internal fun MediaItem.stationBandwidth(): Long? =
+    mediaMetadata.extras?.takeIf { it.containsKey(STATION_BANDWIDTH) }?.getLong(STATION_BANDWIDTH)
 
 /**
  * The show source of the media item that plays (musicindex ADR 0146 R-BOOSTSONG-2 item 1): the feed title of a live
@@ -198,7 +203,7 @@ const val LAUNCH_ITEM = "org.rainbrook.rainbrook.LAUNCH_ITEM"
  */
 fun launchStationItem(row: StationRow, language: String): MediaItem {
     val item = stationMediaItem(StationPlay(id = row.id, candidates = row.candidates, versions = row.versions,
-        liveValues = row.liveValues, trackInfo = row.trackInfo), row.name, language)
+        liveValues = row.liveValues, trackInfo = row.trackInfo, selectedBandwidth = null), row.name, language)
     val extras = Bundle(item.mediaMetadata.extras).apply { putBoolean(LAUNCH_ITEM, true) }
     return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }
@@ -218,10 +223,12 @@ internal fun loadedStation(item: MediaItem?, rows: List<StationRow>) =
  * Tells if Play must load the station again: the candidates changed, or a typed station stopped on a stream that is
  * not its selected stream (musicindex ADR 0165 R-SELECT-6 items 3 and 4). [currentUrl] is the source that played last.
  */
-internal fun stationNeedsReload(item: MediaItem, row: StationRow, currentUrl: String?, stopped: Boolean): Boolean {
+internal fun stationNeedsReload(item: MediaItem, row: StationRow, currentUrl: String?, stopped: Boolean,
+    qualityFailed: Boolean = false): Boolean {
     val candidates = playableCandidates(row.candidates)
     if (isLaunchItem(item) || itemCandidates(item) != candidates) return true
-    return row.kind == StationKind.Typed && stopped && currentUrl != null && currentUrl != firstSource(candidates)
+    return row.kind == StationKind.Typed && stopped &&
+        (qualityFailed || (currentUrl != null && currentUrl != firstSource(candidates)))
 }
 
 /** The item keeps the sequence with the selected stream first, so the next Play does not load it again. */

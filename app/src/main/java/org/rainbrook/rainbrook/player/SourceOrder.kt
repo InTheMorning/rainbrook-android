@@ -111,15 +111,27 @@ fun sourceFailure(error: PlaybackException): SourceFailure? {
  * Steps through the sources of one media item (musicindex ADR 0150 R-SOURCEORDER-2).
  * Each step gives the next action of the crate.
  */
-class SourceOrder(val mediaId: String, candidates: List<MediaCandidate>) : AutoCloseable {
+class SourceOrder(val mediaId: String, candidates: List<MediaCandidate>, currentUrl: String? = null) : AutoCloseable {
     private val trial = SourceTrial(candidates)
     var hasAudio = false
         private set
 
-    /** The first action. A `Try` gives the source to play first. */
-    val first: SourceAction = trial.step(SourceInput.Start)
+    /** Gives the first trial step or the step for the current URL. */
+    val first: SourceAction = trial.step(SourceInput.Start).let { start ->
+        if (currentUrl == null || candidates.none { currentUrl in it.sources }) return@let start
+        var action = start
+        while (action is SourceAction.Try && action.url != currentUrl) {
+            action = trial.step(SourceInput.Failed(SourceFailure.NoAudio))
+        }
+        action
+    }
 
     fun failed(failure: SourceFailure): SourceAction = trial.step(SourceInput.Failed(failure))
+
+    fun trySameSource(): SourceAction {
+        hasAudio = false
+        return trial.step(SourceInput.TrySameSource)
+    }
 
     fun audioStarted(): SourceAction {
         hasAudio = true
@@ -148,5 +160,7 @@ internal fun prepareTrialSource(player: Player, item: MediaItem,
     positionMs: Long? = if (isStationItem(item)) null else player.currentPosition) {
     val next = item.buildUpon().setTag(SourceSwitch).build()
     if (positionMs == null) player.setMediaItem(next) else player.setMediaItem(next, positionMs)
+    // A stopped station stays stopped. The next Play prepares it.
+    if (isStationItem(item) && player.playbackState == Player.STATE_IDLE && !player.playWhenReady) return
     player.prepare()
 }
