@@ -148,5 +148,6 @@ emulator. Do not change `build/musicindex-ffi/` and do not run the binding scrip
 
 - An emulator walk in English showed the button, the sheet of a release, an artist and a track row, and an episode
   with value time splits.
-- Each remote split of that episode shows "Track" and the placeholder image. The binding has no song title there yet.
+- The binding reads the song title, the artist and the image of each remote split after the sheet shows
+  (`docs/tasks/page-info-task-002.md` of musicindex-lib).
 - These items have no check: dark mode, French, large font scales, TalkBack, a name-only artist page and the ATF audit.
