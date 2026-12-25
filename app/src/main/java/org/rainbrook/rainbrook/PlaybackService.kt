@@ -479,12 +479,11 @@ class PlaybackService : MediaSessionService() {
         session?.setMediaButtonPreferences(current)
     }
 
-    private fun reloadStationOnPlay(): Boolean {
-        if (engine.playWhenReady && relayActive(engine)) return false
+    private fun reloadStationOnPlay(stopped: Boolean): Boolean {
+        if (!stopped && engine.playWhenReady && relayActive(engine)) return false
         val item = engine.currentMediaItem ?: return false
         val row = loadedStation(item, StationsModel.shared.views.value.rows) ?: return false
         val candidates = playableCandidates(row.candidates)
-        val stopped = engine.playbackState == Player.STATE_IDLE || engine.playbackState == Player.STATE_ENDED
         val current = sources.state.value
         if (!stationNeedsReload(item, row, current?.currentUrl, stopped, current?.qualityFailed == true)) return false
         if (firstSource(candidates) == null) return false
@@ -495,7 +494,7 @@ class PlaybackService : MediaSessionService() {
                 val latest = loadedStation(engine.currentMediaItem, StationsModel.shared.views.value.rows)
                 if (latest?.id != row.id) return@loadStation
                 if (playableCandidates(latest.candidates) != itemCandidates(next)) {
-                    if (!reloadStationOnPlay()) {
+                    if (!reloadStationOnPlay(stopped)) {
                         engine.prepare()
                         engine.play()
                     }
@@ -767,17 +766,29 @@ class PlaybackService : MediaSessionService() {
         return playbackItem(item, stream).buildUpon().setTag(prepared).build()
     }
 
-    private fun setBitrateLimits(stream: PlaybackStream?) {
+    private fun setStreamLimits(stream: PlaybackStream?) {
         val maximum = stream?.maximumBitrate ?: Int.MAX_VALUE
+        val selected = stream?.selectedVariant
         engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
             .setMaxAudioBitrate(maximum)
             .setMaxVideoBitrate(maximum)
+            // Media3 compares the picture size and the codec before the bitrate. The equal minimum and maximum bitrate
+            // name the selected variant. If the phone cannot play it, the player takes the best variant within the
+            // maximum bitrate and the maximum height.
+            .setMinVideoBitrate(if (selected != null) maximum else 0)
+            .setForceHighestSupportedBitrate(selected != null)
+            .setMaxVideoSize(Int.MAX_VALUE, selected?.height?.toInt() ?: Int.MAX_VALUE)
+            // Media3 also refuses a picture that is larger than the display. A selected quality removes that limit.
+            .apply {
+                if (selected != null) clearViewportSizeConstraints()
+                else setViewportSizeToPhysicalDisplaySize(/* viewportOrientationMayChange = */ true)
+            }
             .build()
     }
 
     private fun updatePlayingSources(item: MediaItem?) {
         val prepared = item?.localConfiguration?.tag as? PlayingSources.PreparedStation
-        setBitrateLimits(prepared?.stream)
+        setStreamLimits(prepared?.stream)
         if (item == null) {
             sources.clear()
             return
@@ -964,7 +975,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
         if (!isStationItem(item)) {
-            setBitrateLimits(null)
+            setStreamLimits(null)
             replace(item.withTrialSource(action.url, action.mimeType))
             return
         }
@@ -978,7 +989,7 @@ class PlaybackService : MediaSessionService() {
                 val current = engine.currentMediaItem?.takeIf { it.mediaId == order.mediaId } ?: return@post
                 val stream = StreamResolver.resolve(action.url, masterText, sources.state.value?.quality?.state)
                 sources.variants(stream.variants)
-                setBitrateLimits(stream)
+                setStreamLimits(stream)
                 replace(playbackItem(current, stream))
             }
         }

@@ -7,6 +7,7 @@ import androidx.media3.common.FlagSet
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.Util
 import java.lang.reflect.Proxy
 import org.junit.Assert.*
 import org.junit.Test
@@ -30,7 +31,7 @@ class QueuePlayerTest {
         val calls = mutableListOf<String>()
         val listeners = mutableListOf<Player.Listener>()
         var commands: Player.Commands = Player.Commands.Builder().addAll(Player.COMMAND_PLAY_PAUSE,
-            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_STOP).build()
+            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_STOP, Player.COMMAND_PREPARE).build()
         val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
             when (method.name) {
                 "getCurrentMediaItem" -> item
@@ -72,6 +73,23 @@ class QueuePlayerTest {
         player.play()
         player.playWhenReady = false
         assertEquals(listOf("pause", "release", "prepare", "play", "pause", "release"), source.calls)
+    }
+
+    /** On 2026-12-24 Play after a failed quality kept the usual quality, because the session prepares the player first. */
+    @Test fun playAfterThePrepareOfTheSessionStartsAStoppedPlayer() {
+        val source = Source()
+        val stopped = mutableListOf<Boolean>()
+        val player = QueuePlayer(source.player, {}, {}, reloadStation = { stopped.add(it); false })
+        source.state = Player.STATE_IDLE
+        Util.handlePlayButtonAction(player)
+        source.state = Player.STATE_READY
+        player.pause()
+        player.play()
+        source.state = Player.STATE_IDLE
+        player.play()
+        player.pause()
+        player.play()
+        assertEquals(listOf(true, false, true, false), stopped)
     }
 
     @Test fun trackAndHlsPauseKeepTheirItemsReady() {

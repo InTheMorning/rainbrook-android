@@ -72,6 +72,7 @@ class StreamResolverTest {
             val stored = resolve(base, text, storedBandwidth = 140_800)
             assertEquals(base, stored.url)
             assertEquals(140_800, stored.maximumBitrate)
+            assertEquals(140_800L, stored.selectedVariant?.bandwidth)
             assertEquals(usual, resolve(base, text, SelectionItem.FEED_STATION, 140_800))
             assertEquals(usual, resolve(base, text, SelectionItem.LIVE_ITEM, 140_800))
 
@@ -79,6 +80,7 @@ class StreamResolverTest {
             val usualWithSeparateAudio = resolve(base, allSeparate)
             assertEquals(base, usualWithSeparateAudio.url)
             assertEquals(64_000, usualWithSeparateAudio.maximumBitrate)
+            assertNull(usualWithSeparateAudio.selectedVariant)
         }
     }
 

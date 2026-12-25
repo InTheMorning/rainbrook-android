@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `be8b4443ce75494ab727abeeb0576def56cb5c0c`.
+  The binding is at musicindex-lib `06b5e66931ad9ac0ab2135e302672abed7f54abd`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -151,6 +151,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   live edge (Rainbrook ADR 0020). The app has no quality or HLS buffer setting in Settings.
   `StreamResolver` gives the stream of `Quality` of the binding. When the variants use a separate audio playlist, the
   player gets the master playlist and a maximum bitrate for sound and picture (musicindex ADR 0165 R-SELECT-7 item 10).
+  For a selected variant, the minimum picture bitrate is equal to the maximum, so the player plays that variant and does
+  not change it. If the phone cannot play it, the player takes the best variant within the maximum bitrate and height.
 - `PlaybackCenter` keeps the `PlaybackQueue`, `OnDemandPlays` and `PlaybackLog` of the binding in `queue.json` and
   `playback-log.json` (Rainbrook ADR 0034 and ADR 0022). `QueuePlayer` sends previous and next to the queue. The player
   screen shows `playerScreen` of the binding: the seek row of a track and the window row of an HLS station (Rainbrook

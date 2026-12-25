@@ -22,7 +22,8 @@ class QueuePlayer(
     private val next: () -> Unit,
     private val previous: () -> Unit,
     private val beforePlay: () -> Unit = {},
-    private val reloadStation: () -> Boolean = { false },
+    /** Loads the station again when that is necessary. The argument tells if this Play starts a stopped player. */
+    private val reloadStation: (Boolean) -> Boolean = { false },
     private val cancelStationReload: () -> Unit = {},
     private val targetDuration: () -> Double = { 0.0 },
     private val libraryTrack: (String, String) -> LibraryTrack? = PlaybackCenter::libraryTrack,
@@ -33,6 +34,9 @@ class QueuePlayer(
     )
 
     private val listeners = mutableMapOf<Player.Listener, Registration>()
+
+    /** The media session calls [prepare] before [play], so [play] cannot find the stopped state in the player. */
+    private var preparedFromStop = false
 
     internal fun source(): TransportSource = transportSource(sourcePlayer, libraryTrack)
 
@@ -120,14 +124,18 @@ class QueuePlayer(
     }
 
     override fun prepare() {
-        if (currentMediaItem?.isUnplayableQueueItem() != true) super.prepare()
+        if (currentMediaItem?.isUnplayableQueueItem() == true) return
+        if (playbackState == Player.STATE_IDLE) preparedFromStop = true
+        super.prepare()
     }
 
     override fun play() {
         if (currentMediaItem?.isUnplayableQueueItem() == true) return
         beforePlay()
-        if (!reloadStation()) {
-            if (playbackState == Player.STATE_IDLE && currentMediaItem != null) prepare()
+        val stopped = preparedFromStop || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED
+        preparedFromStop = false
+        if (!reloadStation(stopped)) {
+            if (playbackState == Player.STATE_IDLE && currentMediaItem != null) super.prepare()
             super.play()
         }
     }

@@ -111,11 +111,22 @@ For the operator: ADR 0165 visual check 10.
 - A public Apple test stream has video variants with a separate audio playlist. With **Usual quality** and with a selected
   variant, the picture showed and Android had an active audio track. No person listened to the sound.
 - That stream is a recording, not a live stream.
-- With the master playlist, the selected variant is a maximum. The player can play a lower variant on a slow network.
+- With the master playlist, the player plays the selected variant, also on a slow network. The orchestrator selected this
+  on 2026-12-24, and it is open for the operator.
+- The Tears of Steel test stream of Unified Streaming has eight video variants, with H.264 and HEVC. Its picture shows the
+  name of the variant. For each of the six entries in the walk, the picture agreed with the check mark.
+- A maximum bitrate with `setForceHighestSupportedBitrate` is not sufficient. Media3 compares the picture size and the
+  codec before the bitrate. The entry **750p · 2,469 kbps** then played 3360 x 1500, because that variant has a lower bitrate.
+- On the Apple stream, **1080p · 4,805 kbps** plays 768 x 432 on the emulator. The log refuses 1080p at 60 fps on the two
+  H.264 decoders, and each 60 fps size on the first decoder. No physical phone was available.
+- With 480 kbps for a variant of 2,469 kbps, the player waited for data many times and kept the variant.
+- With almost no network, the app tried the usual quality after approximately 70 seconds, then showed the error.
+- Play after that error first kept the usual quality. The media session calls `prepare()` before `play()`, so the
+  condition of Part 3 step 6 did not find a stopped station. `QueuePlayer` now keeps the stopped state. After the
+  correction, Play used the stored quality.
 - A station with one variant shows no group **Quality**.
 - After Stop, a selection does not start the station. The next Play uses the selection.
-- Not examined on a screen: the three groups at the same time, a live item, a station from a feed, and a failure of a
-  selected quality.
+- Not examined on a screen: the three groups at the same time, a live item and a station from a feed.
 
 ## Checks
 
