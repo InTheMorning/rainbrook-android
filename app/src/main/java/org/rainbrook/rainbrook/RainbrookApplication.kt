@@ -25,6 +25,8 @@ class RainbrookApplication : Application() {
     val node by lazy { NodeCenter(NodeStore.create(this), HttpUrlConnectionTransport()) }
     val savedFilter by lazy { SavedFilterStore.create(this) }
     val libraryOptions = MutableStateFlow<Pair<String, NodeOptions>?>(null)
+    /** A connection link that waits for its question. It has the wallet secret, so it stays in memory only (ADR 0011). */
+    val walletLink = MutableStateFlow<String?>(null)
     val libraryContent by lazy {
         LibraryContent.create(this, savedFilter, node, libraryOptions, labelLanguage.tag,
             restoreUpNext = { PlaybackCenter.queue(QueueEvent.RestoreUpNext(it)) },

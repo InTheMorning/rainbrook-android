@@ -217,6 +217,14 @@
     <string name="wallet_connect_help">Copy the connection text from your wallet, then tap Paste.</string>
     <string name="wallet_connected_help">The boost settings are on the Boosts screen.</string>
     <string name="wallet_test">Test Connection</string>
+    <string name="wallet_link_connect_question">Connect this wallet?</string>
+    <string name="wallet_link_connect_text">A link asks to connect this wallet. Relay: %1$s. Wallet: %2$s…</string>
+    <string name="wallet_link_connect">Connect</string>
+    <string name="wallet_link_replace_question">Replace the connected wallet?</string>
+    <string name="wallet_link_replace_text">Rainbrook deletes the connection to the wallet %1$s… on %2$s. To connect it again, you need its connection text.</string>
+    <string name="wallet_link_replace">Replace</string>
+    <string name="wallet_link_connected">Wallet connected</string>
+    <string name="wallet_link_not_connected">The wallet is not connected</string>
     <string name="boosts">Boosts</string>
     <string name="auto_boost">Auto-boost</string>
     <string name="auto_boost_on">Auto-boost on</string>

@@ -65,6 +65,10 @@ class WalletModel(
     private val scope: CoroutineScope = scope ?: viewModelScope
     private val mutableState = MutableStateFlow(WalletState())
     val state = mutableState.asStateFlow()
+    private val mutableLink = MutableStateFlow<WalletLink?>(null)
+    val link = mutableLink.asStateFlow()
+    // The connection text of the open question. It holds the secret, so no state and no saved state has it.
+    private var linkText: String? = null
     private val mutex = Mutex()
     private var testJob: Job? = null
 
@@ -147,6 +151,52 @@ class WalletModel(
 
     fun clearScanError() {
         mutableState.value = mutableState.value.copy(scanError = null)
+    }
+
+    /** Asks about the wallet of a link. The stored wallet does not change. An open question stays. */
+    fun openLink(text: String) = scope.launch(dispatcher) {
+        mutex.withLock {
+            if (mutableLink.value?.isQuestion == true) return@withLock
+            mutableLink.value = try {
+                val connection = parseNwcUri(text)
+                val question = WalletLink.Connect(nwcWalletSummary(connection.uri))
+                linkText = connection.uri
+                question
+            } catch (error: NwcException) {
+                WalletLink.NotConnected(WalletError.Connection(error))
+            }
+        }
+    }
+
+    /** Accepts [question]. A second tap on the same button does not accept the subsequent question. */
+    fun acceptLink(question: WalletLink) = scope.launch(dispatcher) {
+        mutex.withLock {
+            val text = linkText
+            if (text == null || mutableLink.value !== question) return@withLock
+            val stored = try {
+                val read = secrets.read()
+                check(!read.failed)
+                read.uri?.takeIf { question is WalletLink.Connect && it != text }?.let(::nwcWalletSummary)
+            } catch (_: Exception) {
+                closeLinkLocked(WalletLink.NotConnected(WalletError.Storage))
+                return@withLock
+            }
+            if (stored != null) {
+                mutableLink.value = WalletLink.Replace(stored)
+                return@withLock
+            }
+            connectLocked(text, fromScanner = false)
+            closeLinkLocked(mutableState.value.error?.let(WalletLink::NotConnected) ?: WalletLink.Connected)
+        }
+    }
+
+    fun closeLink() = scope.launch(dispatcher) {
+        mutex.withLock { closeLinkLocked(null) }
+    }
+
+    private fun closeLinkLocked(result: WalletLink?) {
+        linkText = null
+        mutableLink.value = result
     }
 
     private fun connectLocked(text: String, fromScanner: Boolean, onAccepted: () -> Unit = {}): Boolean {

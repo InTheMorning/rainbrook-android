@@ -165,6 +165,7 @@ fun AppFrame(
     val downloadWhatYouAdd = remember(queueSettings, settingsRootVisible) { queueSettings.downloadWhatYouAdd() }
     val wallet = walletModel { org.rainbrook.rainbrook.wallet.WalletModel.create(context) }
     val walletState by wallet.state.collectAsState()
+    val openLink by wallet.link.collectAsState()
     val boosts = boostSettingsModel {
         org.rainbrook.rainbrook.boost.BoostSettingsModel(
             org.rainbrook.rainbrook.boost.BoostSettingsStore(context),
@@ -185,6 +186,13 @@ fun AppFrame(
         }
     }
     val app = context as RainbrookApplication
+    val walletLink by app.walletLink.collectAsState()
+    LaunchedEffect(walletLink) {
+        walletLink?.let {
+            app.walletLink.value = null
+            wallet.openLink(it)
+        }
+    }
     val savedFilter = app.savedFilter
     val showExplicit by savedFilter.showExplicit.collectAsState()
     val savedFilterText by savedFilter.text.collectAsState()
@@ -476,6 +484,8 @@ fun AppFrame(
             }
         }
     }
+    // The question is above each sheet that is open when the link arrives (Rainbrook ADR 0007 §Connection link).
+    openLink?.let { WalletLinkDialog(it, { question -> wallet.acceptLink(question) }, { wallet.closeLink() }) }
 }
 
 internal fun playerShowsLiveDot(itemId: String?, liveRows: List<LiveTabRow>, atLiveOffset: Boolean): Boolean =

@@ -206,6 +206,14 @@
     <string name="wallet_connect_help">Copiez le texte de connexion de votre portefeuille, puis touchez Coller.</string>
     <string name="wallet_connected_help">Les réglages des boosts sont sur l’écran Boosts.</string>
     <string name="wallet_test">Tester la connexion</string>
+    <string name="wallet_link_connect_question">Connecter ce portefeuille\u00A0?</string>
+    <string name="wallet_link_connect_text">Un lien demande de connecter ce portefeuille. Relais\u00A0: %1$s. Portefeuille\u00A0: %2$s…</string>
+    <string name="wallet_link_connect">Connecter</string>
+    <string name="wallet_link_replace_question">Remplacer le portefeuille connecté\u00A0?</string>
+    <string name="wallet_link_replace_text">Rainbrook supprime la connexion au portefeuille %1$s… sur %2$s. Pour le connecter de nouveau, il vous faut son texte de connexion.</string>
+    <string name="wallet_link_replace">Remplacer</string>
+    <string name="wallet_link_connected">Portefeuille connecté</string>
+    <string name="wallet_link_not_connected">Le portefeuille n’est pas connecté</string>
     <string name="boosts">Boosts</string>
     <string name="auto_boost">Boost automatique</string>
     <string name="auto_boost_on">Activé</string>

@@ -109,6 +109,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - Scan QR Code shows only with a camera and requests access after a tap (Rainbrook ADR 0007 §QR code scanning).
   CameraX and ZXing read QR text. `WalletModel` uses the same connect step for Paste and scans.
   A refused URI shows the binding text in the scanner. An accepted URI closes the scanner before storage.
+- A link with the scheme `nostr+walletconnect` opens the app. `WalletLinkDialog` asks before `WalletModel` stores the
+  connection, and asks a second time before it replaces a different wallet (`docs/tasks/wallet-task-012.md`).
+  `WalletLinkActivity` receives the link, so the intent of `MainActivity` does not have the secret.
+  The app keeps the link in memory only until the answer. A second link has no effect while a question is open.
 - The package `relay` runs the two relay clients of the binding (musicindex ADR 0121).
   The crate decodes each payload and keeps the client state. The app has no Kotlin parser for a relay payload.
   `PlaybackService` runs the display feed and sets the Media3 metadata of the selected lines.

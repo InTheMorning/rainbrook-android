@@ -38,6 +38,22 @@
             </intent-filter>
         </activity>
 
+        <!-- A wallet connection link. The activity has its own task, so no record of the app task has the secret. The
+             app asks before it stores the connection. -->
+        <activity
+            android:name=".wallet.WalletLinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nostr+walletconnect" />
+            </intent-filter>
+        </activity>
+
         <!-- The lock screen, the notification and Bluetooth devices connect to the media session from other
              processes, so the service is exported with no permission. -->
         <service

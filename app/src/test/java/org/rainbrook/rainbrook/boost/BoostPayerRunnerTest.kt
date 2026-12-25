@@ -52,6 +52,14 @@ class BoostPayerRunnerTest {
         assertTrue(boostResultFailed(boostResultSummary(walletParts)))
     }
 
+    // A sub-wallet of Alby Hub refuses a payment that is more than its own balance.
+    @Test fun aRefusalOfTheWalletGivesItsCodeAndText() = runBlocking {
+        val refusal = NwcSessionRunner { _, _ -> NwcSessionEffect.PaymentsFinished(NwcPaymentsResult.Success(
+            listOf(NwcPaymentOutcome.WalletError("INSUFFICIENT_BALANCE", "Not enough sats")))) }
+        val part = BoostPayerRunner({ error("Unexpected fetch.") }, refusal).run(payer(), uri).single()
+        assertEquals(BoostFailure.WalletError("INSUFFICIENT_BALANCE", "Not enough sats"), part.failure)
+    }
+
     @Test fun noWalletStartsNoSessionAndInvalidWalletGivesFailure() = runBlocking {
         var sessions = 0
         val runner = BoostPayerRunner({ BoostPayerInput.FetchFailed }, NwcSessionRunner { _, _ ->
