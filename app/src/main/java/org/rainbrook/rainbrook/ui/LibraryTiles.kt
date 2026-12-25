@@ -86,7 +86,7 @@ internal fun LibraryTile(
     onClick: () -> Unit,
     linkState: LinkState? = null,
     privateMark: String? = null,
-    releaseDate: Long? = null,
+    dates: String? = null,
     durationSecs: Long? = null,
     item: LibraryItem? = null,
     artwork: EntityCoverArt? = null,
@@ -156,7 +156,7 @@ internal fun LibraryTile(
                 if (!selecting) stateIcon()
             }
         }
-        releaseDate?.let { Text(PageDates.date(it, labelLocale()), style = small, color = secondary) }
+        dates?.let { Text(it, style = small, color = secondary) }
         RowFailureText(item, 0.dp)
         if (menuControls != null) {
             TrackActionMenu(expanded, { expanded = false }, menuControls.actions, menuControls.run)
@@ -171,7 +171,8 @@ internal fun LibraryReleaseTile(row: uniffi.musicindex_ffi.LibraryRelease, onCli
     val item = LibraryItem.Release(row.feedGuid, row.group)
     LibraryTile(text?.title ?: row.title, text?.secondLine ?: row.artist,
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.FEED, false,
-        storedTypeWordText(row.typeWord, stringResource(R.string.language_tag)), onClick, privateMark = text?.mark, releaseDate = row.releaseDate,
+        storedTypeWordText(row.typeWord, stringResource(R.string.language_tag)), onClick, privateMark = text?.mark,
+        dates = row.releaseDate?.let { PageDates.date(it, labelLocale()) },
         item = item, isExplicit = row.isExplicit) { EntityStateIcon(item) }
 }
 

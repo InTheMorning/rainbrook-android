@@ -22,6 +22,9 @@ The app shows the singles of an artist apart from the albums. The binding gives 
 R-SINGLES-4 asks for a tile form, but Search had no tiles. The session added the menu **View** of Rainbrook ADR 0050
 item 9 for **Releases** only. It shares the stored view of the Library **Releases**. **Podcasts** keeps its rows.
 
+Operator decision, 2026-12-25, which the orchestrator session relayed: the tile of a group has two lines of text. The
+first line is "n Singles", and the second line is the date range. The row keeps one line.
+
 The app gives no count to `singlesPage`, so the link is **All Singles**. The list does not know the count of all
 singles of the artist.
 
@@ -44,7 +47,8 @@ Mechanical:
 1. `ListRunnerTest` passes the shared cases of the binding for the kinds, the groups, the group page and the sections.
 2. A selection in the kind row opens the list again with the kind, and a group gives its page (`SearchModelTest`).
 3. The group page keeps its value when the list changes (`SinglesPageModelTest`).
-4. A group is one row or one tile, and TalkBack reads the label of the binding (`SinglesUiTest`).
+4. A group is one row or one tile, and TalkBack reads the label of the binding. The tile has the count, then the dates
+   (`SinglesUiTest`).
 5. The page opens at the section **Singles** below the albums (`SinglesUiTest`).
 
 Visual, for the operator: the four points of musicindex ADR 0169, in rows and in tiles, light and dark.

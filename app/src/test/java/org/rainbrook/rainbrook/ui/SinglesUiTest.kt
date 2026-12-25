@@ -1,6 +1,5 @@
 package org.rainbrook.rainbrook.ui
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -10,8 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -19,10 +16,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -36,6 +33,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
@@ -92,14 +90,13 @@ class SinglesUiTest {
 
     @Test fun aGroupIsOneTile() = showList(LibraryLayout.Tiles)
 
-    @Test fun theTileOfAGroupHasNoLineForADot() {
+    @Test fun theTileOfAGroupHasTheCountThenTheDatesAndNoDot() {
         val group = list.view("en").items.filterIsInstance<RecentFeedItem.Singles>().single().group
-        show { LibraryTileRow(listOf(
-            { Box(Modifier.testTag("group")) { SinglesGroupEntry(group, LibraryLayout.Tiles) {} } },
-            { Box(Modifier.testTag("plain")) { LibraryTile(group.artist, "text", null, null, null, null, {}) } },
-        )) }
-        fun height(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().size.height
-        assertEquals("musicindex ADR 0032 R-DOT-1 item 5: a dot needs its type word", height("plain"), height("group"))
+        show { LibraryTileRow(listOf({ SinglesGroupTile(group, "Dec 18 to Dec 24", EntityCoverArt.Placeholder) {} })) }
+        fun top(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        val lines = listOf("Dec 18 to Dec 24", "Ada", "3 Singles")
+        assertEquals(listOf("Ada", "3 Singles", "Dec 18 to Dec 24"), lines.sortedBy(::top))
+        compose.onAllNodes(hasTestTag("type-dot"), useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test fun theGroupPageHasPlayAllSinglesAndTheRows() {

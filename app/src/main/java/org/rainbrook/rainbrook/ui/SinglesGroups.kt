@@ -82,18 +82,22 @@ internal fun SinglesGroupEntry(group: SinglesGroup, layout: LibraryLayout, onPag
     val dates = PageDates.span(group.oldestDate, group.newestDate, labelLocale(), language)
     val label = singlesGroupLabel(group, dates, language)
     val artwork = remember(group.coverImageUrls) { group.artwork() }
-    val subtitle = "${group.countText} · $dates"
     val open = { onPage(Page.Singles(group.id, group.artist)) }
     Box(Modifier.clearAndSetSemantics {
         contentDescription = label
         role = Role.Button
         onClick { open(); true }
     }) {
-        if (layout == LibraryLayout.Rows) EntityRow(group.artist, subtitle, false, null, null, null, null, RowDotColor.FEED,
+        if (layout == LibraryLayout.Rows) EntityRow(group.artist, "${group.countText} · $dates", false, null, null, null, null, RowDotColor.FEED,
             artwork = artwork, onClick = open)
-        else LibraryTile(group.artist, subtitle, null, RowDotColor.FEED, false, null, open, artwork = artwork)
+        else SinglesGroupTile(group, dates, artwork, open)
     }
 }
+
+/** The tile of a group: the artist, the count and the date range, each on its own line. */
+@Composable
+internal fun SinglesGroupTile(group: SinglesGroup, dates: String, artwork: EntityCoverArt, onClick: () -> Unit) =
+    LibraryTile(group.artist, group.countText, null, RowDotColor.FEED, false, null, onClick, artwork = artwork, dates = dates)
 
 /**
  * The page of a group of singles (musicindex ADR 0169 R-SINGLES-6): the artist, the date range, "Play n Singles", the

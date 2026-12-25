@@ -89,7 +89,7 @@ class LibraryTileLayoutTest {
                 MaterialTheme {
                     LibraryTileRow(listOf(
                         { LibraryTile("A wide cover with a long title that wraps", "Artist", Cover("$base/wide.png", CoverSource.Index),
-                            RowDotColor.FEED, false, "Album", {}, releaseDate = 1_700_000_000) },
+                            RowDotColor.FEED, false, "Album", {}, dates = "Nov 14, 2023") },
                         { LibraryTile("Tall", "Artist", Cover("$base/tall.png", CoverSource.Index),
                             RowDotColor.FEED, false, "Single", {}) },
                     ))
