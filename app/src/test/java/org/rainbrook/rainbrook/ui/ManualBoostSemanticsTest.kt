@@ -60,6 +60,14 @@ class ManualBoostSemanticsTest {
         }
     }
 
+    // The mini player showed the word "Boost" (operator defect of 2026-12-25). A button with a word is wider than 48 dp.
+    @Test fun miniBoostButtonIsAnIcon() = withContent({ MiniBoostButton(true, true) {} }) { nodes ->
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val button = nodes().single { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Boost") }
+        assertEquals("ADR 0012 R-LOOK-6 item 2: the mini player shows the boost heart and no word. " +
+            "Draw BoostHeartSymbol in a 48 dp button.", 48 * density, button.boundsInRoot.width, 0.5f)
+    }
+
     @Test fun routesKeepBindingOrderAndExpandAddress() {
         val payload = requireNotNull(decodeLiveValue("""{"title":"Song","eventGuid":"event","blockGuid":"block","value":{"destinations":[{"name":"Artist","type":"node","address":"${"02" + "11".repeat(32)}","split":80},{"name":"Producer","type":"lnaddress","address":"producer@merchant.io","split":20},{"name":"Service","type":"lnaddress","address":"service@merchant.io","split":5,"fee":true}]}}""".toByteArray()))
         val preview = boostManualPreview(1000, payload.destinations)

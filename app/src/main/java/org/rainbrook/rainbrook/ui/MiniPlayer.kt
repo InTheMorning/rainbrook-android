@@ -14,15 +14,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,16 +83,21 @@ fun controlIcon(control: MainControl): Int = when (control) {
     MainControl.STOP -> R.drawable.stop_fill1
 }
 
+/** The boost heart with no fill, no amount and no word, as on the iPhone (ADR 0012 R-LOOK-6 item 2). */
 @Composable
 fun MiniBoostButton(walletConnected: Boolean, hasManualTarget: Boolean, onBoost: () -> Unit) {
     val label = stringResource(R.string.boost)
     val setUp = stringResource(R.string.boost_set_up_wallet)
-    TextButton(onClick = onBoost, enabled = boostTapActive(walletConnected, hasManualTarget), modifier = Modifier.semantics {
-        contentDescription = label
-        if (!walletConnected) stateDescription = setUp
-    }) {
-        // The button has the name, so TalkBack does not read the text a second time.
-        // With no wallet, the button is active but gray, as the heart.
-        Text(label, Modifier.clearAndSetSemantics {}, color = if (walletConnected) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
+    val colors = MaterialTheme.colorScheme
+    // With no wallet, the button is active but gray, as the heart of the player.
+    IconButton(onClick = onBoost, enabled = boostTapActive(walletConnected, hasManualTarget),
+        colors = IconButtonDefaults.iconButtonColors(
+            contentColor = if (walletConnected) colors.primary else colors.onSurfaceVariant,
+            disabledContentColor = colors.onSurface.copy(alpha = 0.38f)),
+        modifier = Modifier.size(48.dp).semantics {
+            contentDescription = label
+            if (!walletConnected) stateDescription = setUp
+        }) {
+        BoostHeartSymbol(LocalContentColor.current, Modifier.size(32.dp), strokeWidth = 3f)
     }
 }

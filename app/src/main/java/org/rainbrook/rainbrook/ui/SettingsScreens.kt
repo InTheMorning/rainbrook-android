@@ -386,12 +386,12 @@ fun PlaybackLogScreen(onBack: () -> Unit) {
                     Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
                 }
             }, actions = {
-                TextButton(enabled = entries.isNotEmpty(), onClick = {
+                IconButton(enabled = entries.isNotEmpty(), onClick = {
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, text)
                     }, null))
-                }) { Text(stringResource(R.string.share)) }
+                }) { Icon(painterResource(R.drawable.share_default), stringResource(R.string.share)) }
                 TextButton(enabled = entries.isNotEmpty(), onClick = PlaybackCenter::clearLog) {
                     Text(stringResource(R.string.clear))
                 }

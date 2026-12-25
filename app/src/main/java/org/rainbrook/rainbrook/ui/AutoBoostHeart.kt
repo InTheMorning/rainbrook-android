@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -95,37 +96,46 @@ fun AutoBoostHeartView(
         listOfNotNull(heart.accessibilityValue, status, setUp).joinToString(" ")
             .takeIf { it.isNotEmpty() }?.let { stateDescription = it }
     }) {
-        Canvas(Modifier.size(48.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }) {
-            scale(size.width / 48f, size.height / 48f, pivot = Offset.Zero) {
-                val path = Path().apply {
-                    moveTo(24f, 39f)
-                    cubicTo(19f, 34f, 7f, 27f, 7f, 18f)
-                    cubicTo(7f, 7f, 20f, 6f, 24f, 15f)
-                    cubicTo(28f, 6f, 41f, 7f, 41f, 18f)
-                    cubicTo(41f, 27f, 29f, 34f, 24f, 39f)
-                    close()
-                }
-                val bolt = Path().apply {
-                    moveTo(26f, 16f)
-                    lineTo(19f, 25f)
-                    lineTo(24f, 25f)
-                    lineTo(22f, 33f)
-                    lineTo(30f, 22f)
-                    lineTo(25f, 22f)
-                    close()
-                }
-                drawPath(path, color, style = Stroke(2f))
-                drawPath(bolt, color)
-                clipRect(top = 40f - 32f * fill, bottom = 40f) {
-                    drawPath(path, color)
-                    drawPath(bolt, background)
-                }
-                if (marked) {
-                    drawCircle(errorColor, radius = 4f, center = Offset(40f, 8f))
-                }
-            }
-        }
+        BoostHeartSymbol(color, Modifier.size(48.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value },
+            fill, background, errorColor.takeIf { marked })
         // The amount keeps its space when the heart is empty.
         Text(heart.amount?.let { NumberFormat.getIntegerInstance(labelLocale()).format(it) } ?: " ", style = MaterialTheme.typography.labelSmall, color = color)
+    }
+}
+
+/**
+ * The boost heart of the player and of the mini player (ADR 0012 R-LOOK-6 item 2). Material Symbols has no heart with a
+ * bolt, so the app draws it. The filled part of the heart shows the bolt in [background].
+ */
+@Composable
+internal fun BoostHeartSymbol(color: Color, modifier: Modifier = Modifier, fill: Float = 0f,
+    background: Color = Color.Unspecified, markColor: Color? = null, strokeWidth: Float = 2f) {
+    Canvas(modifier) {
+        scale(size.width / 48f, size.height / 48f, pivot = Offset.Zero) {
+            val path = Path().apply {
+                moveTo(24f, 39f)
+                cubicTo(19f, 34f, 7f, 27f, 7f, 18f)
+                cubicTo(7f, 7f, 20f, 6f, 24f, 15f)
+                cubicTo(28f, 6f, 41f, 7f, 41f, 18f)
+                cubicTo(41f, 27f, 29f, 34f, 24f, 39f)
+                close()
+            }
+            val bolt = Path().apply {
+                moveTo(26f, 16f)
+                lineTo(19f, 25f)
+                lineTo(24f, 25f)
+                lineTo(22f, 33f)
+                lineTo(30f, 22f)
+                lineTo(25f, 22f)
+                close()
+            }
+            drawPath(path, color, style = Stroke(strokeWidth))
+            drawPath(bolt, color)
+            if (fill > 0f) clipRect(top = 40f - 32f * fill, bottom = 40f) {
+                drawPath(path, color)
+                drawPath(bolt, background)
+            }
+            markColor?.let { drawCircle(it, radius = 4f, center = Offset(40f, 8f)) }
+        }
     }
 }
