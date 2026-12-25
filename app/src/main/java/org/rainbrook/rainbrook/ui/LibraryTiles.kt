@@ -72,7 +72,8 @@ internal fun LibraryTileRow(tiles: List<@Composable () -> Unit>) {
 }
 
 /**
- * The cover fills the width of the column. The loader crops the image to a square.
+ * The cover fills the width of the column. The loader crops the image to a square. Without [showsType], the tile has
+ * no line with the type dot, and [entity] gives only the color of the placeholder.
  */
 @Composable
 internal fun LibraryTile(
@@ -92,6 +93,7 @@ internal fun LibraryTile(
     trackControls: TrackRowControls? = null,
     isExplicit: Boolean = false,
     lockedType: Boolean = false,
+    showsType: Boolean = true,
     stateIcon: @Composable () -> Unit = {},
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
@@ -127,7 +129,7 @@ internal fun LibraryTile(
             Text(it, style = small, color = secondary, maxLines = if (trackControls == null) lines else 1,
                 overflow = TextOverflow.Ellipsis)
         }
-        if (color != null || shownTypeWord != null || item != null) {
+        if (showsType && (color != null || shownTypeWord != null || item != null)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (color != null) LinkStateMarker(marker, color)
                 if (trackControls != null && privateMark != null) {

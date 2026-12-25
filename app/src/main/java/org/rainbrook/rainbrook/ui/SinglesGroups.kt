@@ -91,7 +91,8 @@ internal fun SinglesGroupEntry(group: SinglesGroup, layout: LibraryLayout, onPag
     }) {
         if (layout == LibraryLayout.Rows) EntityRow(group.artist, subtitle, false, null, null, null, null, RowDotColor.FEED,
             artwork = artwork, onClick = open)
-        else LibraryTile(group.artist, subtitle, null, RowDotColor.FEED, false, null, open, artwork = artwork)
+        // A dot needs its type word (musicindex ADR 0032 R-DOT-1 item 5), and a group has only its count.
+        else LibraryTile(group.artist, subtitle, null, RowDotColor.FEED, false, null, open, artwork = artwork, showsType = false)
     }
 }
 

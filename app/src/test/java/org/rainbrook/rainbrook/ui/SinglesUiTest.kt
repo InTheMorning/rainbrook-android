@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -9,6 +10,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -87,6 +91,16 @@ class SinglesUiTest {
     @Test fun aGroupIsOneRow() = showList(LibraryLayout.Rows)
 
     @Test fun aGroupIsOneTile() = showList(LibraryLayout.Tiles)
+
+    @Test fun theTileOfAGroupHasNoLineForADot() {
+        val group = list.view("en").items.filterIsInstance<RecentFeedItem.Singles>().single().group
+        show { LibraryTileRow(listOf(
+            { Box(Modifier.testTag("group")) { SinglesGroupEntry(group, LibraryLayout.Tiles) {} } },
+            { Box(Modifier.testTag("plain")) { LibraryTile(group.artist, "text", null, null, null, null, {}) } },
+        )) }
+        fun height(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().size.height
+        assertEquals("musicindex ADR 0032 R-DOT-1 item 5: a dot needs its type word", height("plain"), height("group"))
+    }
 
     @Test fun theGroupPageHasPlayAllSinglesAndTheRows() {
         val model = SinglesPageModel("singles:a", { id, tag -> list.singlesPage(id, null, tag) }, scope, MutableStateFlow("en"))
