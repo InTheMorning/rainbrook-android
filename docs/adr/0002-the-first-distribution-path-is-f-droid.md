@@ -9,6 +9,7 @@
 - Revised: 2026-12-10. The list of dependencies in §Consequences names the libraries of the cover loader.
 - Revised: 2026-12-15. The operator selected the F-Droid key (R-FDROID-4). Task fdroid-001 closed open items 2 and 4.
 - Revised: 2026-12-24. The operator selected a tester APK with a developer key (R-FDROID-1 and R-FDROID-4).
+- Revised: 2026-12-25. The operator selected a public page for the tester APK (R-FDROID-1 items 2 and 3).
 - Closes: ADR 0001 §What This Record Leaves Open, item 1.
 - Source: the F-Droid pages `https://f-droid.org/docs/Inclusion_Policy/`, `https://f-droid.org/docs/Anti-Features/`
   and `https://f-droid.org/docs/Reproducible_Builds/`, read on 2026-12-07.
@@ -44,8 +45,11 @@ The F-Droid Inclusion Policy gives these requirements:
 ### R-FDROID-1: The first distribution path
 
 1. The first public release of the app is on F-Droid.
-2. Before that release, the operator can give a tester APK directly to testers. Operator choice of 2026-12-24.
-3. Google Play and a direct APK for the public are not in the scope of this record. A subsequent decision can add them.
+2. Before that release, the page `https://rainbrook.org/` gives the latest tester APK to the public. The page shows the
+   words "Tester version". The tester APK is not the release of item 1. musicindex ADR 0168 owns the page, its
+   addresses and the publish step. Operator choice of 2026-12-25.
+3. Google Play and each other public source of an APK, for example GitHub, are not in the scope of this record. A
+   subsequent decision can add them.
 
 ### R-FDROID-2: No proprietary dependency
 
@@ -113,7 +117,8 @@ release. The operator selected F-Droid to start.
 ### A direct APK first
 
 A direct APK needs no catalog review. Users then receive no automatic update, and each user must give permission
-for installs from an unknown source. The tester APK of R-FDROID-1 item 2 has these limits, and only testers get it.
+for installs from an unknown source. The tester APK of R-FDROID-1 item 2 has these limits. Thus the
+page calls it a tester version, and F-Droid stays the path of the first release.
 
 ### A debug APK for testers
 

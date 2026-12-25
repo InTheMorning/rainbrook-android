@@ -38,8 +38,8 @@ There is no properties file, because `apksigner` asks for the password.
 
 2. The last line of the output gives the path of the APK. The folder is
    `/home/citizen/build/rainbrook-android/build/tester/`, and the file name has the version and the commit.
-3. If the script shows a warning about `origin/main`, push the commit before you send the APK.
-4. Send the APK file to the testers.
+3. If the script shows a warning about `origin/main`, push the commit before you publish the APK.
+4. Publish the APK with the steps in `docs/runbooks/rainbrook-org.md` of `~/build/musicindex`.
 
 ## Install The APK On A Phone
 
