@@ -49,6 +49,7 @@ New file `ui/InformationSheet.kt`. It has one content composable for the two sou
 2. The sections are `links`, `payments` and `credits`, in this sequence. A null section does not show. Each section
    title is a heading.
 3. Links: each row shows `label`, and a tap opens `url`. A long press or a TalkBack custom action copies `copyText`.
+   A feed link row also shows a **Copy** button. A support link row does not, as on the iPhone (orchestrator choice).
    Then `supportTitle` as a small heading, and a row with `shownText` for each support link. Each row has the role
    button and a height of 48 dp or more.
 4. Payments: `note`, `fromRelease`, then each block. A block has its label, the summary bar with

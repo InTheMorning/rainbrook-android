@@ -15,6 +15,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -78,7 +79,7 @@ internal fun InformationContent(sheet: InformationSheet, onTarget: (SearchListRo
     sheet.links?.let { links ->
         InformationHeading(links.title)
         Column {
-            for (link in links.rows) InformationLinkRow(link.label, link.url, link.copyText, openUrl)
+            for (link in links.rows) InformationLinkRow(link.label, link.url, link.copyText, openUrl, showsCopy = true)
             links.supportTitle?.let { InformationHeading(it, small = true) }
             for (link in links.supportLinks) InformationLinkRow(link.shownText, link.url, link.url, openUrl)
         }
@@ -102,18 +103,32 @@ private fun SecondaryText(text: String) {
 }
 
 @Composable
-private fun InformationLinkRow(label: String, url: String, copyText: String, openUrl: (String) -> Unit) {
+private fun InformationLinkRow(
+    label: String,
+    url: String,
+    copyText: String,
+    openUrl: (String) -> Unit,
+    showsCopy: Boolean = false,
+) {
     val copy = rememberCopyText()
     val copyLabel = stringResource(R.string.copy)
-    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        .combinedClickable(role = Role.Button, onClick = { openUrl(url) }, onLongClick = { copy(copyText) })
-        .semantics {
-            customActions = listOf(CustomAccessibilityAction(copyLabel) {
-                copy(copyText)
-                true
-            })
-        }, contentAlignment = Alignment.CenterStart) {
-        Text(label, color = MaterialTheme.colorScheme.primary)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).heightIn(min = 48.dp)
+            .combinedClickable(role = Role.Button, onClick = { openUrl(url) }, onLongClick = { copy(copyText) })
+            .semantics {
+                customActions = listOf(CustomAccessibilityAction(copyLabel) {
+                    copy(copyText)
+                    true
+                })
+            }, contentAlignment = Alignment.CenterStart) {
+            Text(label, color = MaterialTheme.colorScheme.primary)
+        }
+        if (showsCopy) {
+            // Each row has a Copy button, so TalkBack also reads the link of the row.
+            TextButton(onClick = { copy(copyText) }) {
+                Text(copyLabel, Modifier.semantics { contentDescription = "$copyLabel, $label" })
+            }
+        }
     }
 }
 

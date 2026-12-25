@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.*
 
@@ -62,8 +64,19 @@ class InformationSheetTest {
         compose.onNodeWithText("Credits").assertExists()
     }
 
+    @Test fun aFeedLinkHasACopyButtonAndASupportLinkDoesNot() {
+        val links = requireNotNull(sheet.links)
+        val support = RelaySupportLink(url = "https://support.example", label = null, shownText = "Donate")
+        show(sheet.copy(links = links.copy(supportTitle = "Support links", supportLinks = listOf(support))))
+        compose.onNodeWithContentDescription("Copy, Donate").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Copy, Website: example.com").performClick()
+        val clipboard = RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
+        assertEquals("https://example.com", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+    }
+
     @Test fun aPaymentRowOpensAndCloses() {
-        show(sheet)
+        // A link row also has a Copy button.
+        show(sheet.copy(links = null))
         val facts = listOf("ada-full-address@example.com", "Lightning address", "100 shares", "Copy")
         facts.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
         compose.onNodeWithText("ada-short", substring = true).performScrollTo().performClick()
