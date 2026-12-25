@@ -40,6 +40,7 @@ import org.rainbrook.rainbrook.cover.createCoverLoader
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibraryLayout
+import org.rainbrook.rainbrook.library.MenuEntry
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.navigation.Page
@@ -170,7 +171,7 @@ class EntityArtworkUiTest {
 
     private fun showLibrary(segment: LibrarySegment, layout: LibraryLayout = LibraryLayout.Rows) {
         val library = library()
-        show { LibraryRoot(LibraryState(segment = segment, view = layout), library, rememberLazyListState(), {}, {}) }
+        show { LibraryRoot(LibraryState(segment = segment).choose(MenuEntry.View(layout)), library, rememberLazyListState(), {}, {}) }
     }
 
     private fun show(content: @Composable () -> Unit) = compose.setContent { MaterialTheme { content() } }

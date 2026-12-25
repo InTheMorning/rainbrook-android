@@ -238,6 +238,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The model owns sorting. The Library shows each saved item. The saved filter applies only to Search, Browse, the
   Live tab and the public playlists (musicindex ADR 0128 R-QUERY-25 items 7 and 8). The Show and
   View selections stay in `LibraryState` (ADR 0013 R-NAV-13).
+  **Releases**, **Artists**, **Tracks** and **Playlists** each keep their view, and `LibraryViewStore` keeps the four
+  views through a cold start. The first view of each list is **Rows**. In **Tiles**, the three sections of
+  **Playlists** show two tiles on each line.
   **Select** starts the selection of **Releases**, **Artists** or **Tracks** in **Rows** and in **Tiles** (Rainbrook
   ADR 0044 items 17 to 24). `LibrarySelection` keeps the selected ids, and the selection bar has **Download**,
   **Remove Download** and **Remove from Library**. A selection removal gives one undo pill with the count.

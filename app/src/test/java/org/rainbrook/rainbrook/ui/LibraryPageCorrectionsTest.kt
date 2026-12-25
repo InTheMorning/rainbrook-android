@@ -14,6 +14,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -34,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +46,7 @@ import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibraryLayout
+import org.rainbrook.rainbrook.library.MenuEntry
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.listIndex
@@ -137,7 +142,7 @@ class LibraryPageCorrectionsTest {
         val note = requireNotNull(library.views.value.publicFilter.shownNote())
         val heading = compose.onNodeWithText(playlistsSectionTitle(PlaylistsSection.PUBLIC_LIST, "en"))
         for (layout in LibraryLayout.entries) {
-            compose.runOnIdle { state.value = state.value.copy(view = layout) }
+            compose.runOnIdle { state.value = state.value.choose(MenuEntry.View(layout)) }
             compose.onNodeWithText("Favorites").assertExists()
             compose.onNodeWithText("Saved curator").assertExists()
             compose.onAllNodesWithText(note).assertCountEquals(1)
@@ -146,6 +151,80 @@ class LibraryPageCorrectionsTest {
         }
         compose.runOnIdle { state.value = state.value.copy(segment = LibrarySegment.Releases) }
         compose.onNodeWithText(note).assertDoesNotExist()
+    }
+
+    @Test fun twoPersonalPlaylistTilesShareALineAndEachOpensItsPage() {
+        val files = LibraryFiles(temporary.root)
+        saveTwoPlaylists(files)
+        val library = open(files)
+        compose.waitUntil(10_000) { library.playlists.value.playlists.size == 2 }
+        val pages = mutableListOf<Page>()
+        val list = LazyListState()
+        compose.setContent {
+            MaterialTheme { LibraryRoot(playlistTiles(), library, list, {}, { pages += it }) }
+        }
+        compose.onAllNodesWithTag("library-tile").assertCountEquals(2)
+        val first = compose.onNodeWithText("Alpha").fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithText("Beta").fetchSemanticsNode().boundsInRoot
+        assertEquals(first.top, second.top, .01f)
+        assertNotEquals(first.left, second.left)
+        for (text in listOf("1 track", "Your playlist · on this phone")) {
+            compose.onNodeWithText("Alpha").assert(hasText(text))
+        }
+        compose.onNodeWithText("Alpha").performClick()
+        compose.onNodeWithText("Beta").performClick()
+        assertEquals(listOf<Page>(Page.PersonalPlaylist("alpha", "Alpha"), Page.PersonalPlaylist("beta", "Beta")), pages)
+
+        // The early covers use the keys of the lines that the list shows, and the width of each column.
+        compose.runOnIdle {
+            val sections = playlistsSections(library.playlistSnapshot.value, library.views.value,
+                library.views.value.lists.sorts[LibrarySegment.Playlists.listIndex])
+            val early = playlistLines(sections, emptyMap(), LibraryLayout.Tiles).earlyRows(listOf(100.dp, 101.dp))
+            assertEquals(1, early.size)
+            assertEquals(listOf(100.dp, 101.dp), early.single().covers.map { it.size })
+            assertTrue(list.layoutInfo.visibleItemsInfo.any { it.key == early.single().key })
+        }
+    }
+
+    @Test fun aCuratorAndAPublicPlaylistHaveTiles() {
+        val files = LibraryFiles(temporary.root)
+        val library = open(files)
+        compose.runOnUiThread {
+            library.follow(Follow(FollowKind.CURATOR, "curator", "Saved curator"))
+            library.follow(Follow(FollowKind.PLAYLIST, "list", "Saved list"))
+        }
+        val pages = mutableListOf<Page>()
+        val list = LazyListState()
+        compose.setContent {
+            MaterialTheme { LibraryRoot(playlistTiles(), library, list, {}, { pages += it }) }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("library-tile").fetchSemanticsNodes().size == 2 }
+        compose.onNodeWithText("Saved curator").performClick()
+        compose.onNodeWithText("Saved list").performClick()
+        assertEquals(listOf(Page.Curator("curator", "Saved curator"), Page.Playlist("list", "Saved list")), pages)
+        compose.runOnIdle {
+            val sections = playlistsSections(library.playlistSnapshot.value, library.views.value,
+                library.views.value.lists.sorts[LibrarySegment.Playlists.listIndex])
+            val keys = playlistLines(sections, emptyMap(), LibraryLayout.Tiles).earlyRows(listOf(100.dp, 100.dp))
+                .map { it.key }
+            assertEquals(2, keys.size)
+            assertTrue(list.layoutInfo.visibleItemsInfo.map { it.key }.containsAll(keys))
+        }
+    }
+
+    private fun playlistTiles() = LibraryState(LibrarySegment.Playlists).choose(MenuEntry.View(LibraryLayout.Tiles))
+
+    private fun saveTwoPlaylists(files: LibraryFiles) {
+        PlaylistsModel().use { playlists ->
+            var json: ByteArray? = null
+            for ((id, name) in listOf("alpha" to "Alpha", "beta" to "Beta")) {
+                val track = privateTrack().copy(artworkUrl = "http://127.0.0.1:1/$id.png")
+                val effects = playlists.update(PlaylistsEvent.Create(id, name,
+                    listOf(PersonalPlaylistEntry("entry-$id", track)), 0uL))
+                json = effects.filterIsInstance<PlaylistsEffect.SavePlaylists>().single().json
+            }
+            files.savePlaylists(requireNotNull(json))
+        }
     }
 
     @Test fun pullToRefreshReadsThePrivateFeeds() {

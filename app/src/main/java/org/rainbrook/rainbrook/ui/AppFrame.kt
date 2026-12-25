@@ -67,6 +67,7 @@ import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.TransportSource
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.LibraryState
+import org.rainbrook.rainbrook.library.LibraryViewStore
 import org.rainbrook.rainbrook.RainbrookApplication
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -148,7 +149,11 @@ fun AppFrame(
     video: PlayerVideoState? = null,
     videoController: MediaController? = null,
 ) {
-    var library by rememberSaveable(stateSaver = librarySaver) { mutableStateOf(LibraryState()) }
+    val viewContext = LocalContext.current.applicationContext
+    val libraryViews = remember(viewContext) { LibraryViewStore(viewContext) }
+    var library by rememberSaveable(stateSaver = librarySaver) {
+        mutableStateOf(LibraryState(layouts = libraryViews.read()))
+    }
     var nav by rememberSaveable(stateSaver = navSaver) { mutableStateOf(NavState()) }
     LaunchedEffect(playerRequest) {
         if (playerRequest) {
@@ -303,7 +308,10 @@ fun AppFrame(
                                 showExplicit = showExplicit, onShowExplicit = savedFilter::setShowExplicit,
                                 onDiagnostics = { nav = nav.push(Page.Diagnostics) },
                             )
-                            Destination.Library -> LibraryRoot(library, libraryContent, lists.getValue(Destination.Library), { library = it }, { nav = nav.push(it) })
+                            Destination.Library -> LibraryRoot(library, libraryContent, lists.getValue(Destination.Library), {
+                                if (it.layouts != library.layouts) libraryViews.set(it.layouts)
+                                library = it
+                            }, { nav = nav.push(it) })
                         }
                         is Page.Release, is Page.Playlist -> {
                             val model = pageModels.model(page)

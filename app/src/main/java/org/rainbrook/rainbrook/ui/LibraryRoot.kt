@@ -85,6 +85,7 @@ import org.rainbrook.rainbrook.library.LibrarySelectionItems
 import uniffi.musicindex_ffi.PodcastView
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.LibrarySection
+import uniffi.musicindex_ffi.LibraryFollowRow
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.CountUnit
 import uniffi.musicindex_ffi.boostCountText
@@ -98,7 +99,7 @@ import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.TrackRowActions
 import uniffi.musicindex_ffi.TrackRowPlace
 
-private data class LibraryLine<T>(val key: String, val heading: String, val entries: List<T>)
+internal data class LibraryLine<T>(val key: String, val heading: String, val entries: List<T>)
 
 private fun <T> libraryLines(
     entries: List<T>, id: (T) -> String, sections: List<LibrarySection>, layout: LibraryLayout,
@@ -137,6 +138,35 @@ private fun playlistFollowRows(sections: PlaylistsSectionsView, section: Playlis
 }
 
 private fun personalPlaylistKey(playlist: PersonalPlaylist) = "personal:${playlist.id}"
+
+/** The lines of the segment Playlists. The list and the early covers use the same lines. */
+internal class PlaylistLines(
+    private val order: List<PlaylistsSection>,
+    val personal: List<LibraryLine<PersonalPlaylist>>,
+    val follows: Map<PlaylistsSection, List<LibraryLine<LibraryFollowRow>>>,
+) {
+    fun earlyRows(sizes: List<Dp>): List<EarlyRow> = order.flatMap { section ->
+        if (section == PlaylistsSection.YOURS) {
+            personal.earlyRows(sizes) { EntityArtworkInput.personalPlaylist(it).resolve() }
+        } else {
+            follows.getValue(section).earlyRows(sizes) { row ->
+                row.artworkUrl?.let { EntityCoverArt.Image(Cover(it, CoverSource.Index)) } ?: EntityCoverArt.Placeholder
+            }
+        }
+    }
+}
+
+/** [headings] gives the letter above the first personal playlist of each letter. */
+internal fun playlistLines(sections: PlaylistsSectionsView, headings: Map<String, String>, layout: LibraryLayout) =
+    PlaylistLines(
+        sections.sections,
+        libraryLines(sections.personal, ::personalPlaylistKey, sections.personal.mapNotNull { playlist ->
+            headings[playlist.id]?.let { LibrarySection(letter = it, ids = listOf(personalPlaylistKey(playlist))) }
+        }, layout),
+        sections.sections.associateWith { section ->
+            libraryLines(playlistFollowRows(sections, section), { it.id }, emptyList(), layout)
+        },
+    )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -194,6 +224,9 @@ fun LibraryRoot(
     val artistLines = remember(rows.artists, letterSections, state.view, state.segment) {
         if (state.segment == LibrarySegment.Artists) libraryLines(rows.artists, { it.id }, letterSections, state.view)
         else emptyList()
+    }
+    val shownPlaylists = remember(sections, playlistHeadings, state.view) {
+        playlistLines(sections, playlistHeadings, state.view)
     }
     Column(Modifier.fillMaxSize()) {
         RootBar(R.string.destination_library, actions = {
@@ -390,20 +423,18 @@ fun LibraryRoot(
                         }
                         if (section == PlaylistsSection.YOURS) {
                             if (sections.personal.isEmpty()) item { Text(stringResource(R.string.playlists_empty), Modifier.padding(16.dp)) }
-                            sections.personal.forEach { playlist ->
-                                heading(playlistHeadings[playlist.id].orEmpty())
-                                item(key = personalPlaylistKey(playlist)) {
-                                    PersonalPlaylistRow(playlist) { onPage(Page.PersonalPlaylist(playlist.id, playlist.name)) }
-                                }
-                            }
+                            entries(shownPlaylists.personal, ::personalPlaylistKey, { it.name }, { playlist ->
+                                PersonalPlaylistRow(playlist) { onPage(Page.PersonalPlaylist(playlist.id, playlist.name)) }
+                            }, { playlist ->
+                                LibraryPersonalPlaylistTile(playlist) { onPage(Page.PersonalPlaylist(playlist.id, playlist.name)) }
+                            })
                         }
-                        items(playlistFollowRows(sections, section), key = { it.id }) { row ->
+                        entries(shownPlaylists.follows.getValue(section), { it.id }, { it.title }, { row ->
                             EntityRow(row.title, row.note, false, row.artworkUrl, row.curator?.dot(), row.curator?.label, null,
                                 isExplicit = row.isExplicit, titleMaxLines = 2.takeIf { row.route.kind != FollowKind.CURATOR }) {
-                                onPage(if (row.route.kind == FollowKind.CURATOR) Page.Curator(row.route.key, row.route.name)
-                                    else Page.Playlist(row.route.key, row.route.name))
+                                openFollow(row, onPage)
                             }
-                        }
+                        }, { row -> LibraryFollowTile(row) { openFollow(row, onPage) } })
                     }
                 }
             }
@@ -457,17 +488,7 @@ fun LibraryRoot(
                             }
                         }
                     }
-                    LibrarySegment.Playlists -> remember(sections) {
-                        sections.sections.flatMap { section ->
-                            if (section == PlaylistsSection.YOURS) sections.personal.map { playlist ->
-                                EarlyRow(personalPlaylistKey(playlist)) {
-                                    EntityArtworkInput.personalPlaylist(playlist).resolve().sizedCovers(48.dp)
-                                }
-                            } else playlistFollowRows(sections, section).map { row ->
-                                earlyCoverRow(row.id) { row.artworkUrl?.let { Cover(it, CoverSource.Index) } }
-                            }
-                        }
-                    }
+                    LibrarySegment.Playlists -> remember(shownPlaylists, sizes) { shownPlaylists.earlyRows(sizes) }
                 }
                 EarlyCovers(listState, early)
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), content = list)
@@ -527,6 +548,10 @@ private fun LibrarySelectionFooter(segment: LibrarySegment, rows: uniffi.musicin
         onRemoveDownload = { end(); content.removeSelectedDownloads(tracks, items.titles) },
         onRemove = { end(); content.removeSelection(items) })
 }
+
+private fun openFollow(row: LibraryFollowRow, onPage: (Page) -> Unit) =
+    onPage(if (row.route.kind == FollowKind.CURATOR) Page.Curator(row.route.key, row.route.name)
+        else Page.Playlist(row.route.key, row.route.name))
 
 private fun openArtist(route: LibraryArtistRoute?, onPage: (Page) -> Unit) = when (route) {
     is LibraryArtistRoute.Publisher -> onPage(Page.ArtistPublisher(route.feedGuid, route.name))

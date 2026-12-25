@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -36,12 +37,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
+import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.EntityArtworkInput
 import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
+import org.rainbrook.rainbrook.library.dot
 import org.rainbrook.rainbrook.page.PageDates
 import uniffi.musicindex_ffi.LinkState
 import uniffi.musicindex_ffi.LibraryArtistRow
+import uniffi.musicindex_ffi.LibraryFollowRow
+import uniffi.musicindex_ffi.PersonalPlaylist
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.itemTypeWord
 import uniffi.musicindex_ffi.RowDotColor
@@ -85,6 +91,7 @@ internal fun LibraryTile(
     artwork: EntityCoverArt? = null,
     trackControls: TrackRowControls? = null,
     isExplicit: Boolean = false,
+    lockedType: Boolean = false,
     stateIcon: @Composable () -> Unit = {},
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
@@ -126,6 +133,8 @@ internal fun LibraryTile(
                 if (trackControls != null && privateMark != null) {
                     Icon(painterResource(R.drawable.lock_default), privateMark, Modifier.size(16.dp), tint = secondary)
                 }
+                // The type word tells that the playlist is on this phone, so the lock has no description.
+                if (lockedType) Icon(painterResource(R.drawable.lock_default), null, Modifier.size(16.dp), tint = secondary)
                 shownTypeWord?.let { word ->
                     val typeModifier = Modifier.weight(1f, fill = false)
                     if (durationSecs == null) {
@@ -167,6 +176,23 @@ internal fun LibraryReleaseTile(row: uniffi.musicindex_ffi.LibraryRelease, onCli
 internal fun LibraryArtistTile(row: LibraryArtistRow, artwork: EntityCoverArt, onClick: () -> Unit) {
     LibraryTile(row.title, null, null, row.linkState?.let { RowDotColor.ARTIST }, row.hollow, row.typeWord, onClick,
         linkState = row.linkState, artwork = artwork, isExplicit = row.isExplicit)
+}
+
+/** The tile of a personal playlist, with the same marks as the playlist row. */
+@Composable
+internal fun LibraryPersonalPlaylistTile(playlist: PersonalPlaylist, onClick: () -> Unit) {
+    val artwork = remember(playlist) { EntityArtworkInput.personalPlaylist(playlist).resolve() }
+    val count = playlist.entries.size
+    LibraryTile(playlist.name, pluralStringResource(R.plurals.playlist_count, count, count), null, RowDotColor.PLAYLIST,
+        false, stringResource(R.string.your_playlist_phone), onClick, artwork = artwork, lockedType = true)
+}
+
+/** The tile of a curator or a public playlist, with the data of its row. */
+@Composable
+internal fun LibraryFollowTile(row: LibraryFollowRow, onClick: () -> Unit) {
+    val dot = row.curator?.dot()
+    LibraryTile(row.title, row.note, row.artworkUrl?.let { Cover(it, CoverSource.Index) }, dot?.first, dot?.second,
+        row.curator?.label, onClick, isExplicit = row.isExplicit)
 }
 
 @Composable

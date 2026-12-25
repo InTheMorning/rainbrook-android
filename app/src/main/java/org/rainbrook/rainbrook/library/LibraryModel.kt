@@ -49,11 +49,17 @@ sealed interface MenuEntry {
 data class MenuGroupView(val group: MenuGroup, val entries: List<MenuEntry>, val selected: MenuEntry)
 
 
+private val listSegments = LibrarySegment.entries.filter { it.list != null }
+
 data class LibraryState(
     val segment: LibrarySegment = LibrarySegment.first,
     val show: LibraryShow = LibraryShow.AllReleases,
-    val view: LibraryLayout = LibraryLayout.Rows,
+    /** The layout of each segment that has a list. */
+    val layouts: Map<LibrarySegment, LibraryLayout> = listSegments.associateWith { LibraryLayout.Rows },
 ) {
+    /** The layout of the current segment. */
+    val view: LibraryLayout get() = layouts[segment] ?: LibraryLayout.Rows
+
     fun select(segment: LibrarySegment): LibraryState = copy(segment = segment)
 
     fun menu(sort: ListSort): List<MenuGroupView> {
@@ -71,17 +77,19 @@ data class LibraryState(
     fun choose(entry: MenuEntry): LibraryState = when (entry) {
         is MenuEntry.Sort -> this
         is MenuEntry.Show -> copy(show = entry.value)
-        is MenuEntry.View -> copy(view = entry.value)
+        is MenuEntry.View -> if (segment.list == null) this else copy(layouts = layouts + (segment to entry.value))
     }
 
-    fun encode(): List<String> = listOf("library2", segment.name, show.name, view.name)
+    fun encode(): List<String> = listOf("library3", segment.name, show.name) +
+        listSegments.map { (layouts[it] ?: LibraryLayout.Rows).name }
 
     companion object {
         fun decode(values: List<String>): LibraryState = runCatching {
-            require(values.size == 4 && values[0] == "library2")
+            require(values.size == 3 + listSegments.size && values[0] == "library3")
             LibraryState(
                 LibrarySegment.valueOf(values[1]),
-                LibraryShow.valueOf(values[2]), LibraryLayout.valueOf(values[3]),
+                LibraryShow.valueOf(values[2]),
+                listSegments.zip(values.drop(3).map(LibraryLayout::valueOf)).toMap(),
             )
         }.getOrElse { LibraryState() }
     }
