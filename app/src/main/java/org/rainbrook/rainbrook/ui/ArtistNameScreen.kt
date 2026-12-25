@@ -25,7 +25,7 @@ import org.rainbrook.rainbrook.page.inShuffleOrder
 import uniffi.musicindex_ffi.*
 
 /**
- * The artist page (musicindex ADR 0142): a circular image, the name, "Artist · N releases", Shuffle, Play and Follow,
+ * The artist page (musicindex ADR 0166): a circular image, the name, "Artist · N releases", Shuffle, Play and Follow,
  * then the releases. Play and Shuffle load each page of the list and use the tracks of all releases, newest release
  * first.
  */
@@ -49,7 +49,7 @@ fun ArtistNameScreen(
     val rowModel = LocalLibraryRows.current
     val complete = !view.hasMore && view.state == ListState.Idle
     val downloads = artistPageDownloads(library, view.rows.map { it.feedGuid }, complete)
-    val actions = pageActions(PageKind.ARTIST, canPlay, false, downloads.trackCount, downloads.states, privateFeed = false, language = stringResource(R.string.language_tag))
+    val actions = pageActions(PageKind.ARTIST, canPlay, false, false, downloads.trackCount, downloads.states, privateFeed = false, language = stringResource(R.string.language_tag))
     // The node gives no release count. The page knows the count only after the last page of the list.
     val count = view.rows.size.toLong().takeIf { complete }
     val language = stringResource(R.string.language_tag)

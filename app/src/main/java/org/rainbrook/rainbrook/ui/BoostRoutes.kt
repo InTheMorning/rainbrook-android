@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.ClipEntry
 import android.content.ClipData
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -80,8 +81,10 @@ fun routeSegmentWidths(fractions: List<Double>, width: Float, gap: Float, minimu
     return widths
 }
 
+private data class RouteSegment(val fraction: Double, val fee: Boolean, val isOther: Boolean)
+
 @Composable
-private fun RouteSummaryBar(segments: List<BoostRouteSegment>, modifier: Modifier) {
+private fun RouteSummaryBar(segments: List<RouteSegment>, modifier: Modifier) {
     val dark = isSystemInDarkTheme()
     val share = SuiteColors.value("share", dark)
     val shareTrack = SuiteColors.value("share-track", dark)
@@ -120,7 +123,7 @@ fun BoostRoutes(preview: ManualBoostPreview, target: ManualBoostTarget, amount: 
     val routes = boostRoutes(preview.shares, tag)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.payments), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-        RouteSummaryBar(routes.segments.filter { it.fraction > 0 },
+        RouteSummaryBar(routes.segments.filter { it.fraction > 0 }.map { RouteSegment(it.fraction, it.fee, it.isOther) },
             Modifier.fillMaxWidth().semantics { contentDescription = routes.accessibilityName })
         Text(routes.namesLine, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         for (group in routes.groups) {
@@ -133,7 +136,62 @@ fun BoostRoutes(preview: ManualBoostPreview, target: ManualBoostTarget, amount: 
 }
 
 @Composable
+internal fun InformationRoutes(routes: PaymentRoutes, labels: InformationPayments) {
+    RouteSummaryBar(routes.segments.filter { it.fraction > 0 }.map { RouteSegment(it.fraction, it.fee, it.isOther) },
+        Modifier.fillMaxWidth().semantics { contentDescription = routes.accessibilityName })
+    Text(routes.namesLine, Modifier.clearAndSetSemantics {}, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium)
+    for (group in routes.groups) {
+        Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+        if (group.rows.isEmpty()) Text(group.emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for (row in group.rows) {
+            RouteRow(row, row.shortAddress, row.fullAddress, row.fraction, row.fee, labels.copyLabel,
+                summary = {
+                    Text(row.name, Modifier.weight(1f))
+                    Text(row.feePercentageText ?: row.percentageText)
+                },
+                details = {
+                    RouteFact(labels.typeLabel, row.typeText)
+                    Text(row.sharesText)
+                    row.customKey?.let { RouteFact(labels.customKeyLabel, it) }
+                    row.customValue?.let { RouteFact(labels.customValueLabel, it) }
+                })
+        }
+    }
+    routes.feeNote?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+}
+
+@Composable
 internal fun RouteRow(row: BoostRouteRow) {
+    RouteRow(row, row.shortAddress, row.fullAddress, row.fraction, row.fee, stringResource(R.string.copy),
+        summary = {
+            Text(row.name, Modifier.weight(1f))
+            if (row.fee) Text(stringResource(R.string.fee))
+        },
+        belowBar = { Row { Text(row.percentageText); Spacer(Modifier.weight(1f)); Text(row.satsText) } },
+        details = {
+            if (row.fee) row.feeText?.let { Text(it) } else {
+                Text(row.typeText)
+                Text(row.sharesText)
+            }
+            val destination = row.share.destination
+            destination.customKey?.let { RouteFact(stringResource(R.string.route_custom_key), it) }
+            destination.customValue?.let { RouteFact(stringResource(R.string.route_custom_value), it) }
+        })
+}
+
+@Composable
+private fun RouteRow(
+    row: Any,
+    shortAddress: String,
+    fullAddress: String,
+    fraction: Double,
+    fee: Boolean,
+    copyLabel: String,
+    summary: @Composable RowScope.() -> Unit,
+    belowBar: @Composable () -> Unit = {},
+    details: @Composable () -> Unit,
+) {
     var expanded by remember(row) { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -142,32 +200,25 @@ internal fun RouteRow(row: BoostRouteRow) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = toggleLabel) { expanded = !expanded }
             .semantics { stateDescription = stateLabel }.padding(vertical = 8.dp)) {
-            Row {
-                Text(row.name, Modifier.weight(1f))
-                if (row.fee) Text(stringResource(R.string.fee))
-            }
-            Text(row.shortAddress, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace)
-            RouteBar(row.fraction, row.fee, Modifier.fillMaxWidth())
-            Row { Text(row.percentageText); Spacer(Modifier.weight(1f)); Text(row.satsText) }
+            Row(content = summary)
+            Text(shortAddress, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace)
+            RouteBar(fraction, fee, Modifier.fillMaxWidth())
+            belowBar()
         }
         if (expanded) {
-            Text(row.fullAddress, fontFamily = FontFamily.Monospace)
-            TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", row.fullAddress))) } }) { Text(stringResource(R.string.copy)) }
-            if (row.fee) row.feeText?.let { Text(it) } else {
-                Text(row.typeText)
-                Text(row.sharesText)
-            }
-            val destination = row.share.destination
-            destination.customKey?.let { RouteFact(R.string.route_custom_key, it) }
-            destination.customValue?.let { RouteFact(R.string.route_custom_value, it) }
+            Text(fullAddress, fontFamily = FontFamily.Monospace)
+            TextButton(onClick = {
+                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", fullAddress))) }
+            }) { Text(copyLabel) }
+            details()
         }
     }
 }
 
 @Composable
-private fun RouteFact(label: Int, value: String) {
+private fun RouteFact(label: String, value: String) {
     Row(Modifier.fillMaxWidth()) {
-        Text(stringResource(label), Modifier.weight(1f))
+        Text(label, Modifier.weight(1f))
         Text(value, Modifier.weight(2f))
     }
 }

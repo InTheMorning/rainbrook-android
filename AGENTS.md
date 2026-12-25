@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `c86555872c3de1d4dd5be374926857248e8ea1bc`.
+  The binding is at musicindex-lib `8b7b59d79b9c26a63abe5236fbb79b9821217dc0`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -258,14 +258,15 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `PlaylistTrackRow` (musicindex ADR 0141 R-TRACKROW-1 to R-TRACKROW-4). `TrackRowText` and `numberColumnText` give
   the row text and the width of the number column. Search, the Browse **Tracks** tab and **Up Next** keep their rows.
 - The release page, the private release page, the artist page and the two playlist pages show the page header of
-  musicindex ADR 0142 through `PageScaffold` and `PageHeaderContent`. The crate gives the action row, the items of ⋯,
+  musicindex ADR 0166 through `PageScaffold` and `PageHeaderContent`. The crate gives the action row, the items of ⋯,
   the words of the metadata line, the total time and the plain description. `PageDates` formats each date in the
   language and the time zone of the reader (R-PAGEHEADER-5 item 4). ⋯ shows only the items that the app has: Play
-  Next, Add to Queue, Add to Playlist, Download, Remove Downloads, Auto-boost and Support links.
+  Next, Add to Queue, Add to Playlist, Download, Remove Downloads and Auto-boost. Support links is in ⋯ only on a page
+  with no Information button (R-PAGEHEADER-1 item 3).
   The app has no Share. Reverse order shows from 8 tracks on a release page, a public playlist page and a private
   release page, and reverses all rows (musicindex ADR 0054 R-LIST-14, Rainbrook ADR 0048 item 35). A personal
   playlist has no reverse. The crate gives the limit, the order and the name (`pageReverseItem`, `pageTrackOrder`).
-  Select in ⋯ starts the track selection of a page (Rainbrook ADR 0044 items 17 to 24, musicindex ADR 0142).
+  Select in ⋯ starts the track selection of a page (Rainbrook ADR 0044 items 17 to 24, musicindex ADR 0166).
   Each page with tracks gives the download state of each track to `pageActions`. ⋯ shows the Download entry and the
   Remove Downloads entry with the crate words. Remove Downloads removes the downloads of the page tracks with one undo
   pill and no confirmation (musicindex ADR 0153).
@@ -274,6 +275,11 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   Downloads sends `RemovedItem.ALL_DOWNLOADS`, and its pill shows only the button. The button of each pill shows
   `Pill.undoWord` of the binding (R-GROUPDL-3 item 3).
   Play on the artist page reads each release that the page has loaded.
+- The **Information** button of the top bar opens a sheet with **Links**, **Payments** and **Credits** (musicindex
+  ADR 0167). The binding gives the button, the sheet and the words, and `InformationSheet` draws them. The entry
+  **Information** in ⋯ of a track row opens the sheet of that track. `TrackInformationModel` runs `TrackInformation` of
+  the binding through `ListRunner` and reads the track only when the sheet opens. `BoostRoutes` gives the payment bar and
+  the payment rows of this sheet and of the boost sheet.
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
   musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps
   the timer and the view before the removal, and `restoreEvents` gives the events that put it back. A removal from

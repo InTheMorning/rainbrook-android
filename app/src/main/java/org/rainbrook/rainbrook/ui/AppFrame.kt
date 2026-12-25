@@ -61,6 +61,7 @@ import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.PlayerVideoState
 import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.station.StationsModel
+import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
 import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.TransportSource
@@ -258,6 +259,12 @@ fun AppFrame(
             stacks = nav.stacks + (Destination.Search to listOf(Page.Root(Destination.Search))))
         searchModel.submit(query)
     }
+    val openInformationTarget: (SearchListRowTarget) -> Unit = { target ->
+        pageModels.closeTrackInformation()
+        upNextOpen = false
+        nav = nav.closePlayer()
+        target.open({ nav = nav.push(it) }, search)
+    }
     // Create new entries so each screen receives the current playback state.
     val decorated = Destination.entries.associateWith { destination ->
         rememberDecoratedNavEntries(
@@ -444,7 +451,9 @@ fun AppFrame(
     )
     ReportContent {
         CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent,
-            LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid }) {
+            LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid },
+            LocalTrackInformation provides pageModels::openTrackInformation,
+            LocalInformationTarget provides openInformationTarget) {
             NavDisplay(entries = outerEntries, onBack = onBack)
             if (manualSheet.settingsOpen) {
                 AutoBoostSettingsSheet(boosts, walletState.summary != null, manualSheet::closeSettings)
@@ -460,6 +469,11 @@ fun AppFrame(
                 val result = PlaybackCenter.queue(event)
                 if (result is QueueResult.Removed) libraryContent.removedFromUpNext(result.items)
             }, undoPill)
+            val information by pageModels.trackInformation.collectAsState()
+            information?.let { model ->
+                val view by model.views.collectAsState()
+                TrackInformationSheet(view, model::retry, pageModels::closeTrackInformation, openInformationTarget)
+            }
         }
     }
 }

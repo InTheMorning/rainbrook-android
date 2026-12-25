@@ -7,7 +7,7 @@ import uniffi.musicindex_ffi.*
 
 class PageScreenStateTest {
     @Test fun pendingRowsShowLoadingOnlyBeforeFailure() {
-        val row = FeedPageRow(id = 0u, title = "Track", titleIsFallback = false, artist = null, artistIsFallback = false,
+        val row = FeedPageRow(feedGuid = null, trackGuid = null, id = 0u, title = "Track", titleIsFallback = false, artist = null, artistIsFallback = false,
             durationSecs = null, imageUrl = null, pending = true, item = null, queueIndex = null, isExplicit = false)
         val loading = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Loading,
             header = null, footer = null, release = null, rows = listOf(row), canPlay = false, isWithheld = false,
@@ -21,7 +21,7 @@ class PageScreenStateTest {
         val item = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "one", title = "One", artist = null,
             imageUrl = null, audioUrl = "https://audio.example/one.mp3", candidates = emptyList(), durationSecs = null,
             isExplicit = false, versions = emptyList())
-        val loaded = FeedPageRow(id = 0u, title = "One", titleIsFallback = false, artist = null, artistIsFallback = false,
+        val loaded = FeedPageRow(feedGuid = null, trackGuid = null, id = 0u, title = "One", titleIsFallback = false, artist = null, artistIsFallback = false,
             durationSecs = null, imageUrl = null, pending = false, item = item, queueIndex = 0u, isExplicit = item.isExplicit)
         val partial = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle,
             header = null, footer = null, release = null, rows = listOf(loaded), canPlay = true, isWithheld = false,
@@ -47,12 +47,12 @@ class PageScreenStateTest {
     @Test fun copiesBindingTextAndFallbacksWithoutPageRules() {
         val subtitle = PageSubtitle("An unusual fallback", true,
             link = SearchListRowTarget.Curator("curator", "Source name"))
-        val header = FeedPageHeader(kind = PageKind.RELEASE, title = "Bound title", typeWord = "Unexpected type",
+        val header = FeedPageHeader(information = null, kind = PageKind.RELEASE, title = "Bound title", typeWord = "Unexpected type",
             metadataLine = null, description = null, subtitle = subtitle,
             imageUrl = "https://image.example", fundingLinks = listOf(RelaySupportLink("https://support.example", "Support", "Support")),
-            actions = pageActions(kind = PageKind.RELEASE, canPlay = false, hasFunding = true, trackCount = 0u,
+            actions = pageActions(kind = PageKind.RELEASE, canPlay = false, hasFunding = true, hasInformation = false, trackCount = 0u,
                 downloads = null, language = "en", privateFeed = false), isExplicit = false)
-        val rows = listOf(FeedPageRow(id = 9u, title = "Bound row", titleIsFallback = true,
+        val rows = listOf(FeedPageRow(feedGuid = null, trackGuid = null, id = 9u, title = "Bound row", titleIsFallback = true,
             artist = "An unusual artist fallback", artistIsFallback = true, durationSecs = 89,
             imageUrl = "https://image.example/row", pending = false, item = null, queueIndex = null, isExplicit = false))
         val view = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE,
@@ -68,10 +68,10 @@ class PageScreenStateTest {
         assertEquals("An unusual artist fallback", screen.rows.first().artist)
         assertEquals(view.state, screen.state)
         assertEquals(view.canPlay, screen.canPlay)
-        // musicindex ADR 0142 R-PAGEHEADER-1 item 3: the app shows only the items of ⋯ that it has.
-        assertEquals(listOf(PageMenuItem.FOLLOW, PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS, PageMenuItem.REPORT), screen.menu)
+        // musicindex ADR 0166 R-PAGEHEADER-1 item 3: the app shows only the items of ⋯ that it has.
+        assertEquals(listOf(PageMenuItem.FOLLOW, PageMenuItem.AUTO_BOOST, PageMenuItem.REPORT), screen.menu)
 
-        val withheldActions = PageActions(PagePlay.NONE, null, listOf(PageMenuItem.SHARE, PageMenuItem.REPORT), null, null)
+        val withheldActions = PageActions(false, PagePlay.NONE, null, listOf(PageMenuItem.SHARE, PageMenuItem.REPORT), null, null)
         val withheld = view.copy(isWithheld = true, rows = emptyList(),
             header = header.copy(isExplicit = true, actions = withheldActions)).screenState(CoverSource.Index)
         assertEquals(withheldActions, withheld.actions(PageDownloads(true, emptyList()), "en"))

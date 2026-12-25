@@ -109,6 +109,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
     }
     PageScaffold(header?.title, cover, pageSelectionBack(selection, onBack),
         earlyRows = early,
+        information = header?.information.takeIf { actions?.information == true },
         selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid, it.group) }, state.canAddTrack, state.source,
@@ -189,8 +190,12 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                         val added = state.source?.let { library.add(item.addTarget, it) } == true
                         if (!added) rowModel?.add(item)
                     }) else null
+                val menuControls = controls ?: if (row.feedGuid?.isNotBlank() == true && row.trackGuid?.isNotBlank() == true) {
+                    trackRowControls(LibraryItem.Track(requireNotNull(row.feedGuid), requireNotNull(row.trackGuid), state.group),
+                        playable = false, title = row.title)
+                } else null
                 val more: @Composable () -> Unit = {
-                    if (controls != null) LibraryTrackMenu(row.title, controls.actions, controls.run)
+                    if (menuControls != null) LibraryTrackMenu(row.title, menuControls.actions, menuControls.run)
                 }
                 TrackRowSlide(controls?.actions, { controls?.run?.invoke(it) }) { modifier ->
                     if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs, row.isExplicit),
@@ -203,7 +208,7 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                 }
             }
         }
-        // musicindex ADR 0142 R-PAGEHEADER-4: the date and the total time under the last row.
+        // musicindex ADR 0166 R-PAGEHEADER-4: the date and the total time under the last row.
         state.source?.explicitNote?.let { note -> item { FilterNoteRow(note) } }
         pageFooter(state.footer?.date?.let { PageDates.date(it, locale) }, state.footer?.total)
     }
@@ -252,9 +257,10 @@ internal fun TrackActionMenu(
         DropdownMenu(expanded, onDismissRequest = close) {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 val textColor = MenuDefaults.itemColors().textColor
-                val report = actions.menu.lastOrNull { it.action == TrackRowAction.REPORT }
-                val menu = actions.menu.filterNot { it.action == TrackRowAction.REPORT }
-                menu.forEach { item ->
+                val (last, menu) = actions.menu.partition {
+                    it.action == TrackRowAction.INFORMATION || it.action == TrackRowAction.REPORT
+                }
+                val draw: @Composable (TrackRowItem) -> Unit = { item ->
                     DropdownMenuItem(
                         text = { Text(item.label) },
                         leadingIcon = { Icon(painterResource(item.action.glyph().drawable), null, tint = textColor) },
@@ -264,15 +270,9 @@ internal fun TrackActionMenu(
                         },
                     )
                 }
+                menu.forEach { draw(it) }
                 extraItems(close)
-                if (report != null) DropdownMenuItem(
-                    text = { Text(report.label) },
-                    leadingIcon = { Icon(painterResource(report.action.glyph().drawable), null, tint = textColor) },
-                    onClick = {
-                        close()
-                        onAction(report.action)
-                    },
-                )
+                last.forEach { draw(it) }
             }
         }
     }

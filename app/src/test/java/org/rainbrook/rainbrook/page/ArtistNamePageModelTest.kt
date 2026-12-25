@@ -75,7 +75,7 @@ class ArtistNamePageModelTest {
         "pagination":{"has_more":$more,"cursor":"$cursor"}}
         """.toByteArray()
 
-    // Play and Shuffle of the artist page use each release, not only the loaded rows (ADR 0142 Open Point 2).
+    // Play and Shuffle of the artist page use each release, not only the loaded rows (ADR 0166 Open Point 2).
     @Test fun allRowsLoadsEachPageOfTheList() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val urls = mutableListOf<String>()

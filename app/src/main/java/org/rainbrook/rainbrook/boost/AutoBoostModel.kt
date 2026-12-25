@@ -37,9 +37,10 @@ data class PlayInfo(
     val feedGuid: String?,
     val feed: PlayFeed?,
     val supportLinks: List<RelaySupportLink>,
+    val group: MediumGroup = song?.group ?: MediumGroup.MUSIC,
 ) {
     fun menu(trackTitle: String, station: InfoMenuStation?, language: String): InfoMenuState =
-        infoMenuState(InfoMenuInput(song, trackTitle, feedGuid, feed, supportLinks, station), language)
+        infoMenuState(InfoMenuInput(group, song, trackTitle, feedGuid, feed, supportLinks, station), language)
 
     /** The Library item of the player Library state control: the same song as the menu (ADR 0048 item 51). */
     val libraryItem: LibraryItem.Track?
@@ -651,12 +652,13 @@ class AutoBoostModel(
         if (play != null) {
             val source = playSources[play.playId] ?: return PlayInfo.NONE
             return PlayInfo(trackSongSelect(source.item, source.item.title, null), source.item.feedGuid, source.feed,
-                links)
+                links, source.item.group)
         }
         val liveGuid = playing.liveFeedGuid
+        val liveGroup = playing.liveGroup ?: MediumGroup.MUSIC
         val track = currentTrack
-            ?: return if (liveGuid == null) PlayInfo.NONE else PlayInfo(null, liveGuid, liveFeed, links)
-        return PlayInfo(trackSongSelect(null, track.title, pairing.manualPayload(track, currentValueEnded)), liveGuid,
-            liveFeed, links)
+            ?: return if (liveGuid == null) PlayInfo.NONE else PlayInfo(null, liveGuid, liveFeed, links, liveGroup)
+        val song = trackSongSelect(null, track.title, pairing.manualPayload(track, currentValueEnded))
+        return PlayInfo(song, liveGuid, liveFeed, links, song?.group ?: liveGroup)
     }
 }

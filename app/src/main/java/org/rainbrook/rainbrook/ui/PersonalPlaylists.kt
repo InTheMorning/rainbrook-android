@@ -167,14 +167,14 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     }
     fun play(index: Int) { queue(items, index)?.let(onPlay) }
     val title = playlist?.name ?: page.name
-    // musicindex ADR 0142: a personal playlist has Shuffle and Play, no right button, and no date of the last update.
+    // musicindex ADR 0166: a personal playlist has Shuffle and Play, no right button, and no date of the last update.
     val tracks = entries.map { it.track }
     val newTracks = library.views.collectAsState().value.lists.new.trackGuids()
     library.downloads?.revision?.collectAsState()?.value
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = playlist != null)
     val trackCount = entries.size.toUInt()
-    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, trackCount, downloads, privateFeed = false, language = language)
+    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, false, trackCount, downloads, privateFeed = false, language = language)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     val artwork = remember(playlist) {
@@ -280,7 +280,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                     }
                 }
             }
-            // musicindex ADR 0142 R-PAGEHEADER-4: the count and the total time under the last row.
+            // musicindex ADR 0166 R-PAGEHEADER-4: the count and the total time under the last row.
             pageFooter(null, pageTotalText(entries.map { it.track.durationSeconds }, language = language))
         }
     }

@@ -539,6 +539,8 @@ class ListRunnerTest {
     private fun searchRow(row: SearchListRow): JSONObject {
         val target = when (val value = row.target) {
             is SearchListRowTarget.Release -> caseObject("kind" to "release", "feed_guid" to value.feedGuid, "title" to value.title)
+            is SearchListRowTarget.Track -> caseObject("kind" to "track", "feed_guid" to value.feedGuid,
+                "track_guid" to value.trackGuid, "title" to value.title)
             is SearchListRowTarget.Playlist -> caseObject("kind" to "playlist", "feed_guid" to value.feedGuid, "title" to value.title)
             is SearchListRowTarget.Curator -> caseObject("kind" to "curator", "feed_guid" to value.feedGuid, "name" to value.name)
             is SearchListRowTarget.ArtistPublisher ->

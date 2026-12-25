@@ -588,8 +588,11 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
         val kind = if (row.kind == NewRowKind.RELEASE) ReportKind.RELEASE else ReportKind.PLAYLIST
         val slide = row.menu.filter { it.action == TrackRowAction.MARK_HEARD }
         TrackRowControls(TrackRowActions(row.menu, emptyList(), null, slide, TrackRowAction.MARK_HEARD)) { action ->
-            if (action != TrackRowAction.REPORT) onHeard(row.id)
-            else report(ReportSubject(kind, row.title, open.feedGuid, null))
+            when (action) {
+                TrackRowAction.MARK_HEARD -> onHeard(row.id)
+                TrackRowAction.REPORT -> report(ReportSubject(kind, row.title, open.feedGuid, null))
+                else -> Unit
+            }
         }
     }
     val entity = when (row.kind) {

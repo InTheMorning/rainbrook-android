@@ -115,7 +115,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = tracks.isNotEmpty())
     val trackCount = tracks.size.toUInt()
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads, privateFeed = true, language = language)
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, false, trackCount, downloads, privateFeed = true, language = language)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = (release?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl)?.let { Cover(it, CoverSource.PrivateFeed) }
@@ -177,7 +177,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 }
             }
         }
-        // musicindex ADR 0142 R-PAGEHEADER-4: the date, the count and the total time under the last row.
+        // musicindex ADR 0166 R-PAGEHEADER-4: the date, the count and the total time under the last row.
         if (tracks.isNotEmpty()) pageFooter(release?.releaseDate?.let { PageDates.date(it, locale) },
             pageTotalText(tracks.map { it.durationSeconds }, language = language))
     }
@@ -202,7 +202,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = episodes != null)
     val trackCount = tracks.size.toUInt()
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, trackCount, downloads, privateFeed = false, language = language)
+    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, false, trackCount, downloads, privateFeed = false, language = language)
     val menu = PageMenu.shown(actions.menu)
     val cover = show?.artworkUrl?.let { Cover(it, CoverSource.Index) }
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
@@ -311,12 +311,13 @@ fun PublisherPageScreen(
         artistPageDownloads(library, listed.map { it.feedGuid }, complete = works != null && view.state == ListState.Idle)
     } else null
     val actions = if (downloads != null) {
-        pageActions(PageKind.ARTIST, listed.isNotEmpty(), !header?.fundingLinks.isNullOrEmpty(),
+        pageActions(PageKind.ARTIST, listed.isNotEmpty(), !header?.fundingLinks.isNullOrEmpty(), header?.information != null,
             downloads.trackCount, downloads.states, privateFeed = false, language = stringResource(R.string.language_tag))
     } else header?.actions
     val menu = PageMenu.shown(actions?.menu.orEmpty())
     val title = header?.title ?: follow.name
     PageScaffold(title, cover, onBack,
+        information = header?.information.takeIf { page is Page.ArtistPublisher && actions?.information == true },
         earlyRows = remember(works) {
             listed.map { publisherEarlyRow("listed", it) } +
                 works?.claims.orEmpty().map { publisherEarlyRow("claim", it) }

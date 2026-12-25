@@ -16,7 +16,7 @@ import uniffi.musicindex_ffi.pageTrackOrder
 import uniffi.musicindex_ffi.shuffleOrder
 
 /**
- * The date texts of a page header (musicindex ADR 0142 R-PAGEHEADER-5 item 4). The crate gives each date as Unix
+ * The date texts of a page header (musicindex ADR 0166 R-PAGEHEADER-5 item 4). The crate gives each date as Unix
  * seconds. The app formats it in the language and the time zone of the reader, with the short forms of musicindex
  * ADR 0085 R-DATE-1 item 1.
  */
@@ -56,13 +56,13 @@ object PageDates {
 }
 
 /**
- * The title of the top bar (musicindex ADR 0142 R-PAGEHEADER-1 item 2): no title while the header title is in view.
+ * The title of the top bar (musicindex ADR 0166 R-PAGEHEADER-1 item 2): no title while the header title is in view.
  * [titleBottom] is the bottom of the header title in the first list item, in pixels.
  */
 fun pageBarTitle(title: String?, firstItem: Int, firstItemOffset: Int, titleBottom: Int): String? =
     title.takeIf { firstItem > 0 || firstItemOffset >= titleBottom }
 
-/** The items of ⋯ that this app has (musicindex ADR 0142 R-PAGEHEADER-1 item 3). The app has no Share. */
+/** The items of ⋯ that this app has (musicindex ADR 0166 R-PAGEHEADER-1 item 3). The app has no Share. */
 object PageMenu {
     val supported = setOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.ADD_TO_PLAYLIST,
         PageMenuItem.SUPPORT_LINKS, PageMenuItem.DOWNLOAD, PageMenuItem.AUTO_BOOST, PageMenuItem.SELECT,
@@ -79,6 +79,6 @@ object PageMenu {
 fun rowOrder(kind: PageKind, count: Int, reversed: Boolean): List<Int> =
     pageTrackOrder(kind, count.toUInt(), reversed).map { it.toInt() }
 
-/** Shuffle plays the page one time in the sequence of the crate (musicindex ADR 0142 "Open Points" item 1). */
+/** Shuffle plays the page one time in the sequence of the crate (musicindex ADR 0166 "Open Points" item 1). */
 fun List<FeedPageItem>.inShuffleOrder(seed: Long): List<FeedPageItem> =
     shuffleOrder(size.toUInt(), seed.toULong()).map { this[it.toInt()] }

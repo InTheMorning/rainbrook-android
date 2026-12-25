@@ -63,7 +63,7 @@ internal fun hasHeaderGlow(cover: Cover?, sdk: Int = Build.VERSION.SDK_INT): Boo
     cover != null && sdk >= Build.VERSION_CODES.S
 
 /**
- * A release, artist or playlist page (musicindex ADR 0142): the top bar over a list. The first list item is the
+ * A release, artist or playlist page (musicindex ADR 0166): the top bar over a list. The first list item is the
  * header with the glow of the cover. The bar shows the title only after the header title goes under the bar
  * (R-PAGEHEADER-1 item 2). [menu] gives the items of ⋯, or `null` for a page with no ⋯.
  */
@@ -79,8 +79,11 @@ internal fun PageScaffold(
     selectionAction: (@Composable () -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     earlyRows: List<EarlyRow> = emptyList(),
+    information: InformationSheet? = null,
     content: LazyListScope.() -> Unit,
 ) {
+    var informationOpen by rememberSaveable { mutableStateOf(false) }
+    val openTarget = LocalInformationTarget.current
     var bottomHeight by remember { mutableIntStateOf(0) }
     val bottomPadding = with(androidx.compose.ui.platform.LocalDensity.current) { bottomHeight.toDp() }
     val dark = isSystemInDarkTheme()
@@ -118,9 +121,26 @@ internal fun PageScaffold(
                 IconButton(onClick = onBack) {
                     Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
                 }
-            }, actions = { if (selectionAction != null) selectionAction() else menu?.let { PageMoreButton(it) } },
+            }, actions = {
+                if (selectionAction != null) selectionAction() else {
+                    information?.let {
+                        IconButton(onClick = { informationOpen = true }) {
+                            Icon(painterResource(R.drawable.info_default), it.title)
+                        }
+                    }
+                    menu?.let { PageMoreButton(it) }
+                }
+            },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = if (scrolled) background else Color.Transparent))
         Box(Modifier.align(Alignment.BottomCenter).onGloballyPositioned { bottomHeight = it.size.height }) { bottomBar?.invoke() }
+    }
+    if (informationOpen && information != null) {
+        TextSheet(information.title, onClose = { informationOpen = false }) {
+            InformationContent(information) {
+                informationOpen = false
+                openTarget(it)
+            }
+        }
     }
 }
 
@@ -392,16 +412,8 @@ private fun PageDescription(text: String, title: String, color: Color) {
         if (overflows) Text(more, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold, color = SuiteColors.value("text", isSystemInDarkTheme()))
     }
-    if (open) ModalBottomSheet(onDismissRequest = { open = false }) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold)
-            IconButton(onClick = { open = false }) {
-                Icon(painterResource(R.drawable.close_default), stringResource(R.string.close))
-            }
-        }
-        Text(text, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            style = MaterialTheme.typography.bodyLarge)
+    if (open) TextSheet(title, onClose = { open = false }) {
+        Text(text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge)
     }
 }
 

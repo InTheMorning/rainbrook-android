@@ -16,7 +16,7 @@ class PageHeaderTextTest {
     private val time = 1_764_936_000L
     private val utc = TimeZone.getTimeZone("UTC")
 
-    /** musicindex ADR 0142 "How This Decision Is Checked" item 7 (R-PAGEHEADER-5 item 4). */
+    /** musicindex ADR 0166 "How This Decision Is Checked" item 7 (R-PAGEHEADER-5 item 4). */
     @Test fun formatsTheDateInTheLanguageOfTheReader() {
         assertEquals("Dec 5, 2025", PageDates.date(time, Locale.US, utc))
         assertEquals("5 Dec 2025", PageDates.date(time, Locale.UK, utc))
@@ -46,7 +46,7 @@ class PageHeaderTextTest {
         assertEquals("Playlist", PageDates.metadataText(playlistMetadataLine(null, "en"), Locale.US, "en", utc))
     }
 
-    /** musicindex ADR 0142 "How This Decision Is Checked" item 6 (R-PAGEHEADER-1 item 2). */
+    /** musicindex ADR 0166 "How This Decision Is Checked" item 6 (R-PAGEHEADER-1 item 2). */
     @Test fun theBarHasNoTitleBeforeTheHeaderTitleGoesUnderTheBar() {
         assertNull(pageBarTitle("Release", 0, 0, 400))
         assertNull(pageBarTitle("Release", 0, 399, 400))
@@ -59,8 +59,8 @@ class PageHeaderTextTest {
             PageMenu.shown(listOf(PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.SHARE, PageMenuItem.FOLLOW)))
         assertEquals(listOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.DOWNLOAD,
             PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.ADD_TO_PLAYLIST, PageMenuItem.FOLLOW,
-            PageMenuItem.AUTO_BOOST, PageMenuItem.SUPPORT_LINKS, PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.REPORT),
-            PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = true, trackCount = 8u,
+            PageMenuItem.AUTO_BOOST, PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.REPORT),
+            PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = true, hasInformation = false, trackCount = 8u,
                 downloads = null, language = "en", privateFeed = false).menu))
     }
 
@@ -70,11 +70,11 @@ class PageHeaderTextTest {
      */
     @Test fun theMenuKeepsTheReverseOfTheCrate() {
         assertTrue(PageMenuItem.REVERSE_ORDER in PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true,
-            hasFunding = true, trackCount = 8u, downloads = null, language = "en", privateFeed = false).menu))
+            hasFunding = true, hasInformation = false, trackCount = 8u, downloads = null, language = "en", privateFeed = false).menu))
         assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true,
-            hasFunding = true, trackCount = 7u, downloads = null, language = "en", privateFeed = false).menu))
+            hasFunding = true, hasInformation = false, trackCount = 7u, downloads = null, language = "en", privateFeed = false).menu))
         assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.PERSONAL_PLAYLIST, canPlay = true,
-            hasFunding = true, trackCount = 30u, downloads = null, language = "en", privateFeed = false).menu))
+            hasFunding = true, hasInformation = false, trackCount = 30u, downloads = null, language = "en", privateFeed = false).menu))
         assertEquals((7 downTo 0).toList(), rowOrder(PageKind.RELEASE, 8, true))
         assertEquals((0 until 8).toList(), rowOrder(PageKind.RELEASE, 8, false))
     }

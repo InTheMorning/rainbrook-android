@@ -316,13 +316,13 @@ class LibraryPodcastsUiTest {
                                 val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = page.feedGuid, trackGuid = "mt1", title = "A Song", artist = "Ada",
                                     imageUrl = null, audioUrl = "https://audio.example/one", candidates = emptyList(),
                                         durationSecs = 30, isExplicit = false, versions = emptyList())
-                                val header = FeedPageHeader(kind = PageKind.RELEASE, title = page.title, typeWord = null,
+                                val header = FeedPageHeader(information = null, kind = PageKind.RELEASE, title = page.title, typeWord = null,
                                     metadataLine = null, description = null, subtitle = null, imageUrl = null,
                                     fundingLinks = emptyList(), actions = pageActions(kind = PageKind.RELEASE, canPlay = true,
-                                        hasFunding = false, trackCount = 1u, downloads = null, language = "en",
+                                        hasFunding = false, hasInformation = false, trackCount = 1u, downloads = null, language = "en",
                                         privateFeed = false), isExplicit = false)
                                 val pageState = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
-                                    FeedPageRow(id = 0u, title = track.title, titleIsFallback = false, artist = "Ada",
+                                    FeedPageRow(feedGuid = null, trackGuid = null, id = 0u, title = track.title, titleIsFallback = false, artist = "Ada",
                                         artistIsFallback = false, durationSecs = 30, imageUrl = null, pending = false,
                                         item = track, queueIndex = 0u, isExplicit = track.isExplicit)),
                                     ListState.Idle, true, false)

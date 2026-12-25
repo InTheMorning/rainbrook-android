@@ -19,7 +19,7 @@ data class PageScreenState(
     /** The binding refuses a track add from a failed page (musicindex ADR 0125 R-API-1). */
     val canAddTrack: Boolean get() = state !is ListState.Failed
 
-    /** The items of ⋯ that this app shows (musicindex ADR 0142 R-PAGEHEADER-1 item 3). */
+    /** The items of ⋯ that this app shows (musicindex ADR 0166 R-PAGEHEADER-1 item 3). */
     val menu: List<PageMenuItem> get() = PageMenu.shown(header?.actions?.menu.orEmpty())
 
     fun actions(downloads: PageDownloads, language: String): PageActions? = header?.let {
@@ -27,9 +27,9 @@ data class PageScreenState(
         val hasItems = rows.any { row -> row.item != null }
         val count = rows.size.toUInt()
         val hasFunding = it.fundingLinks.isNotEmpty()
-        val actions = pageActions(it.kind, hasItems, hasFunding, count, downloads, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
+        val actions = pageActions(it.kind, hasItems, hasFunding, it.information != null, count, downloads, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
         if (canPlay == hasItems) actions else {
-            val playback = pageActions(it.kind, canPlay, hasFunding, count, downloads, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
+            val playback = pageActions(it.kind, canPlay, hasFunding, it.information != null, count, downloads, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
             actions.copy(play = playback.play, menu = actions.menu.filterNot { item ->
                 item == PageMenuItem.PLAY_NEXT || item == PageMenuItem.ADD_TO_QUEUE
             })

@@ -6,6 +6,7 @@ import uniffi.musicindex_ffi.SearchListRowTarget
 fun SearchListRowTarget.page(): Page? = when (this) {
     is SearchListRowTarget.Search -> null
     is SearchListRowTarget.Release -> Page.Release(feedGuid, title)
+    is SearchListRowTarget.Track -> Page.Release(feedGuid, title, trackGuid)
     is SearchListRowTarget.Playlist -> Page.Playlist(feedGuid, title)
     is SearchListRowTarget.Curator -> Page.Curator(feedGuid, name)
     is SearchListRowTarget.ArtistPublisher -> Page.ArtistPublisher(feedGuid, name)

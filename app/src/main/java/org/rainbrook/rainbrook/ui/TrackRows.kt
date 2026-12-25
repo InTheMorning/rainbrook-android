@@ -50,6 +50,7 @@ import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.NewView
 
 /** The feed GUID and the track GUID of the current queue item. */
@@ -274,8 +275,9 @@ internal fun trackRowControls(
 ): TrackRowControls {
     val privateFeed = keyCoverSource(item.feedGuid) == CoverSource.PrivateFeed
     val actions = trackRowActions(TrackRowInput(place, requireNotNull(control.state), LocalSelecting.current,
-        playable, privateFeed), stringResource(R.string.language_tag))
+        playable, privateFeed, item.feedGuid.isNotBlank() && item.trackGuid.isNotBlank()), stringResource(R.string.language_tag))
     val report = LocalReportContent.current
+    val information = LocalTrackInformation.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     return TrackRowControls(actions) { action ->
@@ -294,6 +296,7 @@ internal fun trackRowControls(
             TrackRowAction.DOWNLOAD -> download()
             TrackRowAction.REMOVE_DOWNLOAD -> control.model?.removeDownload(item)
             TrackRowAction.MARK_HEARD -> markHeard()
+            TrackRowAction.INFORMATION -> information(item.feedGuid, item.trackGuid, item.group ?: MediumGroup.MUSIC)
             TrackRowAction.REPORT -> report(item.reportSubject(title))
             TrackRowAction.REMOVE_FROM_PLAYLIST, TrackRowAction.REMOVE_FROM_UP_NEXT -> removeFromPlace()
         }

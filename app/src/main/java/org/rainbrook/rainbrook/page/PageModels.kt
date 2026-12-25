@@ -33,6 +33,7 @@ import uniffi.musicindex_ffi.RecentFeedRow
 import uniffi.musicindex_ffi.SavedItems
 import uniffi.musicindex_ffi.artistPlayItems
 import uniffi.musicindex_ffi.NodeOptions
+import uniffi.musicindex_ffi.TrackInformationEvent
 import uniffi.musicindex_ffi.defaultNode
 
 interface OpenPage {
@@ -73,15 +74,31 @@ class PageModels(
 
     private val reads = mutableSetOf<FeedPageModel>()
     private val models = mutableMapOf<Page, OpenPage>()
+    private val information = MutableStateFlow<TrackInformationModel?>(null)
+    internal val trackInformation: StateFlow<TrackInformationModel?> = information
+
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
-            Lifecycle.Event.ON_STOP -> (models.values + reads).forEach { it.pause() }
-            Lifecycle.Event.ON_START -> (models.values + reads).forEach { it.resume() }
+            Lifecycle.Event.ON_STOP -> (models.values + reads + listOfNotNull(information.value)).forEach { it.pause() }
+            Lifecycle.Event.ON_START -> (models.values + reads + listOfNotNull(information.value)).forEach { it.resume() }
             else -> Unit
         }
     }
 
     init { lifecycle.addObserver(observer) }
+
+    fun openTrackInformation(feedGuid: String, trackGuid: String, group: MediumGroup) {
+        information.value?.close()
+        information.value = TrackInformationModel(TrackInformationEvent.Open(feedGuid, trackGuid, group),
+            http, options, clock, viewModelScope, events, io,
+            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+            index = index, language = language)
+    }
+
+    fun closeTrackInformation() {
+        information.value?.close()
+        information.value = null
+    }
 
     fun model(page: Page): FeedPageModel = models.getOrPut(page) {
         val open = when (page) {
@@ -115,7 +132,7 @@ class PageModels(
         }
     }
 
-    /** The crate gives the tracks of each release, from the newest release (musicindex ADR 0142). */
+    /** The crate gives the tracks of each release, from the newest release (musicindex ADR 0166). */
     suspend fun artistItems(releases: List<RecentFeedRow>): List<FeedPageItem> =
         artistWorkItems(releases.map { it.feedGuid to it.releaseDate })
 
@@ -142,6 +159,7 @@ class PageModels(
 
     override fun onCleared() {
         lifecycle.removeObserver(observer)
+        closeTrackInformation()
         models.values.forEach { it.close() }
         models.clear()
         reads.forEach { it.close() }

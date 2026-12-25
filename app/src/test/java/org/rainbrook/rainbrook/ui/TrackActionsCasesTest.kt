@@ -28,6 +28,7 @@ class TrackActionsCasesTest {
                 input.getBoolean("selecting"),
                 input.getBoolean("playable"),
                 input.getBoolean("private_feed"),
+                input.optBoolean("has_guids", false),
             ), "en")
             assertEquals(name, readItems(expected.getJSONArray("menu")), actual.menu)
             assertEquals(name, readItems(expected.getJSONArray("leading")), actual.leading)

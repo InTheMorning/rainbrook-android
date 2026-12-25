@@ -10,7 +10,7 @@ class PageQueueTest {
         val item = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "track$id", title = "Title$id",
             artist = null, imageUrl = null, audioUrl = "https://audio.example/$id", candidates = emptyList(), durationSecs = 10,
             isExplicit = false, versions = emptyList())
-        return FeedPageRow(id = id, title = item.title, titleIsFallback = false, artist = null, artistIsFallback = false,
+        return FeedPageRow(feedGuid = null, trackGuid = null, id = id, title = item.title, titleIsFallback = false, artist = null, artistIsFallback = false,
             durationSecs = 10, imageUrl = null, pending = false, item = item, queueIndex = index, isExplicit = item.isExplicit)
     }
 
@@ -34,9 +34,9 @@ class PageQueueTest {
     }
 
     @Test fun eachPageQueueCarriesThePageTitle() {
-        val header = FeedPageHeader(kind = PageKind.RELEASE, title = "Release title", typeWord = null, metadataLine = null,
+        val header = FeedPageHeader(information = null, kind = PageKind.RELEASE, title = "Release title", typeWord = null, metadataLine = null,
             description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
-            actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, trackCount = 0u,
+            actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, hasInformation = false, trackCount = 0u,
                 downloads = null, language = "en", privateFeed = false), isExplicit = false)
         val second = row(7u, 1u)
         val view = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle, header = header,
@@ -76,9 +76,9 @@ class PageQueueTest {
 
     @Test fun aPageWithOnlyRefusedItemsKeepsThemForPlaylistsAndDownloads() {
         val refused = refused(row(0u, 0u))
-        val header = FeedPageHeader(kind = PageKind.RELEASE, title = "Release", typeWord = null, metadataLine = null,
+        val header = FeedPageHeader(information = null, kind = PageKind.RELEASE, title = "Release", typeWord = null, metadataLine = null,
             description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
-            actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, trackCount = 1u,
+            actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, hasInformation = false, trackCount = 1u,
                 downloads = null, language = "en", privateFeed = false), isExplicit = false)
         val view = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle, header = header, footer = null, release = null,
             rows = listOf(refused), canPlay = true, isWithheld = false, explicitNote = null, hiddenCount = 0u, explicitUnknown = false)

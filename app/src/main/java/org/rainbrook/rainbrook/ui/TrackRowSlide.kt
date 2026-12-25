@@ -144,6 +144,7 @@ internal fun TrackRowAction.glyph(): TrackActionGlyph = when (this) {
     TrackRowAction.REMOVE_FROM_PLAYLIST, TrackRowAction.REMOVE_FROM_UP_NEXT ->
         TrackActionGlyph(R.drawable.delete_default, Color(0xFFFF453A))
     TrackRowAction.ADD_TO_PLAYLIST -> TrackActionGlyph(R.drawable.playlist_add_default, Color(0xFF0A84FF))
+    TrackRowAction.INFORMATION -> TrackActionGlyph(R.drawable.info_default, Color(0xFF636366))
     TrackRowAction.REPORT -> TrackActionGlyph(R.drawable.feedback_default, Color(0xFF636366))
     TrackRowAction.MARK_HEARD -> TrackActionGlyph(R.drawable.hearing_default, Color(0xFF636366))
     TrackRowAction.COPY_RSS_URL -> TrackActionGlyph(R.drawable.link_default, Color(0xFF636366))

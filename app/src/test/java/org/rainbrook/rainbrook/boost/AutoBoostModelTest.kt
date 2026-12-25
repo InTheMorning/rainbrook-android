@@ -401,6 +401,7 @@ class AutoBoostModelTest {
         assertEquals(listOf("${defaultNode()}/podcast/v1/feeds/L$include"), feedReads)
         val live = model.playInfo.value
         assertEquals("L", live.feedGuid)
+        assertEquals(MediumGroup.PODCAST, live.group)
         assertEquals("https://example.org/show", live.feed?.websiteUrl)
         assertNull(live.song)
         model.playingSource(PlayingShowSource(liveItemTitle = "Show", liveFeedGuid = "L", liveGroup = MediumGroup.PODCAST))

@@ -70,7 +70,7 @@ class ArtistNamePageModel(
     fun releaseRows(need: RowNeed) = runner.release(need)
 
     /**
-     * Loads each page of the list and gives all its rows, for Play and Shuffle (musicindex ADR 0142 Open Point 2).
+     * Loads each page of the list and gives all its rows, for Play and Shuffle (musicindex ADR 0166 Open Point 2).
      * It stops when the list has no more pages, cannot send a request, fails or pauses. Then it gives the rows that
      * it has. The list of the page also shows the new rows.
      */

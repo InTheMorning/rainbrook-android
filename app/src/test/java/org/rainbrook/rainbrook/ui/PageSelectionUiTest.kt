@@ -129,31 +129,42 @@ class PageSelectionUiTest {
         } finally { controller.closeComposeActivity() }
     }
 
-    @Test fun releaseSelectionDisablesAnUnplayableRow() {
+    @Test fun unplayableRowHasInformationAndStaysDisabledForSelection() {
         val library = library()
         val context = RuntimeEnvironment.getApplication()
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
         val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "one", title = "Playable",
             artist = "Artist", imageUrl = null, audioUrl = "https://audio.example/one", candidates = emptyList(),
             durationSecs = 30, isExplicit = false, versions = emptyList())
-        val header = FeedPageHeader(kind = PageKind.RELEASE, title = "Release", typeWord = null, metadataLine = null,
+        val information = InformationSheet("Information", "Release", null, null, null)
+        val header = FeedPageHeader(information = information, kind = PageKind.RELEASE, title = "Release", typeWord = null, metadataLine = null,
             description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
-            actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, trackCount = 10u,
+            actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, hasInformation = true, trackCount = 10u,
                 downloads = null, language = "en", privateFeed = false), isExplicit = false)
         val state = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
-            FeedPageRow(id = 0u, title = "Playable", titleIsFallback = false, artist = "Artist", artistIsFallback = false,
+            FeedPageRow(feedGuid = null, trackGuid = null, id = 0u, title = "Playable", titleIsFallback = false, artist = "Artist", artistIsFallback = false,
                 durationSecs = 30, imageUrl = null, pending = false, item = track, queueIndex = 0u,
                 isExplicit = track.isExplicit),
-            FeedPageRow(id = 1u, title = "Unavailable", titleIsFallback = false, artist = null, artistIsFallback = false,
+            FeedPageRow(feedGuid = "feed", trackGuid = "two", id = 1u, title = "Unavailable", titleIsFallback = false, artist = null, artistIsFallback = false,
                 durationSecs = null, imageUrl = null, pending = false, item = null, queueIndex = null,
                 isExplicit = false)), ListState.Idle, true, false)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val opened = mutableListOf<Triple<String, String, MediumGroup>>()
         try {
             controller.get().setContent { MaterialTheme {
-                FeedPageScreen(state, {}, {}, {}, {}, library, "feed", { _, _ -> }, { _, _ -> }, onSearch = {}, boosts = boosts)
+                CompositionLocalProvider(LocalTrackInformation provides { feed, trackGuid, group ->
+                    opened.add(Triple(feed, trackGuid, group))
+                }) {
+                    FeedPageScreen(state, {}, {}, {}, {}, library, "feed", { _, _ -> }, { _, _ -> }, onSearch = {}, boosts = boosts)
+                }
             } }
+            compose.onNodeWithContentDescription("Information").assertExists()
+            compose.onNodeWithContentDescription("More, Unavailable").performClick()
+            compose.onNodeWithText("Information").performClick()
+            assertEquals(listOf(Triple("feed", "two", MediumGroup.MUSIC)), opened)
             compose.onAllNodesWithContentDescription("More").onLast().performClick()
             compose.onNodeWithText("Select").performClick()
+            compose.onNodeWithContentDescription("Information").assertDoesNotExist()
             compose.onNode(item("Unavailable")).assertIsNotEnabled().assert(toggle(ToggleableState.Off))
             compose.onNode(item("Playable")).assertIsEnabled()
             compose.onNodeWithText("Select all").performClick()
@@ -168,15 +179,15 @@ class PageSelectionUiTest {
         val library = library()
         val context = RuntimeEnvironment.getApplication()
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
-        fun header(count: Int) = FeedPageHeader(kind = PageKind.PUBLIC_PLAYLIST, title = "Mix", typeWord = null,
+        fun header(count: Int) = FeedPageHeader(information = null, kind = PageKind.PUBLIC_PLAYLIST, title = "Mix", typeWord = null,
             metadataLine = null, description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
-            actions = pageActions(kind = PageKind.PUBLIC_PLAYLIST, canPlay = true, hasFunding = false,
+            actions = pageActions(kind = PageKind.PUBLIC_PLAYLIST, canPlay = true, hasFunding = false, hasInformation = false,
                 trackCount = count.toUInt(), downloads = null, language = "en", privateFeed = false), isExplicit = false)
         fun state(count: Int) = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header(count), (1..count).map { number ->
             val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "t$number",
                 title = "Song $number", artist = "Artist", imageUrl = null, audioUrl = "https://audio.example/$number",
                 candidates = emptyList(), durationSecs = 30, isExplicit = false, versions = emptyList())
-            FeedPageRow(id = number.toULong(), title = "Song $number", titleIsFallback = false, artist = "Artist",
+            FeedPageRow(feedGuid = null, trackGuid = null, id = number.toULong(), title = "Song $number", titleIsFallback = false, artist = "Artist",
                 artistIsFallback = false, durationSecs = 30, imageUrl = null, pending = false, item = track,
                 queueIndex = number.toULong(), isExplicit = track.isExplicit)
         }, ListState.Idle, true, false)
@@ -416,15 +427,15 @@ class PageSelectionUiTest {
     }
 
     private fun feedState(kind: PageKind, tracks: List<LibraryTrack>): PageScreenState {
-        val header = FeedPageHeader(kind = kind, title = "Feed page", typeWord = null, metadataLine = null, description = null,
+        val header = FeedPageHeader(information = null, kind = kind, title = "Feed page", typeWord = null, metadataLine = null, description = null,
             subtitle = null, imageUrl = null, fundingLinks = emptyList(),
-            actions = pageActions(kind = kind, canPlay = true, hasFunding = false, trackCount = tracks.size.toUInt(),
+            actions = pageActions(kind = kind, canPlay = true, hasFunding = false, hasInformation = false, trackCount = tracks.size.toUInt(),
                 downloads = null, language = "en", privateFeed = false), isExplicit = false)
         val rows = tracks.mapIndexed { index, track ->
             val item = FeedPageItem(group = track.group, feedGuid = track.feedGuid, trackGuid = track.trackGuid, title = track.title, artist = track.artist,
                 imageUrl = null, audioUrl = track.audioUrl, candidates = track.candidates, durationSecs = track.durationSeconds,
                     isExplicit = track.isExplicit, versions = track.versions)
-            FeedPageRow(id = index.toULong(), title = track.title, titleIsFallback = false, artist = track.artist,
+            FeedPageRow(feedGuid = null, trackGuid = null, id = index.toULong(), title = track.title, titleIsFallback = false, artist = track.artist,
                 artistIsFallback = false, durationSecs = track.durationSeconds,
                 imageUrl = null, pending = false, item = item, queueIndex = index.toULong(), isExplicit = item.isExplicit)
         }

@@ -258,6 +258,23 @@ class FeedPageBinding(private val page: FeedPage) : ListBinding<FeedPageEvent, F
     override fun isClosed(event: FeedPageEvent) = event == FeedPageEvent.Closed
 }
 
+class TrackInformationBinding(private val information: TrackInformation) :
+    ListBinding<TrackInformationEvent, TrackInformationView> {
+    override fun update(event: TrackInformationEvent) = information.update(event)
+    override fun view(language: String) = information.view(language)
+    override fun close() {
+        information.update(TrackInformationEvent.Closed)
+        information.close()
+    }
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        TrackInformationEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = TrackInformationEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = TrackInformationEvent.Clock(nowMs)
+    override fun paused() = TrackInformationEvent.AppPaused
+    override fun resumed(nowMs: ULong) = TrackInformationEvent.AppResumed(nowMs)
+    override fun isClosed(event: TrackInformationEvent) = event == TrackInformationEvent.Closed
+}
+
 class LibraryBinding(
     private val model: LibraryModel,
     private val files: org.rainbrook.rainbrook.library.LibraryFiles,
