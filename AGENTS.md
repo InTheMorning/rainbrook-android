@@ -121,6 +121,11 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   connection, and asks a second time before it replaces a different wallet (`docs/tasks/wallet-task-012.md`).
   `WalletLinkActivity` receives the link, so the intent of `MainActivity` does not have the secret.
   The app keeps the link in memory only until the answer. A second link has no effect while a question is open.
+- The links `rainbrook://play` and `rainbrook://stop` open `MainActivity` (Rainbrook ADR 0029 Decision 3 and ADR 0054
+  item 9). The static launcher shortcuts **Play Rainbrook** and **Stop Rainbrook** have these links. `RadioLinkRunner`
+  runs the action after the media controller connects. **Play** plays the selected station, and with no selected
+  station it opens **Live**. **Stop** stops each source and ends the wait of a Play
+  (`docs/tasks/play-link-task-001.md`).
 - The package `relay` runs the two relay clients of the binding (musicindex ADR 0121).
   The crate decodes each payload and keeps the client state. The app has no Kotlin parser for a relay payload.
   `PlaybackService` runs the display feed and sets the Media3 metadata of the selected lines.

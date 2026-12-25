@@ -60,6 +60,16 @@ class MainActivity : ComponentActivity() {
     private var liveItem by mutableStateOf<LiveTabRow?>(null)
     private var liveAtOffset by mutableStateOf(false)
     private var playerRequest by mutableStateOf(false)
+    private var liveRequest by mutableStateOf(false)
+    private val radioLinks = RadioLinkRunner(
+        player = { controller },
+        extras = { controller?.sessionExtras },
+        selected = { StationsModel.shared.selected?.id },
+        mainPlay = { onMainAction(MainControl.PLAY) },
+        playStation = { StationsModel.shared.play(it, ::play) },
+        cancelPlay = { StationsModel.shared.cancelPlay() },
+        openLive = { liveRequest = true },
+    )
 
     companion object { const val OPEN_PLAYER = "org.rainbrook.rainbrook.OPEN_PLAYER" }
 
@@ -97,6 +107,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // After the end of the process, the system sends the old intent again. Do not open the player again.
         if (savedInstanceState == null) readPlayerIntent(intent)
+        radioLinks.read(intent, restored = savedInstanceState != null)
         setContent {
             RainbrookTheme {
                 val tag = stringResource(R.string.language_tag)
@@ -119,6 +130,8 @@ class MainActivity : ComponentActivity() {
                     stationSource = stationSource,
                     playerRequest = playerRequest,
                     onPlayerRequestHandled = { playerRequest = false },
+                    liveRequest = liveRequest,
+                    onLiveRequestHandled = { liveRequest = false },
                     onStation = ::play,
                     onLiveRow = ::playLiveRow,
                     onMainAction = { onMainAction(screen.control) },
@@ -136,6 +149,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readPlayerIntent(intent)
+        radioLinks.read(intent, restored = false)
+        radioLinks.run()
     }
 
     private fun readPlayerIntent(intent: android.content.Intent) {
@@ -164,6 +179,7 @@ class MainActivity : ComponentActivity() {
             controller = connected
             connected.addListener(listener)
             update(connected)
+            radioLinks.run()
             handler.post(tick)
         }, MoreExecutors.directExecutor())
     }

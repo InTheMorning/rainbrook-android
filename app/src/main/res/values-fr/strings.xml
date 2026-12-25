@@ -6,6 +6,8 @@
     <string name="language_tag">fr</string>
     <string name="action_play">Lire</string>
     <string name="action_stop">Arrêter</string>
+    <string name="shortcut_play">Lire Rainbrook</string>
+    <string name="shortcut_stop">Arrêter Rainbrook</string>
     <string name="destination_live">Direct</string>
     <string name="destination_library">Bibliothèque</string>
     <string name="destination_search">Rechercher</string>

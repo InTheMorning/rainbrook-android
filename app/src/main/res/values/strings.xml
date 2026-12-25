@@ -5,6 +5,8 @@
     <string name="app_name" translatable="false">Rainbrook</string>
     <string name="action_play">Play</string>
     <string name="action_stop">Stop</string>
+    <string name="shortcut_play">Play Rainbrook</string>
+    <string name="shortcut_stop">Stop Rainbrook</string>
     <string name="destination_live">Live</string>
     <string name="destination_library">Library</string>
     <string name="destination_search">Search</string>

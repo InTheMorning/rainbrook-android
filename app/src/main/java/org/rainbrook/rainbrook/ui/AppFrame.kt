@@ -148,6 +148,8 @@ fun AppFrame(
     atLiveOffset: Boolean = false,
     video: PlayerVideoState? = null,
     videoController: MediaController? = null,
+    liveRequest: Boolean = false,
+    onLiveRequestHandled: () -> Unit = {},
 ) {
     val viewContext = LocalContext.current.applicationContext
     val libraryViews = remember(viewContext) { LibraryViewStore(viewContext) }
@@ -264,6 +266,14 @@ fun AppFrame(
     val rowModel: LibraryRowModel = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
         LibraryRowModel(libraryContent, pageModels, upNext)
     } })
+    LaunchedEffect(liveRequest) {
+        if (liveRequest) {
+            val result = nav.openLive()
+            pageModels.close(result.closedPages)
+            nav = result.state
+            onLiveRequestHandled()
+        }
+    }
     val scope = rememberCoroutineScope()
     val onBack: () -> Unit = {
         val result = nav.back()

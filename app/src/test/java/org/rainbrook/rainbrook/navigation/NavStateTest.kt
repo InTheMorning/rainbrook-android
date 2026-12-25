@@ -230,4 +230,17 @@ class NavStateTest {
         assertEquals(history, NavState.decode(history.encode()))
         assertEquals(boosts, NavState.decode(history.encode()).back().state)
     }
+
+    // Rainbrook ADR 0029 Decision 3: a Play with no selected station shows the Live root.
+    @Test fun openLiveShowsTheLiveRootAndClosesItsPages() {
+        val editor = Page.StationEditor(null)
+        val release = Page.Release("feed", "Release")
+        val state = NavState().push(editor).select(Destination.Library).state.push(release).openPlayer()
+        val result = state.openLive()
+        assertEquals(Destination.Live, result.state.selected)
+        assertFalse(result.state.playerOpen)
+        assertEquals(listOf(Page.Root(Destination.Live)), result.state.visibleEntries())
+        assertEquals(listOf<Any>(editor), result.closedPages)
+        assertEquals(release, result.state.stacks.getValue(Destination.Library).last())
+    }
 }

@@ -85,6 +85,9 @@ class StationsModel(
         })
     }
 
+    /** A Play that waits for its feed does not start after this (Rainbrook ADR 0029 Decision 3). */
+    fun cancelPlay(): Unit = runner.send({ pendingPlay = null; closeEvents() })
+
     fun close() = runner.close { pendingPlay = null; completion = null }
 
     private suspend fun changeIndex(index: String) = runner.replace(http) {

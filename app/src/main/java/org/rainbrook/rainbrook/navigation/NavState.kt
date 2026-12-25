@@ -92,6 +92,12 @@ data class NavState(
         val settings = if (stack.last() == Page.Wallet) stack else stack + Page.Wallet
         return copy(selected = Destination.Settings, stacks = stacks + (Destination.Settings to settings), playerOpen = false)
     }
+    /** Shows the Live root, which has **Add Station** (Rainbrook ADR 0029 Decision 3). */
+    fun openLive(): NavResult {
+        val stack = stacks.getValue(Destination.Live)
+        return NavResult(copy(selected = Destination.Live, stacks = stacks + (Destination.Live to stack.take(1)),
+            playerOpen = false), closedPages = stack.drop(1).reversed())
+    }
     fun closePlayer() = copy(playerOpen = false)
     fun back(): NavResult = when {
         playerOpen -> NavResult(closePlayer())

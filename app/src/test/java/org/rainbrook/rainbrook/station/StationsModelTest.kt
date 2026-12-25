@@ -246,4 +246,26 @@ class StationsModelTest {
         runCurrent()
     }
 
+    // Rainbrook ADR 0029 Decision 3: a Stop ends the wait of a Play.
+    @Test fun cancelledPlayDoesNotStartAfterItsRead() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = StationStore(MemoryStationValues())
+        var requests = 0
+        val model = StationsModel(store.load("https://node.example", "en"), store, { _, _, _ ->
+            requests++
+            if (requests == 1) HttpResult(429, byteArrayOf(), "1") else HttpResult(200, feed)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
+        model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
+        var played: StationPlay? = null
+        model.play("feed", { played = it })
+        runCurrent()
+        model.cancelPlay()
+        runCurrent()
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertNull(played)
+        model.close()
+        runCurrent()
+    }
+
 }

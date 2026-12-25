@@ -5,7 +5,7 @@
 - Owning decision: musicindex ADR 0162 R-LANG-6 and R-LANG-8
 
 `app/src/main/res/values-fr/strings.xml` has a French text for each name, because `LanguageTest` needs it.
-220 texts use the words of `~/build/musicindex/docs/glossary.md` at `6289a45`. The table gives the other 44 texts.
+220 texts use the words of `~/build/musicindex/docs/glossary.md` at `6289a45`. The table gives the other 46 texts.
 The glossary has no row for the complete text, so the French is a proposal of this session.
 
 Operator choice, 2026-12-24: "Track" is "Piste". "Titre" is only a title. "Song" stays "Morceau".
@@ -80,3 +80,5 @@ phone.
 | `boost_sheet_message_notice` | The artists and podcasters that receive this boost also receive the message. | Les artistes et les podcasteurs qui reçoivent ce boost reçoivent aussi le message. |
 | `boost_no_track` | No boost. No V4V track plays. | Aucun boost. Aucune piste V4V n’est en cours de lecture. |
 | `licenses_load_error` | The licenses could not load. Return to About. | Impossible de charger les licences. Revenez à À propos. |
+| `shortcut_play` | Play Rainbrook | Lire Rainbrook |
+| `shortcut_stop` | Stop Rainbrook | Arrêter Rainbrook |
