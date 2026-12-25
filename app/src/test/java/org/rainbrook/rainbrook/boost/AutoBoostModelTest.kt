@@ -4,6 +4,7 @@ import org.rainbrook.rainbrook.relay.HttpResult
 
 import java.io.File
 import kotlinx.coroutines.*
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import java.util.concurrent.Executor
@@ -452,7 +453,7 @@ class AutoBoostModelTest {
         model.startOnDemandPlay("music", queueTrack())
         testScheduler.runCurrent()
         assertEquals(listOf(
-            "${defaultNode()}/podcast/v1/feeds/F/tracks/T?include=payment_routes%2Cvalue_time_splits%2Csource_enclosures" to "podcast",
+            "${defaultNode()}/podcast/v1/feeds/F/tracks/T?include=payment_routes%2Cvalue_time_splits%2Clocal_value_time_splits%2Csource_enclosures" to "podcast",
             "${defaultNode()}/v1/feeds/F/tracks/T?include=payment_routes%2Csource_enclosures" to "music",
         ), valueReads)
         val include = "?include=tracks%2Cremote_items%2Cpublisher%2Csource_links%2Csource_ids"
@@ -562,14 +563,143 @@ class AutoBoostModelTest {
         settings.episodesWithoutSongs = true
         end(MediumGroup.PODCAST, "on")
         assertEquals(2, calls)
-        // An episode with songs, or with no answer on songs, gets no auto-boost.
         val song = """[{"start_time":1,"duration":2,"remote_feed_guid":"R","remote_item_guid":"I"}]"""
-        listOf("songs" to song, "unknown" to null).forEach { (id, splits) ->
-            assertEquals(BoostDecision.Skip(BoostSkipReason.OutOfScope),
-                end(MediumGroup.PODCAST, id, splits).newestDecision)
-        }
+        assertNull(end(MediumGroup.PODCAST, "songs", song).newestDecision)
+        assertEquals(BoostDecision.Skip(BoostSkipReason.OutOfScope),
+            end(MediumGroup.PODCAST, "unknown", null).newestDecision)
         assertEquals(2, calls)
     }
+
+    @Test fun episodeVisitsPayWithTheirOwnBlocksAndTheEpisodeEndAddsNoResult() = runTest {
+        val model = episodeModel()
+        val item = queueTrack(MediumGroup.PODCAST)
+        val play = play(item)
+        model.startOnDemandPlay(play.playId, item)
+        model.currentPlay(play)
+        testScheduler.runCurrent()
+        val blocks = mutableListOf<String>()
+        repeat(2) { split ->
+            model.onSongMoment(play.playId, split.toUInt(), PlayMoment("visit-$split", item.id, 10.0, 10.0))
+            blocks += (model.newestDecision as BoostDecision.Pay).payload.blockGuid
+            testScheduler.runCurrent()
+        }
+        assertEquals(2, blocks.distinct().size)
+        assertEquals(setOf("First", "Second"), model.history.value.map { it.title }.toSet())
+        assertTrue(model.history.value.all { it.artist == "Band" })
+        val line = model.autoBoostLine.value
+        val status = model.status.value
+        model.onDemandMoment(moment(play))
+        testScheduler.runCurrent()
+        assertEquals(line, model.autoBoostLine.value)
+        assertEquals(status, model.status.value)
+        assertEquals(2, model.history.value.size)
+    }
+
+    @Test fun aLateEpisodeValueSuppressesTheEpisodeEndDecision() = runTest {
+        val model = episodeModel()
+        model.startOnDemandPlay("play", queueTrack(MediumGroup.PODCAST))
+        model.onDemandMoment(moment())
+        testScheduler.runCurrent()
+        assertNull(model.newestDecision)
+        assertNull(model.status.value)
+        assertNull(model.autoBoostLine.value)
+    }
+
+    @Test fun episodeHeartUsesTheVisitCountAndKeepsTheMarkForTheNextVisit() = runTest {
+        val model = episodeModel(wallet = null)
+        val play = play(queueTrack(MediumGroup.PODCAST))
+        model.startOnDemandPlay(play.playId, queueTrack(MediumGroup.PODCAST))
+        val first = CurrentSong(0u, "first", 3.0, 10.0)
+        model.currentPlay(play, first)
+        testScheduler.runCurrent()
+        assertEquals(3.0, model.heart.value.playedSeconds, 0.0)
+        assertEquals(true, model.heart.value.hasValue)
+        model.onSongMoment(play.playId, 0u, PlayMoment(first.playId, play.itemId, 10.0, 10.0))
+        testScheduler.runCurrent()
+        assertTrue(model.mark.value)
+        model.currentPlay(play, CurrentSong(1u, "second", 0.0, 10.0))
+        assertTrue(model.mark.value)
+        model.currentPlay(play, null)
+        assertTrue(model.mark.value)
+        model.currentPlay(play, CurrentSong(0u, "third", 0.0, 10.0))
+        assertFalse(model.mark.value)
+        model.onDemandMoment(moment(play))
+        testScheduler.runCurrent()
+    }
+
+    @Test fun aVisitFromThePreviousDayDoesNotPay() = runTest {
+        var day = "2026-12-12"
+        lateinit var modelVisit: () -> Unit
+        val model = episodeModel(episodeLimits = object : SpendingLimitStorage by limits {
+            override fun today() = day
+        })
+        val item = queueTrack(MediumGroup.PODCAST)
+        model.startOnDemandPlay("play", item, onRanges = { _ ->
+            modelVisit()
+        })
+        modelVisit = {
+            model.onSongMoment("play", 0u, PlayMoment("visit", item.id, 10.0, 10.0))
+            day = "2026-12-13"
+        }
+        testScheduler.runCurrent()
+        model.onDemandMoment(moment())
+        testScheduler.runCurrent()
+        assertNull(model.newestDecision)
+        assertTrue(model.history.value.isEmpty())
+    }
+
+    @Test fun episodeSheetKeepsItsPositionAndUsesTheEpisodeShow() = runTest {
+        val records = mutableListOf<JSONObject>()
+        for (show in listOf(""" "Homegrown Hits" """, "null")) {
+            var attempts = 0
+            val model = episodeModel(show = show, batch = {
+                if (++attempts == 1) HttpResult(500, ByteArray(0)) else episodeBatch()
+            }, records = records)
+            playStation(model)
+            model.payload(showPayload)
+            val item = queueTrack(MediumGroup.PODCAST)
+            model.startOnDemandPlay("play", item)
+            model.currentPlay(play(item))
+            model.onDemandPosition("play", 12.0)
+            testScheduler.runCurrent()
+            assertTrue(model.canOpenManual.value)
+            val sheet = requireNotNull(model.openEpisodeBoost())
+            assertNull(sheet.state.value.target)
+            assertTrue(sheet.state.value.loading)
+            model.onDemandPosition("play", 32.0)
+            testScheduler.runCurrent()
+            val target = sheet.state.value.target as ManualBoostTarget.OnDemand
+            assertEquals("First", target.title)
+            assertEquals(boostManualPreview(100, target.payload.destinations, target.payload.episodePart),
+                model.manualPreview(target, 100))
+            model.currentPlay(null)
+            model.onDemandMoment(moment(play(item)))
+            testScheduler.runCurrent()
+            assertEquals(target, sheet.state.value.target)
+            model.sendManualBoost(target, 100, "", sheet.state.value.record)
+            sheet.close()
+        }
+        assertEquals(listOf("First on Homegrown Hits", "First"), records.map { it.getString("episode") })
+    }
+
+    private fun TestScope.episodeModel(
+        show: String = """ "Homegrown Hits" """,
+        wallet: String? = "wallet",
+        batch: () -> HttpResult = { episodeBatch() },
+        records: MutableList<JSONObject> = mutableListOf(),
+        episodeLimits: SpendingLimitStorage = limits,
+    ) = AutoBoostModel(AudioClock(), settings, overrides, episodeLimits, store, {}, scope = this,
+        indexBase = { "https://node.example" },
+        readTrack = { _, id -> TrackRead(episodeValue(id, show)) }, fetchPlayFeed = { feedAnswer() },
+        episodeIo = StandardTestDispatcher(testScheduler),
+        episodeHttp = { url, _, _ -> if (url == nodeOptionsUrl("https://node.example")) episodeOptions() else batch() },
+        walletText = { wallet }, pay = { payer, _ ->
+            val effect = payer.start() as BoostPayerEffect.Pay
+            val request = effect.payments.filterIsInstance<NwcRequest.PayKeysend>().first()
+            val record = request.tlvRecords.first { it.tlvType == 7629169UL }
+            records += JSONObject(record.value.chunked(2).map { it.toInt(16).toByte() }.toByteArray().toString(Charsets.UTF_8))
+            emptyList()
+        })
 
     @Test fun aPrivateItemPaysOnlyWithAMusicMedium() = runTest {
         val bytes = File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes()

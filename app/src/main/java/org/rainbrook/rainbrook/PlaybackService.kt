@@ -293,7 +293,14 @@ class PlaybackService : MediaSessionService() {
                 uncheckedResume = null
                 driver.seek()
                 val seconds = newPosition.positionMs / 1000.0
-                demand(OnDemandEvent.Seek(seconds))
+                val current = PlaybackCenter.plays.view().current
+                val mediaId = current?.let { "queue:" + it.itemId }
+                if (mediaId != null && newPosition.mediaItem?.mediaId == mediaId) {
+                    if (demandPositionActive && oldPosition.mediaItem?.mediaId == mediaId) {
+                        demand(OnDemandEvent.Played(oldPosition.positionMs / 1000.0))
+                    }
+                    demand(OnDemandEvent.Seek(seconds))
+                }
                 if (transportSource(engine) == TransportSource.HLS_STATION) {
                     if (!lostLivePosition) {
                         displayWaits.seek(newPosition.positionMs - oldPosition.positionMs)
@@ -621,14 +628,31 @@ class PlaybackService : MediaSessionService() {
     private fun demand(event: OnDemandEvent) {
         if (event is OnDemandEvent.Leave) sources.trackPlay(null)
         if (event is OnDemandEvent.Leave || event == OnDemandEvent.Pause) demandPositionActive = false
-        val result = PlaybackCenter.plays.update(event)
-        val current = PlaybackCenter.plays.view().current
-        boost.currentPlay(current?.takeIf { engine.currentMediaItem?.mediaId == "queue:" + it.itemId })
-        if (result is OnDemandResult.Left) {
-            boost.onDemandMoment(result.moment)
-            PlaybackCenter.log(String.format(Locale.US, "Play end: played %.1f s of %.1f s",
-                result.moment.playedSeconds, result.moment.durationSeconds ?: 0.0))
+        val previous = PlaybackCenter.plays.view().current
+        val results = PlaybackCenter.plays.update(event)
+        val view = PlaybackCenter.plays.view()
+        val current = view.current?.takeIf { engine.currentMediaItem?.mediaId == "queue:" + it.itemId }
+        boost.currentPlay(current, view.currentSong.takeIf { current != null })
+        for (result in results) {
+            when (result) {
+                is OnDemandResult.SongLeft -> previous?.let {
+                    boost.onSongMoment(it.playId, result.split, result.moment)
+                }
+                is OnDemandResult.Left -> {
+                    boost.onDemandMoment(result.moment)
+                    PlaybackCenter.log(String.format(Locale.US, "Play end: played %.1f s of %.1f s",
+                        result.moment.playedSeconds, result.moment.durationSeconds ?: 0.0))
+                }
+                OnDemandResult.BoostMoment -> Unit
+            }
         }
+        val position = when (event) {
+            is OnDemandEvent.Played -> event.position
+            is OnDemandEvent.Seek -> event.position
+            is OnDemandEvent.Start -> event.position
+            else -> null
+        }
+        if (current != null && position != null) boost.onDemandPosition(current.playId, position)
     }
 
     private fun startDemand() {
@@ -645,7 +669,13 @@ class PlaybackService : MediaSessionService() {
         demandPositionActive = true
         PlaybackCenter.plays.view().current?.let {
             sources.trackPlay(it.playId)
-            boost.startOnDemandPlay(it.playId, item)
+            boost.startOnDemandPlay(it.playId, item, position) { ranges ->
+                val current = PlaybackCenter.plays.view().current
+                if (current?.playId == it.playId && current.itemId == item.id) {
+                    val event = OnDemandEvent.Songs(item.id, ranges)
+                    if (session != null) demand(event) else PlaybackCenter.plays.update(event)
+                }
+            }
         }
     }
 
@@ -958,8 +988,11 @@ class PlaybackService : MediaSessionService() {
                 val position = if (isStationItem(next)) null else
                     startMs ?: (if (wasVersion && !sources.playsVersion) sourceStartMs(SourceGroup.FORMAT) else null)
                         ?: engine.currentPosition
-                if (position != null && demandPositionActive) {
-                    if (engine.isPlaying) demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
+                val play = PlaybackCenter.plays.view().current
+                if (position != null && play != null && item.mediaId == "queue:" + play.itemId) {
+                    if (demandPositionActive && engine.isPlaying) {
+                        demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
+                    }
                     demand(OnDemandEvent.Seek(position / 1000.0))
                 }
                 uncheckedResume = null

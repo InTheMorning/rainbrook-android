@@ -131,6 +131,22 @@ class ManualBoostSemanticsTest {
         }
     }
 
+    // The sheet of a show with no artist had an empty line (defect of 2026-12-25).
+    @Test fun boostSheetHasNoLineForAnEmptyArtist() {
+        val payload = requireNotNull(decodeLiveValue("""{"title":"Show","eventGuid":"event","blockGuid":"block","value":{"destinations":[{"name":"Host","type":"lnaddress","address":"host@merchant.io","split":100}]}}""".toByteArray()))
+        val settings = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
+        val preview = boostManualPreview(100, payload.destinations)
+        for (artist in listOf("", "Artist")) {
+            val state = BoostSheetState(ManualBoostTarget.OnDemand("Show", artist, payload), "100")
+            withContent({ BoostSheetContent(state, settings, {}, {}, {}, preview, null) }) { nodes ->
+                val texts = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+                assertTrue(texts.contains("Show"))
+                assertFalse("The boost sheet hides an empty artist, as BoostSheet.swift does.", texts.contains(""))
+                assertEquals(artist.isNotEmpty(), texts.contains("Artist"))
+            }
+        }
+    }
+
     @Test fun boostSheetAnnouncesItsErrorAndResultAndLabelsItsProgress() = runBlocking {
         val target = ManualBoostTarget.Station(RelayTrackDisplay("Artist", "Song",
             null, null, null, null, null, emptyList(), null))

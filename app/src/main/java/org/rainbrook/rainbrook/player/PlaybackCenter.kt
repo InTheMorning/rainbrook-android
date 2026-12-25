@@ -83,13 +83,16 @@ object PlaybackCenter {
         val wallet = org.rainbrook.rainbrook.wallet.WalletSecretStore(context.applicationContext)
         val node = application?.node
         val indexBase = { node?.index ?: defaultNode() }
+        val language = application?.labelLanguage?.tag ?: MutableStateFlow(context.getString(R.string.language_tag))
         autoBoost = AutoBoostModel(AudioClock(), BoostSettingsStore(context), BoostOverrideStore(context),
             SpendingLimitStore(context), DailySongRecordStore(context.applicationContext.filesDir),
             logger = ::log,
             walletText = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { wallet.read().uri } },
             pay = { boost, uri -> payer.run(boost, uri) }, stationName = { StationsModel.shared.selected?.name },
-            readFeedTitle = feedTitleReader(indexBase, application?.labelLanguage?.tag
-                ?: MutableStateFlow(context.getString(R.string.language_tag))),
+            readFeedTitle = feedTitleReader(indexBase, language),
+            episodeLanguage = language,
+            episodeHttp = listHttp(HttpUrlConnectionTransport()),
+            episodeClock = SystemClock::elapsedRealtime,
             indexBase = indexBase,
             fetchPlayFeed = ::fetchPlayFeed,
             readTrack = { url, playId -> withContext(Dispatchers.IO) { readPlayingTrack(url, playId, ::fetchPlayFeed) } },

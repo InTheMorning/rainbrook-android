@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `7bfe14a0ccd77752da2276760314295462f42815`.
+  The binding is at musicindex-lib `f2f36a9fcbf1c3084f271e46e7d1f3d49f632b3c`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -71,8 +71,16 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   `boostOnDemandPermitted` of the binding decides if a queue item can get an auto-boost, before an override applies
   (Rainbrook ADR 0047 §Where auto-boost applies). An episode with no songs needs the switch **Episodes without songs**
-  of the Auto-boost screen, with the default off. An episode with songs, or with an unknown answer, gets no auto-boost.
-  A stored private episode has no answer until its feed changes. The app has no songs of an episode.
+  of the Auto-boost screen, with the default off. An episode with an unknown answer gets no auto-boost.
+  A stored private episode has no answer until its feed changes.
+
+  A public episode with value time splits pays the song that plays (Rainbrook ADR 0047 §Auto-boost of an on-demand item).
+  `EpisodePlaySongs` runs `EpisodeSongs` of the binding through `ListRunner` for each play. `OnDemandPlays` counts each
+  visit to a song, and each visit to a known song can give one auto-boost. A visit that ends during the read of its song
+  waits for the answer. The end of the episode gives no auto-boost. The heart shows the count of the visit.
+  A manual boost pays the song at the position where the sheet opened. For an unknown song, it pays the show, and the
+  sheet shows the note of the binding. After a failed read, **Boost** stays active, and the open of the sheet reads the
+  song again. The record of the boost uses the show of the episode (musicindex ADR 0146 R-BOOSTSONG-2).
 
   The heart pulses at each send and shows the lib error mark. Boosts shows **Last boost** (Rainbrook ADR 0048 item 27.3).
 
@@ -82,8 +90,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   0047 §The retry and §The history). The Boosts screen has **Boost history**. The boost sheet has a closed
   **Boost history** row, and after **Send** it opens the new entry (ADR 0048 items 54, 57 and 58).
   The on-demand value read is slice 4 part 4. The lib object `BoostPlayValues` keeps the value of each on-demand play
-  from its start to its boost moment. The model keeps only the queue item and the read job of a play (musicindex api
-  task 061, `docs/tasks/boost-task-002.md`).
+  from its start to its boost moment. The model keeps the queue item, the read job and the position of a play
+  (musicindex api task 061, `docs/tasks/boost-task-002.md`).
 
   The heart and the mini player **Boost** button open the station boost sheet with a wallet and a manual target.
   The sheet keeps its target and shows the payment result (Rainbrook ADR 0048 items 2 and 52 to 56).

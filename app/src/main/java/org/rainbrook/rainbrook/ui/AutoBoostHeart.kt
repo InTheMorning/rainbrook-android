@@ -60,7 +60,7 @@ internal fun NavState.afterBoostTap(walletConnected: Boolean, openSheet: () -> U
 fun AutoBoostHeart(onBoost: () -> Unit = {}) {
     val context = LocalContext.current
     val model = PlaybackCenter.autoBoost
-    val manualTarget by model.manualTarget.collectAsState()
+    val canOpenManual by model.canOpenManual.collectAsState()
     val heartState by model.heart.collectAsState()
     val pulseCount by model.pulseCount.collectAsState()
     val mark by model.mark.collectAsState()
@@ -74,7 +74,7 @@ fun AutoBoostHeart(onBoost: () -> Unit = {}) {
     LaunchedEffect(model, reduceMotion) {
         model.setReduceMotion(reduceMotion)
     }
-    AutoBoostHeartView(heart, walletState.summary != null, pulseCount, mark, statusText, reduceMotion, manualTarget != null, onBoost)
+    AutoBoostHeartView(heart, walletState.summary != null, pulseCount, mark, statusText, reduceMotion, canOpenManual, onBoost)
 }
 
 @Composable

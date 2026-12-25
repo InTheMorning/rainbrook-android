@@ -18,7 +18,7 @@ class BoostTrackValueUrlTest {
 
     @Test fun podcastQueueItemGivesThePodcastValueUrl() {
         val item = queueItem(MediumGroup.PODCAST)
-        assertEquals("https://api.musicindex.org/podcast/v1/feeds/s/tracks/e?include=payment_routes%2Cvalue_time_splits%2Csource_enclosures",
+        assertEquals("https://api.musicindex.org/podcast/v1/feeds/s/tracks/e?include=payment_routes%2Cvalue_time_splits%2Clocal_value_time_splits%2Csource_enclosures",
             boostTrackValueUrl("https://api.musicindex.org", item.feedGuid, item.trackGuid, item.group))
     }
 

@@ -64,11 +64,17 @@ class ListRunner<E, V>(
     private fun sendFrom(source: ListBinding<E, V>?, event: E) {
         scope.launch(events) {
             if (closed.get() || (source != null && source !== list)) return@launch
-            val effects = list.update(event)
-            if (list.isClosed(event)) cancelJobs()
-            effects.forEach(::perform)
-            loadNeeded()
+            sendNow(event)
         }
+    }
+
+    /** Call from the events dispatcher. The binding applies the input before this call returns. */
+    internal fun sendNow(event: E) {
+        if (closed.get()) return
+        val effects = list.update(event)
+        if (list.isClosed(event)) cancelJobs()
+        effects.forEach(::perform)
+        loadNeeded()
     }
 
     fun send(build: (V) -> List<E>, after: (V, V) -> Unit = { _, _ -> }) {
@@ -394,4 +400,24 @@ class LiveTabBinding(
     override fun paused() = LiveTabEvent.AppPaused
     override fun resumed(nowMs: ULong) = LiveTabEvent.AppResumed(nowMs, unixSeconds())
     override fun isClosed(event: LiveTabEvent) = event == LiveTabEvent.Closed
+}
+
+class EpisodeSongsBinding(private val songs: EpisodeSongs) : ListBinding<EpisodeSongsEvent, Long> {
+    private var revision = 0L
+
+    override fun update(event: EpisodeSongsEvent): List<ListEffect> {
+        val effects = songs.update(event)
+        if (event !is EpisodeSongsEvent.Position) revision++
+        return effects
+    }
+
+    override fun view(language: String) = revision
+    override fun close() = songs.close()
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        EpisodeSongsEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = EpisodeSongsEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = EpisodeSongsEvent.Clock(nowMs)
+    override fun paused() = EpisodeSongsEvent.AppPaused
+    override fun resumed(nowMs: ULong) = EpisodeSongsEvent.AppResumed(nowMs)
+    override fun isClosed(event: EpisodeSongsEvent) = false
 }

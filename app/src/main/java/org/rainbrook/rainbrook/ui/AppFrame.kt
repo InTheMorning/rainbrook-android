@@ -174,15 +174,19 @@ fun AppFrame(
         )
     }
     val boostState by boosts.state.collectAsState()
-    val manualTarget by PlaybackCenter.autoBoost.manualTarget.collectAsState()
+    val autoBoost = PlaybackCenter.autoBoost
+    val canOpenManual by autoBoost.canOpenManual.collectAsState()
     val manualSheet: ManualBoostSheetModel = viewModel()
     val openBoost: () -> Unit = {
         nav = nav.afterBoostTap(walletState.summary != null) {
-            manualTarget?.let {
-                boosts.openBoosts()
-                manualSheet.open(it, boosts.state.value.amountSats.text, PlaybackCenter.autoBoost.manualOverrideTargets(it),
-                    PlaybackCenter.autoBoost.pinnedManualTarget(it))
-            }
+            val episode = autoBoost.openEpisodeBoost(videoController?.currentMediaItem?.mediaId,
+                videoController?.currentPosition?.div(1000.0))
+            val target = autoBoost.manualTarget.value
+            if (episode != null || target != null) boosts.openBoosts()
+            val amount = boosts.state.value.amountSats.text
+            if (episode != null) manualSheet.open(episode, amount)
+            else if (target != null) manualSheet.open(target, amount, autoBoost.manualOverrideTargets(target),
+                autoBoost.pinnedManualTarget(target))
         }
     }
     val app = context as RainbrookApplication
@@ -416,7 +420,7 @@ fun AppFrame(
                                 NavDisplay(entries = entries, onBack = onBack, modifier = Modifier.fillMaxSize())
                                 undoPill(Modifier.align(Alignment.BottomCenter))
                             }
-                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, mainAction, stationSource, walletState.summary != null, manualTarget != null, openBoost)
+                            if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, mainAction, stationSource, walletState.summary != null, canOpenManual, openBoost)
                         }
                     }
                     Layer.Player -> Box(Modifier.fillMaxSize()) {

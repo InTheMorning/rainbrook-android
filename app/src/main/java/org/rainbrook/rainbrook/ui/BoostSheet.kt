@@ -14,16 +14,22 @@ import androidx.lifecycle.ViewModel
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.AutoBoostModel
 import org.rainbrook.rainbrook.boost.BoostSettingsModel
+import org.rainbrook.rainbrook.boost.EpisodeBoostSheet
 import org.rainbrook.rainbrook.boost.ManualBoostOutcome
 import uniffi.musicindex_ffi.*
 
 class BoostSheetState(
-    val target: ManualBoostTarget,
+    target: ManualBoostTarget?,
     initialAmount: String,
     val overrideTargets: List<Pair<BoostOverrideTarget, String>> = emptyList(),
     /** The target that preview and Send use. It keeps the payload of the moment that the sheet opened. */
-    val payTarget: ManualBoostTarget = target,
+    payTarget: ManualBoostTarget? = target,
+    val episode: EpisodeBoostSheet? = null,
 ) {
+    private val initialTarget = target
+    private val initialPayTarget = payTarget
+    val target: ManualBoostTarget? get() = episode?.state?.value?.target ?: initialTarget
+    val payTarget: ManualBoostTarget? get() = episode?.state?.value?.target ?: initialPayTarget
     var amountText by mutableStateOf(initialAmount)
     var message by mutableStateOf("")
         private set
@@ -34,7 +40,7 @@ class BoostSheetState(
     val entryId: String? get() = outcome?.entryId
     val amount: Long? get() = boostParseAmount(amountText)
     val amountError: Boolean get() = amount == null
-    val canSend: Boolean get() = amount != null && !sending && outcome == null
+    val canSend: Boolean get() = payTarget != null && amount != null && !sending && outcome == null
     val closeLabel: Int get() = if (outcome == null) R.string.boost_override_cancel else R.string.close
 
     fun editMessage(text: String) { message = boostCutMessage(text) }
@@ -42,8 +48,9 @@ class BoostSheetState(
     suspend fun send(pay: suspend (ManualBoostTarget, Long, String) -> ManualBoostOutcome) {
         if (!canSend) return
         val sats = amount ?: return
+        val target = payTarget ?: return
         sending = true
-        try { outcome = pay(payTarget, sats, message) } finally { sending = false }
+        try { outcome = pay(target, sats, message) } finally { sending = false }
     }
 }
 
@@ -55,12 +62,27 @@ class ManualBoostSheetModel : ViewModel() {
     fun openSettings() { settingsOpen = state != null }
     fun closeSettings() { settingsOpen = false }
     fun open(target: ManualBoostTarget, amount: String, overrides: List<Pair<BoostOverrideTarget, String>>, payTarget: ManualBoostTarget) {
+        close()
         state = BoostSheetState(target, amount, overrides, payTarget)
     }
-    fun close() { state = null; closeSettings() }
+    fun open(episode: EpisodeBoostSheet, amount: String) {
+        close()
+        state = BoostSheetState(null, amount, episode.overrideTargets, episode = episode)
+    }
+    fun close() {
+        state?.episode?.close()
+        state = null
+        closeSettings()
+    }
+    override fun onCleared() = close()
+
     fun send(model: AutoBoostModel) {
         val sheet = state ?: return
-        model.launchManual { sheet.send(model::sendManualBoost) }
+        model.launchManual {
+            sheet.send { target, sats, message ->
+                model.sendManualBoost(target, sats, message, sheet.episode?.state?.value?.record)
+            }
+        }
     }
 }
 
@@ -75,12 +97,16 @@ fun BoostSheet(
     onSend: () -> Unit,
 ) {
     val autoBoostLine by model.autoBoostLine.collectAsState()
-    val line = autoBoostLine?.text(stringResource(R.string.language_tag))
+    val heart by model.heart.collectAsState()
+    val tag = stringResource(R.string.language_tag)
+    val line = autoBoostLine?.text(tag)
+    val songLine = heart.songLine(tag)?.takeIf { it != line }
     val history by model.history.collectAsState()
     val retrying by model.retrying.collectAsState()
-    val preview = model.manualPreview(state.payTarget, state.amount ?: 0)
+    val episode = state.episode?.state?.collectAsState()?.value
+    val preview = model.manualPreview(episode?.target ?: state.payTarget, state.amount ?: 0)
     ModalBottomSheet(onDismissRequest = onClose) {
-        BoostSheetContent(state, settings, onClose, onSettings, onSend, preview, line) {
+        BoostSheetContent(state, settings, onClose, onSettings, onSend, preview, line, songLine) {
             BoostHistoryList(history, retrying, model::launchRetry, openedEntryId = state.entryId, closedRow = true)
         }
     }
@@ -104,18 +130,23 @@ internal fun BoostSheetContent(
     onSend: () -> Unit,
     preview: ManualBoostPreview,
     autoBoostLine: String?,
+    songLine: String? = null,
     history: @Composable () -> Unit = {},
 ) {
     val tag = stringResource(R.string.language_tag)
     val settingsState by settings.state.collectAsState()
+    val episode = state.episode?.state?.collectAsState()?.value
+    val target = episode?.target ?: state.target
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(onClick = onClose) { Text(stringResource(state.closeLabel)) }
         Text(stringResource(R.string.boost), style = MaterialTheme.typography.headlineSmall)
-        when (val target = state.target) {
-            is ManualBoostTarget.Station -> { Text(target.track.title.orEmpty()); Text(target.track.artist.orEmpty()) }
-            is ManualBoostTarget.OnDemand -> { Text(target.title); Text(target.artist) }
+        when (target) {
+            is ManualBoostTarget.Station -> BoostTargetText(target.track.title.orEmpty(), target.track.artist.orEmpty())
+            is ManualBoostTarget.OnDemand -> BoostTargetText(target.title, target.artist)
+            null -> if (episode?.loading == true) CircularProgressIndicator(Modifier.size(20.dp).loadingLabel())
         }
+        state.episode?.note(tag)?.let { Text(it, Modifier.politeLiveRegion()) }
         val outcome = state.outcome
         if (outcome != null) {
             val text = outcome.text?.text(tag)
@@ -131,13 +162,14 @@ internal fun BoostSheetContent(
                 label = { Text(stringResource(R.string.message)) })
             Text(stringResource(R.string.boost_sheet_message_notice), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(boostRoutingFeeEstimate(preview, tag))
+            if (target != null) Text(boostRoutingFeeEstimate(preview, tag))
             Button(onClick = onSend, enabled = state.canSend) {
                 if (state.sending) CircularProgressIndicator(Modifier.size(20.dp).loadingLabel())
                 Text(boostSendButton(state.amount ?: 0, tag))
             }
         }
         Text(stringResource(R.string.auto_boost), style = MaterialTheme.typography.titleMedium)
+        songLine?.let { Text(it, Modifier.politeLiveRegion()) }
         autoBoostLine?.let { Text(it, Modifier.politeLiveRegion()) }
         for ((target, name) in state.overrideTargets) {
             val choice = settingsState.overrides.firstOrNull { it.target == target }
@@ -154,7 +186,14 @@ internal fun BoostSheetContent(
             }
         }
         Text(boostAutoBoostFooter(tag))
-        BoostRoutes(preview, state.target, state.amount ?: 0)
+        if (target != null) BoostRoutes(preview, target, state.amount ?: 0)
         history()
     }
+}
+
+/** An empty artist has no line. */
+@Composable
+private fun BoostTargetText(title: String, artist: String) {
+    Text(title)
+    if (artist.isNotEmpty()) Text(artist)
 }

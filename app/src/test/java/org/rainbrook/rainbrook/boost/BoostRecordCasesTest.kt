@@ -13,6 +13,7 @@ class BoostRecordCasesTest {
         BoostShowSource.LIVE_ITEM -> "live_item"
         BoostShowSource.SHOW_PAYLOAD -> "show_payload"
         BoostShowSource.STATION -> "station"
+        BoostShowSource.EPISODE -> "episode"
     }
     private fun context(value: JSONObject): BoostContext {
         val show = if (value.isNull("show")) null else value.getJSONObject("show").let {

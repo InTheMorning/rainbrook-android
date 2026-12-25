@@ -118,7 +118,7 @@ class PlayTickGateTest {
             assertEquals(0.4, boost.heart.value.heart("en").fill, 0.000001)
             assertEquals(4.0, clock.seconds(), 0.0)
             assertEquals(8.0, boost.nextAudioTime()!!, 0.0)
-            val result = plays.update(OnDemandEvent.Leave(false)) as OnDemandResult.Left
+            val result = plays.update(OnDemandEvent.Leave(false)).single() as OnDemandResult.Left
             assertEquals(4.0, result.moment.playedSeconds, 0.0)
             boost.sessionEnded()
             assertEquals(0.0, boost.heart.value.heart("en").fill, 0.0)

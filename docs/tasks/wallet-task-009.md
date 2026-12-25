@@ -17,7 +17,8 @@ part 2. Part 1 is [task wallet-008](wallet-task-008.md).
 Musicindex ADR 0117 R-CORE-1 puts each rule in musicindex-lib. This task writes no Kotlin copy of a rule. Each
 text, each number text, each amount check and each route value comes from the binding.
 
-Status: open. The lib revision is `91002a4`, which the orchestrator accepted on 2026-12-13.
+Status: done. The points with the word "Open" below stay open. The lib revision of this task is `91002a4`, which the
+orchestrator accepted on 2026-12-13.
 
 ## Goal
 
