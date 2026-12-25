@@ -216,11 +216,7 @@ internal fun PlaylistTrackRow(
                 TrackArtwork(imageUrl?.let { Cover(it, coverSource) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
                     MarkPlaceholder(placeholder)
                 }
-                if (playing) Box(Modifier.size(48.dp).background(Color.Black.copy(alpha = .45f), MaterialTheme.shapes.small),
-                    contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.equalizer_default), stringResource(R.string.now_playing),
-                        Modifier.size(20.dp), tint = Color.White)
-                }
+                if (playing) ArtworkBars(stringResource(R.string.now_playing))
             }
             Column(Modifier.weight(1f).clearNewTrackText(isNew)) {
                 // A line breaks only at a space, so the row with its controls does not cut a word.
@@ -250,6 +246,15 @@ internal fun PlaylistTrackRow(
             if (isNew) NewTrackDot(Modifier.padding(end = 16.dp))
         }
         RowFailureText(item, 80.dp)
+    }
+}
+
+/** The bars icon on a cover of 48 dp (musicindex ADR 0141 R-TRACKROW-3). */
+@Composable
+internal fun ArtworkBars(description: String?) {
+    Box(Modifier.size(48.dp).background(Color.Black.copy(alpha = .45f), MaterialTheme.shapes.small),
+        contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.equalizer_default), description, Modifier.size(20.dp), tint = Color.White)
     }
 }
 

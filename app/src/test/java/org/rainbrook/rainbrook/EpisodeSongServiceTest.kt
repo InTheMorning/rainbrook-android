@@ -14,6 +14,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.boost.EpisodePlaySongs
+import org.rainbrook.rainbrook.boost.EpisodeSongList
 import org.rainbrook.rainbrook.boost.episodeBatch
 import org.rainbrook.rainbrook.boost.episodeOptions
 import org.rainbrook.rainbrook.boost.episodeValue
@@ -145,6 +146,59 @@ class EpisodeSongServiceTest {
             assertEquals("Episode two", player.mediaMetadata.title)
             assertNull(ReflectionHelpers.getField<Any?>(service.get(), "episodeSongs"))
         } finally {
+            service.destroy()
+            songs.close()
+        }
+    }
+
+    @Test fun theSongListOfTheScreensChangesOnlyWithAValue() = runTest {
+        PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
+        val labels = RuntimeEnvironment.getApplication() as RainbrookApplication
+        val episode = item("one", MediumGroup.PODCAST)
+        val next = item("two", MediumGroup.MUSIC)
+        PlaybackCenter.queue(QueueEvent.StartContext(listOf(episode, next), 0u, "Playlist"))
+        val songs = songs()
+        songs.start {}
+        testScheduler.runCurrent()
+
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            val session = ReflectionHelpers.getField<MediaSession>(service.get(), "session")
+            val engine = ReflectionHelpers.getField<ExoPlayer>(service.get(), "engine")
+            session.player.setMediaItems(listOf(queueMediaItem(episode)), true)
+            idle()
+            service.get().holdEpisodeSongs("one", songs)
+            idle()
+            val before = PlaybackCenter.episodeSongs.value
+            assertEquals(listOf("First", "Second"), before.rows.map { it.title })
+            assertEquals("Songs", before.title)
+            assertEquals("Songs", before.buttonText)
+            assertNull(before.currentIndex)
+
+            engine.seekToAndIdle(32_000)
+            val second = PlaybackCenter.episodeSongs.value
+            assertEquals("Song 2 of 2", second.buttonText)
+            assertEquals(1, second.currentIndex)
+
+            engine.seekToAndIdle(33_000)
+            assertSame(second, PlaybackCenter.episodeSongs.value)
+
+            // A row of the sheet goes to the start of its song, which is then the current song.
+            engine.seekToAndIdle((second.rows[0].start * 1000).toLong())
+            assertEquals(0, PlaybackCenter.episodeSongs.value.currentIndex)
+
+            labels.labelLanguage.update("fr")
+            idle()
+            assertEquals(songs.songList(10.0, null, "fr"), PlaybackCenter.episodeSongs.value)
+            assertNotEquals("Songs", PlaybackCenter.episodeSongs.value.title)
+
+            session.player.setMediaItems(listOf(queueMediaItem(next)), true)
+            idle()
+            service.get().holdEpisodeSongs("one", songs)
+            idle()
+            assertEquals(EpisodeSongList(), PlaybackCenter.episodeSongs.value)
+        } finally {
+            labels.labelLanguage.update("en")
             service.destroy()
             songs.close()
         }

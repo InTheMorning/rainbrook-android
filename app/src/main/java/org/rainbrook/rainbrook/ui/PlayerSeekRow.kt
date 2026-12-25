@@ -1,12 +1,14 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
@@ -22,11 +24,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import uniffi.musicindex_ffi.PlayerScreenView
@@ -45,9 +53,15 @@ internal fun PlayerSeekRow(
     onSeek: (Double) -> Unit,
     modifier: Modifier = Modifier,
     showPlaceholder: Boolean = true,
-    colors: SliderColors = SliderDefaults.colors(),
+    // The tick colors are the colors of the song marks, on the played part and on the other part.
+    colors: SliderColors = SliderDefaults.colors(
+        activeTickColor = MaterialTheme.colorScheme.onPrimary,
+        inactiveTickColor = MaterialTheme.colorScheme.primary,
+    ),
     textColor: Color = Color.Unspecified,
     onDraggingChange: ((Boolean) -> Unit)? = null,
+    marks: List<Double> = emptyList(),
+    songsButton: (@Composable () -> Unit)? = null,
 ) {
     val seekRow = state.seekRow
     val windowRow = state.windowRow
@@ -84,18 +98,68 @@ internal fun PlayerSeekRow(
                     draft = null
                 },
                 colors = colors,
-                track = { SliderDefaults.Track(sliderState = it, colors = colors, drawStopIndicator = null) },
+                track = {
+                    SliderDefaults.Track(sliderState = it, colors = colors, drawStopIndicator = null,
+                        modifier = Modifier.songMarks(marks, colors) { (it.value - start) / (end - start) })
+                },
                 modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
                     contentDescription = positionLabel
                     if (spoken.isNotEmpty()) stateDescription = spoken
                 },
             )
         } else Spacer(Modifier.height(48.dp))
-        if (seekRow != null) {
+        if (seekRow != null && songsButton != null) {
+            SeekTimes(seekRow.elapsed, seekRow.remaining, textColor, songsButton)
+        } else if (seekRow != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(seekRow.elapsed, color = textColor)
                 Text(seekRow.remaining, color = textColor)
             }
         } else Text(windowRow?.behindLive ?: " ", color = textColor)
+    }
+}
+
+/**
+ * One mark at the start of each song (Rainbrook ADR 0035 §The songs of an episode item 7). The center of the thumb
+ * moves along the full width of the track, so a fraction of the track width is the thumb position. The marks are only
+ * a drawing: they have no semantics and no input.
+ */
+private fun Modifier.songMarks(marks: List<Double>, colors: SliderColors, played: () -> Float): Modifier =
+    if (marks.isEmpty()) this else drawWithContent {
+        drawContent()
+        val width = 2.dp.toPx()
+        for (mark in marks) {
+            val fraction = mark.toFloat()
+            val x = size.width * if (layoutDirection == LayoutDirection.Rtl) 1 - fraction else fraction
+            drawRect(if (fraction <= played()) colors.activeTickColor else colors.inactiveTickColor,
+                topLeft = Offset(x - width / 2, 0f), size = Size(width, size.height))
+        }
+    }
+
+/**
+ * The two times with [button] between them. The line keeps the height of the times, and the target of the button
+ * goes above and below it. When a large text leaves no room, the button is below the times.
+ */
+@Composable
+private fun SeekTimes(elapsed: String, remaining: String, textColor: Color, button: @Composable () -> Unit) {
+    Layout({
+        Text(elapsed, color = textColor)
+        Text(remaining, color = textColor)
+        Box { button() }
+    }, Modifier.fillMaxWidth()) { (first, last, middle), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val start = first.measure(loose)
+        val end = last.measure(loose)
+        val times = maxOf(start.height, end.height)
+        // The button stays at the center, so a new time does not move it.
+        val room = constraints.maxWidth - 2 * maxOf(start.width, end.width)
+        val between = middle.maxIntrinsicWidth(Constraints.Infinity) <= room
+        val center = middle.measure(if (between) loose.copy(maxWidth = room) else loose)
+        layout(constraints.maxWidth, if (between) times else times + center.height) {
+            start.placeRelative(0, 0)
+            end.placeRelative(constraints.maxWidth - end.width, 0)
+            center.placeRelative((constraints.maxWidth - center.width) / 2,
+                if (between) (times - center.height) / 2 else times)
+        }
     }
 }

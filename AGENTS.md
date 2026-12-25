@@ -83,6 +83,15 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   All song rules come from `EpisodeSongs` of the binding. `PlaybackService` holds the songs while the episode is the
   current queue item. It replaces the metadata only when the shown song or the songs value changes.
 
+  The service gives the rows, the current index, the button text and the mark fractions of those songs to
+  `PlaybackCenter.episodeSongs`. A station, a live item and a different queue item give no songs. The player screen
+  shows the button **Song 2 of 19** between the two times of the seek bar, and **Songs** before the first song. When a
+  large text leaves no room, the button is below the times.
+
+  The button opens the sheet **Songs** (`EpisodeSongSheet`) at the current song. A tap on a row goes to the start of
+  the song, and the sheet stays open. `PlayerSeekRow` draws one mark at the start of each song, also on the full screen
+  video. The marks are only a drawing.
+
   A public episode with value time splits pays the song that plays (Rainbrook ADR 0047 §Auto-boost of an on-demand item).
   `EpisodePlaySongs` runs `EpisodeSongs` of the binding through `ListRunner` for each play. `OnDemandPlays` counts each
   visit to a song, and each visit to a known song can give one auto-boost. A visit that ends during the read of its song

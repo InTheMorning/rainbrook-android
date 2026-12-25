@@ -174,6 +174,7 @@ class PlaybackService : MediaSessionService() {
     private var displayTimer: Runnable? = null
     private var lostLivePosition = false
     private var stationObserver: Job? = null
+    private var languageObserver: Job? = null
     private var stationReload: Any? = null
     private var sourceRead: Any? = null
     private var client: RelayEventStreamClient? = null
@@ -475,6 +476,10 @@ class PlaybackService : MediaSessionService() {
                     ?.let { boost.playingSource(playingShowSource(it)) }
             }
         }
+        languageObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
+            // The song texts of the screens have the language of the shown labels.
+            (application as RainbrookApplication).labelLanguage.tag.collect { updateEpisodeSong() }
+        }
         libraryObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
             (application as RainbrookApplication).libraryContent.views.collect {
                 queuePlayer.refreshCommands()
@@ -696,6 +701,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun releaseEpisodeSongs() {
+        PlaybackCenter.showEpisodeSongs(EpisodeSongList())
         val songs = episodeSongs?.second ?: return
         episodeSongs = null
         songs.release()
@@ -707,7 +713,10 @@ class PlaybackService : MediaSessionService() {
         val item = PlaybackCenter.queue.value.current
         if (item?.id != itemId) return releaseEpisodeSongs()
         val shown = engine.currentMediaItem
-            ?.takeIf { it.mediaId == "queue:" + itemId && !it.isUnplayableQueueItem() } ?: return
+            ?.takeIf { it.mediaId == "queue:" + itemId && !it.isUnplayableQueueItem() }
+            ?: return PlaybackCenter.showEpisodeSongs(EpisodeSongList())
+        val duration = engine.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
+        PlaybackCenter.showEpisodeSongs(songs.songList(engine.currentPosition / 1000.0, duration, language))
         val next = shown.withEpisodeSong(item, songs.ranges.isNotEmpty(),
             songs.shownSong(engine.currentPosition / 1000.0)) ?: return
         engine.replaceMediaItem(engine.currentMediaItemIndex, next)
@@ -1464,6 +1473,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         stationObserver?.cancel()
         libraryObserver?.cancel()
+        languageObserver?.cancel()
         endSourceOrder()
         releaseEpisodeSongs()
         libraryPlayTime.stop()

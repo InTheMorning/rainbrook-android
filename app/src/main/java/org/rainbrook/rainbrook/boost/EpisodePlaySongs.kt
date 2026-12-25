@@ -14,12 +14,25 @@ import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.ListRunner
 import uniffi.musicindex_ffi.*
 
+/**
+ * The songs of the queue item for the screens (Rainbrook ADR 0035 §The songs of an episode). The binding gives each
+ * value. [title] is the button text before each song.
+ */
+data class EpisodeSongList(
+    val rows: List<EpisodeSongRow> = emptyList(),
+    val currentIndex: Int? = null,
+    val buttonText: String = "",
+    val title: String = "",
+    val marks: List<Double> = emptyList(),
+)
+
 /** The songs of one episode for the player. The player holds them while the episode is the current queue item. */
 interface EpisodePlayerSongs {
     val ranges: List<EpisodeSongRange>
     fun shownSong(position: Double): EpisodeSongDisplay?
     fun previous(position: Double): Double
     fun next(position: Double, duration: Double?): Double?
+    fun songList(position: Double, duration: Double?, language: String): EpisodeSongList
     /** The songs stay open until [release]. [onRead] runs after each new read. */
     fun hold(onRead: () -> Unit)
     fun release()
@@ -131,6 +144,11 @@ internal class EpisodePlaySongs<C> private constructor(
 
     override fun next(position: Double, duration: Double?): Double? =
         if (closed) null else songs.next(position, duration)
+
+    override fun songList(position: Double, duration: Double?, language: String): EpisodeSongList =
+        if (closed) EpisodeSongList() else EpisodeSongList(songs.songs(language), songs.currentIndex(position)?.toInt(),
+            songs.buttonText(position, language), songs.buttonText(Double.NEGATIVE_INFINITY, language),
+            songs.marks(duration))
 
     override fun hold(onRead: () -> Unit) {
         held = true

@@ -45,6 +45,15 @@ object PlaybackCenter {
     private val serial = Executors.newSingleThreadExecutor()
     private val queueState = MutableStateFlow(QueueView(emptyList(), null, null, emptyList(), emptyList(), null, null, 0.0))
     val queue = queueState.asStateFlow()
+    private val songsState = MutableStateFlow(EpisodeSongList())
+    /** The songs of the queue item that plays. The service writes them, and an equal value gives no new state. */
+    val episodeSongs = songsState.asStateFlow()
+
+    fun showEpisodeSongs(songs: EpisodeSongList) {
+        checkMainThread()
+        songsState.value = songs
+    }
+
     internal val sources = PlayingSources()
     val playingSources = sources.state
     internal var sourceSelectionHandler: ((Any, SourceEntry) -> Unit)? = null

@@ -117,6 +117,7 @@ internal fun FullScreenVideo(
     mediaId: String?,
     onMainAction: () -> Unit,
     onSeek: (Double) -> Unit,
+    marks: List<Double> = emptyList(),
     onClose: () -> Unit,
 ) {
     Dialog(
@@ -207,7 +208,10 @@ internal fun FullScreenVideo(
                             thumbColor = Color.White,
                             activeTrackColor = Color.White,
                             inactiveTrackColor = Color.White.copy(alpha = 0.6f),
+                            activeTickColor = Color.Black,
+                            inactiveTickColor = Color.Black,
                         ),
+                        marks = marks,
                         textColor = Color.White,
                         onDraggingChange = { controls = controls.withDrag(it) },
                     )

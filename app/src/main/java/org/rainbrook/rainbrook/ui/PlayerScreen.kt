@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.semantics
 import androidx.media3.session.MediaController
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.boost.EpisodeSongList
 import org.rainbrook.rainbrook.player.PlayerVideoState
 import org.rainbrook.rainbrook.player.PlayingSource
 import org.rainbrook.rainbrook.relay.ShownTrack
@@ -74,11 +75,17 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     onSelectQuality: (Any, QualityEntry) -> Unit = { _, _ -> },
     /** The title of the queue item, for the Library state control. */
     itemTitle: String? = null,
+    songs: EpisodeSongList = EpisodeSongList(),
 ) {
     var fullScreen by rememberSaveable { mutableStateOf(false) }
     val showsFullScreen = fullScreen && video?.hasPictureTrack != false
     LaunchedEffect(video?.hasPictureTrack) {
         if (video?.hasPictureTrack == false) fullScreen = false
+    }
+    var songsOpen by rememberSaveable { mutableStateOf(false) }
+    // An episode that ends removes its songs.
+    LaunchedEffect(songs.rows.isEmpty()) {
+        if (songs.rows.isEmpty()) songsOpen = false
     }
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
@@ -177,7 +184,10 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                             }
                         }
                     }
-                    PlayerSeekRow(state, source, duration, mediaId, onSeek)
+                    PlayerSeekRow(state, source, duration, mediaId, onSeek, marks = songs.marks,
+                        songsButton = if (songs.rows.isEmpty()) null else {
+                            { SongsButton(songs.buttonText) { songsOpen = true } }
+                        })
                     val windowRow = state.windowRow
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically) {
@@ -247,8 +257,9 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
             }
         }
     }
+    if (songsOpen && songs.rows.isNotEmpty()) EpisodeSongSheet(songs, onSeek) { songsOpen = false }
     if (showsFullScreen) {
-        FullScreenVideo(video, videoController, state, source, duration, mediaId, onMainAction, onSeek) {
+        FullScreenVideo(video, videoController, state, source, duration, mediaId, onMainAction, onSeek, songs.marks) {
             fullScreen = false
         }
     }
