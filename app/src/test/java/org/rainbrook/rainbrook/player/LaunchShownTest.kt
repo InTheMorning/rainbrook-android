@@ -8,7 +8,7 @@ import uniffi.musicindex_ffi.*
 /** The app calls the crate rule for the start state (Rainbrook ADR 0034 §Persistence). The crate cases hold the rule. */
 class LaunchShownTest {
     private fun station(id: String, streams: List<String>) =
-        StationRow(id = id, kind = StationKind.Typed, name = "Station", imageUrl = null, state = StationState.Unread,
+        StationRow(stream = null, alternateStream = null, id = id, kind = StationKind.Typed, name = "Station", imageUrl = null, state = StationState.Unread,
             candidates = streams.map { MediaCandidate(kind = MediaCandidateKind.ENCLOSURE, mimeType = null,
             sources = listOf(it), title = null, bitrate = null, height = null, lang = null, codecs = null, rel = null) },
             liveValues = emptyList(), trackInfo = null, canPlay = true, showsLiveDot = false, versions = emptyList())

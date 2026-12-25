@@ -102,6 +102,33 @@ class TalkBackSemanticsTest {
         }
     }
 
+    // musicindex ADR 0140 R-STATION-3 item 4: the fields keep their meaning when the second stream is selected.
+    @Test fun stationEditorKeepsTheTwoFieldsWithTheAlternateStreamSelected() {
+        val scope = CoroutineScope(Dispatchers.Main.immediate)
+        val store = StationStore(MemoryStationValues())
+        val model = StationsModel(store.load("https://node.example", "en"), store, { _, _, _ ->
+            error("No HTTP request was expected")
+        }, { 0L }, scope, Dispatchers.Main.immediate, Dispatchers.Main.immediate, language = MutableStateFlow("en"))
+        try {
+            val first = "https://first.example/live"
+            val second = "https://second.example/live"
+            model.send(StationEvent.AddTyped("typed", "Typed", first, second, ""))
+            model.send(StationEvent.SelectStream("typed", model.views.value.rows.single().candidates[1]))
+            val selected = model.views.value.rows.single()
+            assertEquals(listOf(second, first), selected.candidates.flatMap { it.sources })
+            withContent({ StationEditorScreen("typed", model) {} }) { nodes ->
+                val fields = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
+                assertEquals(listOf("Typed", first, second, ""), fields)
+                val save = requireNotNull(nodes().withText(string(R.string.save_station)))
+                assertTrue(save.config[SemanticsActions.OnClick].action!!.invoke())
+            }
+            assertEquals(selected, model.views.value.rows.single())
+        } finally {
+            model.close()
+            scope.cancel()
+        }
+    }
+
     @Test fun myStationsReadsAgainAfterSegmentNavigationAndLifecycleChanges() {
         val owner = Owner()
         owner.lifecycle.currentState = Lifecycle.State.STARTED

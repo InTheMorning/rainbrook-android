@@ -93,7 +93,7 @@ class ReportContentTest {
         compose.onNodeWithText("Copy").assertDoesNotExist()
     }
 
-    private fun station(kind: StationKind, state: StationState) = StationRow(id = "id", kind = kind, name = "Show",
+    private fun station(kind: StationKind, state: StationState) = StationRow(stream = null, alternateStream = null, id = "id", kind = kind, name = "Show",
         imageUrl = null, state = state, candidates = emptyList(), versions = emptyList(), liveValues = emptyList(),
         trackInfo = null, canPlay = true, showsLiveDot = false)
 

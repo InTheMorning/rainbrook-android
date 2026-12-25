@@ -28,8 +28,8 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
     val station = remember(id, model) { model.views.value.rows.find { it.id == id } }
     val newId = rememberSaveable { UUID.randomUUID().toString() }
     var name by rememberSaveable { mutableStateOf(station?.name.orEmpty()) }
-    var stream by rememberSaveable { mutableStateOf(station?.candidates?.flatMap { it.sources }?.firstOrNull().orEmpty()) }
-    var alternate by rememberSaveable { mutableStateOf(station?.candidates?.flatMap { it.sources }?.getOrNull(1).orEmpty()) }
+    var stream by rememberSaveable { mutableStateOf(station?.stream.orEmpty()) }
+    var alternate by rememberSaveable { mutableStateOf(station?.alternateStream.orEmpty()) }
     var trackInfo by rememberSaveable { mutableStateOf(station?.trackInfo.orEmpty()) }
     var error by rememberSaveable(stateSaver = StationErrorSaver) { mutableStateOf<StationError?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -65,7 +65,6 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.station_name)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
                 StationUrlField(stream, { stream = it }, R.string.station_stream, R.string.station_stream_example)
-                // No help text: the app does not play the alternate stream yet (ADR 0008 R-LIVE-4 item 1).
                 StationUrlField(alternate, { alternate = it }, R.string.alternate_stream, R.string.station_optional)
                 StationUrlField(trackInfo, { trackInfo = it }, R.string.live_value_address, R.string.station_optional,
                     R.string.live_value_help)

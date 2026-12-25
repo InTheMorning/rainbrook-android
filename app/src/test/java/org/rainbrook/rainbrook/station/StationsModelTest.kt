@@ -197,6 +197,35 @@ class StationsModelTest {
         model.close()
         runCurrent()
     }
+
+    // musicindex ADR 0165 R-SELECT-6 items 2 and 3, and ADR 0140 R-STATION-3 item 4.
+    @Test fun selectedStreamStaysInTheStoredListAndPlaysFirst() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val values = MemoryStationValues()
+        val store = StationStore(values)
+        val model = StationsModel(store.load("https://node.example", "en"), store,
+            { _, _, _ -> error("No HTTP request was expected") },
+            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
+        val first = "https://first.example/live"
+        val second = "https://second.example/live"
+        model.send(StationEvent.AddTyped("typed", "Typed", first, second, ""))
+        runCurrent()
+        val alternate = model.views.value.rows.single().candidates[1]
+        model.send(StationEvent.SelectStream("typed", alternate))
+        var played: StationPlay? = null
+        model.play("typed", { played = it })
+        runCurrent()
+        assertEquals(listOf(second, first), played?.candidates?.flatMap { it.sources })
+        store.load("https://node.example", "en").use { stored ->
+            val row = stored.view("en").rows.single()
+            assertEquals(listOf(second, first), row.candidates.flatMap { it.sources })
+            assertEquals(first, row.stream)
+            assertEquals(second, row.alternateStream)
+        }
+        model.close()
+        runCurrent()
+    }
+
     @Test fun selectionBeforeFeedRetryKeepsPlayCallback() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = StationStore(MemoryStationValues())

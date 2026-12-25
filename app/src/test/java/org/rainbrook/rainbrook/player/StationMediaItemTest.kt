@@ -182,7 +182,7 @@ class StationMediaItemTest {
     }
 
     private fun stationRow(candidates: List<MediaCandidate>, address: String?) =
-        StationRow(id = "typed", kind = StationKind.Typed, name = "Station", imageUrl = null,
+        StationRow(stream = null, alternateStream = null, id = "typed", kind = StationKind.Typed, name = "Station", imageUrl = null,
             state = StationState.Ready(null, ""), candidates = candidates, liveValues = emptyList(), trackInfo = address,
             canPlay = true, showsLiveDot = false, versions = emptyList())
 
@@ -215,6 +215,28 @@ class StationMediaItemTest {
         assertEquals("New name", updated.mediaMetadata.title)
         assertEquals(item.localConfiguration, updated.localConfiguration)
         assertEquals(listOf("replaceMediaItem"), player.calls)
+    }
+
+    // musicindex ADR 0165 R-SELECT-6 items 3 and 4.
+    @Test fun playLoadsAStoppedTypedStationAgainWithItsSelectedStream() {
+        val first = "https://stream.example/first"
+        val second = "https://stream.example/second"
+        val both = streams(first) + streams(second)
+        val row = stationRow(both, null)
+        val item = stationMediaItem(StationPlay(id = "typed", candidates = both, versions = emptyList(),
+            liveValues = emptyList(), trackInfo = null), "Station", "en")
+        assertFalse(stationNeedsReload(item, row, first, stopped = true))
+        assertTrue(stationNeedsReload(item, row, second, stopped = true))
+        assertFalse(stationNeedsReload(item, row, second, stopped = false))
+        assertFalse(stationNeedsReload(item, row.copy(kind = StationKind.Feed(MediumGroup.MUSIC, "feed")), second,
+            stopped = true))
+        val selected = row.copy(candidates = both.reversed())
+        assertTrue(stationNeedsReload(item, selected, second, stopped = false))
+        val updated = item.withCandidates(both.reversed())
+        assertFalse(stationNeedsReload(updated, selected, second, stopped = true))
+        assertEquals(item.localConfiguration, updated.localConfiguration)
+        assertEquals("Station", updated.mediaMetadata.title)
+        assertTrue(stationNeedsReload(launchStationItem(row, "en"), row, first, stopped = false))
     }
 
     @Test fun typedStationItemGivesRelayEventAndKeepsStreamAndName() {

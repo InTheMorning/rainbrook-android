@@ -13,6 +13,7 @@ import uniffi.musicindex_ffi.LiveTabRow
 import uniffi.musicindex_ffi.LiveTabSection
 import uniffi.musicindex_ffi.MediaCandidate
 import uniffi.musicindex_ffi.MediumGroup
+import uniffi.musicindex_ffi.StationKind
 import uniffi.musicindex_ffi.StationPlay
 import uniffi.musicindex_ffi.StationRow
 import uniffi.musicindex_ffi.RelayEvent
@@ -212,6 +213,22 @@ internal fun loadedStation(item: MediaItem?, rows: List<StationRow>) =
     item?.takeIf { isStationItem(it) && !it.mediaId.startsWith("live:") }?.let { station ->
         rows.find { it.id == station.mediaId }
     }
+
+/**
+ * Tells if Play must load the station again: the candidates changed, or a typed station stopped on a stream that is
+ * not its selected stream (musicindex ADR 0165 R-SELECT-6 items 3 and 4). [currentUrl] is the source that played last.
+ */
+internal fun stationNeedsReload(item: MediaItem, row: StationRow, currentUrl: String?, stopped: Boolean): Boolean {
+    val candidates = playableCandidates(row.candidates)
+    if (isLaunchItem(item) || itemCandidates(item) != candidates) return true
+    return row.kind == StationKind.Typed && stopped && currentUrl != null && currentUrl != firstSource(candidates)
+}
+
+/** The item keeps the sequence with the selected stream first, so the next Play does not load it again. */
+internal fun MediaItem.withCandidates(candidates: List<MediaCandidate>): MediaItem {
+    val extras = Bundle(mediaMetadata.extras ?: Bundle.EMPTY).apply { putCandidates(candidates) }
+    return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
+}
 
 internal fun refreshStationItem(item: MediaItem, row: StationRow): MediaItem {
     val metadata = item.mediaMetadata

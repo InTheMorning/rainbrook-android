@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `5a95ccf1d675e34732ccabb7214b32ae281d1a6a`.
+  The binding is at musicindex-lib `c86555872c3de1d4dd5be374926857248e8ea1bc`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -290,6 +290,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   format and version groups, their labels and the current entry. A selection applies to the current play
   (musicindex ADR 0165 R-SELECT-1 to R-SELECT-5). `PlayingSources` holds the kept position of the main recording and
   gives it to `selectionStart` of the binding, also when a version cannot play.
+  A typed station with two streams has the entries **Stream** and **Alternate stream**. The app sends the selection as
+  `StationEvent.SelectStream`, the crate stores it, and the next Play starts with that stream (R-SELECT-6). The station
+  editor reads `stream` and `alternateStream` of the row, because `candidates` has the selected stream first.
 - The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.

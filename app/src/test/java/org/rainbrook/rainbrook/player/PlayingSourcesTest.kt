@@ -111,7 +111,26 @@ class PlayingSourcesTest {
         sources.start("station", SelectionItem.TYPED_STATION, item.candidates, item.versions)
         val station = requireNotNull(sources.state.value)
         assertEquals(item.audioUrl, station.currentUrl)
-        assertTrue(station.selection("en").entries.isEmpty())
+        assertEquals(listOf("Stream", "Alternate stream"), station.selection("en").entries.map { it.label })
+    }
+
+    // musicindex ADR 0165 R-SELECT-6 items 1 to 4.
+    @Test fun aTypedStationShowsItsTwoStreamsAndTheOneThatPlays() {
+        val stream = audio.copy(mimeType = null, sources = listOf("https://stream.example/first"))
+        val alternate = stream.copy(kind = MediaCandidateKind.ALTERNATE, sources = listOf("https://stream.example/second"))
+        val sources = PlayingSources()
+        // The crate gives the selected stream first. The entries keep the sequence of the editor fields.
+        sources.start("station", SelectionItem.TYPED_STATION, listOf(alternate, stream), emptyList())
+        val current = requireNotNull(sources.state.value)
+        val selection = current.selection("en")
+        assertEquals(listOf("Stream", "Alternate stream"), selection.entries.map { it.label })
+        assertEquals("Alternate stream", selection.currentLabel)
+        assertEquals(listOf(stream, alternate), sources.select(current.play, selection.entries[0], "en"))
+        SourceOrder("station", listOf(alternate, stream)).use { order ->
+            sources.trying(order.first as SourceAction.Try)
+            sources.trying(order.failed(SourceFailure.NoAudio) as SourceAction.Try)
+        }
+        assertEquals("Stream", sources.state.value?.selection("en")?.currentLabel)
     }
 
     @Test fun oneTrackRequestGivesTheValueAndTheMedia() = runTest {

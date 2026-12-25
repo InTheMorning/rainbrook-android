@@ -481,7 +481,8 @@ class PlaybackService : MediaSessionService() {
         val item = engine.currentMediaItem ?: return false
         val row = loadedStation(item, StationsModel.shared.views.value.rows) ?: return false
         val candidates = playableCandidates(row.candidates)
-        if (!isLaunchItem(item) && itemCandidates(item) == candidates) return false
+        val stopped = engine.playbackState == Player.STATE_IDLE
+        if (!stationNeedsReload(item, row, sources.state.value?.currentUrl, stopped)) return false
         val url = firstSource(candidates) ?: return false
         val request = Any()
         stationReload = request
@@ -761,9 +762,13 @@ class PlaybackService : MediaSessionService() {
     private fun chooseSource(play: Any, entry: SourceEntry) {
         val current = sources.state.value ?: return
         val item = engine.currentMediaItem ?: return
-        if (current.mediaId != item.mediaId) return
+        if (current.play !== play || current.mediaId != item.mediaId) return
+        val typedStation = current.item == SelectionItem.TYPED_STATION
+        // The entry that plays after a failure can also become the stored stream (musicindex ADR 0165 R-SELECT-6).
+        if (typedStation) StationsModel.shared.send(StationEvent.SelectStream(item.mediaId, entry.candidate))
         val candidates = sources.select(play, entry, language) ?: return
         endSourceOrder()
+        if (typedStation) engine.replaceMediaItem(engine.currentMediaItemIndex, item.withCandidates(candidates))
         val order = SourceOrder(item.mediaId, candidates)
         sourceOrder = order
         val action = order.first as? SourceAction.Try ?: return

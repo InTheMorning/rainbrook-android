@@ -6,6 +6,7 @@
 - Date: 2026-12-11
 - Revised: 2026-12-11. R-LIVE-4 item 2 uses the live value event of musicindex-lib b9ca06b.
 - Revised: 2026-12-19. R-LIVE-5 item 2 and the mechanical criterion 1 give a new install an empty station list.
+- Revised: 2026-12-24. R-LIVE-4 item 1 gives the selected stream of a typed station (musicindex ADR 0165 R-SELECT-6).
 - Owner: musicindex ADR 0140 owns each rule that this record restates. This record owns only the items that name
   this app in their text.
 - Bar: crosses repositories. The rules come from musicindex ADR 0140, and the crate `musicindex-api` of musicindex-lib
@@ -82,7 +83,8 @@ The crate has no rule at this time that changes the live values of a live item i
 ### R-LIVE-4: Playback
 
 1. The play result of the crate gives the streams, the live values and the `trackInfo` of the station. The app plays
-   the first stream. The app has no alternate stream yet, so it does not use the second stream.
+   the first stream, and the source trial can play the next stream (musicindex ADR 0150). A typed station with two
+   streams starts with the stream that the listener selected (musicindex ADR 0165 R-SELECT-6).
 2. For a typed station, `trackInfo` gives the relay event. For a station from a feed and a row of **Music** or
    **Podcasts**, the live values give the event through `planLiveItem` of the crate. The app reads the document of a
    `musicindex` value and gives the answer to `resolveLiveItemDocument`. The crate selects the source, relay or
