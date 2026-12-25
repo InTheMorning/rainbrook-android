@@ -14,6 +14,17 @@ import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.ListRunner
 import uniffi.musicindex_ffi.*
 
+/** The songs of one episode for the player. The player holds them while the episode is the current queue item. */
+interface EpisodePlayerSongs {
+    val ranges: List<EpisodeSongRange>
+    fun shownSong(position: Double): EpisodeSongDisplay?
+    fun previous(position: Double): Double
+    fun next(position: Double, duration: Double?): Double?
+    /** The songs stay open until [release]. [onRead] runs after each new read. */
+    fun hold(onRead: () -> Unit)
+    fun release()
+}
+
 /** The songs and waiting visits of one episode play. The events dispatcher owns this object. */
 internal class EpisodePlaySongs<C> private constructor(
     private val songs: EpisodeSongs,
@@ -25,7 +36,7 @@ internal class EpisodePlaySongs<C> private constructor(
     language: StateFlow<String>,
     private val http: ListHttp,
     clock: () -> Long,
-) {
+) : EpisodePlayerSongs {
     data class Payment<C>(
         val moment: PlayMoment,
         val payload: RelayValuePayload,
@@ -36,7 +47,7 @@ internal class EpisodePlaySongs<C> private constructor(
 
     private data class Visit<C>(val split: UInt, val moment: PlayMoment, val context: C)
 
-    val ranges = songs.ranges()
+    override val ranges = songs.ranges()
     private val starts = ranges.associate { it.split to it.start }
     private val runner = ListRunner(EpisodeSongsBinding(songs), http, clock, scope, events, io, language)
     private val waiting = mutableListOf<Visit<C>>()
@@ -44,6 +55,9 @@ internal class EpisodePlaySongs<C> private constructor(
     private var reads: Job? = null
     private var ended = false
     private var closed = false
+    private var held = false
+    private var closeRequested = false
+    private var onRead: (() -> Unit)? = null
     val canRemove get() = ended && waiting.isEmpty()
 
     fun start(onUpdate: () -> Unit) {
@@ -60,7 +74,10 @@ internal class EpisodePlaySongs<C> private constructor(
             }
             runner.sendNow(EpisodeSongsEvent.NodeOptions(options))
             runner.sendNow(EpisodeSongsEvent.Open)
-            runner.views.collect { onUpdate() }
+            runner.views.collect {
+                onRead?.invoke()
+                onUpdate()
+            }
         }
     }
 
@@ -108,8 +125,28 @@ internal class EpisodePlaySongs<C> private constructor(
 
     fun end() { ended = true }
 
+    override fun shownSong(position: Double): EpisodeSongDisplay? = if (closed) null else songs.shownSong(position)
+
+    override fun previous(position: Double): Double = if (closed) position else songs.previous(position)
+
+    override fun next(position: Double, duration: Double?): Double? =
+        if (closed) null else songs.next(position, duration)
+
+    override fun hold(onRead: () -> Unit) {
+        held = true
+        this.onRead = onRead
+    }
+
+    override fun release() {
+        held = false
+        onRead = null
+        if (closeRequested) close()
+    }
+
+    /** A held object closes at its release, because the player can stay on the episode after the play ends. */
     fun close() {
-        if (closed) return
+        if (held) closeRequested = true
+        if (closed || held) return
         closed = true
         reads?.cancel()
         optionsAbort.abort()

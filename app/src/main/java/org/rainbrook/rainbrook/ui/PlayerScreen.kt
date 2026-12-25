@@ -72,6 +72,8 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     playingSource: PlayingSource? = null,
     onSelectSource: (Any, SourceEntry) -> Unit = { _, _ -> },
     onSelectQuality: (Any, QualityEntry) -> Unit = { _, _ -> },
+    /** The title of the queue item, for the Library state control. */
+    itemTitle: String? = null,
 ) {
     var fullScreen by rememberSaveable { mutableStateOf(false) }
     val showsFullScreen = fullScreen && video?.hasPictureTrack != false
@@ -181,18 +183,20 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         verticalAlignment = Alignment.CenterVertically) {
                         val sideControls = transportPreviousNext(source)
                         val leading = when (sideControls) {
-                            PreviousNext.QUEUE_TRACKS -> R.drawable.skip_previous_fill1 to R.string.previous
+                            PreviousNext.QUEUE_TRACKS, PreviousNext.EPISODE_SONGS ->
+                                R.drawable.skip_previous_fill1 to R.string.previous
                             PreviousNext.SKIP_BACK_FORWARD -> R.drawable.replay_15_default to R.string.back_15_seconds
                             PreviousNext.BACK_ONLY ->
                                 if (windowRow != null) R.drawable.replay_15_default to R.string.back_15_seconds else null
-                            PreviousNext.EPISODE_SONGS, PreviousNext.NONE -> null
+                            PreviousNext.NONE -> null
                         }
                         val trailing = when (sideControls) {
-                            PreviousNext.QUEUE_TRACKS -> R.drawable.skip_next_fill1 to R.string.next
+                            PreviousNext.QUEUE_TRACKS, PreviousNext.EPISODE_SONGS ->
+                                R.drawable.skip_next_fill1 to R.string.next
                             PreviousNext.SKIP_BACK_FORWARD -> R.drawable.forward_30_default to R.string.forward_30_seconds
                             PreviousNext.BACK_ONLY ->
                                 if (windowRow?.showsGoLive == true) R.drawable.skip_next_default to R.string.go_live else null
-                            PreviousNext.EPISODE_SONGS, PreviousNext.NONE -> null
+                            PreviousNext.NONE -> null
                         }
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             if (leading != null) IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
@@ -215,7 +219,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         verticalAlignment = Alignment.CenterVertically) {
                         AudioOutputButton()
                         PlayerInfoMenu(infoMenu, onInfoAction)
-                        PlayerLibraryState(libraryItem, track?.title ?: station)
+                        PlayerLibraryState(libraryItem, itemTitle ?: track?.title ?: station)
                         AutoBoostHeart(onBoost)
                     }
                     // The add of the Library state control gives its failure here, as a Search row does below the row.

@@ -131,6 +131,8 @@ class PlaybackService : MediaSessionService() {
     private var sourceOrder: SourceOrder? = null
     private var noAudioWait: Runnable? = null
     private var loadError: String? = null
+    // The songs of one queue item (Rainbrook ADR 0035 §The songs of an episode).
+    private var episodeSongs: Pair<String, EpisodePlayerSongs>? = null
     private val libraryPlayTime = LibraryPlayTime { (application as RainbrookApplication).libraryContent.played(it) }
     private val playTick = PlayTickGate(
         isPlaying = { engine.isPlaying },
@@ -142,6 +144,7 @@ class PlaybackService : MediaSessionService() {
             if (engine.currentMediaItem?.mediaId?.startsWith("queue:") == true) {
                 demand(OnDemandEvent.Played(engine.currentPosition / 1000.0))
             } else boost.refresh()
+            updateEpisodeSong()
             armBoostWait()
         },
     )
@@ -356,6 +359,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onEvents(player: Player, events: Player.Events) {
             updateMediaButtons()
+            updateEpisodeSong()
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 syncLoadedStation(player, StationsModel.shared.views.value.rows, false) { stationReload = null }
                     ?.let { boost.playingSource(playingShowSource(it)) }
@@ -669,19 +673,56 @@ class PlaybackService : MediaSessionService() {
         demandPositionActive = true
         PlaybackCenter.plays.view().current?.let {
             sources.trackPlay(it.playId)
-            boost.startOnDemandPlay(it.playId, item, position) { ranges ->
+            boost.startOnDemandPlay(it.playId, item, position) { songs ->
                 val current = PlaybackCenter.plays.view().current
                 if (current?.playId == it.playId && current.itemId == item.id) {
-                    val event = OnDemandEvent.Songs(item.id, ranges)
+                    val event = OnDemandEvent.Songs(item.id, songs.ranges)
                     if (session != null) demand(event) else PlaybackCenter.plays.update(event)
+                    holdEpisodeSongs(item.id, songs)
                 }
             }
         }
     }
 
+    internal fun holdEpisodeSongs(itemId: String, songs: EpisodePlayerSongs) {
+        if (session == null) return
+        val old = episodeSongs?.second
+        episodeSongs = itemId to songs
+        if (old !== songs) {
+            songs.hold(::updateEpisodeSong)
+            old?.release()
+        }
+        updateEpisodeSong()
+    }
+
+    private fun releaseEpisodeSongs() {
+        val songs = episodeSongs?.second ?: return
+        episodeSongs = null
+        songs.release()
+    }
+
+    /** Shows the song at the position. Only a different current queue item removes the songs. */
+    private fun updateEpisodeSong() {
+        val (itemId, songs) = episodeSongs ?: return
+        val item = PlaybackCenter.queue.value.current
+        if (item?.id != itemId) return releaseEpisodeSongs()
+        val shown = engine.currentMediaItem
+            ?.takeIf { it.mediaId == "queue:" + itemId && !it.isUnplayableQueueItem() } ?: return
+        val next = shown.withEpisodeSong(item, songs.ranges.isNotEmpty(),
+            songs.shownSong(engine.currentPosition / 1000.0)) ?: return
+        engine.replaceMediaItem(engine.currentMediaItemIndex, next)
+    }
+
     private fun nextQueue() {
-        if (transportPreviousNext(transportSource(engine)) != PreviousNext.QUEUE_TRACKS) return
-        advanceQueue()
+        when (transportPreviousNext(transportSource(engine))) {
+            PreviousNext.QUEUE_TRACKS -> advanceQueue()
+            PreviousNext.EPISODE_SONGS -> {
+                val duration = engine.duration.takeIf { it != C.TIME_UNSET }?.div(1000.0)
+                val start = episodeSongs?.second?.next(engine.currentPosition / 1000.0, duration)
+                if (start != null) engine.seekTo((start * 1000).toLong()) else advanceQueue()
+            }
+            else -> Unit
+        }
     }
 
     private fun advanceQueue() {
@@ -689,8 +730,14 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun previousQueue() {
-        if (transportPreviousNext(transportSource(engine)) != PreviousNext.QUEUE_TRACKS) return
-        applyQueue(PlaybackCenter.queue(QueueEvent.Previous(engine.currentPosition / 1000.0)))
+        when (transportPreviousNext(transportSource(engine))) {
+            PreviousNext.QUEUE_TRACKS ->
+                applyQueue(PlaybackCenter.queue(QueueEvent.Previous(engine.currentPosition / 1000.0)))
+            PreviousNext.EPISODE_SONGS -> episodeSongs?.second?.let {
+                engine.seekTo((it.previous(engine.currentPosition / 1000.0) * 1000).toLong())
+            }
+            else -> Unit
+        }
     }
 
     private fun applyQueue(result: QueueResult) {
@@ -1418,6 +1465,7 @@ class PlaybackService : MediaSessionService() {
         stationObserver?.cancel()
         libraryObserver?.cancel()
         endSourceOrder()
+        releaseEpisodeSongs()
         libraryPlayTime.stop()
         preferences.unregisterOnSharedPreferenceChangeListener(settingsListener)
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)

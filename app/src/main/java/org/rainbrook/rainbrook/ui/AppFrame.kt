@@ -59,6 +59,7 @@ import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.PlayerVideoState
+import org.rainbrook.rainbrook.player.queueItemTitle
 import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.station.StationsModel
 import org.rainbrook.rainbrook.search.open
@@ -448,8 +449,11 @@ fun AppFrame(
                         val playingStation = mediaId?.takeIf { stationSource && !it.startsWith("live:") }
                             ?.let { id -> stationView.rows.find { it.id == id } }
                         val language = stringResource(R.string.language_tag)
-                        val infoMenu = remember(playInfo, playingStation, track?.title, station, language) {
-                            playInfo.menu(track?.title ?: station, playingStation?.let(::infoMenuStation), language)
+                        // The metadata can show a song of the episode, and the menu keeps the episode.
+                        val itemTitle = queueItemTitle(mediaId, queue.current)
+                        val menuTitle = itemTitle ?: track?.title ?: station
+                        val infoMenu = remember(playInfo, playingStation, menuTitle, language) {
+                            playInfo.menu(menuTitle, playingStation?.let(::infoMenuStation), language)
                         }
                         val uriHandler = LocalUriHandler.current
                         val clipboard = LocalClipboard.current
@@ -470,7 +474,7 @@ fun AppFrame(
                         PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction, playInfo.libraryItem,
                             contextTitle = queue.contextTitle, liveItem = liveItem,
                             showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset),
-                            video = video, videoController = videoController, playingSource = playingSource,
+                            video = video, videoController = videoController, itemTitle = itemTitle, playingSource = playingSource,
                             onSelectSource = PlaybackCenter::selectSource, onSelectQuality = PlaybackCenter::selectQuality)
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }

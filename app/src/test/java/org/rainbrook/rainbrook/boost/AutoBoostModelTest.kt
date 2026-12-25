@@ -634,7 +634,7 @@ class AutoBoostModelTest {
             override fun today() = day
         })
         val item = queueTrack(MediumGroup.PODCAST)
-        model.startOnDemandPlay("play", item, onRanges = { _ ->
+        model.startOnDemandPlay("play", item, onSongs = { _ ->
             modelVisit()
         })
         modelVisit = {

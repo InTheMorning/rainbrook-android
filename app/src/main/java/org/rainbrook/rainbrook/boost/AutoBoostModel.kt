@@ -488,10 +488,14 @@ class AutoBoostModel(
     )
 
     fun startOnDemandPlay(
-        playId: String, item: QueueItem, position: Double = 0.0, onRanges: (List<EpisodeSongRange>) -> Unit = {},
+        playId: String, item: QueueItem, position: Double = 0.0, onSongs: (EpisodePlayerSongs) -> Unit = {},
     ) {
         // The read can always start here, so the start comes first. Only the first start of a play gives true.
-        if (!playValues.start(playId)) return
+        if (!playValues.start(playId)) {
+            // A new player of the same play needs the songs also.
+            episodes[playId]?.let(onSongs)
+            return
+        }
         // The Library is empty here after the activity ends, so the play keeps the track of its start.
         val privateTrack = if (isPrivateKey(item.feedGuid)) libraryTrack(item.feedGuid, item.trackGuid) else null
         val source = PlaySource(item, privateTrack)
@@ -526,7 +530,7 @@ class AutoBoostModel(
                     else {
                         episodes[playId] = songs
                         songs.move(record.position)
-                        onRanges(songs.ranges)
+                        onSongs(songs)
                         songs.start { episodeUpdated(playId) }
                         refresh()
                     }

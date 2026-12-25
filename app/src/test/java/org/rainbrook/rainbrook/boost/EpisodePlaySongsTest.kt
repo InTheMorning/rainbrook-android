@@ -121,4 +121,60 @@ class EpisodePlaySongsTest {
             songs.close()
         }
     }
+
+    @Test fun theShownSongIsTheKnownSongInItsPayableRange() = runTest {
+        val songs = songs { url, _, _ ->
+            if (url == nodeOptionsUrl(BASE)) episodeOptions() else episodeBatch(secondKnown = false)
+        }
+        try {
+            assertNull(songs.shownSong(12.0))
+            var reads = 0
+            songs.hold { reads++ }
+            songs.start {}
+            testScheduler.runCurrent()
+            assertTrue(reads > 0)
+            assertEquals(EpisodeSongDisplay("First", "Band", null), songs.shownSong(12.0))
+            assertNull(songs.shownSong(5.0))
+            assertNull(songs.shownSong(25.0))
+            assertNull(songs.shownSong(32.0))
+        } finally {
+            songs.release()
+            songs.close()
+        }
+    }
+
+    @Test fun previousAndNextGoToTheSongStarts() = runTest {
+        val songs = songs { url, _, _ -> if (url == nodeOptionsUrl(BASE)) episodeOptions() else episodeBatch() }
+        try {
+            songs.start {}
+            testScheduler.runCurrent()
+            assertEquals(30.0, songs.previous(33.5), 0.0)
+            assertEquals(10.0, songs.previous(33.0), 0.0)
+            assertEquals(10.0, songs.previous(14.0), 0.0)
+            assertEquals(0.0, songs.previous(12.0), 0.0)
+            assertEquals(0.0, songs.previous(5.0), 0.0)
+            assertEquals(10.0, songs.next(0.0, null))
+            assertEquals(30.0, songs.next(12.0, 100.0))
+            assertEquals(30.0, songs.next(12.0, null))
+            assertNull(songs.next(32.0, 100.0))
+            assertNull(songs.next(12.0, 30.0))
+            assertNull(songs.next(12.0, 25.0))
+        } finally {
+            songs.close()
+        }
+    }
+
+    /** A different play can end before the player leaves the item, so the player keeps the songs. */
+    @Test fun aHeldModelStaysOpenUntilItsRelease() = runTest {
+        val songs = songs { url, _, _ -> if (url == nodeOptionsUrl(BASE)) episodeOptions() else episodeBatch() }
+        songs.start {}
+        testScheduler.runCurrent()
+        songs.hold {}
+        songs.close()
+        testScheduler.runCurrent()
+        assertEquals("First", songs.shownSong(12.0)?.title)
+        songs.release()
+        testScheduler.runCurrent()
+        assertNull(songs.shownSong(12.0))
+    }
 }

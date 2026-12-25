@@ -81,6 +81,8 @@ class MainActivity : ComponentActivity() {
 
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // A song of an episode changes only the metadata, so the picture stays.
+            if (mediaItem?.hasEpisodeSongs() == true && mediaItem.mediaId == mediaId) return
             video = video?.clearFirstFrame()
         }
 
@@ -300,20 +302,20 @@ class MainActivity : ComponentActivity() {
     private fun previous() {
         val player = controller ?: return
         when (transportPreviousNext(source)) {
-            PreviousNext.QUEUE_TRACKS -> player.seekToPrevious()
+            PreviousNext.QUEUE_TRACKS, PreviousNext.EPISODE_SONGS -> player.seekToPrevious()
             PreviousNext.BACK_ONLY, PreviousNext.SKIP_BACK_FORWARD -> player.seekBack()
-            PreviousNext.EPISODE_SONGS, PreviousNext.NONE -> Unit
+            PreviousNext.NONE -> Unit
         }
     }
 
     private fun next() {
         val player = controller ?: return
         when (transportPreviousNext(source)) {
-            PreviousNext.QUEUE_TRACKS -> player.seekToNext()
+            PreviousNext.QUEUE_TRACKS, PreviousNext.EPISODE_SONGS -> player.seekToNext()
             PreviousNext.SKIP_BACK_FORWARD -> player.seekForward()
             PreviousNext.BACK_ONLY -> hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))
                 ?.use { seek(it.goLivePosition()) }
-            PreviousNext.EPISODE_SONGS, PreviousNext.NONE -> Unit
+            PreviousNext.NONE -> Unit
         }
     }
 

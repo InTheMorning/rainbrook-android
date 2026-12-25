@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `f2f36a9fcbf1c3084f271e46e7d1f3d49f632b3c`.
+  The binding is at musicindex-lib `2864e4769caff99a9c0c8567a989e4eede50f176`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -73,6 +73,15 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0047 §Where auto-boost applies). An episode with no songs needs the switch **Episodes without songs**
   of the Auto-boost screen, with the default off. An episode with an unknown answer gets no auto-boost.
   A stored private episode has no answer until its feed changes.
+
+  An episode with songs shows the song that plays, with the cover of the song (Rainbrook ADR 0035 §The songs of an
+  episode). The player, the mini player and the system controls show it. Between songs, the episode shows.
+  **Previous** and **Next** go to the songs and replace the two skips. In the last song, **Next** starts the
+  subsequent queue item. The times are the times of the episode.
+
+  The info menu, the Library state icon, **Up Next**, the playback log and the boost record keep the episode.
+  All song rules come from `EpisodeSongs` of the binding. `PlaybackService` holds the songs while the episode is the
+  current queue item. It replaces the metadata only when the shown song or the songs value changes.
 
   A public episode with value time splits pays the song that plays (Rainbrook ADR 0047 §Auto-boost of an on-demand item).
   `EpisodePlaySongs` runs `EpisodeSongs` of the binding through `ListRunner` for each play. `OnDemandPlays` counts each

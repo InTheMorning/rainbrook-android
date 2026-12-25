@@ -8,6 +8,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import android.os.Bundle
 import android.net.Uri
+import uniffi.musicindex_ffi.EpisodeSongDisplay
 import uniffi.musicindex_ffi.LiveValueTag
 import uniffi.musicindex_ffi.LiveTabRow
 import uniffi.musicindex_ffi.LiveTabSection
@@ -20,7 +21,9 @@ import uniffi.musicindex_ffi.RelayEvent
 import uniffi.musicindex_ffi.RelayParseException
 import uniffi.musicindex_ffi.parseRelayEvent
 import org.rainbrook.rainbrook.boost.PlayingShowSource
+import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverExtras
+import org.rainbrook.rainbrook.cover.coverSource
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import uniffi.musicindex_ffi.QueueItem
 import uniffi.musicindex_ffi.TrackLines
@@ -53,6 +56,39 @@ fun queueMediaItem(item: QueueItem, source: ItemSource = streamSource(item.candi
         .build()
 }
 
+/**
+ * The item with the lines and the cover of [song], or of the episode [item] when no song shows (Rainbrook ADR 0035
+ * §The songs of an episode). The source and the queue identity do not change. Null means that nothing changes.
+ */
+internal fun MediaItem.withEpisodeSong(item: QueueItem, hasSongs: Boolean, song: EpisodeSongDisplay?): MediaItem? {
+    val image = song?.imageUrl
+    val title = song?.title ?: item.title
+    // A song with no artist has no artist line.
+    val artist = (if (song == null) item.artist else song.artist).orEmpty()
+    val artwork = (image ?: item.imageUrl)?.toUri()
+    // A song image is an address of the index.
+    val cover = if (image != null) CoverSource.Index else keyCoverSource(item.feedGuid)
+    val current = mediaMetadata
+    if (current.title?.toString() == title && current.artist?.toString() == artist && current.artworkUri == artwork &&
+        current.coverSource() == cover && hasEpisodeSongs() == hasSongs) return null
+    val extras = Bundle(current.extras ?: Bundle.EMPTY).apply {
+        putAll(coverExtras(cover))
+        putBoolean(QUEUE_HAS_SONGS, hasSongs)
+    }
+    // A change of only the extras gives no player event. The media type changes with the songs value.
+    val type = if (hasSongs) MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE else null
+    return buildUpon().setMediaMetadata(current.buildUpon().setTitle(title).setArtist(artist).setArtworkUri(artwork)
+        .setMediaType(type).setExtras(extras).build()).build()
+}
+
+internal fun MediaItem.hasEpisodeSongs(): Boolean =
+    mediaId.startsWith("queue:") && mediaMetadata.extras?.getBoolean(QUEUE_HAS_SONGS) == true
+
+/** The title of the queue item that plays. The metadata can show a song of it. */
+internal fun queueItemTitle(mediaId: String?, item: QueueItem?): String? =
+    item?.takeIf { mediaId == "queue:" + it.id }?.title
+
+private const val QUEUE_HAS_SONGS = "org.rainbrook.rainbrook.QUEUE_HAS_SONGS"
 private const val QUEUE_FEED_GUID = "org.rainbrook.rainbrook.QUEUE_FEED_GUID"
 private const val QUEUE_GROUP = "org.rainbrook.rainbrook.QUEUE_GROUP"
 private const val QUEUE_TRACK_GUID = "org.rainbrook.rainbrook.QUEUE_TRACK_GUID"

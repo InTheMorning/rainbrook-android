@@ -19,7 +19,7 @@ fun transportSource(
         val medium = if (isPrivateKey(feedGuid)) {
             item.queueTrackGuid()?.let { libraryTrack(feedGuid, it)?.medium }
         } else null
-        return transportOnDemandSource(feedGuid, item.queueGroup(), medium, null)
+        return transportOnDemandSource(feedGuid, item.queueGroup(), medium, true.takeIf { item.hasEpisodeSongs() })
     }
     return if (player.isCurrentMediaItemLive && player.isCurrentMediaItemSeekable) {
         TransportSource.HLS_STATION
