@@ -8,6 +8,7 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.rainbrook.rainbrook.BuildValues
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.player.AudioClock
 import org.rainbrook.rainbrook.player.firstSource
@@ -19,16 +20,21 @@ data class TrackRead(val value: BoostTrackValue?, val media: TrackMedia? = null)
 
 data class ManualBoostOutcome(val text: BoostText?, val entryId: String?)
 
-data class EpisodeBoostRecord(val show: BoostShow?)
+/**
+ * The record inputs of an on-demand play at the moment that the boost sheet opened (Rainbrook ADR 0047 §The payment).
+ * A source that starts while the sheet is open does not change them. [position] is null for a song of an episode.
+ */
+data class OnDemandBoostRecord(val show: BoostShow?, val position: Double?, val feedTitle: String?)
 
 data class EpisodeBoostSheetState(
     val target: ManualBoostTarget? = null,
     val loading: Boolean = false,
-    val record: EpisodeBoostRecord? = null,
+    val record: OnDemandBoostRecord? = null,
 )
 
 class EpisodeBoostSheet internal constructor(
     internal val playId: String,
+    private val episode: QueueItem,
     internal val position: Double,
     val overrideTargets: List<Pair<BoostOverrideTarget, String>>,
     private val release: (EpisodeBoostSheet) -> Unit,
@@ -45,11 +51,16 @@ class EpisodeBoostSheet internal constructor(
         resolved = result is EpisodeBoost.Ready
         this.note = note
         mutableState.value = when (result) {
-            is EpisodeBoost.Ready -> EpisodeBoostSheetState(result.target, record = EpisodeBoostRecord(result.show))
+            is EpisodeBoost.Ready -> EpisodeBoostSheetState(result.target,
+                record = OnDemandBoostRecord(result.show, position.takeUnless { isSong(result.target) },
+                    (result.target as? ManualBoostTarget.OnDemand)?.payload?.podcastName))
             EpisodeBoost.Reading -> EpisodeBoostSheetState(loading = true)
             EpisodeBoost.Failed -> EpisodeBoostSheetState()
         }
     }
+
+    private fun isSong(target: ManualBoostTarget?) =
+        target is ManualBoostTarget.OnDemand && !target.payload.isOfItem(episode)
 
     fun note(language: String): String? = note?.invoke(language)
 
@@ -99,6 +110,9 @@ data class PlayInfo(
     }
 }
 
+/** A song of an episode has its own feed GUID and item GUID, not those of the episode. */
+private fun RelayValuePayload.isOfItem(item: QueueItem) = feedGuid == item.feedGuid && itemGuid == item.trackGuid
+
 /** The station of the info menu, with the first stream source of the row as the lib reads it. */
 fun infoMenuStation(row: StationRow) = InfoMenuStation(row.name, row.kind, firstSource(row.candidates))
 
@@ -115,10 +129,9 @@ class AutoBoostModel(
     /** The name of the selected station, for the override rows. A boost record never uses it (musicindex ADR 0146). */
     private val stationName: () -> String? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    readFeedTitle: suspend (String, MediumGroup) -> String? = { _, _ -> null },
     /**
-     * Gets the answer of the feed read of a queue play or a live item at the URL from the lib. Null means that the
-     * request failed.
+     * Gets the answer of a feed read at the URL from the lib: the feed of a queue play, of a live item or of a payload.
+     * Null means that the request failed.
      */
     private val fetchPlayFeed: suspend (url: String) -> HttpResult? = { null },
     /** The lib selection of the support links of the Info menu (musicindex ADR 0117 R-CORE-1). */
@@ -138,6 +151,7 @@ class AutoBoostModel(
     private val episodeHttp: ListHttp = { _, _, _ -> HttpResult(0, ByteArray(0)) },
     private val episodeIo: CoroutineDispatcher = Dispatchers.IO,
     private val episodeClock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val appVersion: String? = BuildValues.current.version,
 ) {
     /** The value read of a play. The lib object [playValues] keeps the value (ADR 0047). */
     private class PlayRecord(val source: PlaySource) {
@@ -173,6 +187,11 @@ class AutoBoostModel(
         var hasSongs: Boolean? = privateTrack?.hasSongs
     }
     private val playSources = mutableMapOf<String, PlaySource>()
+    /**
+     * The plays of private feeds. A private feed can have the GUID of a public feed, so a boost of these plays takes no
+     * feed URL. The set stays after the play, because a sheet can send after the end.
+     */
+    private val privatePlays = mutableSetOf<String>()
     private val mutablePlayInfo = MutableStateFlow(PlayInfo.NONE)
     val playInfo = mutablePlayInfo.asStateFlow()
     private var currentPlay: CurrentPlay? = null
@@ -185,7 +204,9 @@ class AutoBoostModel(
     private var liveFeed: PlayFeed? = null
     private var liveFeedRead: Job? = null
     private var keptShowTitle: String? = null
-    private val songFeedTitles = SongFeedTitles(readFeedTitle, scope)
+    private val boostFeeds = BoostFeeds(::playFeed, scope)
+    /** The visit to a song that got its feed read. */
+    private var songFeedVisit: String? = null
     private val heartMark = AutoBoostHeartMark()
     private var shownPlayId: String? = null
     var reservedSats = 0L
@@ -259,6 +280,19 @@ class AutoBoostModel(
         is ManualBoostTarget.OnDemand -> target
     }
 
+    /**
+     * The record inputs of the track or the episode that plays now, for a sheet that opens with [target]. Null for a
+     * station and a live item. The player gives a newer position than the last tick, for its current item only.
+     */
+    fun onDemandRecord(target: ManualBoostTarget, mediaId: String?, positionSeconds: Double?): OnDemandBoostRecord? {
+        val play = currentPlay ?: return null
+        // The event GUID of an on-demand payload is the play identity.
+        if ((target as? ManualBoostTarget.OnDemand)?.payload?.eventGuid != play.playId) return null
+        val position = positionSeconds?.takeIf { mediaId == "queue:" + play.itemId && it.isFinite() }
+            ?: playRecords[play.playId]?.position
+        return OnDemandBoostRecord(null, position, playValues.value(play.playId)?.releaseName)
+    }
+
     /** Runs a manual send in the scope of this model, so that a closed activity does not stop a payment. */
     fun launchManual(block: suspend () -> Unit) {
         scope.launch { block() }
@@ -266,7 +300,7 @@ class AutoBoostModel(
 
     suspend fun sendManualBoost(
         target: ManualBoostTarget?, amountSats: Long, message: String, senderName: String,
-        episode: EpisodeBoostRecord? = null,
+        onDemand: OnDemandBoostRecord? = null,
     ): ManualBoostOutcome {
         val decision = boostDecideManual(amountSats, target, pairing)
         if (decision is BoostDecision.Skip) {
@@ -274,7 +308,7 @@ class AutoBoostModel(
             return ManualBoostOutcome(text, null)
         }
         decision as BoostDecision.Pay
-        val sender = BoostSender(message.ifEmpty { null }, senderName.ifEmpty { null }, boostDefaultAppName())
+        val sender = sender(message, senderName)
         reservedSats += amountSats
         logger("Manual boost started: $amountSats sats, ${decision.parts.size} parts")
         val (parts, text) = try {
@@ -285,8 +319,8 @@ class AutoBoostModel(
                 return ManualBoostOutcome(text, null)
             }
             mutablePulseCount.value += 1
-            val context = if (episode == null) context(BoostAction.BOOST, decision.payload)
-                else context(BoostAction.BOOST, decision.payload, episode.show, decision.payload.podcastName)
+            val context = if (onDemand == null) context(BoostAction.BOOST, decision.payload, position = null)
+                else context(BoostAction.BOOST, decision.payload, onDemand.position, onDemand.show, onDemand.feedTitle)
             val parts = pay(BoostPayer.pay(decision.parts, decision.payload, amountSats, sender, context), uri)
             val counts = boostResultSummary(parts)
             boostSpentSats(counts).takeIf { it > 0 }?.let { limits.record(it) }
@@ -421,7 +455,7 @@ class AutoBoostModel(
 
     fun payload(payload: RelayValuePayload, audioAt: Double? = null, liveAt: Double? = null) {
         keptShowTitle = boostKeptShowTitle(keptShowTitle, payload)
-        songFeedTitles.payload(payload)
+        boostFeeds.payload(payload)
         pairing.receive(payload, audioAt, liveAt)
         refresh()
     }
@@ -447,6 +481,7 @@ class AutoBoostModel(
         // The iPhone TrackInfoModel.updateInfoFeed reads the feed of a live item as for a queue play.
         if (guid != null && group != null) liveFeedRead = scope.launch {
             val read = playFeed(guid, group)
+            boostFeeds.keep(guid, read)
             if (playing.liveFeedGuid == guid && playing.liveGroup == group) {
                 liveFeed = read
                 refresh()
@@ -467,9 +502,12 @@ class AutoBoostModel(
     private fun context(
         action: BoostAction,
         payload: RelayValuePayload,
+        position: Double?,
         show: BoostShow? = boostShow(playing.liveItemTitle, keptShowTitle, playing.stationName),
-        feedTitle: String? = songFeedTitles.title(payload.feedGuid),
-    ) = BoostContext(action, UUID.randomUUID().toString(), show, feedTitle)
+        feedTitle: String? = boostFeeds.title(payload.feedGuid),
+    ) = BoostContext(action, UUID.randomUUID().toString(), show, feedTitle,
+        // The event GUID of an on-demand payload is the play identity.
+        boostFeeds.feed(payload.feedGuid).takeUnless { payload.eventGuid in privatePlays }, position)
 
     fun sessionEnded() {
         keptShowTitle = null
@@ -504,6 +542,7 @@ class AutoBoostModel(
         playRecords[playId] = record
         playSources[playId] = source
         if (isPrivateKey(item.feedGuid)) {
+            privatePlays.add(playId)
             val payload = try {
                 privateTrack?.let { privateValuePayload(it, playId) }
             } catch (_: LibraryBindingException) {
@@ -515,7 +554,7 @@ class AutoBoostModel(
         }
         val index = indexBase()
         record.read = scope.launch {
-            val feed = async { playFeed(item.feedGuid, item.group) }
+            val feed = async { playFeed(item.feedGuid, item.group).also { boostFeeds.keep(item.feedGuid, it) } }
             val value = boostTrackValueUrl(index, item.feedGuid, item.trackGuid, item.group)
                 ?.let { readTrack(it, playId) }
                 ?.also { answer -> answer.media?.let { onTrackMedia(playId, it) } }
@@ -568,7 +607,7 @@ class AutoBoostModel(
         }
         episodeSheet?.close()
         val targets = playValues.value(play.playId)?.let { listOf(it.release to it.releaseName) }.orEmpty()
-        val sheet = EpisodeBoostSheet(play.playId, position, targets, ::closeEpisodeSheet)
+        val sheet = EpisodeBoostSheet(play.playId, record.source.item, position, targets, ::closeEpisodeSheet)
         episodeSheet = sheet
         songs.sheetOpened(position)
         updateEpisodeSheet(sheet, songs)
@@ -594,8 +633,21 @@ class AutoBoostModel(
     private fun episodeUpdated(playId: String) {
         val songs = episodes[playId] ?: return
         episodeSheet?.takeIf { it.playId == playId }?.let { updateEpisodeSheet(it, songs) }
+        readSongFeed()
         payEpisodeVisits(playId, songs)
         refresh()
+    }
+
+    /**
+     * Reads the feed of the song that plays, before its boost. The model gets each position, so it sends one read for
+     * each visit to a song, also after a failed read.
+     */
+    private fun readSongFeed() {
+        val song = currentSong ?: return
+        if (song.playId == songFeedVisit) return
+        val payload = currentPlay?.let { episodes[it.playId] }?.songPayload(song) ?: return
+        songFeedVisit = song.playId
+        boostFeeds.payload(payload)
     }
 
     private fun removeEpisodeIfDone(playId: String) {
@@ -615,6 +667,7 @@ class AutoBoostModel(
         if (play != null) lastDemandPlayId = play.playId
         currentPlay = play
         playSources.keys.retainAll { it == play?.playId || it in playRecords }
+        readSongFeed()
         refresh()
     }
 
@@ -635,7 +688,7 @@ class AutoBoostModel(
                 spendingLimitRecording(limits.limit(kept.day), reservedSats, kept.day), kept.day, payment.moment,
                 kept.minimumPlaySeconds, if (kept.oncePerDay) songRecord else null)
             completeAutoBoost(decision, (kept.amount as? AutoBoostAmount.Amount)?.sats ?: kept.defaultAmount,
-                kept.day, payment.payload.title, payment.artist, payment.moment.playId, onDemand = true,
+                kept.day, payment.payload.title, payment.artist, payment.moment.playId, position = null, onDemand = true,
                 feedTitle = payment.payload.podcastName, show = payment.show, sender = kept.sender,
                 oncePerDay = kept.oncePerDay, enabled = kept.enabled)
         }
@@ -646,6 +699,8 @@ class AutoBoostModel(
         if (!playValues.moment(moment.playId)) return
         val record = playRecords[moment.playId] ?: return
         record.ended = true
+        // The position of the boost moment, not of the end of the value read.
+        val position = record.position
         episodes[moment.playId]?.let {
             it.end()
             payEpisodeVisits(moment.playId, it)
@@ -660,7 +715,7 @@ class AutoBoostModel(
                     spendingLimitRecording(limits.limit(day), reservedSats, day), day, moment,
                     settings.minimumPlaySeconds, if (settings.oncePerSongEachDay) songRecord else null)
                 completeAutoBoost(decision, (amount as? AutoBoostAmount.Amount)?.sats ?: settings.amountSats,
-                    day, record.source.item.title, record.source.item.artist, moment.playId, onDemand = true,
+                    day, record.source.item.title, record.source.item.artist, moment.playId, position, onDemand = true,
                     feedTitle = value?.releaseName)
             }
             playRecords.remove(moment.playId)
@@ -677,8 +732,10 @@ class AutoBoostModel(
         return boostOverrideAmount(overrides.read(), permitted, release, null, settings.amountSats)
     }
 
-    private fun autoSender() =
-        BoostSender(settings.message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
+    private fun sender(message: String, name: String) =
+        BoostSender(message.ifEmpty { null }, name.ifEmpty { null }, boostDefaultAppName(), appVersion)
+
+    private fun autoSender() = sender(settings.message, settings.senderName)
 
     private fun decide(completed: BoostCompleted, candidateId: String?) {
         // ADR 0047 §The limits: the disabled check comes first, so an override gives no text while auto-boost is off.
@@ -697,7 +754,8 @@ class AutoBoostModel(
         val decision = boostDecide(settings.isEnabled, amount.sats, completed.track, pairing, paidBlocks.toList(),
             spendingLimitRecording(limits.limit(day), reservedSats, day), day, completed.playedSeconds,
             settings.minimumPlaySeconds, completed.inScope, if (settings.oncePerSongEachDay) songRecord else null)
-        completeAutoBoost(decision, amount.sats, day, completed.track?.title, completed.track?.artist, candidateId)
+        completeAutoBoost(decision, amount.sats, day, completed.track?.title, completed.track?.artist, candidateId,
+            position = null)
     }
 
     private fun completeAutoBoost(
@@ -707,6 +765,7 @@ class AutoBoostModel(
         title: String?,
         artist: String?,
         playId: String?,
+        position: Double?,
         onDemand: Boolean = false,
         feedTitle: String? = null,
         show: BoostShow? = null,
@@ -723,8 +782,8 @@ class AutoBoostModel(
             is BoostDecision.Pay -> {
                 reservedSats += sats
                 val context = if (onDemand) {
-                    context(BoostAction.AUTO, decision.payload, show = show, feedTitle = feedTitle)
-                } else context(BoostAction.AUTO, decision.payload)
+                    context(BoostAction.AUTO, decision.payload, position, show = show, feedTitle = feedTitle)
+                } else context(BoostAction.AUTO, decision.payload, position)
                 scope.launch {
                     val paidParts = try {
                         val uri = walletText()

@@ -20,7 +20,9 @@ class BoostRecordCasesTest {
             BoostShow(it.getString("title"), BoostShowSource.entries.single { s -> source(s) == it.getString("source") })
         }
         val action = if (value.getString("action") == "auto") BoostAction.AUTO else BoostAction.BOOST
-        return BoostContext(action, value.getString("uuid"), show, value.text("song_feed_title"))
+        val feed = value.optJSONObject("feed")?.let { BoostFeed(it.getString("key"), it.getString("url")) }
+        val position = if (value.isNull("position_seconds")) null else value.getDouble("position_seconds")
+        return BoostContext(action, value.getString("uuid"), show, value.text("song_feed_title"), feed, position)
     }
 
     @Test fun replaysEachRecordCase() {
@@ -39,7 +41,8 @@ class BoostRecordCasesTest {
                         customValue = d.text("customValue"))
                     val part = BoostPart(destination, partValue.getLong("msat"))
                     val s = event.getJSONObject("sender")
-                    val sender = BoostSender(s.text("message"), s.text("sender_name"), s.getString("app_name"))
+                    val sender = BoostSender(s.text("message"), s.text("sender_name"), s.getString("app_name"),
+                        s.text("app_version"))
                     val context = context(event.getJSONObject("context"))
                     val total = event.getLong("total_sats")
                     val expected = step.getJSONObject("expected")

@@ -19,6 +19,7 @@ import org.rainbrook.rainbrook.boost.AutoBoostModel
 import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.boost.EpisodeBoostSheet
 import org.rainbrook.rainbrook.boost.ManualBoostOutcome
+import org.rainbrook.rainbrook.boost.OnDemandBoostRecord
 import uniffi.musicindex_ffi.*
 
 class BoostSheetState(
@@ -29,11 +30,14 @@ class BoostSheetState(
     /** The target that preview and Send use. It keeps the payload of the moment that the sheet opened. */
     payTarget: ManualBoostTarget? = target,
     val episode: EpisodeBoostSheet? = null,
+    private val onDemandRecord: OnDemandBoostRecord? = null,
 ) {
     private val initialTarget = target
     private val initialPayTarget = payTarget
     val target: ManualBoostTarget? get() = episode?.state?.value?.target ?: initialTarget
     val payTarget: ManualBoostTarget? get() = episode?.state?.value?.target ?: initialPayTarget
+    /** The record inputs of the moment that the sheet opened. Null for a station and a live item. */
+    val record: OnDemandBoostRecord? get() = if (episode != null) episode.state.value.record else onDemandRecord
     var amountText by mutableStateOf(initialAmount)
     var message by mutableStateOf("")
         private set
@@ -74,9 +78,10 @@ class ManualBoostSheetModel : ViewModel() {
         private set
     fun openSettings() { settingsOpen = state != null }
     fun closeSettings() { settingsOpen = false }
-    fun open(target: ManualBoostTarget, amount: String, name: String, overrides: List<Pair<BoostOverrideTarget, String>>, payTarget: ManualBoostTarget) {
+    fun open(target: ManualBoostTarget, amount: String, name: String, overrides: List<Pair<BoostOverrideTarget, String>>, payTarget: ManualBoostTarget,
+        record: OnDemandBoostRecord? = null) {
         close()
-        state = BoostSheetState(target, amount, name, overrides, payTarget)
+        state = BoostSheetState(target, amount, name, overrides, payTarget, onDemandRecord = record)
     }
     fun open(episode: EpisodeBoostSheet, amount: String, name: String) {
         close()
@@ -93,7 +98,7 @@ class ManualBoostSheetModel : ViewModel() {
         val sheet = state ?: return
         model.launchManual {
             sheet.send { target, sats, message, name ->
-                model.sendManualBoost(target, sats, message, name, sheet.episode?.state?.value?.record)
+                model.sendManualBoost(target, sats, message, name, sheet.record)
             }
         }
     }

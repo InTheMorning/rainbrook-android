@@ -16,7 +16,8 @@ class BoostPayerRunnerTest {
             else """{"type":"node","address":"${"02" + "11".repeat(32)}","split":100}"""
         val payload = requireNotNull(decodeLiveValue("""{"title":"Song","eventGuid":"event","blockGuid":"block","value":{"destinations":[$destination]}}""".toByteArray()))
         return BoostPayer.pay(listOf(BoostPart(payload.destinations.single(), 100_000)), payload, 100,
-            BoostSender(null, null, "Rainbrook"), BoostContext(BoostAction.AUTO, "id", BoostShow("Station", BoostShowSource.STATION), null))
+            BoostSender(null, null, "Rainbrook", null),
+            BoostContext(BoostAction.AUTO, "id", BoostShow("Station", BoostShowSource.STATION), null, null, null))
     }
     private val paid = NwcSessionRunner { _, _ ->
         NwcSessionEffect.PaymentsFinished(NwcPaymentsResult.Success(listOf(NwcPaymentOutcome.Paid)))

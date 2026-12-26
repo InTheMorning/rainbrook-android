@@ -13,6 +13,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.rainbrook.rainbrook.BuildValues
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.player.AudioClock
 import uniffi.musicindex_ffi.*
@@ -76,16 +77,21 @@ class AutoBoostModelTest {
     /** A model that records the boost record of each payment, with "home HLS" as the selected station of the list. */
     private fun recordingModel(records: MutableList<JSONObject>,
         clock: AudioClock = AudioClock { now },
-        readFeedTitle: suspend (String, MediumGroup) -> String? = { _, _ -> null }) =
+        fetchPlayFeed: suspend (String) -> HttpResult? = { null }) =
         AutoBoostModel(clock, settings, overrides, limits, store, {},
             walletText = { "wallet" }, stationName = { "home HLS" }, scope = CoroutineScope(Dispatchers.Unconfined),
-            readFeedTitle = readFeedTitle, pay = { payer, _ ->
-                val effect = payer.start() as BoostPayerEffect.Pay
-                val request = effect.payments.filterIsInstance<NwcRequest.PayKeysend>().first()
-                val record = request.tlvRecords.first { it.tlvType == 7629169UL }
-                records += JSONObject(record.value.chunked(2).map { it.toInt(16).toByte() }.toByteArray().toString(Charsets.UTF_8))
+            fetchPlayFeed = fetchPlayFeed, pay = { payer, _ ->
+                records += JSONObject(recordText(payer))
                 emptyList()
             })
+
+    /** The boost record of the first keysend payment, as the wallet gets it. */
+    private fun recordText(payer: BoostPayer): String {
+        val effect = payer.start() as BoostPayerEffect.Pay
+        val request = effect.payments.filterIsInstance<NwcRequest.PayKeysend>().first()
+        val record = request.tlvRecords.first { it.tlvType == 7629169UL }
+        return record.value.chunked(2).map { it.toInt(16).toByte() }.toByteArray().toString(Charsets.UTF_8)
+    }
 
     private suspend fun boost(model: AutoBoostModel, payload: RelayValuePayload) {
         model.sendManualBoost(ManualBoostTarget.OnDemand(payload.title, "Kurtisdrums", payload), 100, "", "")
@@ -154,7 +160,7 @@ class AutoBoostModelTest {
     @Test fun songFeedTitleIsReadOnceAndBoostSendsNoRequest() = runBlocking {
         val records = mutableListOf<JSONObject>()
         val reads = mutableListOf<String>()
-        val model = recordingModel(records) { guid, _ -> reads += guid; "Kurtisdrums" }
+        val model = recordingModel(records) { url -> reads += feedGuid(url); feedAnswer("""{"data":{"title":"Kurtisdrums"}}""") }
         model.payload(songPayload())
         model.payload(songPayload("second"))
         assertEquals(listOf("song-feed"), reads)
@@ -163,18 +169,20 @@ class AutoBoostModelTest {
         assertEquals(listOf("song-feed"), reads)
         model.payload(showPayload)
         model.payload(valuePayload(""""title":"Named","blockGuid":"named","feedGuid":"named-feed","itemGuid":"i","podcastName":"Feed""""))
-        assertEquals(listOf("song-feed"), reads)
+        assertEquals(listOf("song-feed", "show-feed", "named-feed"), reads)
     }
+
+    private fun feedGuid(url: String) = url.substringAfter("/feeds/").substringBefore("?")
 
     // musicindex ADR 0149 R-PODSEARCH-5 item 5: the payload group selects the feed group of the title read.
     @Test fun songFeedTitleReadUsesTheGroupOfThePayload() = runBlocking {
-        val reads = mutableListOf<Pair<String, MediumGroup>>()
-        val model = recordingModel(mutableListOf()) { guid, group -> reads += guid to group; "Title" }
+        val reads = mutableListOf<String>()
+        val model = recordingModel(mutableListOf()) { url -> reads += url.substringBefore("?"); feedAnswer() }
         model.payload(songPayload())
         model.payload(valuePayload(""""title":"Episode","blockGuid":"episode","feedGuid":"podcast-feed","itemGuid":"episode-item","group":"podcast""""))
         model.payload(valuePayload(""""title":"Other","blockGuid":"other","feedGuid":"other-feed","itemGuid":"other-item","group":"video""""))
-        assertEquals(listOf("song-feed" to MediumGroup.MUSIC, "podcast-feed" to MediumGroup.PODCAST, "other-feed" to MediumGroup.MUSIC),
-            reads)
+        assertEquals(listOf("${defaultNode()}/v1/feeds/song-feed", "${defaultNode()}/podcast/v1/feeds/podcast-feed",
+            "${defaultNode()}/v1/feeds/other-feed"), reads)
     }
 
     // musicindex ADR 0149 R-PODSEARCH-5 item 5: the group rule applies also to a dead block.
@@ -718,9 +726,10 @@ class AutoBoostModelTest {
         batch: () -> HttpResult = { episodeBatch() },
         records: MutableList<JSONObject> = mutableListOf(),
         episodeLimits: SpendingLimitStorage = limits,
+        fetch: suspend (String) -> HttpResult? = { feedAnswer() },
     ) = AutoBoostModel(AudioClock(), settings, overrides, episodeLimits, store, {}, scope = this,
         indexBase = { "https://node.example" },
-        readTrack = { _, id -> TrackRead(episodeValue(id, show)) }, fetchPlayFeed = { feedAnswer() },
+        readTrack = { _, id -> TrackRead(episodeValue(id, show)) }, fetchPlayFeed = fetch,
         episodeIo = StandardTestDispatcher(testScheduler),
         episodeHttp = { url, _, _ -> if (url == nodeOptionsUrl("https://node.example")) episodeOptions() else batch() },
         walletText = { wallet }, pay = { payer, _ ->
@@ -730,6 +739,249 @@ class AutoBoostModelTest {
             records += JSONObject(record.value.chunked(2).map { it.toInt(16).toByte() }.toByteArray().toString(Charsets.UTF_8))
             emptyList()
         })
+
+    private fun feedWithUrl(url: String) = feedAnswer("""{"data":{"title":"Release","feed_url":"$url"}}""")
+
+    /** An episode play with the two feed reads: the feed of the show is "F" and the feed of each song is "album". */
+    private fun TestScope.episodePlay(
+        records: MutableList<JSONObject>,
+        show: String = """ "Homegrown Hits" """,
+        batch: () -> HttpResult = { episodeBatch() },
+        songRead: suspend () -> HttpResult? = { feedWithUrl("https://example.org/album.xml") },
+    ): Pair<AutoBoostModel, CurrentPlay> {
+        val model = episodeModel(show = show, batch = batch, records = records, fetch = { url ->
+            if (feedGuid(url) == "album") songRead() else feedWithUrl("https://example.org/show.xml")
+        })
+        val item = queueTrack(MediumGroup.PODCAST)
+        model.startOnDemandPlay("play", item)
+        model.currentPlay(play(item))
+        return model to play(item)
+    }
+
+    /** The end of the play stops its song reads, so that the test can end. */
+    private fun TestScope.endPlay(model: AutoBoostModel, play: CurrentPlay) {
+        model.onDemandMoment(moment(play))
+        model.currentPlay(null)
+        testScheduler.runCurrent()
+    }
+
+    @Test fun manualAndAutoBoostOfATrackHaveTheVersionTheFeedUrlAndThePosition() = runTest {
+        val records = mutableListOf<JSONObject>()
+        val value = CompletableDeferred<Unit>()
+        var waits = false
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrack = { _, id -> if (waits) value.await(); TrackRead(trackValue(id)) },
+            fetchPlayFeed = { feedWithUrl("https://example.org/feed.xml") }, walletText = { "wallet" },
+            pay = { payer, _ -> records += JSONObject(recordText(payer)); emptyList() })
+        val item = queueTrack()
+        model.startOnDemandPlay("manual", item, position = 3.0)
+        model.currentPlay(play(item, "manual"))
+        testScheduler.runCurrent()
+        model.onDemandPosition("manual", 42.9)
+        openedSheet(model).let { sheet ->
+            model.onDemandPosition("manual", 60.0)
+            sheet.send(model)
+        }
+        waits = true
+        model.startOnDemandPlay("auto", item)
+        model.onDemandPosition("auto", 7.5)
+        model.onDemandMoment(moment(play(item, "auto", seconds = 8.0)))
+        testScheduler.runCurrent()
+        // The auto-boost keeps the position of the boost moment during the wait for the value read.
+        model.onDemandPosition("auto", 99.0)
+        value.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(listOf("boost", "auto"), records.map { it.getString("action") })
+        assertEquals(listOf(42L, 7L), records.map { it.getLong("ts") })
+        records.forEach {
+            assertEquals("https://example.org/feed.xml", it.getString("url"))
+            assertEquals(requireNotNull(BuildValues.current.version), it.getString("app_version"))
+        }
+    }
+
+    private class OpenedSheet(val target: ManualBoostTarget, val record: OnDemandBoostRecord?) {
+        suspend fun send(model: AutoBoostModel) = model.sendManualBoost(target, 100, "", "", record)
+    }
+
+    /** The target and the record inputs that a boost sheet keeps from its opening. */
+    private fun openedSheet(model: AutoBoostModel, mediaId: String? = null, position: Double? = null): OpenedSheet {
+        val target = requireNotNull(model.manualTarget.value)
+        return OpenedSheet(model.pinnedManualTarget(target), model.onDemandRecord(target, mediaId, position))
+    }
+
+    // Rainbrook ADR 0047 §The payment: a manual boost has the position when the boost sheet opened.
+    @Test fun anOpenTrackSheetKeepsItsRecordAfterTheTrackEnds() = runTest {
+        val records = mutableListOf<JSONObject>()
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrack = { _, id -> TrackRead(trackValue(id)) }, fetchPlayFeed = { feedAnswer() },
+            walletText = { "wallet" }, pay = { payer, _ -> records += JSONObject(recordText(payer)); emptyList() })
+        val item = queueTrack()
+        model.startOnDemandPlay("play", item, position = 12.0)
+        model.currentPlay(play(item))
+        testScheduler.runCurrent()
+        val sheet = openedSheet(model)
+        // The player position is newer than the last tick, but only for the item of the play.
+        val playerSheet = openedSheet(model, "queue:item", 13.5)
+        val otherItemSheet = openedSheet(model, "queue:other", 50.0)
+        model.onDemandMoment(moment())
+        model.startOnDemandPlay("next", item.copy(trackGuid = "other"), position = 20.0)
+        model.currentPlay(play(item, "next"))
+        testScheduler.runCurrent()
+        sheet.send(model)
+        playerSheet.send(model)
+        otherItemSheet.send(model)
+        model.currentPlay(null)
+        model.playingSource(PlayingShowSource(stationId = "station", stationName = "Test Radio"))
+        sheet.send(model)
+        val manual = records.filter { it.getString("action") == "boost" }
+        assertEquals(listOf(12L, 13L, 12L, 12L), manual.map { it.optLong("ts", -1) })
+        assertEquals(List(4) { "Release" }, manual.map { it.optString("podcast") })
+    }
+
+    @Test fun aBoostOfAStationAndOfALiveItemHasNoPosition() = runTest {
+        val records = mutableListOf<JSONObject>()
+        val model = AutoBoostModel(AudioClock { now }.also { it.playing(true) }, settings, overrides, limits, store, {},
+            scope = this, walletText = { "wallet" }, fetchPlayFeed = { url ->
+                feedWithUrl("https://example.org/${feedGuid(url)}.xml")
+            }, pay = { payer, _ -> records += JSONObject(recordText(payer)); emptyList() })
+        // With no station name, the record has no show. Then the crate keeps each position that the app gives.
+        model.playingSource(PlayingShowSource(stationId = "station", stationName = ""))
+        model.payload(songPayload())
+        testScheduler.runCurrent()
+        boost(model, songPayload())
+        model.payload(valuePayload(""""title":"Auto","blockGuid":"block","feedGuid":"auto-feed","itemGuid":"i""""))
+        testScheduler.runCurrent()
+        start(model)
+        now += 10_000
+        complete(model)
+        testScheduler.runCurrent()
+        // No payload of the live feed arrives, so only the feed read of the live item gives its URL.
+        model.playingSource(PlayingShowSource(liveItemTitle = "Show", liveFeedGuid = "live-feed", liveGroup = MediumGroup.MUSIC))
+        testScheduler.runCurrent()
+        boost(model, valuePayload(""""title":"Live","blockGuid":"live","feedGuid":"live-feed","itemGuid":"i""""))
+        assertEquals(listOf("boost", "auto", "boost"), records.map { it.getString("action") })
+        assertEquals(listOf("https://example.org/song-feed.xml", "https://example.org/auto-feed.xml",
+            "https://example.org/live-feed.xml"), records.map { it.getString("url") })
+        assertFalse(records.any { it.has("ts") })
+    }
+
+    @Test fun aBoostOfASongInAnEpisodeHasTheFeedUrlOfTheSong() = runTest {
+        settings.oncePerSongEachDay = false
+        // With no episode title, the record has no show. Then only the app removes the position of the episode.
+        for (show in listOf(""" "Homegrown Hits" """, "null")) {
+            val records = mutableListOf<JSONObject>()
+            val (model, play) = episodePlay(records, show)
+            model.onDemandPosition("play", 12.0)
+            model.currentPlay(play, CurrentSong(0u, "first", 2.0, 10.0))
+            testScheduler.runCurrent()
+            val sheet = requireNotNull(model.openEpisodeBoost())
+            testScheduler.runCurrent()
+            model.sendManualBoost(sheet.state.value.target, 100, "", "", sheet.state.value.record)
+            sheet.close()
+            model.onSongMoment("play", 0u, PlayMoment("first", play.itemId, 10.0, 10.0))
+            testScheduler.runCurrent()
+            assertEquals(listOf("boost", "auto"), records.map { it.getString("action") })
+            records.forEach {
+                assertEquals("https://example.org/album.xml", it.getString("url"))
+                assertFalse("A song in an episode has no position: $it", it.has("ts"))
+            }
+            endPlay(model, play)
+        }
+    }
+
+    @Test fun aSongBoostOccursWithNoUrlWhenTheFeedReadFailsOrDoesNotEnd() = runTest {
+        settings.oncePerSongEachDay = false
+        val never = CompletableDeferred<HttpResult?>()
+        for (read in listOf<suspend () -> HttpResult?>({ feedAnswer(status = 500) }, { never.await() })) {
+            val records = mutableListOf<JSONObject>()
+            val (model, play) = episodePlay(records, songRead = read)
+            model.currentPlay(play, CurrentSong(0u, "first", 2.0, 10.0))
+            testScheduler.runCurrent()
+            model.onSongMoment("play", 0u, PlayMoment("first", play.itemId, 10.0, 10.0))
+            testScheduler.runCurrent()
+            assertEquals("First", records.single().getString("episode").substringBefore(" on "))
+            assertFalse(records.single().has("url"))
+            endPlay(model, play)
+        }
+        never.complete(null)
+    }
+
+    @Test fun aBoostOfAnUnknownSongHasTheShowUrlAndThePositionOfTheSheet() = runTest {
+        val records = mutableListOf<JSONObject>()
+        val (model, play) = episodePlay(records, batch = { episodeBatch(secondKnown = false) })
+        model.onDemandPosition("play", 32.5)
+        model.currentPlay(play, CurrentSong(1u, "second", 2.0, 10.0))
+        testScheduler.runCurrent()
+        val sheet = requireNotNull(model.openEpisodeBoost())
+        testScheduler.runCurrent()
+        assertNotNull(sheet.note("en"))
+        model.onDemandPosition("play", 36.0)
+        model.sendManualBoost(sheet.state.value.target, 100, "", "", sheet.state.value.record)
+        assertEquals("https://example.org/show.xml", records.single().getString("url"))
+        assertEquals(32L, records.single().getLong("ts"))
+        sheet.close()
+        endPlay(model, play)
+    }
+
+    // musicindex ADR 0124 R-PRIVATE-3 item 2.
+    @Test fun aBoostOfAPrivateTrackHasNoUrlAndNoPrivateFeedKey() = runTest {
+        val bytes = File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes()
+        val stored = LibraryModel().use { library ->
+            library.update(LibraryEvent.Load(bytes, null))
+            library.view("en").allTracks.single()
+        }
+        // A private feed can copy the GUID of the public feed of the same show.
+        val track = stored.copy(medium = "music", podcastGuid = "song-feed")
+        val records = mutableListOf<String>()
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            fetchPlayFeed = { feedWithUrl("https://example.org/public.xml") }, libraryTrack = { _, _ -> track },
+            walletText = { "wallet" }, pay = { payer, _ -> records += recordText(payer); emptyList() })
+        model.payload(songPayload())
+        testScheduler.runCurrent()
+        boost(model, songPayload())
+        assertEquals("https://example.org/public.xml", JSONObject(records.removeAt(0)).getString("url"))
+        val item = queueTrack(track.group).copy(feedGuid = track.feedGuid, trackGuid = track.trackGuid)
+        model.startOnDemandPlay("play", item, position = 5.0)
+        model.currentPlay(play(item))
+        openedSheet(model).send(model)
+        model.onDemandMoment(moment(play(item, seconds = 8.0)))
+        testScheduler.runCurrent()
+        assertEquals(listOf("boost", "auto"), records.map { JSONObject(it).getString("action") })
+        assertEquals(listOf(5L, 5L), records.map { JSONObject(it).getLong("ts") })
+        assertTrue(track.feedGuid.startsWith("private:"))
+        records.forEach {
+            assertFalse("A private boost has no URL: $it", JSONObject(it).has("url"))
+            assertFalse("The record has a private key: $it", it.contains("private"))
+        }
+    }
+
+    @Test fun aPrivateKeyGivesNoFeed() = runTest {
+        val feeds = BoostFeeds({ _, _ -> null }, this)
+        val answer = PlayFeed("Show", null, null, "https://example.org/secret.xml")
+        feeds.keep("private:1", answer)
+        feeds.keep("public", answer)
+        assertNull(feeds.feed("private:1"))
+        assertEquals(BoostFeed("public", "https://example.org/secret.xml"), feeds.feed("public"))
+    }
+
+    @Test fun aFailedSongFeedReadGivesOneRequestInOneVisit() = runTest {
+        var requests = 0
+        val (model, play) = episodePlay(mutableListOf(), songRead = { requests++; null })
+        val first = CurrentSong(0u, "first", 0.0, 10.0)
+        model.currentPlay(play, first)
+        testScheduler.runCurrent()
+        assertEquals(1, requests)
+        repeat(20) { step ->
+            model.onDemandPosition("play", 10.0 + step * 0.4)
+            model.currentPlay(play, first.copy(playedSeconds = step * 0.4))
+            testScheduler.runCurrent()
+        }
+        assertEquals(1, requests)
+        model.currentPlay(play, CurrentSong(1u, "second", 0.0, 10.0))
+        testScheduler.runCurrent()
+        assertEquals(2, requests)
+        endPlay(model, play)
+    }
 
     @Test fun aPrivateItemPaysOnlyWithAMusicMedium() = runTest {
         val bytes = File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes()
@@ -1138,7 +1390,8 @@ class AutoBoostModelTest {
         assertEquals(0L, limits.spent)
         assertTrue(model.mark.value)
         val failedPayer = BoostPayer.pay(decision.parts, decision.payload, settings.amountSats,
-            BoostSender(null, null, "Rainbrook"), BoostContext(BoostAction.AUTO, "id", BoostShow("Station", BoostShowSource.STATION), null))
+            BoostSender(null, null, "Rainbrook", null),
+            BoostContext(BoostAction.AUTO, "id", BoostShow("Station", BoostShowSource.STATION), null, null, null))
         var effect = failedPayer.start()
         while (effect !is BoostPayerEffect.Finished) effect = failedPayer.step(when (effect) {
             is BoostPayerEffect.Fetch -> BoostPayerInput.FetchFailed

@@ -115,6 +115,10 @@ internal class EpisodePlaySongs<C> private constructor(
         }
     }
 
+    /** The payload of the song of a visit, or null when the value reads give no payable song. */
+    fun songPayload(song: CurrentSong): RelayValuePayload? =
+        if (closed) null else (songs.songPayment(song.split, song.playId) as? EpisodeSongPayment.Known)?.payload
+
     fun songLeft(split: UInt, moment: PlayMoment, context: C) {
         waiting.add(Visit(split, moment, context))
     }

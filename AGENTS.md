@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `5e8a28a9ad1d5d8ad9212b83d2d2511a33d9bef8`.
+  The binding is at musicindex-lib `f12efeae45946850c72bbdfd2c27a3e76eb8793a`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -126,9 +126,15 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The show of each boost comes from the source that plays, through `boostShow` of the binding (musicindex ADR 0146
   R-BOOSTSONG-2). The sequence is the feed title of the live item, the kept show payload title, then the name of the
   station. The service gives `PlayingShowSource` at each media item change. A station that is only selected is not
-  the source. A different source or a session end removes the kept show title. `SongFeedTitles` reads the index feed
-  title of a song payload with no `podcastName` when the payload arrives, one time for each feed GUID
-  (R-BOOSTSONG-3 item 2). `BoostRecordCasesTest` runs `record-cases.json` of the binding revision (R-BOOSTSONG-5).
+  the source. A different source or a session end removes the kept show title. `BoostFeeds` reads the index feed of
+  each payload when the payload arrives, until one read of that feed succeeds. It gives the song feed title
+  (R-BOOSTSONG-3 item 2) and the feed URL. `BoostRecordCasesTest` runs `record-cases.json` of the binding revision (R-BOOSTSONG-5).
+
+  Each boost record has the version of the app, the URL of the feed that the record names and the playback position
+  (Rainbrook ADR 0047 §The payment, `docs/tasks/boost-fields-task-001.md`). A stream and a song in an episode have no
+  position, and a private feed has no URL. A manual boost of a track or an episode keeps the show and the position of the
+  moment that the sheet opened. A boost of a stream or of a song in an episode does not wait for the feed read, so its
+  record can have no URL.
 - The Auto-boost screen lists release and station overrides after **Where it applies**.
   A public release page opens the override sheet from **Auto-boost** in ⋯ (Rainbrook ADR 0047 §Overrides).
   `BoostOverrideStore` stores the lib form in `rainbrook.autoBoost.overrides` (Rainbrook ADR 0047 §Overrides item 10).
