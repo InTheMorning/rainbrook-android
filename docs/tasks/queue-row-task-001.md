@@ -62,8 +62,9 @@ Visual, for the operator: the four visual checks of musicindex ADR 0170.
 
 The agent walk on an emulator with the debug APK gave the correct result for each of the four visual checks.
 
-## Known fault, not from this task
+## The drag handle of Up Next
 
-The fault is in the drag handle of **Up Next**. When the first step after the hold is larger than the scroll threshold,
-the list scrolls and the row does not move. Small first steps move the row correctly. A temporary test gave the same
-two results before and after this task. No correction is made here.
+The walk found an older fault, and the orchestrator asked for its correction. When the first step after the hold was
+larger than the scroll threshold, the list scrolled and the row did not move. Now the drag takes each movement in the
+initial pointer pass, before the scroll gesture of the list. Only the automatic scroll at the top edge and at the bottom
+edge moves the list during a drag. `UpNextSheetTest` does the drag with a large first step and with small steps.

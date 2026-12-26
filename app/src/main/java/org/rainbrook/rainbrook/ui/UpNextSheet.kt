@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -109,10 +109,19 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                                 dragged = id
                                 pointer = held.position + listBounds.topLeft
                                 updateInsertion()
-                                val completed = drag(held.id) { change ->
+                                var completed = false
+                                while (true) {
+                                    // In the initial pass, this list gets each movement before its own scroll gesture.
+                                    val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                                        .firstOrNull { it.id == held.id } ?: break
+                                    if (change.isConsumed) break
+                                    change.consume()
+                                    if (!change.pressed) {
+                                        completed = true
+                                        break
+                                    }
                                     pointer = change.position + listBounds.topLeft
                                     updateInsertion()
-                                    change.consume()
                                 }
                                 if (completed) {
                                     val from = currentQueue.upNext.indexOfFirst { it.id == id }
