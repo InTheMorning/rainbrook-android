@@ -233,6 +233,8 @@
     <string name="boost_sats">sats</string>
     <string name="boost_message">Message du boost</string>
     <string name="boost_your_name">Votre nom</string>
+    <string name="boost_name_notice">Chaque boost, automatique ou manuel, envoie ce nom. Vous pouvez le modifier pour un seul boost avant de l’envoyer.</string>
+    <string name="boost_name_prompt">Aucun nom\u00A0: ajoutez-en un pour ce boost</string>
     <string name="boost_minimum_play">Durée minimale de lecture</string>
     <string name="boost_seconds">secondes</string>
     <string name="boost_once_each_day">Une fois par morceau et par jour</string>
@@ -293,7 +295,7 @@
     <string name="licenses">Licences</string>
     <string name="about_footer">Rainbrook est un logiciel libre sous licence GNU AGPL 3.0.</string>
     <string name="boost_text_notice">Les artistes et les podcasteurs qui reçoivent un boost reçoivent aussi le message du boost et votre nom.</string>
-    <string name="boost_sheet_message_notice">Les artistes et les podcasteurs qui reçoivent ce boost reçoivent aussi le message.</string>
+    <string name="boost_sheet_message_notice">Les artistes et les podcasteurs qui reçoivent ce boost reçoivent aussi le message et votre nom.</string>
     <string name="boost_no_track">Aucun boost. Aucune piste V4V n’est en cours de lecture.</string>
     <string name="support">Assistance</string>
     <string name="licenses_load_error">Impossible de charger les licences. Revenez à À propos.</string>

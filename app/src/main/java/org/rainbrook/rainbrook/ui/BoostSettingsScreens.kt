@@ -109,6 +109,9 @@ fun BoostsScreen(
             Text(stringResource(R.string.boost_wallet_notice))
             TextButton(onClick = onWallet) { Text(stringResource(R.string.connect_a_wallet)) }
         }
+        BoostFieldRow(R.string.boost_your_name, state.senderName, connected, model::editSenderName)
+        Text(stringResource(R.string.boost_name_notice), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         val rowColor = if (connected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = connected, onClick = onAutoBoost),
             verticalAlignment = Alignment.CenterVertically) {
@@ -119,7 +122,6 @@ fun BoostsScreen(
         BoostHeading(R.string.each_boost)
         BoostFieldRow(R.string.boost_amount, state.amountSats, connected, model::editAmountSats, R.string.boost_sats, onCommit = model::commitAmountSats)
         BoostFieldRow(R.string.boost_message, state.message, connected, model::editMessage)
-        BoostFieldRow(R.string.boost_your_name, state.senderName, connected, model::editSenderName)
         Text(stringResource(R.string.boost_text_notice), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (lastBoost != null) {

@@ -194,8 +194,9 @@ fun AppFrame(
             val target = autoBoost.manualTarget.value
             if (episode != null || target != null) boosts.openBoosts()
             val amount = boosts.state.value.amountSats.text
-            if (episode != null) manualSheet.open(episode, amount)
-            else if (target != null) manualSheet.open(target, amount, autoBoost.manualOverrideTargets(target),
+            val name = boosts.state.value.senderName.text
+            if (episode != null) manualSheet.open(episode, amount, name)
+            else if (target != null) manualSheet.open(target, amount, name, autoBoost.manualOverrideTargets(target),
                 autoBoost.pinnedManualTarget(target))
         }
     }

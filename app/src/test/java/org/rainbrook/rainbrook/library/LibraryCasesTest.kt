@@ -429,12 +429,24 @@ private fun queueItem(v: JSONObject) = FeedPageItem(group = group(v), feedGuid =
     pubDate = (v.optional("pub_date") as? Number)?.toLong())
 private fun runAdds(cases: List<JSONObject>) {
     for (c in cases) {
-        val pages = c.getJSONArray("pages").objects().map(::page)
+        val scripts = c.getJSONArray("pages").objects()
+        val pages = scripts.filterNot { it.optBoolean("omit_page") }.map(::page)
         // musicindex ADR 0149 R-PODSEARCH-5: the crate gives the opens of the pages that the case reads.
-        val opens = c.getJSONArray("pages").objects().map(::pageOpen)
+        val opens = scripts.map(::pageOpen)
         val fromTarget = c.optBoolean("pages_from_target")
         val v = c.getJSONObject("target")
         try {
+            if (v.getString("type") == "batch") {
+                val items = c.getJSONArray("queue").objects().map {
+                    LibraryBatchItem(queueItem(it), it.optJSONObject("kept")?.let(::libraryTrack))
+                }
+                if (fromTarget) check(libraryBatchPageOpens(items) == opens) { "Batch opens: ${c.getString("name")}" }
+                val batch = libraryBatchTracks(items, pages)
+                val actual = JSONObject().put("type", "batch").put("tracks", JSONArray(batch.tracks.map(::obj)))
+                    .put("unused", JSONArray(batch.unused.map { it.trackGuid }))
+                check(normalized(actual) == normalized(c.getJSONObject("expected"))) { "Batch: ${c.getString("name")}, result: $actual" }
+                continue
+            }
             val result = if (v.getString("type") == "queue") {
                 val items = c.getJSONArray("queue").objects().map(::queueItem)
                 if (fromTarget) check(libraryAddTrackPageOpens(items) == opens) { "Add opens: $c" }

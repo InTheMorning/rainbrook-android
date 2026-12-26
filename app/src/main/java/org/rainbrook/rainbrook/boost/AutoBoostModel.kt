@@ -265,7 +265,8 @@ class AutoBoostModel(
     }
 
     suspend fun sendManualBoost(
-        target: ManualBoostTarget?, amountSats: Long, message: String, episode: EpisodeBoostRecord? = null,
+        target: ManualBoostTarget?, amountSats: Long, message: String, senderName: String,
+        episode: EpisodeBoostRecord? = null,
     ): ManualBoostOutcome {
         val decision = boostDecideManual(amountSats, target, pairing)
         if (decision is BoostDecision.Skip) {
@@ -273,7 +274,7 @@ class AutoBoostModel(
             return ManualBoostOutcome(text, null)
         }
         decision as BoostDecision.Pay
-        val sender = BoostSender(message.ifEmpty { null }, settings.senderName.ifEmpty { null }, boostDefaultAppName())
+        val sender = BoostSender(message.ifEmpty { null }, senderName.ifEmpty { null }, boostDefaultAppName())
         reservedSats += amountSats
         logger("Manual boost started: $amountSats sats, ${decision.parts.size} parts")
         val (parts, text) = try {

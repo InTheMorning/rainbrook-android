@@ -244,6 +244,8 @@
     <string name="boost_sats">sats</string>
     <string name="boost_message">Boost message</string>
     <string name="boost_your_name">Your name</string>
+    <string name="boost_name_notice">Each boost sends this name, automatic or manual. You can change it for one boost before you send it.</string>
+    <string name="boost_name_prompt">No name: add one for this boost</string>
     <string name="boost_minimum_play">Minimum play time</string>
     <string name="boost_seconds">seconds</string>
     <string name="boost_once_each_day">Once per song each day</string>
@@ -304,7 +306,7 @@
     <string name="licenses">Licenses</string>
     <string name="about_footer">Rainbrook is free software under the GNU AGPL 3.0.</string>
     <string name="boost_text_notice">The artists and podcasters that receive a boost also receive the boost message and your name.</string>
-    <string name="boost_sheet_message_notice">The artists and podcasters that receive this boost also receive the message.</string>
+    <string name="boost_sheet_message_notice">The artists and podcasters that receive this boost also receive the message and your name.</string>
     <string name="boost_no_track">No boost. No V4V track plays.</string>
     <string name="support">Support</string>
     <string name="licenses_load_error">The licenses could not load. Return to About.</string>

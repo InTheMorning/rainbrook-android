@@ -19,11 +19,14 @@ import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.FeedPageView
 import uniffi.musicindex_ffi.LibraryAddItems
 import uniffi.musicindex_ffi.LibraryAddTarget
+import uniffi.musicindex_ffi.LibraryBatchItem
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.LibraryAddException
 import uniffi.musicindex_ffi.libraryAddTracks
 import uniffi.musicindex_ffi.libraryAddItems
+import uniffi.musicindex_ffi.libraryBatchPageOpens
+import uniffi.musicindex_ffi.libraryBatchTracks
 import uniffi.musicindex_ffi.libraryAddPageOpen
 import uniffi.musicindex_ffi.libraryAddTrackPageOpens
 import uniffi.musicindex_ffi.FeedPageEvent
@@ -79,19 +82,18 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
      */
     fun runBatch(action: QueueBatchAction, items: List<QueueItem>) {
         if (items.isEmpty()) return
-        val pageItems = items.map(QueueItem::pageItem)
         viewModelScope.launch {
-            try {
-                when (action) {
-                    QueueBatchAction.ADD_TO_PLAYLIST ->
-                        library.playlistSelection.value = libraryTracks(pageItems, null, trackPage = false)
-                    QueueBatchAction.ADD_TO_LIBRARY, QueueBatchAction.DOWNLOAD ->
-                        library.add(listOf(LibraryAddTarget.Tracks(libraryTracks(pageItems, null, trackPage = true))),
-                            download = action == QueueBatchAction.DOWNLOAD)
-                    QueueBatchAction.REMOVE, QueueBatchAction.PLAY_NEXT, QueueBatchAction.ADD_TO_QUEUE -> Unit
-                }
-            } catch (_: LibraryAddException) {
+            val tracks = try {
+                batchTracks(items.map(QueueItem::pageItem))
             } catch (_: LibraryBindingException) {
+                return@launch
+            }
+            if (tracks.isEmpty()) return@launch
+            when (action) {
+                QueueBatchAction.ADD_TO_PLAYLIST -> library.playlistSelection.value = tracks
+                QueueBatchAction.ADD_TO_LIBRARY, QueueBatchAction.DOWNLOAD ->
+                    library.add(listOf(LibraryAddTarget.Tracks(tracks)), download = action == QueueBatchAction.DOWNLOAD)
+                QueueBatchAction.REMOVE, QueueBatchAction.PLAY_NEXT, QueueBatchAction.ADD_TO_QUEUE -> Unit
             }
         }
     }
@@ -139,6 +141,17 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
             source?.takeIf { it.opens(open) } ?: pages.read(open, ready = ::loaded)
         }
 
+    /** A track that the batch cannot use is not in the result, also after a page read that fails. */
+    private suspend fun batchTracks(items: List<FeedPageItem>): List<LibraryTrack> {
+        val batch = items.map { LibraryBatchItem(it, storedTrack(it)) }
+        val read = libraryBatchPageOpens(batch).filterIsInstance<FeedPageEvent.Open>()
+            .map { pages.read(it, ready = ::loaded) }
+        return libraryBatchTracks(batch, read).tracks
+    }
+
+    private fun storedTrack(item: FeedPageItem) =
+        library.views.value.allTracks.find { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }
+
     /**
      * The Library gives each stored track, and a page read gives each other track. With [trackPage], one track reads
      * its track page with `libraryAddPageOpen`. The other reads get one release page for each feed
@@ -146,9 +159,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
      * the Library is not in the result.
      */
     private suspend fun libraryTracks(items: List<FeedPageItem>, source: FeedPageView?, trackPage: Boolean): List<LibraryTrack> {
-        val stored = items.associateWith { item ->
-            library.views.value.allTracks.find { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }
-        }
+        val stored = items.associateWith(::storedTrack)
         val missing = items.filter { stored[it] == null && !hasNoPage(it.feedGuid, it.trackGuid) }.distinct()
         val read = when {
             missing.isEmpty() -> emptyList()

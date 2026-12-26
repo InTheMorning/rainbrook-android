@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -21,6 +24,7 @@ import uniffi.musicindex_ffi.*
 class BoostSheetState(
     target: ManualBoostTarget?,
     initialAmount: String,
+    initialName: String,
     val overrideTargets: List<Pair<BoostOverrideTarget, String>> = emptyList(),
     /** The target that preview and Send use. It keeps the payload of the moment that the sheet opened. */
     payTarget: ManualBoostTarget? = target,
@@ -33,6 +37,15 @@ class BoostSheetState(
     var amountText by mutableStateOf(initialAmount)
     var message by mutableStateOf("")
         private set
+    /** The name of this boost only. The stored name does not change. */
+    val name = TextFieldState(initialName)
+    val nameLimit = InputTransformation {
+        val text = asCharSequence().toString()
+        val cut = boostCutName(text)
+        // Only the end goes away, so the cursor stays in its position.
+        if (cut != text) replace(cut.length, length, "")
+    }
+    val senderName: String get() = name.text.toString()
     var sending by mutableStateOf(false)
         private set
     internal var outcome by mutableStateOf<ManualBoostOutcome?>(null)
@@ -45,12 +58,12 @@ class BoostSheetState(
 
     fun editMessage(text: String) { message = boostCutMessage(text) }
 
-    suspend fun send(pay: suspend (ManualBoostTarget, Long, String) -> ManualBoostOutcome) {
+    suspend fun send(pay: suspend (ManualBoostTarget, Long, String, String) -> ManualBoostOutcome) {
         if (!canSend) return
         val sats = amount ?: return
         val target = payTarget ?: return
         sending = true
-        try { outcome = pay(target, sats, message) } finally { sending = false }
+        try { outcome = pay(target, sats, message, senderName) } finally { sending = false }
     }
 }
 
@@ -61,13 +74,13 @@ class ManualBoostSheetModel : ViewModel() {
         private set
     fun openSettings() { settingsOpen = state != null }
     fun closeSettings() { settingsOpen = false }
-    fun open(target: ManualBoostTarget, amount: String, overrides: List<Pair<BoostOverrideTarget, String>>, payTarget: ManualBoostTarget) {
+    fun open(target: ManualBoostTarget, amount: String, name: String, overrides: List<Pair<BoostOverrideTarget, String>>, payTarget: ManualBoostTarget) {
         close()
-        state = BoostSheetState(target, amount, overrides, payTarget)
+        state = BoostSheetState(target, amount, name, overrides, payTarget)
     }
-    fun open(episode: EpisodeBoostSheet, amount: String) {
+    fun open(episode: EpisodeBoostSheet, amount: String, name: String) {
         close()
-        state = BoostSheetState(null, amount, episode.overrideTargets, episode = episode)
+        state = BoostSheetState(null, amount, name, episode.overrideTargets, episode = episode)
     }
     fun close() {
         state?.episode?.close()
@@ -79,8 +92,8 @@ class ManualBoostSheetModel : ViewModel() {
     fun send(model: AutoBoostModel) {
         val sheet = state ?: return
         model.launchManual {
-            sheet.send { target, sats, message ->
-                model.sendManualBoost(target, sats, message, sheet.episode?.state?.value?.record)
+            sheet.send { target, sats, message, name ->
+                model.sendManualBoost(target, sats, message, name, sheet.episode?.state?.value?.record)
             }
         }
     }
@@ -160,6 +173,13 @@ internal fun BoostSheetContent(
             }
             OutlinedTextField(state.message, state::editMessage, enabled = !state.sending,
                 label = { Text(stringResource(R.string.message)) })
+            // Only this overload keeps the label and the prompt of an empty field together with no focus.
+            OutlinedTextField(state.name, enabled = !state.sending,
+                label = { Text(stringResource(R.string.boost_your_name)) },
+                labelPosition = TextFieldLabelPosition.Attached(alwaysMinimize = true),
+                placeholder = { Text(stringResource(R.string.boost_name_prompt)) },
+                inputTransformation = state.nameLimit,
+                lineLimits = TextFieldLineLimits.SingleLine)
             Text(stringResource(R.string.boost_sheet_message_notice), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (target != null) Text(boostRoutingFeeEstimate(preview, tag))

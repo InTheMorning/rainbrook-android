@@ -22,5 +22,5 @@
     <string name="wallet_camera_access">Autorisez l’accès à l’appareil photo dans les paramètres du téléphone pour balayer un code QR.</string>
     <string name="wallet_connect_scan_help">Copiez le texte de connexion de votre portefeuille, puis touchez Coller. Vous pouvez aussi balayer son code QR de connexion.</string>
     <string name="boost_text_notice">Les artistes et les baladodiffuseurs qui reçoivent un boost reçoivent aussi le message du boost et votre nom.</string>
-    <string name="boost_sheet_message_notice">Les artistes et les baladodiffuseurs qui reçoivent ce boost reçoivent aussi le message.</string>
+    <string name="boost_sheet_message_notice">Les artistes et les baladodiffuseurs qui reçoivent ce boost reçoivent aussi le message et votre nom.</string>
 </resources>

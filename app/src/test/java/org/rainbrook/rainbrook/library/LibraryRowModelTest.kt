@@ -99,6 +99,68 @@ class LibraryRowModelTest {
         } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
     }
 
+    // musicindex ADR 0171 R-QUEUESELECT-2 item 11 and R-QUEUESELECT-3 items 1 and 5.
+    @Test fun queueBatchContinuesWithoutAFeedThatGivesAnError() = runTest {
+        for (action in listOf(QueueBatchAction.ADD_TO_PLAYLIST, QueueBatchAction.ADD_TO_LIBRARY)) {
+            val batch = runQueueBatch(action, failing = setOf("g"))
+            val good = listOf("f" to "a", "h" to "b")
+            if (action == QueueBatchAction.ADD_TO_PLAYLIST) {
+                assertEquals(good, batch.selection)
+                assertTrue(batch.stored.isEmpty())
+            } else {
+                assertEquals(good.toSet(), batch.stored.toSet())
+                assertNull(batch.selection)
+            }
+            assertFalse(batch.playlistFailure)
+        }
+    }
+
+    @Test fun queueBatchWithNoGoodPageChangesNothing() = runTest {
+        for (action in listOf(QueueBatchAction.ADD_TO_PLAYLIST, QueueBatchAction.ADD_TO_LIBRARY)) {
+            val batch = runQueueBatch(action, failing = setOf("f", "g", "h"))
+            assertNull(batch.selection)
+            assertTrue(batch.stored.isEmpty())
+            assertFalse(batch.playlistFailure)
+        }
+    }
+
+    private class Batch(val selection: List<Pair<String, String>>?, val stored: List<Pair<String, String>>,
+        val playlistFailure: Boolean)
+
+    /** Runs a queue batch of three feeds. A read of a feed in [failing] gets an HTTP error. */
+    private fun TestScope.runQueueBatch(action: QueueBatchAction, failing: Set<String>): Batch {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
+        val pages = PageModels({ url, body, _ ->
+            val feed = Regex("/feeds/(\\w)|\"feed_guid\"\\s*:\\s*\"(\\w)\"").find(url + body.orEmpty())!!
+                .groupValues.drop(1).first(String::isNotEmpty)
+            if (feed in failing) HttpResult(500, byteArrayOf()) else {
+                val answer = musicAnswer(url.replace("/feeds/$feed", "/feeds/f"), body?.let { "" })
+                HttpResult(200, String(answer).replace("\":\"f\"", "\":\"$feed\"").toByteArray())
+            }
+        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
+        val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+        try {
+            runCurrent()
+            val queued = listOf("f" to "a", "g" to "a", "h" to "b").map { (feed, track) ->
+                QueueItem(group = MediumGroup.MUSIC, id = feed, feedGuid = feed, trackGuid = track, title = track, artist = null,
+                    imageUrl = null, audioUrl = "https://audio.example/$track", candidates = emptyList(), durationSeconds = null,
+                    isExplicit = false, versions = emptyList())
+            }
+            row.runBatch(action, queued)
+            runCurrent()
+            return Batch(library.playlistSelection.value?.map { it.feedGuid to it.trackGuid },
+                library.views.value.allTracks.map { it.feedGuid to it.trackGuid }, row.playlistFailure.value)
+        } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @get:Rule val temporary = TemporaryFolder()
     private class Owner : LifecycleOwner {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)

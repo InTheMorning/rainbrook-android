@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -12,13 +13,13 @@ class BoostSheetStateTest {
         null, null, null, null, null, emptyList(), null))
 
     @Test fun amountMessageAndResultUseBinding() = runBlocking {
-        val state = BoostSheetState(target(), "250")
+        val state = BoostSheetState(target(), "250", "")
         assertEquals(250L, state.amount)
         for (text in listOf("0", "abc", "999999999999999999999")) {
             state.amountText = text
             assertNull(boostParseAmount(text))
             assertTrue(state.amountError)
-            state.send { _, _, _ -> error("Invalid amount sent") }
+            state.send { _, _, _, _ -> error("Invalid amount sent") }
             assertFalse(state.canSend)
         }
         val long = "message ".repeat(1000)
@@ -29,7 +30,7 @@ class BoostSheetStateTest {
         val answer = CompletableDeferred<ManualBoostOutcome>()
         var sends = 0
         val sending = launch(start = CoroutineStart.UNDISPATCHED) {
-            state.send { t, amount, message ->
+            state.send { t, amount, message, _ ->
                 assertEquals(state.target, t)
                 assertEquals(100L, amount)
                 assertEquals(boostCutMessage(long), message)
@@ -38,7 +39,7 @@ class BoostSheetStateTest {
             }
         }
         assertTrue(state.sending)
-        state.send { _, _, _ -> error("Send already in progress") }
+        state.send { _, _, _, _ -> error("Send already in progress") }
         assertEquals(1, sends)
         assertEquals(org.rainbrook.rainbrook.R.string.boost_override_cancel, state.closeLabel)
         val paid = BoostText.Status(BoostResult(100_000, 0, 1, 0, 1))
@@ -48,7 +49,7 @@ class BoostSheetStateTest {
         assertEquals(paid, state.outcome?.text)
         assertEquals("boost-id", state.entryId)
         assertEquals(org.rainbrook.rainbrook.R.string.close, state.closeLabel)
-        state.send { _, _, _ -> error("Send already complete") }
+        state.send { _, _, _, _ -> error("Send already complete") }
         assertEquals(1, sends)
     }
 
@@ -56,10 +57,12 @@ class BoostSheetStateTest {
         val model = ManualBoostSheetModel()
         val original = target()
         val payTarget = target("Pinned song")
-        model.open(original, "321", emptyList(), payTarget)
+        model.open(original, "321", "Stored name", emptyList(), payTarget)
         val draft = checkNotNull(model.state)
         draft.amountText = "450"
         draft.editMessage("Thank you")
+        assertEquals("Stored name", draft.senderName)
+        draft.name.setTextAndPlaceCursorAtEnd("Changed name")
         model.openSettings()
         assertTrue(model.settingsOpen)
         model.closeSettings()
@@ -68,6 +71,7 @@ class BoostSheetStateTest {
         assertSame(draft, restored)
         assertEquals("450", restored.amountText)
         assertEquals("Thank you", restored.message)
+        assertEquals("Changed name", restored.senderName)
         assertEquals(original, restored.target)
         assertEquals(payTarget, restored.payTarget)
     }
@@ -76,7 +80,7 @@ class BoostSheetStateTest {
         var current = target()
         val opened = current
         val model = ManualBoostSheetModel()
-        model.open(current, "321", emptyList(), current)
+        model.open(current, "321", "", emptyList(), current)
         current = target("Next")
         assertNotEquals(current, model.state!!.target)
         assertEquals(opened, model.state!!.target)

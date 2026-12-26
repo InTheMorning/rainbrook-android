@@ -15,6 +15,7 @@ import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.*
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -131,13 +132,73 @@ class ManualBoostSemanticsTest {
         }
     }
 
+    // musicindex ADR 0145 R-ABOUT-5 items 6 to 8.
+    @Test fun boostsScreenShowsTheNameSectionFirst() {
+        val context = RuntimeEnvironment.getApplication()
+        val order = listOf(R.string.boost_wallet_notice, R.string.boost_your_name, R.string.boost_name_notice,
+            R.string.auto_boost, R.string.each_boost, R.string.boost_amount, R.string.boost_message,
+            R.string.boost_text_notice).map(context::getString)
+        for (wallet in listOf(true, false)) {
+            val model = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
+            withContent({ BoostsScreen(model, wallet, {}, {}, {}, {}) }) { nodes ->
+                val shown = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    .map { it.text }.filter { it in order }
+                assertEquals(if (wallet) order.drop(1) else order, shown)
+                val field = nodes().single { node -> node.config.contains(SemanticsProperties.EditableText) &&
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == order[1] } }
+                assertEquals(!wallet, field.config.contains(SemanticsProperties.Disabled))
+            }
+        }
+    }
+
+    // musicindex ADR 0145 R-ABOUT-5 items 3 and 8 to 11.
+    @Test fun sheetNameRowStartsWithTheStoredNameAndKeepsAChange() {
+        val stored = FakeSettings().apply { senderName = "Stored name" }
+        val settings = BoostSettingsModel(stored, FakeLimit(), FakeOverrides())
+        val state = BoostSheetState(nameTarget, "100", settings.state.value.senderName.text)
+        withNameRow(state, settings) { row ->
+            assertEquals("Stored name", row().config[SemanticsProperties.EditableText].text)
+            assertFalse(row().texts().contains(namePrompt))
+            val long = "n".repeat(100)
+            assertTrue(row().config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(long)))
+            assertEquals(boostCutName(long), row().config[SemanticsProperties.EditableText].text)
+            assertEquals(boostCutName(long), state.senderName)
+            assertEquals("Stored name", stored.senderName)
+            assertEquals("Stored name", settings.state.value.senderName.text)
+        }
+    }
+
+    // musicindex ADR 0145 R-ABOUT-5 items 8 and 10.
+    @Test fun emptySheetNameRowShowsItsLabelAndPrompt() {
+        val settings = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
+        withNameRow(BoostSheetState(nameTarget, "100", ""), settings) { row ->
+            assertTrue(row().texts().contains(namePrompt))
+            assertFalse(row().config[SemanticsProperties.Focused])
+        }
+    }
+
+    private val nameTarget get() = ManualBoostTarget.Station(RelayTrackDisplay("Artist", "Song",
+        null, null, null, null, null, emptyList(), null))
+    private val namePrompt get() = RuntimeEnvironment.getApplication().getString(R.string.boost_name_prompt)
+
+    private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+
+    /** Gives the name row of the sheet, which the function finds by its label. */
+    private fun withNameRow(state: BoostSheetState, settings: BoostSettingsModel, check: (() -> SemanticsNode) -> Unit) {
+        val label = RuntimeEnvironment.getApplication().getString(R.string.boost_your_name)
+        val preview = boostManualPreview(100, emptyList())
+        withContent({ BoostSheetContent(state, settings, {}, {}, {}, preview, null) }) { nodes ->
+            check { nodes().single { it.config.contains(SemanticsProperties.EditableText) && label in it.texts() } }
+        }
+    }
+
     // The sheet of a show with no artist had an empty line (defect of 2026-12-25).
     @Test fun boostSheetHasNoLineForAnEmptyArtist() {
         val payload = requireNotNull(decodeLiveValue("""{"title":"Show","eventGuid":"event","blockGuid":"block","value":{"destinations":[{"name":"Host","type":"lnaddress","address":"host@merchant.io","split":100}]}}""".toByteArray()))
         val settings = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
         val preview = boostManualPreview(100, payload.destinations)
         for (artist in listOf("", "Artist")) {
-            val state = BoostSheetState(ManualBoostTarget.OnDemand("Show", artist, payload), "100")
+            val state = BoostSheetState(ManualBoostTarget.OnDemand("Show", artist, payload), "100", "")
             withContent({ BoostSheetContent(state, settings, {}, {}, {}, preview, null) }) { nodes ->
                 val texts = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
                 assertTrue(texts.contains("Show"))
@@ -150,7 +211,7 @@ class ManualBoostSemanticsTest {
     @Test fun boostSheetAnnouncesItsErrorAndResultAndLabelsItsProgress() = runBlocking {
         val target = ManualBoostTarget.Station(RelayTrackDisplay("Artist", "Song",
             null, null, null, null, null, emptyList(), null))
-        val state = BoostSheetState(target, "0")
+        val state = BoostSheetState(target, "0", "")
         val settings = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
         val preview = boostManualPreview(0, emptyList())
         val result = CompletableDeferred<ManualBoostOutcome>()
@@ -161,7 +222,7 @@ class ManualBoostSemanticsTest {
             assertEquals(LiveRegionMode.Polite,
                 nodes().withText("Auto-boost on")?.config?.getOrNull(SemanticsProperties.LiveRegion))
             state.amountText = "100"
-            val sending = launch(start = CoroutineStart.UNDISPATCHED) { state.send { _, _, _ -> result.await() } }
+            val sending = launch(start = CoroutineStart.UNDISPATCHED) { state.send { _, _, _, _ -> result.await() } }
             assertTrue(nodes().any {
                 it.config.contains(SemanticsProperties.ProgressBarRangeInfo) &&
                     it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Loading")
@@ -177,14 +238,14 @@ class ManualBoostSemanticsTest {
     @Test fun boostSheetShowsTheNoTrackResourceForAnOutcomeWithoutText() {
         val target = ManualBoostTarget.Station(RelayTrackDisplay("Artist", "Song",
             null, null, null, null, null, emptyList(), null))
-        val state = BoostSheetState(target, "100")
+        val state = BoostSheetState(target, "100", "")
         val settings = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
         val preview = boostManualPreview(100, emptyList())
         val text = RuntimeEnvironment.getApplication().getString(R.string.boost_no_track)
         assertEquals("No boost. No V4V track plays.", text)
         withContent({ BoostSheetContent(state, settings, {}, {}, {}, preview, null) }) { nodes ->
             assertNull(nodes().withText(text))
-            runBlocking { state.send { _, _, _ -> ManualBoostOutcome(null, null) } }
+            runBlocking { state.send { _, _, _, _ -> ManualBoostOutcome(null, null) } }
             assertEquals(LiveRegionMode.Polite,
                 nodes().withText(text)?.config?.getOrNull(SemanticsProperties.LiveRegion))
             assertNotNull(nodes().withText("Close"))

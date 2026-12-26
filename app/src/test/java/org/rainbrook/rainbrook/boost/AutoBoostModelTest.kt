@@ -75,8 +75,9 @@ class AutoBoostModelTest {
 
     /** A model that records the boost record of each payment, with "home HLS" as the selected station of the list. */
     private fun recordingModel(records: MutableList<JSONObject>,
+        clock: AudioClock = AudioClock { now },
         readFeedTitle: suspend (String, MediumGroup) -> String? = { _, _ -> null }) =
-        AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
+        AutoBoostModel(clock, settings, overrides, limits, store, {},
             walletText = { "wallet" }, stationName = { "home HLS" }, scope = CoroutineScope(Dispatchers.Unconfined),
             readFeedTitle = readFeedTitle, pay = { payer, _ ->
                 val effect = payer.start() as BoostPayerEffect.Pay
@@ -87,7 +88,36 @@ class AutoBoostModelTest {
             })
 
     private suspend fun boost(model: AutoBoostModel, payload: RelayValuePayload) {
-        model.sendManualBoost(ManualBoostTarget.OnDemand(payload.title, "Kurtisdrums", payload), 100, "")
+        model.sendManualBoost(ManualBoostTarget.OnDemand(payload.title, "Kurtisdrums", payload), 100, "", "")
+    }
+
+    // musicindex ADR 0145 R-ABOUT-5 items 9 and 10.
+    @Test fun manualBoostRecordHasTheNameOfTheSheetAndNotTheStoredName() = runBlocking {
+        settings.senderName = "Stored name"
+        val records = mutableListOf<JSONObject>()
+        val model = recordingModel(records)
+        val target = ManualBoostTarget.OnDemand("Song", "Artist", songPayload())
+        for (name in listOf("Changed name", "")) {
+            val sheet = org.rainbrook.rainbrook.ui.BoostSheetState(target, "100", settings.senderName)
+            sheet.name.edit { replace(0, length, name) }
+            sheet.send(model::sendManualBoost)
+        }
+        assertEquals("Changed name", records.first().getString("sender_name"))
+        assertFalse("An empty name row must not send the stored name: ${records.last()}", records.last().has("sender_name"))
+        assertEquals("Stored name", settings.senderName)
+    }
+
+    // musicindex ADR 0145 R-ABOUT-5 item 6.
+    @Test fun autoBoostRecordHasTheStoredName() {
+        settings.senderName = "Stored name"
+        val records = mutableListOf<JSONObject>()
+        val model = recordingModel(records, clock = AudioClock { now }.also { it.playing(true) })
+        model.payload(valuePayload(""""title":"Song","blockGuid":"block","feedGuid":"feed","itemGuid":"item""""))
+        start(model)
+        now += 10_000
+        complete(model)
+        assertEquals("auto", records.single().getString("action"))
+        assertEquals("Stored name", records.single().getString("sender_name"))
     }
 
     // ADR 0146 §Acceptance Criteria, app item 3.
@@ -174,7 +204,7 @@ class AutoBoostModelTest {
         assertEquals(listOf(BoostOverrideTarget.Release("feed"), BoostOverrideTarget.Station("station")),
             model.manualOverrideTargets(requireNotNull(model.manualTarget.value)).map { it.first })
         assertTrue(model.manualPreview(null, 100).shares.isEmpty())
-        val opened = org.rainbrook.rainbrook.ui.BoostSheetState(requireNotNull(model.manualTarget.value), "100")
+        val opened = org.rainbrook.rainbrook.ui.BoostSheetState(requireNotNull(model.manualTarget.value), "100", "")
         model.selectedTrack(track(), true)
         assertNull(model.manualTarget.value)
         assertEquals(ManualBoostTarget.Station(track()), opened.target)
@@ -207,7 +237,7 @@ class AutoBoostModelTest {
         model.payload(requireNotNull(decodeLiveValue(
             """{"title":"Song","eventGuid":"event","blockGuid":"block","value":{"destinations":[{"type":"node","address":"${"02" + "11".repeat(32)}","split":100}]}}""".toByteArray())))
         model.selectedTrack(track(), false)
-        val sent = async(start = CoroutineStart.UNDISPATCHED) { model.sendManualBoost(model.manualTarget.value, 100, "sheet message") }
+        val sent = async(start = CoroutineStart.UNDISPATCHED) { model.sendManualBoost(model.manualTarget.value, 100, "sheet message", "") }
         assertEquals(100L, model.reservedSats)
         assertEquals(1, calls)
         answer.complete(parts)
@@ -231,12 +261,12 @@ class AutoBoostModelTest {
         model.payload(payload())
         model.selectedTrack(track(), false)
         val target = requireNotNull(model.manualTarget.value)
-        val sheet = org.rainbrook.rainbrook.ui.BoostSheetState(target, "100", payTarget = model.pinnedManualTarget(target))
+        val sheet = org.rainbrook.rainbrook.ui.BoostSheetState(target, "100", "", payTarget = model.pinnedManualTarget(target))
         for (i in 1..9) model.payload(payload("block$i"))
         val skip = boostDecideManual(100, target, BoostPairing()) as BoostDecision.Skip
         val text = BoostText.Skip(skip.reason).takeIf { boostSkipText(skip.reason, "en") != null }
         assertEquals(ManualBoostOutcome(text, null),
-            model.sendManualBoost(target, 100, ""))
+            model.sendManualBoost(target, 100, "", ""))
         assertEquals(0, calls)
         sheet.send(model::sendManualBoost)
         assertEquals(1, calls)
@@ -250,10 +280,10 @@ class AutoBoostModelTest {
         val history = FakeHistory()
         val model = AutoBoostModel(AudioClock { now }, settings, overrides, limits, store, {},
             scope = CoroutineScope(Dispatchers.Unconfined), history = history, pay = { _, _ -> calls++; emptyList() })
-        assertEquals(ManualBoostOutcome(null, null), model.sendManualBoost(null, 100, ""))
+        assertEquals(ManualBoostOutcome(null, null), model.sendManualBoost(null, 100, "", ""))
         model.payload(payload())
         model.selectedTrack(track(), false)
-        assertEquals(ManualBoostOutcome(BoostText.NoWallet, null), model.sendManualBoost(model.manualTarget.value, 100, ""))
+        assertEquals(ManualBoostOutcome(BoostText.NoWallet, null), model.sendManualBoost(model.manualTarget.value, 100, "", ""))
         assertEquals(BoostText.NoWallet, model.status.value)
         assertTrue(model.history.value.isEmpty())
         assertTrue(history.entries.isEmpty())
@@ -676,7 +706,7 @@ class AutoBoostModelTest {
             model.onDemandMoment(moment(play(item)))
             testScheduler.runCurrent()
             assertEquals(target, sheet.state.value.target)
-            model.sendManualBoost(target, 100, "", sheet.state.value.record)
+            model.sendManualBoost(target, 100, "", "", sheet.state.value.record)
             sheet.close()
         }
         assertEquals(listOf("First on Homegrown Hits", "First"), records.map { it.getString("episode") })
@@ -874,7 +904,7 @@ class AutoBoostModelTest {
         val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, logger = {},
             scope = this, walletText = { "wallet" }, retryDelaysMs = listOf(0, 0),
             pay = { _, _ -> listOf(part.copy(attempts = (++calls).toLong())) })
-        model.sendManualBoost(ManualBoostTarget.OnDemand("Song", "", payload()), 100, "")
+        model.sendManualBoost(ManualBoostTarget.OnDemand("Song", "", payload()), 100, "", "")
         testScheduler.advanceUntilIdle()
         assertEquals(3, calls)
         assertEquals(3L, model.history.value.single().parts.single().attempts)
@@ -917,7 +947,7 @@ class AutoBoostModelTest {
             scope = CoroutineScope(Dispatchers.Unconfined), walletText = { "wallet" }, pay = { _, _ -> waiting.await() })
         model.payload(payload())
         model.selectedTrack(track(), false)
-        val send = launch(start = CoroutineStart.UNDISPATCHED) { model.sendManualBoost(model.manualTarget.value, 100, "") }
+        val send = launch(start = CoroutineStart.UNDISPATCHED) { model.sendManualBoost(model.manualTarget.value, 100, "", "") }
         assertEquals(100L, model.reservedSats)
         send.cancelAndJoin()
         assertEquals(0L, model.reservedSats)

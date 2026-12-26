@@ -38,7 +38,7 @@ class BoostHistoryStoreTest {
             val model = AutoBoostModel(AudioClock(), FakeSettings(), FakeOverrides(), FakeLimit(),
                 DailySongRecordStore(folder.root, Executor(Runnable::run)), logger = {}, walletText = { "wallet" },
                 pay = { _, _ -> listOf(part) }, scope = this, history = history)
-            val outcome = model.sendManualBoost(ManualBoostTarget.OnDemand("New song", "Artist", payload), 100, "")
+            val outcome = model.sendManualBoost(ManualBoostTarget.OnDemand("New song", "Artist", payload), 100, "", "")
             val added = model.history.value.single()
             assertEquals(outcome.entryId, added.id)
             assertEquals(1, tasks.size)

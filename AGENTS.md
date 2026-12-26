@@ -21,21 +21,24 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `df1b1cbdc51357fb82a96169feaf3de3d529a675`.
+  The binding is at musicindex-lib `5e8a28a9ad1d5d8ad9212b83d2d2511a33d9bef8`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
-  **Boosts** has the wallet notice, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
+  **Boosts** has the wallet notice, **Your name**, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
   `BoostSettingsModel` uses the binding edit results and keeps field text through a configuration change.
   `BoostSettingsStore` and `SpendingLimitStore` store each correct change in the SharedPreferences file `rainbrook`
   (Rainbrook ADR 0048 items 16 to 18 and 26 to 29, ADR 0039).
   The unit tests read `settings-cases.json`, `limit-cases.json` and `override-cases.json` from the same binding revision.
   The shown value words follow `~/build/musicindex/docs/glossary.md` (musicindex ADR 0087 R-WORD-12).
 
-  **Each boost** has no **App name** field. Each boost sends the fixed name of `boostDefaultAppName`, and the footer
-  tells that the receivers get the message and the name. The boost sheet has a footer below **Message**
-  (musicindex ADR 0145 R-ABOUT-5 and R-ABOUT-6).
+  **Your name** is the first section of **Boosts**, above **Auto-boost**. The stored name is the default of each boost,
+  automatic and manual. The boost sheet has a row **Your name** that starts with the stored name. A change there applies
+  to that boost only. An empty row shows a prompt, and the boost then has no sender name (musicindex ADR 0145 R-ABOUT-5).
+
+  The screen has no **App name** field. Each boost sends the fixed name of `boostDefaultAppName`. The two footers tell
+  that the receivers get the message and the name (musicindex ADR 0145 R-ABOUT-5 and R-ABOUT-6).
 - **Show explicit content** follows **Saved filter** in Settings. The switch is off by default. `SavedFilterStore` keeps the
   switch value in its own key. The binding uses this value and the node capabilities for catalog requests. Some rows from
   the live node have no explicit flag. The Library keeps its saved items.
@@ -359,8 +362,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   **Select** starts the Select mode of the sheet. The crate gives the row ids, the count, the labels and the active
   actions (`PlaybackQueue.rows` and `selection`). `QueueEvent.Batch` does the action with a new UUID as the copy ID.
-  `LibraryRowModel.runBatch` does Add to Playlist, Add to Library and Download. These three show no message, also
-  after a failure (musicindex ADR 0171 open point 2).
+  `LibraryRowModel.runBatch` does Add to Playlist, Add to Library and Download. `libraryBatchPageOpens` and
+  `libraryBatchTracks` of the binding select the pages and the tracks. A track that the batch cannot use does not stop
+  the other tracks (musicindex ADR 0171 R-QUEUESELECT-2 item 11). These three actions show no message, also after a
+  failure (musicindex ADR 0171 open point 2).
 - `MainActivity` reads the picture track, picture size and first picture from the Media3 controller.
   `PlayerScreen` shows the cover until the first picture. A blurred copy of the cover (`BlurredCover`) fills the
   square behind the picture. Audio continues in the background.
