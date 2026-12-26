@@ -509,13 +509,16 @@ fun AppFrame(
             }
             BoostOverrideSheet(boosts)
             PlaylistPicker(libraryContent) { nav = nav.push(it) }
-            if (nav.playerOpen && upNextOpen) UpNextSheet(queue, { upNextOpen = false }, { event ->
+            if (nav.playerOpen && upNextOpen) UpNextSheet(queue, remember(queue) { PlaybackCenter.queueRows() },
+                PlaybackCenter::queueSelection, { upNextOpen = false }, { event ->
                 when (val result = PlaybackCenter.queue(event)) {
                     is QueueResult.Play -> {
                         libraryContent.action()
                         onPlayQueueItem(result.item)
                     }
                     is QueueResult.Removed -> libraryContent.removedFromUpNext(result.items)
+                    is QueueResult.Copied -> libraryContent.addedToUpNext(result.place, result.tracks.toInt())
+                    is QueueResult.RunBatch -> rowModel.runBatch(result.action, result.items)
                     else -> Unit
                 }
             }, undoPill)

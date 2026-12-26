@@ -132,12 +132,14 @@
     <string name="unplayable_queue_item">Rainbrook n’a pas d’audio qu’il peut lire pour cet élément.</string>
     <string name="go_live">Revenir au direct</string>
     <string name="position">Position</string>
-    <string name="up_next">À suivre</string>
+    <string name="queue">File d’attente</string>
     <string name="play_next">Lire ensuite</string>
     <string name="add_to_queue">Ajouter à la file d’attente</string>
-    <string name="playing_from">Lecture depuis</string>
+    <string name="next_from">À suivre de\u00A0: %1$s</string>
+    <string name="queue_next">À suivre</string>
     <string name="history">Historique</string>
-    <string name="up_next_empty">Lire ensuite et Ajouter à la file d’attente placent une piste ici.</string>
+    <string name="queue_empty">Lire ensuite et Ajouter à la file d’attente placent une piste ici.</string>
+    <string name="queue_actions">Actions</string>
     <string name="done">Terminé</string>
     <string name="reorder">Réorganiser</string>
     <string name="move_up">Monter</string>

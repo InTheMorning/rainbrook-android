@@ -36,9 +36,10 @@ class PillCasesTest {
         for (i in 0 until cases.length()) {
             val case = cases.getJSONObject(i)
             for (key in listOf("name", "owner", "source")) assertTrue(case.getString(key).isNotEmpty())
+            val language = case.optString("language", "en")
             PillModel().use { model ->
-                assertNull(model.view("en").pill)
-                assertNull(model.view("en").undo)
+                assertNull(model.view(language).pill)
+                assertNull(model.view(language).undo)
                 val steps = case.getJSONArray("steps")
                 assertTrue(steps.length() > 0)
                 for (j in 0 until steps.length()) {
@@ -57,8 +58,8 @@ class PillCasesTest {
                     assertEquals(label, pill?.let { Pill(it.getLong("number").toULong(), it.getString("text"),
                         if (it.isNull("undo")) null else it.getLong("undo").toULong(),
                         if (it.isNull("undo_word")) null else it.getString("undo_word"),
-                        if (it.isNull("ends_at_ms")) null else it.getLong("ends_at_ms").toULong()) }, model.view("en").pill)
-                    assertEquals(label, if (view.isNull("undo")) null else view.getLong("undo").toULong(), model.view("en").undo)
+                        if (it.isNull("ends_at_ms")) null else it.getLong("ends_at_ms").toULong()) }, model.view(language).pill)
+                    assertEquals(label, if (view.isNull("undo")) null else view.getLong("undo").toULong(), model.view(language).undo)
                 }
             }
         }

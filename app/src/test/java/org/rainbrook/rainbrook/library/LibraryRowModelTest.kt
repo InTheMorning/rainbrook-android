@@ -43,6 +43,62 @@ class LibraryRowModelTest {
         } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
     }
 
+    @Test fun queuePlaylistActionUsesAStoredPrivateTrackAndKeepsTheSequence() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
+        val requests = mutableListOf<String>()
+        val pages = PageModels({ url, body, _ ->
+            requests.add(url + (body ?: ""))
+            HttpResult(200, musicAnswer(url, body))
+        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
+        val files = LibraryFiles(temporary.newFolder())
+        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes())
+        val library = LibraryContent(files, { _, _, _ -> error("No Library request was expected.") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle, MutableStateFlow(""), options, language = MutableStateFlow("en"))
+        val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+        try {
+            runCurrent()
+            val stored = library.views.value.allTracks.single()
+            // A URL has the key with percent encoding, so the test looks for the part after "private:".
+            val privateParts = listOf(stored.feedGuid, stored.trackGuid).map { it.substringAfterLast(':') }
+            assertTrue(privateParts.none(String::isBlank))
+            val private = QueueItem(group = stored.group, id = "one", feedGuid = stored.feedGuid, trackGuid = stored.trackGuid,
+                title = stored.title, artist = null, imageUrl = null, audioUrl = stored.audioUrl, candidates = stored.candidates,
+                durationSeconds = null, isExplicit = stored.isExplicit, versions = stored.versions)
+            val other = private.copy(group = MediumGroup.MUSIC, id = "two", feedGuid = "f", trackGuid = "a", title = "a")
+            row.runBatch(QueueBatchAction.ADD_TO_PLAYLIST, listOf(private, other, private.copy(id = "three")))
+            runCurrent()
+            assertFalse(row.playlistFailure.value)
+            assertEquals(listOf(stored.trackGuid, "a", stored.trackGuid),
+                library.playlistSelection.value?.map { it.trackGuid })
+            assertTrue(requests.toString(), requests.isNotEmpty())
+            assertTrue("A stored private track must not cause a page read: $requests",
+                requests.none { request -> privateParts.any { it in request } })
+
+            // The queue keeps a private track after its feed leaves the Library.
+            library.removeRelease(stored.feedGuid)
+            runCurrent()
+            row.runBatch(QueueBatchAction.ADD_TO_PLAYLIST, listOf(private, other))
+            runCurrent()
+            assertEquals(listOf("a"), library.playlistSelection.value?.map { it.trackGuid })
+            row.runBatch(QueueBatchAction.ADD_TO_PLAYLIST, listOf(private))
+            runCurrent()
+            assertEquals(listOf("a"), library.playlistSelection.value?.map { it.trackGuid })
+            assertFalse("The pages show playlistFailure, so a batch of the queue must not change it.",
+                row.playlistFailure.value)
+            row.playlist(LibraryItem.Track(private.feedGuid, private.trackGuid))
+            runCurrent()
+            assertTrue(row.playlistFailure.value)
+            assertFalse("The crate opens no page for a private key. Do not wait for that page (LibraryRowModel.hasNoPage).",
+                row.playlistLoading.value)
+            assertTrue(requests.none { request -> privateParts.any { it in request } })
+        } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @get:Rule val temporary = TemporaryFolder()
     private class Owner : LifecycleOwner {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)

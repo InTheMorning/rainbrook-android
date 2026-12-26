@@ -123,6 +123,16 @@ object PlaybackCenter {
         return result
     }
 
+    fun queueRows(): List<QueueRow> {
+        checkMainThread()
+        return model.rows()
+    }
+
+    fun queueSelection(rows: List<QueueSelectedRow>, language: String): QueueSelection {
+        checkMainThread()
+        return model.selection(rows, language)
+    }
+
     fun setLastSource(source: LastSource) {
         checkMainThread()
         if (source == lastSource) return

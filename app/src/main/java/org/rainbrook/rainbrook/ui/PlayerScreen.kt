@@ -144,7 +144,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.keyboard_arrow_down_default), stringResource(R.string.close_player)) }
             }, actions = {
                 if (hasCurrent) IconButton(onClick = onUpNext) {
-                    Icon(painterResource(R.drawable.queue_music_default), stringResource(R.string.up_next))
+                    Icon(painterResource(R.drawable.queue_music_default), stringResource(R.string.queue))
                 }
             })
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {

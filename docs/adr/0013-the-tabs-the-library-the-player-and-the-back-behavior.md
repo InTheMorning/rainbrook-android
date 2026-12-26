@@ -19,7 +19,7 @@
   visual item 3. The **Diagnostics** page has no debug line of `ValueProbe` (R-NAV-7 item 3).
 - Uses: Rainbrook ADR 0040 §The player screen and §The message of an action, Rainbrook ADR 0037 §The tabs item 4,
   Rainbrook ADR 0044 and Rainbrook ADR 0045. musicindex ADR 0117 R-CORE-4, musicindex ADR 0125 R-VIEW-2 and R-API-2
-  item 3, and musicindex ADR 0087 R-WORD-13. ADR 0002 R-FDROID-2 of this app.
+  item 3, musicindex ADR 0087 R-WORD-13 and musicindex ADR 0171. ADR 0002 R-FDROID-2 of this app.
 - Source: the design record of design B, `research_notes/ui-design/design-b/README.md` in `~/build/musicindex-research`
   at commit `c86e325`, items P-1 to P-10, and its boards.
 - Operator choice, 2026-12-08, carried from ADR 0003: "My goal is parity, do what you have to do to get there cleanly
@@ -131,9 +131,9 @@ This record puts the rules and the changes in one text. It adds no new rule.
 4. It closes in three ways: the close button at the start of its top bar, the system back action, and a drag down of
    the screen. The close button is an arrow down with the TalkBack label **Close player**.
 5. When it closes, the destination and the page under it show as before. A close does not stop the playback.
-6. The queue is only the **Up Next** sheet of the player (design B item P-5). No destination and no Library segment
-   shows the queue. The sheet shows the sections of Rainbrook ADR 0034: the current item, **Up Next**, **Playing
-   from** and **History**.
+6. The queue is only the **Queue** sheet of the player (design B item P-5). No destination and no Library segment
+   shows the queue. The sheet shows the current item, then the sections **Queue**, **Next from: TITLE** and
+   **History**. musicindex ADR 0171 owns these words, the parts of a row and the Select mode.
 
 ### R-NAV-7: Settings
 
@@ -291,7 +291,7 @@ different lifetime, so they stay in their own record.
 
 1. Design B open item 1: under **All**, the Library matches come first (R-NAV-14 item 2). The orchestrator used the
    recommended option. The operator did not answer.
-2. Design B open item 2: the queue is only in **Up Next** (R-NAV-6 item 6). The orchestrator used the recommended
+2. Design B open item 2: the queue is only in the **Queue** sheet (R-NAV-6 item 6). The orchestrator used the recommended
    option. The operator did not answer.
 3. Design B open item 3: the Library opens on **Releases** (R-NAV-13 item 2). The orchestrator used the recommended
    option. The operator did not answer.

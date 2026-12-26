@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.page.pageItem
 import org.rainbrook.rainbrook.page.playItem
 import org.rainbrook.rainbrook.page.PageModels
 import org.rainbrook.rainbrook.page.isPlayable
@@ -27,6 +28,9 @@ import uniffi.musicindex_ffi.libraryAddPageOpen
 import uniffi.musicindex_ffi.libraryAddTrackPageOpens
 import uniffi.musicindex_ffi.FeedPageEvent
 import uniffi.musicindex_ffi.LibraryBindingException
+import uniffi.musicindex_ffi.QueueBatchAction
+import uniffi.musicindex_ffi.QueueItem
+import uniffi.musicindex_ffi.isPrivateKey
 
 data class RowFailure(val item: LibraryItem, val text: String?)
 
@@ -66,7 +70,30 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     val playlistFailure = MutableStateFlow(false)
     val playlistLoading = MutableStateFlow(false)
     fun playlist(items: List<FeedPageItem>, source: FeedPageView?) {
-        if (items.isNotEmpty()) openPlaylist { libraryAddTracks(items, releasePages(items, source)) }
+        if (items.isNotEmpty()) openPlaylist { libraryTracks(items, source, trackPage = false) }
+    }
+
+    /**
+     * Runs a batch action of the queue. The queue does the other actions. A failure shows no message (musicindex
+     * ADR 0171 open point 2). It does not change [playlistFailure], because the pages show that value.
+     */
+    fun runBatch(action: QueueBatchAction, items: List<QueueItem>) {
+        if (items.isEmpty()) return
+        val pageItems = items.map(QueueItem::pageItem)
+        viewModelScope.launch {
+            try {
+                when (action) {
+                    QueueBatchAction.ADD_TO_PLAYLIST ->
+                        library.playlistSelection.value = libraryTracks(pageItems, null, trackPage = false)
+                    QueueBatchAction.ADD_TO_LIBRARY, QueueBatchAction.DOWNLOAD ->
+                        library.add(listOf(LibraryAddTarget.Tracks(libraryTracks(pageItems, null, trackPage = true))),
+                            download = action == QueueBatchAction.DOWNLOAD)
+                    QueueBatchAction.REMOVE, QueueBatchAction.PLAY_NEXT, QueueBatchAction.ADD_TO_QUEUE -> Unit
+                }
+            } catch (_: LibraryAddException) {
+            } catch (_: LibraryBindingException) {
+            }
+        }
     }
 
     fun playlist(item: LibraryItem.Track) {
@@ -75,6 +102,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
             val stored = library.tracks(item).filter { it.feedGuid == item.feedGuid }
             if (stored.isNotEmpty()) stored
             else {
+                if (hasNoPage(item.feedGuid, item.trackGuid)) throw LibraryAddException.UnresolvedTrack()
                 val open = libraryAddPageOpen(item.addTarget) as? FeedPageEvent.Open
                     ?: throw LibraryAddException.UnresolvedTrack()
                 val page = pages.read(open) { it.canAdd(item) || loaded(it) }
@@ -96,6 +124,9 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
             } catch (_: LibraryAddException) {
                 playlistFailure.value = true
                 onFailure()
+            } catch (_: LibraryBindingException) {
+                playlistFailure.value = true
+                onFailure()
             } finally {
                 playlistLoading.value = false
             }
@@ -109,35 +140,41 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         }
 
     /**
-     * Adds the selected page tracks in one Library update, also for a public playlist. One track reads its track page
-     * with `libraryAddPageOpen`. More tracks read one release page for each feed and group with `libraryAddTracks`.
+     * The Library gives each stored track, and a page read gives each other track. With [trackPage], one track reads
+     * its track page with `libraryAddPageOpen`. The other reads get one release page for each feed
+     * and group with `libraryAddTracks`. The result keeps the sequence and each repeated item. A private track that left
+     * the Library is not in the result.
      */
+    private suspend fun libraryTracks(items: List<FeedPageItem>, source: FeedPageView?, trackPage: Boolean): List<LibraryTrack> {
+        val stored = items.associateWith { item ->
+            library.views.value.allTracks.find { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }
+        }
+        val missing = items.filter { stored[it] == null && !hasNoPage(it.feedGuid, it.trackGuid) }.distinct()
+        val read = when {
+            missing.isEmpty() -> emptyList()
+            trackPage && missing.size == 1 -> missing.single().let { item ->
+                val target = LibraryAddTarget.Track(item.feedGuid, item.trackGuid, item.group)
+                val open = libraryAddPageOpen(target) as? FeedPageEvent.Open ?: throw LibraryAddException.UnplayableRelease()
+                when (val added = libraryAddItems(target, source?.takeIf { it.opens(open) } ?: pages.read(open, ready = ::loaded))) {
+                    is LibraryAddItems.Tracks -> added.tracks
+                    is LibraryAddItems.Release -> throw LibraryAddException.UnplayableRelease()
+                }
+            }
+            else -> libraryAddTracks(missing, releasePages(missing, source))
+        }
+        return items.mapNotNull { item ->
+            stored[item] ?: read.find { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }
+        }.ifEmpty { throw LibraryAddException.UnresolvedTrack() }
+    }
+
+    /** Adds the selected page tracks in one Library update, also for a public playlist. */
     fun addTracks(items: List<FeedPageItem>, source: FeedPageView?, download: Boolean) {
         if (items.isEmpty()) return
         viewModelScope.launch {
             playlistFailure.value = false
             playlistLoading.value = true
             try {
-                val stored = items.associateWith { item ->
-                    library.views.value.allTracks.find { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }
-                }
-                val missing = items.filter { stored[it] == null }
-                val read = when {
-                    missing.isEmpty() -> emptyList()
-                    missing.size == 1 -> missing.single().let { item ->
-                        val target = LibraryAddTarget.Track(item.feedGuid, item.trackGuid, item.group)
-                        val open = libraryAddPageOpen(target) as? FeedPageEvent.Open ?: throw LibraryAddException.UnplayableRelease()
-                        when (val added = libraryAddItems(target, source?.takeIf { it.opens(open) } ?: pages.read(open, ready = ::loaded))) {
-                            is uniffi.musicindex_ffi.LibraryAddItems.Tracks -> added.tracks
-                            is uniffi.musicindex_ffi.LibraryAddItems.Release -> throw LibraryAddException.UnplayableRelease()
-                        }
-                    }
-                    else -> libraryAddTracks(missing, releasePages(missing, source))
-                }
-                val tracks = items.mapNotNull { item ->
-                    stored[item] ?: read.find { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }
-                }
-                library.add(listOf(LibraryAddTarget.Tracks(tracks)), download = download)
+                library.add(listOf(LibraryAddTarget.Tracks(libraryTracks(items, source, trackPage = true))), download = download)
             } catch (_: LibraryAddException) { playlistFailure.value = true }
             catch (_: LibraryBindingException) { playlistFailure.value = true }
             finally { playlistLoading.value = false }
@@ -152,7 +189,8 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val target = item.addTarget
-                val open = runCatching { libraryAddPageOpen(target) }.getOrNull() as? FeedPageEvent.Open
+                val open = (runCatching { libraryAddPageOpen(target) }.getOrNull() as? FeedPageEvent.Open)
+                    ?.takeUnless { hasNoPage(item.feedGuid, (item as? LibraryItem.Track)?.trackGuid) }
                 val page = open?.let { pages.read(it) { page -> page.canAdd(item) || loaded(page) } }
                 if (page == null || !page.canAdd(item) || !library.add(target, page, download)) {
                     mutableFailure.value = RowFailure(item, (page?.state as? ListState.Failed)?.text)
@@ -170,12 +208,12 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         viewModelScope.launch {
             val stored = when (item) {
                 is LibraryItem.Release -> library.views.value.releases.find { it.feedGuid == item.feedGuid }
-                    ?.takeIf { uniffi.musicindex_ffi.isPrivateKey(it.feedGuid) }?.tracks
+                    ?.takeIf { isPrivateKey(it.feedGuid) }?.tracks
                 is LibraryItem.Track -> library.views.value.allTracks.filter {
-                    it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid && uniffi.musicindex_ffi.isPrivateKey(it.feedGuid)
+                    it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid && isPrivateKey(it.feedGuid)
                 }.takeIf { it.isNotEmpty() }
             }
-            val page = if (stored == null) pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC, showAll = true, ready = ::loaded) else null
+            val page = if (stored == null && !hasNoPage(item.feedGuid, null)) pages.readRelease(item.feedGuid, item.group ?: MediumGroup.MUSIC, showAll = true, ready = ::loaded) else null
             val tracks = if (stored != null) {
                 val items = stored.map(LibraryTrack::playItem)
                 if (item is LibraryItem.Release) items.filter(FeedPageItem::isPlayable) else items
@@ -206,6 +244,10 @@ private fun FeedPageView.canAdd(item: LibraryItem): Boolean = state !is ListStat
     is LibraryItem.Release -> canAddRelease
     is LibraryItem.Track -> rows.any { it.item?.let { track -> track.trackGuid == item.trackGuid && track.feedGuid == item.feedGuid } == true }
 }
+
+/** The crate opens no page for a private key, so a read of that page has no end. */
+private fun hasNoPage(feedGuid: String, trackGuid: String?) =
+    isPrivateKey(feedGuid) || trackGuid?.let(::isPrivateKey) == true
 
 /** A page read ends when it fails or when it has its header. */
 private fun loaded(page: FeedPageView) = page.state is ListState.Failed || (page.state == ListState.Idle && page.header != null)

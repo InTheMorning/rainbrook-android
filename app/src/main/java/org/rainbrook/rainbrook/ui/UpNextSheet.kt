@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -7,7 +9,7 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,6 +22,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -27,8 +30,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.util.UUID
 import kotlinx.coroutines.delay
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
@@ -38,32 +44,46 @@ import org.rainbrook.rainbrook.library.LibraryItem
 import uniffi.musicindex_ffi.*
 
 private const val CURRENT_QUEUE_KEY = "current"
-private fun nextQueueKey(item: QueueItem) = "next:${item.id}"
-private fun contextQueueKey(index: Int) = "context:$index"
-private fun historyQueueKey(index: Int, item: QueueItem) = "history:$index:${item.id}"
+
+/** From this font scale, "File d’attente" does not fit between the two buttons of the top bar at 360 dp. */
+private const val STACKED_BAR_SCALE = 1.3f
+
+@Composable
+private fun stacksBars(): Boolean = LocalDensity.current.fontScale >= STACKED_BAR_SCALE
+
 private fun QueueItem.rowCover() = imageUrl?.let { Cover(it, keyCoverSource(feedGuid)) }
 private fun queueEarlyRow(key: String, item: QueueItem) = earlyCoverRow(key, 44.dp, item::rowCover)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> Unit,
-    pill: @Composable (Modifier) -> Unit) {
+fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<QueueSelectedRow>, String) -> QueueSelection,
+    onClose: () -> Unit, onEvent: (QueueEvent) -> Unit, pill: @Composable (Modifier) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val list = rememberLazyListState()
-    val contextStart = queue.contextPosition?.toInt()?.plus(1) ?: 0
-    val contextItems = remember(queue.context, contextStart) {
-        queue.context.drop(contextStart)
-    }
-    val earlyRows = remember(queue.current, queue.upNext, contextItems, contextStart, queue.history) {
+    val upNextRows = rows.filter { it.section == QueueSection.UP_NEXT }
+    val contextRows = rows.filter { it.section == QueueSection.CONTEXT }
+    val historyRows = rows.filter { it.section == QueueSection.HISTORY }
+    val earlyRows = remember(queue.current, rows) {
         buildList {
             queue.current?.let { add(queueEarlyRow(CURRENT_QUEUE_KEY, it)) }
-            queue.upNext.forEach { add(queueEarlyRow(nextQueueKey(it), it)) }
-            contextItems.forEachIndexed { index, item -> add(queueEarlyRow(contextQueueKey(contextStart + index), item)) }
-            queue.history.forEachIndexed { index, item -> add(queueEarlyRow(historyQueueKey(index, item), item)) }
+            rows.forEach { add(queueEarlyRow(it.id, it.item)) }
         }
     }
+    // Select mode is on when this list is not null.
+    var selectedIds by remember { mutableStateOf<List<String>?>(null) }
+    val model = LocalLibraryRows.current
+    model?.views?.collectAsState()?.value
+    model?.downloadRevision?.collectAsState()?.value
+    val language = stringResource(R.string.language_tag)
+    val byId = rows.associateBy { it.id }
+    val selectedRows = selectedIds.orEmpty().map { id ->
+        val state = byId[id]?.item?.let { model?.state(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
+        QueueSelectedRow(id, state ?: LibraryItemState.NotInLibrary)
+    }
+    val selection = selectedIds?.let { select(selectedRows, language) }
+    LaunchedEffect(rows) { if (selectedIds != null) selectedIds = selection?.rows }
     val edge = with(LocalDensity.current) { 48.dp.toPx() }
-    val rows = remember { mutableStateMapOf<String, Rect>() }
+    val rowBounds = remember { mutableStateMapOf<String, Rect>() }
     val handles = remember { mutableMapOf<String, Rect>() }
     var listBounds by remember { mutableStateOf(Rect.Zero) }
     var dragged by remember { mutableStateOf<String?>(null) }
@@ -72,7 +92,7 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
     val currentQueue by rememberUpdatedState(queue)
     val send by rememberUpdatedState(onEvent)
     fun updateInsertion() {
-        val visible = currentQueue.upNext.mapIndexedNotNull { index, item -> rows[item.id]?.let { index to it } }
+        val visible = currentQueue.upNext.mapIndexedNotNull { index, item -> rowBounds[item.id]?.let { index to it } }
         insertion = visible.firstOrNull { pointer.y < it.second.center.y }?.first
             ?: visible.lastOrNull()?.first?.plus(1)
     }
@@ -90,11 +110,15 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
         }
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, dragHandle = null,
-        modifier = Modifier.fillMaxHeight()) {
+        // The rows have this color, also behind the handle.
+        containerColor = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxHeight()) {
+        BackHandler(enabled = selectedIds != null) { selectedIds = null }
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text(stringResource(R.string.up_next)) }, actions = {
-                TextButton(onClick = onClose) { Text(stringResource(R.string.done)) }
-            })
+            QueueTopBar(selecting = selectedIds != null, canSelect = rows.isNotEmpty(), onSelect = {
+                dragged = null
+                insertion = null
+                selectedIds = emptyList()
+            }, onCancel = { selectedIds = null }, onClose = onClose)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 EarlyCovers(list, earlyRows)
                 LazyColumn(state = list, contentPadding = PaddingValues(bottom = 88.dp),
@@ -106,6 +130,7 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                                 val id = handles.entries.firstOrNull { it.value.contains(root) }?.key
                                     ?: return@awaitEachGesture
                                 val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                                if (selectedIds != null) return@awaitEachGesture
                                 dragged = id
                                 pointer = held.position + listBounds.topLeft
                                 updateInsertion()
@@ -123,7 +148,7 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                                     pointer = change.position + listBounds.topLeft
                                     updateInsertion()
                                 }
-                                if (completed) {
+                                if (completed && selectedIds == null) {
                                     val from = currentQueue.upNext.indexOfFirst { it.id == id }
                                     insertion?.let { to ->
                                         if (from >= 0) send(QueueEvent.MoveUpNext(listOf(from.toUInt()), to.toUInt()))
@@ -137,43 +162,58 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                     item {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.up_next), Modifier.weight(1f).semantics { heading() },
+                            Text(stringResource(R.string.queue), Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.titleSmall)
-                            if (queue.upNext.isNotEmpty()) TextButton(onClick = { onEvent(QueueEvent.ClearUpNext) }) {
-                                Text(stringResource(R.string.clear))
+                            if (selectedIds == null && upNextRows.isNotEmpty()) {
+                                TextButton(onClick = { onEvent(QueueEvent.ClearUpNext) }) {
+                                    Text(stringResource(R.string.clear))
+                                }
                             }
                         }
                     }
-                    if (queue.upNext.isEmpty()) item {
-                        Text(stringResource(R.string.up_next_empty), Modifier.padding(16.dp),
+                    if (upNextRows.isEmpty()) item {
+                        Text(stringResource(R.string.queue_empty), Modifier.padding(16.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    itemsIndexed(queue.upNext, key = { _, item -> nextQueueKey(item) }) { index, item ->
+                    fun toggle(id: String) {
+                        selectedIds = selectedIds?.let { if (id in it) it - id else it + id }
+                    }
+                    items(upNextRows, key = { it.id }) { row ->
+                        val item = row.item
+                        val index = row.index.toInt()
                         DisposableEffect(item.id) {
-                            onDispose { rows.remove(item.id); handles.remove(item.id) }
+                            onDispose { rowBounds.remove(item.id) }
+                        }
+                        val selected = selectedIds
+                        if (selected != null) {
+                            QueueSelectRow(item, row.id in selected) { toggle(row.id) }
+                            return@items
                         }
                         val moveUp = stringResource(R.string.move_up)
                         val moveDown = stringResource(R.string.move_down)
                         val reorder = stringResource(R.string.reorder)
                         val moves = buildList {
                             if (index > 0) add(CustomAccessibilityAction(moveUp) {
-                                onEvent(QueueEvent.MoveUpNext(listOf(index.toUInt()), (index - 1).toUInt()))
+                                onEvent(QueueEvent.MoveUpNext(listOf(row.index), (index - 1).toUInt()))
                                 true
                             })
                             if (index + 1 < queue.upNext.size) add(CustomAccessibilityAction(moveDown) {
-                                onEvent(QueueEvent.MoveUpNext(listOf(index.toUInt()), (index + 2).toUInt()))
+                                onEvent(QueueEvent.MoveUpNext(listOf(row.index), (index + 2).toUInt()))
                                 true
                             })
                         }
-                        Box(Modifier.onGloballyPositioned { rows[item.id] = it.boundsInRoot() }) {
+                        Box(Modifier.onGloballyPositioned { rowBounds[item.id] = it.boundsInRoot() }) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                QueueTrackRow(item, TrackRowPlace.UP_NEXT, Modifier.weight(1f), moves,
+                                    removeFromPlace = { onEvent(QueueEvent.RemoveUpNext(listOf(row.index))) },
+                                    onPlay = { onEvent(QueueEvent.PlayRow(row.section, row.index)) })
+                                DisposableEffect(item.id) {
+                                    onDispose { handles.remove(item.id) }
+                                }
                                 Box(Modifier.size(48.dp).onGloballyPositioned { handles[item.id] = it.boundsInRoot() }
                                     .semantics { contentDescription = reorder }, contentAlignment = Alignment.Center) {
                                     Icon(painterResource(R.drawable.drag_handle_default), null)
                                 }
-                                QueueTrackRow(item, TrackRowPlace.UP_NEXT, Modifier.weight(1f), moves,
-                                    removeFromPlace = { onEvent(QueueEvent.RemoveUpNext(listOf(index.toUInt()))) },
-                                    onPlay = { onEvent(QueueEvent.PlayRow(QueueSection.UP_NEXT, index.toUInt())) })
                             }
                             if (dragged != null && insertion == index) HorizontalDivider(
                                 Modifier.align(Alignment.TopCenter), thickness = 2.dp, color = MaterialTheme.colorScheme.primary)
@@ -183,26 +223,120 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                         }
                     }
                     item {
-                        Column(Modifier.padding(16.dp).semantics { heading() }) {
-                            Text(stringResource(R.string.playing_from), style = MaterialTheme.typography.titleSmall)
-                            queue.contextTitle?.let { Text(it) }
+                        val heading = queue.contextTitle?.let { stringResource(R.string.next_from, it) }
+                            ?: stringResource(R.string.queue_next)
+                        Text(heading, Modifier.fillMaxWidth().padding(16.dp).semantics { heading() },
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = if (wrapsRowText()) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    fun otherRows(sectionRows: List<QueueRow>, place: TrackRowPlace) =
+                        items(sectionRows, key = { it.id }) { row ->
+                            val selected = selectedIds
+                            if (selected != null) QueueSelectRow(row.item, row.id in selected) { toggle(row.id) }
+                            else QueueTrackRow(row.item, place,
+                                onPlay = { onEvent(QueueEvent.PlayRow(row.section, row.index)) })
                         }
-                    }
-                    itemsIndexed(contextItems, key = { index, _ -> contextQueueKey(contextStart + index) }) { index, item ->
-                        QueueTrackRow(item, TrackRowPlace.CONTEXT,
-                            onPlay = { onEvent(QueueEvent.PlayRow(QueueSection.CONTEXT, (contextStart + index).toUInt())) })
-                    }
+                    otherRows(contextRows, TrackRowPlace.CONTEXT)
                     item { Text(stringResource(R.string.history), Modifier.padding(16.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleSmall) }
-                    itemsIndexed(queue.history, key = ::historyQueueKey) { index, item ->
-                        QueueTrackRow(item, TrackRowPlace.HISTORY,
-                            onPlay = { onEvent(QueueEvent.PlayRow(QueueSection.HISTORY, index.toUInt())) })
-                    }
+                    otherRows(historyRows, TrackRowPlace.HISTORY)
                 }
                 pill(Modifier.align(Alignment.BottomCenter))
             }
+            selection?.let {
+                QueueSelectionBar(it) { action ->
+                    onEvent(QueueEvent.Batch(action, selectedRows, UUID.randomUUID().toString()))
+                    selectedIds = null
+                }
+            }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QueueTopBar(selecting: Boolean, canSelect: Boolean, onSelect: () -> Unit, onCancel: () -> Unit,
+    onClose: () -> Unit) {
+    val start: @Composable () -> Unit = {
+        if (selecting) TextButton(onClick = onCancel) { Text(stringResource(R.string.boost_override_cancel)) }
+        else TextButton(onClick = onSelect, enabled = canSelect) { Text(stringResource(R.string.select)) }
+    }
+    val end: @Composable () -> Unit = { TextButton(onClick = onClose) { Text(stringResource(R.string.done)) } }
+    val title = stringResource(R.string.queue)
+    if (stacksBars()) {
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                start()
+                end()
+            }
+            Text(title, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge)
+        }
+    } else {
+        TopAppBar(title = { Text(title) }, navigationIcon = start, actions = { end() })
+    }
+}
+
+@Composable
+private fun QueueSelectionBar(selection: QueueSelection, onAction: (QueueBatchAction) -> Unit) {
+    val stacked = stacksBars()
+    var menu by remember { mutableStateOf(false) }
+    val remove: @Composable () -> Unit = {
+        TextButton(onClick = { onAction(selection.remove.action) }, enabled = selection.remove.active,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+            Text(selection.remove.label)
+        }
+    }
+    val actions: @Composable () -> Unit = {
+        Box {
+            TextButton(onClick = { menu = true }, enabled = selection.actionsActive) {
+                Text(stringResource(R.string.queue_actions))
+            }
+            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                selection.actions.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text(item.label) },
+                        leadingIcon = { Icon(painterResource(item.action.rowAction().glyph().drawable), null) },
+                        enabled = item.active,
+                        onClick = {
+                            menu = false
+                            onAction(item.action)
+                        },
+                    )
+                }
+            }
+        }
+    }
+    val count: @Composable (Modifier) -> Unit = {
+        Text(selection.countText, it.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center)
+    }
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).navigationBarsPadding()
+        .testTag("queue-selection-bar")) {
+        HorizontalDivider()
+        if (stacked) count(Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            remove()
+            if (!stacked) count(Modifier.weight(1f))
+            actions()
+        }
+    }
+}
+
+private fun QueueBatchAction.rowAction() = when (this) {
+    QueueBatchAction.REMOVE -> TrackRowAction.REMOVE_FROM_UP_NEXT
+    QueueBatchAction.PLAY_NEXT -> TrackRowAction.PLAY_NEXT
+    QueueBatchAction.ADD_TO_QUEUE -> TrackRowAction.ADD_TO_QUEUE
+    QueueBatchAction.ADD_TO_PLAYLIST -> TrackRowAction.ADD_TO_PLAYLIST
+    QueueBatchAction.ADD_TO_LIBRARY -> TrackRowAction.ADD_TO_LIBRARY
+    QueueBatchAction.DOWNLOAD -> TrackRowAction.DOWNLOAD
+}
+
+@Composable
+private fun QueueSelectRow(item: QueueItem, selected: Boolean, toggle: () -> Unit) {
+    val label = listOfNotNull(item.title.withExplicitLabel(item.isExplicit), privateRowMark(item.feedGuid), item.artist)
+        .joinToString(", ")
+    SelectableRow(ItemSelect(selected, enabled = true, label, toggle)) { QueueItemRow(item) }
 }
 
 @Composable
@@ -223,17 +357,20 @@ private fun QueueTrackRow(
     )
     TrackRowSlide(controls.actions, controls.run, modifier, moves) { slideModifier ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            QueueItemRow(item, slideModifier.weight(1f).clickable(role = Role.Button, onClick = onPlay))
+            // The space around the icon of the More button is the space after the text.
+            QueueItemRow(item, slideModifier.weight(1f).clickable(role = Role.Button, onClick = onPlay),
+                endPadding = if (controls.actions.menu.isEmpty()) 16.dp else 0.dp)
             LibraryTrackMenu(item.title, controls.actions, controls.run)
         }
     }
 }
 
 @Composable
-internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier) {
+internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, endPadding: Dp = 16.dp) {
     val wraps = wrapsRowText()
-    // The title, the artist and the duration are one focus stop for TalkBack.
-    Row(modifier.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+    // The title and the artist are one focus stop for TalkBack.
+    Row(modifier.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = 56.dp)
+        .padding(start = 16.dp, top = 6.dp, end = endPadding, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp,
             shape = MaterialTheme.shapes.small)
@@ -244,8 +381,6 @@ internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier) {
                 maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis) }
             privateRowMark(item.feedGuid)?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (wraps) item.durationSeconds?.let { RowDuration(it.toLong(), MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        if (!wraps) item.durationSeconds?.let { RowDuration(it.toLong(), MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

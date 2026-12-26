@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `8c2abb6b7781d5ac0751c2b2df7dfcc8e7754a17`.
+  The binding is at musicindex-lib `df1b1cbdc51357fb82a96169feaf3de3d529a675`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -79,7 +79,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   **Previous** and **Next** go to the songs and replace the two skips. In the last song, **Next** starts the
   subsequent queue item. The times are the times of the episode.
 
-  The info menu, the Library state icon, **Up Next**, the playback log and the boost record keep the episode.
+  The info menu, the Library state icon, the queue screen, the playback log and the boost record keep the episode.
   All song rules come from `EpisodeSongs` of the binding. `PlaybackService` holds the songs while the episode is the
   current queue item. It replaces the metadata only when the shown song or the songs value changes.
 
@@ -301,7 +301,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The release page and the private release page show the tracks of one release with `ReleaseTrackRow`. The public
   playlist page, the personal playlist page and the Library **Tracks** segment show tracks from many releases with
   `PlaylistTrackRow` (musicindex ADR 0141 R-TRACKROW-1 to R-TRACKROW-4). `TrackRowText` and `numberColumnText` give
-  the row text and the width of the number column. Search, the Browse **Tracks** tab and **Up Next** keep their rows.
+  the row text and the width of the number column. Search, the Browse **Tracks** tab and the queue screen keep their rows.
 - The release page, the private release page, the artist page and the two playlist pages show the page header of
   musicindex ADR 0166 through `PageScaffold` and `PageHeaderContent`. The crate gives the action row, the items of ⋯,
   the words of the metadata line, the total time and the plain description. `PageDates` formats each date in the
@@ -328,7 +328,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
   musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps
   the timer and the view before the removal, and `restoreEvents` gives the events that put it back. A removal from
-  **Up Next** also shows the undo pill, and `RestoreUpNext` of the queue puts the items back. **Play Next** and **Add
+  **Queue** also shows the undo pill, and `RestoreUpNext` of the queue puts the items back. **Play Next** and **Add
   to Queue** show the short pill (musicindex ADR 0139 R-NOTICE-4).
 - The player row has route, **Info**, Library state and Boost heart, in that sequence (Rainbrook ADR 0048 item 39).
   The lib call `infoMenuState` gives the groups and entries of the menu, and the app only draws them and does the
@@ -348,12 +348,19 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `Quality` in `PlayingSources`, and a selection continues the same play. The app sends the selection of a typed station
   as `StationEvent.SelectQuality`, and the next Play starts with it. After a selected quality fails, the trial tries the
   same source with the usual quality (`SourceInput.TrySameSource`), then the next source.
-- The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
-  have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
-  has the page **Playback log**.
-  In that sheet, a tap on a row of **Up Next**, **Playing from** or **History** sends `QueueEvent.PlayRow`, and the
-  crate gives the item to play (musicindex ADR 0170). A row of **Playing from** and **History** has the slides and ⋯ of
-  the places `CONTEXT` and `HISTORY`. The current row has no tap, slide or ⋯.
+- The player screen opens the **Queue** sheet, `UpNextSheet` (ADR 0013 R-NAV-6 item 6). Page rows, page
+  headers and Library rows have **Play Next** and **Add to Queue** in their menus. **Settings** has the page
+  **Playback**, and **Diagnostics** has the page **Playback log**.
+  The sheet has the current row, then the sections **Queue**, **Next from: TITLE** and **History** (musicindex ADR 0171).
+  With no title, the second heading is **Next**. A tap on a row sends `QueueEvent.PlayRow`, and the crate gives the item
+  to play (musicindex ADR 0170). A row of **Next from** and **History** has the slides and ⋯ of the places `CONTEXT` and
+  `HISTORY`. The current row has no tap, slide or ⋯. No row has a duration or a state icon. The handle of a **Queue** row
+  is at its end.
+
+  **Select** starts the Select mode of the sheet. The crate gives the row ids, the count, the labels and the active
+  actions (`PlaybackQueue.rows` and `selection`). `QueueEvent.Batch` does the action with a new UUID as the copy ID.
+  `LibraryRowModel.runBatch` does Add to Playlist, Add to Library and Download. These three show no message, also
+  after a failure (musicindex ADR 0171 open point 2).
 - `MainActivity` reads the picture track, picture size and first picture from the Media3 controller.
   `PlayerScreen` shows the cover until the first picture. A blurred copy of the cover (`BlurredCover`) fills the
   square behind the picture. Audio continues in the background.
@@ -372,10 +379,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   During playback, a tap on the picture shows or hides the controls. Android adjusts the three-second timeout
   (musicindex ADR 0165 R-VIDEO-1 to R-VIDEO-3).
-- `pageQueue` of the binding gives the items and the start of each queue of a feed page. For playback and **Up Next**,
+- `pageQueue` of the binding gives the items and the start of each queue of a feed page. For playback and the queue,
   the app first removes each item that the player cannot play, but the tapped row stays. A page with no playable item
   has no active **Play**. A playlist and a download keep each item.
-- Each track row, each **Up Next** row and each personal playlist row shows the slide actions and the ⋯ menu that
+- Each track row, each queue row and each personal playlist row shows the slide actions and the ⋯ menu that
   `trackRowActions` of the binding gives (musicindex ADR 0152). `TrackRowSlide` draws the slides, and each slide
   action is also a TalkBack custom action of the row. The drag of a row stays on its handle.
   `TrackActionsCasesTest` runs `track-actions-cases.json` of the binding revision.
