@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -22,8 +23,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,7 +40,7 @@ import uniffi.musicindex_ffi.*
 private const val CURRENT_QUEUE_KEY = "current"
 private fun nextQueueKey(item: QueueItem) = "next:${item.id}"
 private fun contextQueueKey(index: Int) = "context:$index"
-private fun historyQueueKey(index: Int) = "history:$index"
+private fun historyQueueKey(index: Int, item: QueueItem) = "history:$index:${item.id}"
 private fun QueueItem.rowCover() = imageUrl?.let { Cover(it, keyCoverSource(feedGuid)) }
 private fun queueEarlyRow(key: String, item: QueueItem) = earlyCoverRow(key, 44.dp, item::rowCover)
 
@@ -49,15 +50,16 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
     pill: @Composable (Modifier) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val list = rememberLazyListState()
-    val contextItems = remember(queue.context, queue.contextPosition) {
-        queue.context.drop(queue.contextPosition?.toInt()?.plus(1) ?: 0)
+    val contextStart = queue.contextPosition?.toInt()?.plus(1) ?: 0
+    val contextItems = remember(queue.context, contextStart) {
+        queue.context.drop(contextStart)
     }
-    val earlyRows = remember(queue.current, queue.upNext, contextItems, queue.history) {
+    val earlyRows = remember(queue.current, queue.upNext, contextItems, contextStart, queue.history) {
         buildList {
             queue.current?.let { add(queueEarlyRow(CURRENT_QUEUE_KEY, it)) }
             queue.upNext.forEach { add(queueEarlyRow(nextQueueKey(it), it)) }
-            contextItems.forEachIndexed { index, item -> add(queueEarlyRow(contextQueueKey(index), item)) }
-            queue.history.forEachIndexed { index, item -> add(queueEarlyRow(historyQueueKey(index), item)) }
+            contextItems.forEachIndexed { index, item -> add(queueEarlyRow(contextQueueKey(contextStart + index), item)) }
+            queue.history.forEachIndexed { index, item -> add(queueEarlyRow(historyQueueKey(index, item), item)) }
         }
     }
     val edge = with(LocalDensity.current) { 48.dp.toPx() }
@@ -144,9 +146,6 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                         val moveUp = stringResource(R.string.move_up)
                         val moveDown = stringResource(R.string.move_down)
                         val reorder = stringResource(R.string.reorder)
-                        val controls = trackRowControls(LibraryItem.Track(item.feedGuid, item.trackGuid, item.group),
-                            playable = item.audioUrl.isNotBlank() || item.candidates.isNotEmpty(), place = TrackRowPlace.UP_NEXT, title = item.title,
-                            removeFromPlace = { onEvent(QueueEvent.RemoveUpNext(listOf(index.toUInt()))) })
                         val moves = buildList {
                             if (index > 0) add(CustomAccessibilityAction(moveUp) {
                                 onEvent(QueueEvent.MoveUpNext(listOf(index.toUInt()), (index - 1).toUInt()))
@@ -163,12 +162,9 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                                     .semantics { contentDescription = reorder }, contentAlignment = Alignment.Center) {
                                     Icon(painterResource(R.drawable.drag_handle_default), null)
                                 }
-                                TrackRowSlide(controls.actions, controls.run, Modifier.weight(1f), moves) { modifier ->
-                                    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        QueueItemRow(item, Modifier.weight(1f), mergeDescendants = false)
-                                        LibraryTrackMenu(item.title, controls.actions, controls.run)
-                                    }
-                                }
+                                QueueTrackRow(item, TrackRowPlace.UP_NEXT, Modifier.weight(1f), moves,
+                                    removeFromPlace = { onEvent(QueueEvent.RemoveUpNext(listOf(index.toUInt()))) },
+                                    onPlay = { onEvent(QueueEvent.PlayRow(QueueSection.UP_NEXT, index.toUInt())) })
                             }
                             if (dragged != null && insertion == index) HorizontalDivider(
                                 Modifier.align(Alignment.TopCenter), thickness = 2.dp, color = MaterialTheme.colorScheme.primary)
@@ -183,10 +179,16 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
                             queue.contextTitle?.let { Text(it) }
                         }
                     }
-                    itemsIndexed(contextItems, key = { index, _ -> contextQueueKey(index) }) { _, item -> QueueItemRow(item) }
+                    itemsIndexed(contextItems, key = { index, _ -> contextQueueKey(contextStart + index) }) { index, item ->
+                        QueueTrackRow(item, TrackRowPlace.CONTEXT,
+                            onPlay = { onEvent(QueueEvent.PlayRow(QueueSection.CONTEXT, (contextStart + index).toUInt())) })
+                    }
                     item { Text(stringResource(R.string.history), Modifier.padding(16.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleSmall) }
-                    itemsIndexed(queue.history, key = { index, _ -> historyQueueKey(index) }) { _, item -> QueueItemRow(item) }
+                    itemsIndexed(queue.history, key = ::historyQueueKey) { index, item ->
+                        QueueTrackRow(item, TrackRowPlace.HISTORY,
+                            onPlay = { onEvent(QueueEvent.PlayRow(QueueSection.HISTORY, index.toUInt())) })
+                    }
                 }
                 pill(Modifier.align(Alignment.BottomCenter))
             }
@@ -195,10 +197,34 @@ fun UpNextSheet(queue: QueueView, onClose: () -> Unit, onEvent: (QueueEvent) -> 
 }
 
 @Composable
-internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, mergeDescendants: Boolean = true) {
+private fun QueueTrackRow(
+    item: QueueItem,
+    place: TrackRowPlace,
+    modifier: Modifier = Modifier,
+    moves: List<CustomAccessibilityAction> = emptyList(),
+    removeFromPlace: () -> Unit = {},
+    onPlay: () -> Unit,
+) {
+    val controls = trackRowControls(
+        LibraryItem.Track(item.feedGuid, item.trackGuid, item.group),
+        playable = item.audioUrl.isNotBlank() || item.candidates.isNotEmpty(),
+        place = place,
+        title = item.title,
+        removeFromPlace = removeFromPlace,
+    )
+    TrackRowSlide(controls.actions, controls.run, modifier, moves) { slideModifier ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            QueueItemRow(item, slideModifier.weight(1f).clickable(role = Role.Button, onClick = onPlay))
+            LibraryTrackMenu(item.title, controls.actions, controls.run)
+        }
+    }
+}
+
+@Composable
+internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier) {
     val wraps = wrapsRowText()
     // The title, the artist and the duration are one focus stop for TalkBack.
-    Row(modifier.semantics(mergeDescendants = mergeDescendants) {}.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+    Row(modifier.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp,
             shape = MaterialTheme.shapes.small)

@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
                     onLiveRow = ::playLiveRow,
                     onMainAction = { onMainAction(screen.control) },
                     onPlayQueue = ::playQueue,
+                    onPlayQueueItem = ::playQueueItem,
                     liveItem = liveItem,
                     atLiveOffset = liveAtOffset,
                     video = video,
@@ -319,11 +320,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playQueue(queue: PageQueue) {
-        val player = controller ?: return
+        if (controller == null) return
         // StartContext gives QueueResult.None. The app plays the current item of the queue view.
         PlaybackCenter.queue(QueueEvent.StartContext(PlaybackCenter.newItems(queue.items), queue.start.toUInt(), queue.title))
-        val item = PlaybackCenter.queue.value.current ?: return
-        player.setMediaItem(queueMediaItem(item, org.rainbrook.rainbrook.download.DownloadCenter.get(this).source(item)))
+        PlaybackCenter.queue.value.current?.let(::playQueueItem)
+    }
+
+    private fun playQueueItem(item: QueueItem) {
+        val player = controller ?: return
+        player.setMediaItem(queueMediaItem(item, org.rainbrook.rainbrook.download.DownloadCenter.get(this).source(item)), 0L)
         player.prepare()
         player.play()
     }

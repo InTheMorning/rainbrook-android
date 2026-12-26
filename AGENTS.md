@@ -21,7 +21,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `25477894a279ea63985e569240c4a8e0658c6c98`.
+  The binding is at musicindex-lib `8c2abb6b7781d5ac0751c2b2df7dfcc8e7754a17`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -351,6 +351,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The player screen opens the **Up Next** sheet (ADR 0013 R-NAV-6 item 6). Page rows, page headers and Library rows
   have **Play Next** and **Add to Queue** in their menus. **Settings** has the page **Playback**, and **Diagnostics**
   has the page **Playback log**.
+  In that sheet, a tap on a row of **Up Next**, **Playing from** or **History** sends `QueueEvent.PlayRow`, and the
+  crate gives the item to play (musicindex ADR 0170). A row of **Playing from** and **History** has the slides and ⋯ of
+  the places `CONTEXT` and `HISTORY`. The current row has no tap, slide or ⋯.
 - `MainActivity` reads the picture track, picture size and first picture from the Media3 controller.
   `PlayerScreen` shows the cover until the first picture. A blurred copy of the cover (`BlurredCover`) fills the
   square behind the picture. Audio continues in the background.

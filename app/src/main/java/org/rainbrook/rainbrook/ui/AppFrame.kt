@@ -146,6 +146,7 @@ fun AppFrame(
     onLiveRow: (LiveTabRow) -> Unit,
     onMainAction: () -> Unit,
     onPlayQueue: (PageQueue) -> Unit,
+    onPlayQueueItem: (QueueItem) -> Unit,
     liveItem: LiveTabRow? = null,
     atLiveOffset: Boolean = false,
     video: PlayerVideoState? = null,
@@ -509,8 +510,14 @@ fun AppFrame(
             BoostOverrideSheet(boosts)
             PlaylistPicker(libraryContent) { nav = nav.push(it) }
             if (nav.playerOpen && upNextOpen) UpNextSheet(queue, { upNextOpen = false }, { event ->
-                val result = PlaybackCenter.queue(event)
-                if (result is QueueResult.Removed) libraryContent.removedFromUpNext(result.items)
+                when (val result = PlaybackCenter.queue(event)) {
+                    is QueueResult.Play -> {
+                        libraryContent.action()
+                        onPlayQueueItem(result.item)
+                    }
+                    is QueueResult.Removed -> libraryContent.removedFromUpNext(result.items)
+                    else -> Unit
+                }
             }, undoPill)
             val information by pageModels.trackInformation.collectAsState()
             information?.let { model ->
