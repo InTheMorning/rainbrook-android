@@ -217,6 +217,15 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        // Media3 keeps playWhenReady during a short loss of the audio focus, for example a call.
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+                cancelNoAudioWait()
+            } else if (engine.playWhenReady && !playedPhase && engine.playbackState != Player.STATE_IDLE) {
+                startSourceOrder()
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying && sourceRead == null) {
                 playedPhase = true
@@ -540,9 +549,11 @@ class PlaybackService : MediaSessionService() {
         seekAfterLimitRelease(engine, limitAction == LimitsAction.RELEASE_AT_PAUSE_LIMIT)
     }
 
+    private fun playbackSuppressed() = engine.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE
+
     private fun updateChime() {
         val shouldPlay = chimeShouldPlay(playbackState(engine), queueSettings.chimeWhileConnecting(),
-            if (playedPhase) chimeAllowed else null)
+            if (playedPhase) chimeAllowed else null, playbackSuppressed())
         if (shouldPlay && chime == null) {
             chime = MediaPlayer.create(this, R.raw.chime,
                 android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
@@ -968,11 +979,14 @@ class PlaybackService : MediaSessionService() {
         sourceOrder = null
     }
 
+    private fun audioWaitNeeded() =
+        audioWaitNeeded(engine.playWhenReady, engine.isPlaying, playedPhase, playbackSuppressed())
+
     private fun waitForAudio(order: SourceOrder) {
-        if (sourceRead != null || noAudioWait != null || !engine.playWhenReady || engine.isPlaying || playedPhase) return
+        if (sourceRead != null || noAudioWait != null || !audioWaitNeeded()) return
         val wait = Runnable {
             noAudioWait = null
-            if (sourceOrder !== order || !engine.playWhenReady || engine.isPlaying) return@Runnable
+            if (sourceOrder !== order || !audioWaitNeeded()) return@Runnable
             if (!nextSource(SourceFailure.NoAudio, "no audio")) {
                 PlaybackCenter.log("Item failed: no audio in ${noAudioSeconds()} s")
                 engine.stop()

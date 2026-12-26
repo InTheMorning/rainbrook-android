@@ -108,6 +108,13 @@ fun sourceFailure(error: PlaybackException): SourceFailure? {
 }
 
 /**
+ * Tells if the wait for the first audio runs. A suppressed player, for example during a call, gets no audio
+ * (musicindex ADR 0150 R-SOURCEORDER-2).
+ */
+fun audioWaitNeeded(playWhenReady: Boolean, isPlaying: Boolean, playedPhase: Boolean, suppressed: Boolean): Boolean =
+    playWhenReady && !isPlaying && !playedPhase && !suppressed
+
+/**
  * Steps through the sources of one media item (musicindex ADR 0150 R-SOURCEORDER-2).
  * Each step gives the next action of the crate.
  */

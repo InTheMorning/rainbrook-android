@@ -14,6 +14,7 @@ import androidx.media3.datasource.HttpDataSource
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -132,6 +133,14 @@ class SourceOrderTest {
         val response = HttpDataSource.InvalidResponseCodeException(
             code, null, null, emptyMap(), DataSpec(Uri.parse(a)), ByteArray(0))
         return PlaybackException("Bad response", response, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+    }
+
+    @Test fun theAudioWaitRunsOnlyForAPlayThatIsNotSuppressedAndHasNoAudio() {
+        assertTrue(audioWaitNeeded(playWhenReady = true, isPlaying = false, playedPhase = false, suppressed = false))
+        assertFalse(audioWaitNeeded(playWhenReady = true, isPlaying = false, playedPhase = false, suppressed = true))
+        assertFalse(audioWaitNeeded(playWhenReady = true, isPlaying = true, playedPhase = false, suppressed = false))
+        assertFalse(audioWaitNeeded(playWhenReady = false, isPlaying = false, playedPhase = false, suppressed = false))
+        assertFalse(audioWaitNeeded(playWhenReady = true, isPlaying = false, playedPhase = true, suppressed = false))
     }
 
     @Test fun aFailedResponseGivesTheSecondStationSource() {
