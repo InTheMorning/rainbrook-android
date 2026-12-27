@@ -65,8 +65,24 @@ Put temporary files in `build/` and delete them at the end. Report each changed 
 
 - A late endpoint for an old VAPID key: the center registers the new key after the change, so the endpoint for the new
   key comes after the old one and replaces it. The next open also requests a new endpoint.
-- The log lines of the UnifiedPush connector and of the embedded distributor contain exception text. The code is not in
-  this app. The report to the orchestrator names it.
+- The embedded FCM distributor writes registration errors to the log. It is in the debug build only. The release APK
+  has none of its log texts, and the R8 mapping has none of its classes.
+- `InternalPushServiceConnection.kt:112` of the connector 3.3.6 writes an event. The event has no `toString`, so the
+  text holds only the class name and a hash.
+
+## The log line of a decryption error
+
+Orchestrator choice, 2026-12-27: an error text in a release log is acceptable only without push data. The operator did
+not see this choice.
+
+`MessagingReceiver.kt:218` of the connector 3.3.6 writes the message of the exception. Most texts are fixed. But
+`WebPushHybridDecrypt.java:240` writes the record size, which is bytes 17 to 20 of the received message. In a message
+with no encryption, these are content bytes. Line 245 writes one more byte. Thus a rule in `app/proguard-rules.pro`
+removes `Log.w(String, String)` from the release build. R8 cannot select one caller, so the rule applies to each library.
+The debug build keeps the line.
+
+Check on 2026-12-27: the dex files of the release APK do not have the text "Could not decrypt message". Before the rule
+they had it one time. The app itself has no call of `Log.w`.
 
 ## Results on 2026-12-27
 
