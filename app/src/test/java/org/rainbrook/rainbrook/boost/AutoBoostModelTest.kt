@@ -456,7 +456,8 @@ class AutoBoostModelTest {
         assertNull(model.manualTarget.value)
     }
 
-    @Test fun livePayloadThatMatchesOnlyTheTitleGivesNoPlayerSong() {
+    /** Two songs can have the same title, so the title alone selects no payload (Rainbrook ADR 0047). */
+    @Test fun livePayloadThatMatchesOnlyTheTitleGivesNoPlayerSongAndNoManualTarget() {
         val model = model()
         model.payload(payload())
         val track = track().copy(value = null)
@@ -464,7 +465,7 @@ class AutoBoostModelTest {
 
         assertNull(model.playInfo.value.song)
         assertNull(model.playInfo.value.songFeed)
-        assertEquals(ManualBoostTarget.Station(track), model.manualTarget.value)
+        assertNull(model.manualTarget.value)
     }
 
     @Test fun liveItemInfoReadsTheFeedOfTheLiveRowGroupAsAQueuePlay() = runTest {

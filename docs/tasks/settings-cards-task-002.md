@@ -79,8 +79,8 @@ settings **Stream quality** and **HLS buffer**.
 - The text of `UndoPill` has no line limit, so a show name is not cut at 360 dp (musicindex ADR 0139 R-NOTICE-2 item 9).
   **Undo** stays in view and keeps its touch target of 48 dp. The iPhone pill also has no line limit.
 
-The Settings root does not change in this task. ADR 0012 R-LOOK-2 item 7 owns its look, and the orchestrator session has
-the question for the operator.
+The Settings root does not change in this task. ADR 0012 R-LOOK-2 item 7 owns its look. Operator
+decision, 2026-12-27: the root stays the Material 3 grouped list.
 
 ## Base components
 
