@@ -494,7 +494,7 @@ class LibraryContent(
     private var shown = 0uL
     /** Returns true one time for each pill. A new activity does not announce the same pill again (ADR 0007 R-UNDO-3). */
     fun firstShow(number: ULong): Boolean = (number != shown).also { shown = number }
-    fun undo(number: ULong) = pillEvent(PillEvent.Undo(number))
+    fun undo(number: ULong) = pillEvent(PillEvent.Undo(number, clock().toULong()))
     fun action() = pillEvent(PillEvent.Action)
     private fun sendAction(event: LibraryEvent) {
         viewModelScope.launch {

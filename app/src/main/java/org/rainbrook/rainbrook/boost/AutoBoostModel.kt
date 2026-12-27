@@ -943,9 +943,8 @@ class AutoBoostModel(
     fun setReduceMotion(value: Boolean) { reduceMotion = value; refresh() }
 
     /**
-     * A queue play gives its item and its feed read. A station gives the relay track that plays, with the payload of
-     * a manual boost. A live item also gives its feed read. The lib call `infoMenuSupportLinks` selects the support
-     * links from the play, the relay track and the end of its value.
+     * A queue play gives its item and its feed read. A live stream gives the relay track and its song payload.
+     * A live item also gives its feed read.
      */
     private fun playInfo(play: CurrentPlay?): PlayInfo {
         val links = supportLinks(play != null, currentTrack, currentValueEnded)
@@ -957,7 +956,7 @@ class AutoBoostModel(
         val liveGuid = playing.liveFeedGuid
         val liveGroup = playing.liveGroup ?: MediumGroup.MUSIC
         val track = currentTrack
-        val payload = track?.let { pairing.manualPayload(it, currentValueEnded) }
+        val payload = track?.let { pairing.songPayload(it, currentValueEnded) }
         val song = track?.let { trackSongSelect(null, it.title, payload) }
         val songFeed = playerSongFeed(null, payload)
         val isLiveStream = track != null || playing != PlayingShowSource()

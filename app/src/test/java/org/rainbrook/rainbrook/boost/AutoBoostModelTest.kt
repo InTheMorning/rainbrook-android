@@ -157,14 +157,23 @@ class AutoBoostModelTest {
     }
 
     // ADR 0146 §Acceptance Criteria, app item 4.
-    @Test fun songFeedTitleIsReadOnceAndBoostSendsNoRequest() = runBlocking {
+    @Test fun livePlayerLinesAndBoostRecordShareOneSongFeedRequest() = runBlocking {
         val records = mutableListOf<JSONObject>()
         val reads = mutableListOf<String>()
-        val model = recordingModel(records) { url -> reads += feedGuid(url); feedAnswer("""{"data":{"title":"Kurtisdrums"}}""") }
+        val model = recordingModel(records) { url ->
+            val guid = feedGuid(url)
+            reads += guid
+            playerLineFeed(guid, "Kurtisdrums", "Artist")
+        }
+        playStation(model)
         model.payload(songPayload())
         model.payload(songPayload("second"))
-        assertEquals(listOf("song-feed"), reads)
-        boost(model, songPayload())
+        val track = track("song").copy(title = "Jeff Across The Street")
+        model.selectedTrack(track, false)
+        val lines = model.playInfo.value.lines(track.title, track.artist)
+        assertEquals(PlayerReleaseRoute("song-feed", track.title, MediumGroup.MUSIC), lines.release)
+        val target = requireNotNull(model.manualTarget.value)
+        model.sendManualBoost(target, 100, "", "")
         assertEquals("Kurtisdrums", records.single().getString("podcast"))
         assertEquals(listOf("song-feed"), reads)
         model.payload(showPayload)
@@ -428,6 +437,34 @@ class AutoBoostModelTest {
         assertEquals(listOf("Song: Song", "Support links"), playing.menu("Song", null, "en").groups.map { it.title })
         model.selectedTrack(track, true)
         assertEquals(emptyList<RelaySupportLink>(), model.playInfo.value.supportLinks)
+    }
+
+    @Test fun liveSongWithoutRecipientsHasPlayerLinesAndNoManualTarget() = runTest {
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            fetchPlayFeed = { playerLineFeed("feed", "Album", "Artist") })
+        playStation(model)
+        val song = requireNotNull(decodeLiveValue(
+            """{"title":"Song","eventGuid":"event","blockGuid":"block","feedGuid":"feed","itemGuid":"item","value":{"destinations":[]}}""".toByteArray()))
+        model.payload(song)
+        val track = track()
+        model.selectedTrack(track, false)
+        testScheduler.runCurrent()
+
+        val info = model.playInfo.value
+        assertEquals(PlayerSongFeed("feed", MediumGroup.MUSIC), info.songFeed)
+        assertEquals(PlayerReleaseRoute("feed", track.title, MediumGroup.MUSIC), info.lines(track.title, track.artist).release)
+        assertNull(model.manualTarget.value)
+    }
+
+    @Test fun livePayloadThatMatchesOnlyTheTitleGivesNoPlayerSong() {
+        val model = model()
+        model.payload(payload())
+        val track = track().copy(value = null)
+        model.selectedTrack(track, false)
+
+        assertNull(model.playInfo.value.song)
+        assertNull(model.playInfo.value.songFeed)
+        assertEquals(ManualBoostTarget.Station(track), model.manualTarget.value)
     }
 
     @Test fun liveItemInfoReadsTheFeedOfTheLiveRowGroupAsAQueuePlay() = runTest {
