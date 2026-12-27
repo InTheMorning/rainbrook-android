@@ -315,6 +315,16 @@
     <string name="licenses_load_error">The licenses could not load. Return to About.</string>
     <string name="show_explicit_content">Show explicit content</string>
     <string name="explicit_content_mark">Explicit</string>
+    <string name="notifications">Notifications</string>
+    <string name="notifications_stations">My stations</string>
+    <string name="notifications_artists">Artists I follow</string>
+    <string name="notifications_bells">Shows with the bell on</string>
+    <string name="notifications_remove">Remove</string>
+    <string name="notifications_remove_named">Remove %1$s</string>
+    <string name="notifications_no_node">This node sends no notifications.</string>
+    <string name="notifications_no_service">This phone has no push service. Install a UnifiedPush app, for example ntfy.</string>
+    <string name="notifications_footer">Rainbrook sends a notification when a show goes live. The node keeps an address of this phone and the shows that you select. When you turn all of them off, the node deletes them.</string>
+    <string name="station_from_feed">From a feed</string>
     <string name="push_live_channel">Live shows</string>
     <string name="push_live_title">%1$s is live</string>
     <string name="push_live_now">Live now</string>

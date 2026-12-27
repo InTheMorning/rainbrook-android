@@ -1,0 +1,48 @@
+package org.rainbrook.rainbrook.page
+
+import java.time.Instant
+import java.util.Locale
+import java.util.TimeZone
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.push.objects
+import org.rainbrook.rainbrook.push.readPushCases
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import uniffi.musicindex_ffi.StartTime
+import uniffi.musicindex_ffi.startTimeText
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class StartTimeTest {
+    @Test fun bindingCases() {
+        for (case in readPushCases("musicindex.startTimeCases").getJSONArray("cases").objects()) {
+            val start = case.getJSONObject("start")
+            val input = StartTime(start.getLong("start_unix"), start.getLong("now_unix"),
+                start.getInt("start_offset_seconds"), start.getInt("now_offset_seconds"),
+                start.getString("clock"), start.getString("date"))
+            assertEquals(case.getString("name"), case.getString("expected"),
+                startTimeText(input, case.getString("language")))
+        }
+    }
+
+    @Test fun startTimeFormatsTheClockAndDateForTheLocale() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val start = Instant.parse("2027-01-02T21:00:00Z").epochSecond
+        val now = Instant.parse("2026-12-31T12:00:00Z").epochSecond
+        assertEquals(StartTime(start, now, 0, 0, "21:00", "Sat, 2 Jan"), PageDates.startTime(start, now, Locale.UK, utc))
+        assertEquals(StartTime(start, now, 0, 0, "21:00", "sam. 2 janv."),
+            PageDates.startTime(start, now, Locale.FRENCH, utc))
+        assertEquals("21\u00A0h\u00A000", PageDates.startTime(start, now, Locale.CANADA_FRENCH, utc).clock)
+    }
+
+    @Test fun startAndNowUseTheirOwnOffsetsAcrossSummerTime() {
+        val london = TimeZone.getTimeZone("Europe/London")
+        val now = Instant.parse("2027-03-28T00:45:00Z").epochSecond
+        val start = Instant.parse("2027-03-28T01:15:00Z").epochSecond
+        val input = PageDates.startTime(start, now, Locale.UK, london)
+        assertEquals(StartTime(start, now, 3600, 0, "02:15", "Sun, 28 Mar"), input)
+        assertEquals("Today 02:15 · in 30 min", startTimeText(input, "en"))
+    }
+}

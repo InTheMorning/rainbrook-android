@@ -46,6 +46,17 @@ class NavStateTest {
         assertEquals(state.stacks.getValue(Destination.Live) + state.stacks.getValue(Destination.Search), state.visibleEntries())
     }
 
+    @Test fun notificationsOpensInSettingsAndSurvivesSavedNavigation() {
+        val live = NavState().push(Page.StationEditor(null))
+        val opened = live.openNotifications()
+        assertEquals(Destination.Settings, opened.selected)
+        assertEquals(Page.Notifications, opened.stacks.getValue(Destination.Settings).last())
+        assertEquals(live.stacks.getValue(Destination.Live), opened.stacks.getValue(Destination.Live))
+        assertTrue("notifications" in opened.encode())
+        assertEquals(opened, NavState.decode(opened.encode()))
+        assertEquals(opened, opened.openNotifications())
+    }
+
     @Test fun openWalletClosesThePlayerAndPushesTheWalletOneTimeOnTheSettingsStack() {
         val start = NavState().select(Destination.Settings).state.push(Page.Diagnostics)
             .select(Destination.Library).state.openPlayer()
@@ -172,6 +183,7 @@ class NavStateTest {
         assertEquals(
             listOf(
                 listOf(Page.LibrarySettings, Page.Playback, Page.SavedFilter),
+                listOf(Page.Notifications),
                 listOf(Page.Wallet, Page.Boosts),
                 listOf(Page.Node, Page.Diagnostics),
                 listOf(Page.About),

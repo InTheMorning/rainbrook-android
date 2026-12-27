@@ -67,6 +67,7 @@ import uniffi.musicindex_ffi.*
 import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.TransportSource
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.push.LocalPushPermission
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.LibraryViewStore
@@ -211,6 +212,7 @@ fun AppFrame(
         }
     }
     val app = context as RainbrookApplication
+    val pushPermission = LocalPushPermission.current
     val walletLink by app.walletLink.collectAsState()
     LaunchedEffect(walletLink) {
         walletLink?.let {
@@ -324,7 +326,7 @@ fun AppFrame(
                             Destination.Live -> LiveRoot(StationsModel.shared, lists.getValue(Destination.Live), selectStation,
                                 { nav = nav.push(Page.StationEditor(it)) }, libraryContent::removedStation,
                                 liveModel, libraryContent, { libraryContent.action(); onLiveRow(it) }, { nav = nav.push(it) },
-                                sourceLoaded && stationSource)
+                                sourceLoaded && stationSource, app.push, { nav = nav.openNotifications() })
                             Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search,
                                 library.layout(LibrarySegment.Releases)) {
                                 library = library.withLayout(LibrarySegment.Releases, it)
@@ -337,6 +339,7 @@ fun AppFrame(
                                 onBoosts = { boosts.openBoosts(); nav = nav.push(Page.Boosts) },
                                 onPlayback = { nav = nav.push(Page.Playback) },
                                 onWallet = { nav = nav.push(Page.Wallet) },
+                                onNotifications = { nav = nav.openNotifications() },
                                 onSavedFilter = { nav = nav.push(Page.SavedFilter) },
                                 nodeAddress = nodeFields.address,
                                 onNode = { nav = nav.push(Page.Node) },
@@ -397,6 +400,7 @@ fun AppFrame(
                                 ?.text(stringResource(R.string.language_tag)))
                         Page.BoostHistory -> BoostHistoryScreen(PlaybackCenter.autoBoost, onBack)
                         Page.AutoBoost -> AutoBoostScreen(boosts, walletState.summary != null, onBack)
+                        Page.Notifications -> NotificationsScreen(app.push, pushPermission, onBack)
                         Page.Wallet -> WalletScreen(wallet, onBack)
                         Page.LibrarySettings -> LibrarySettingsScreen(onBack)
                         Page.Playback -> PlaybackSettingsScreen(onBack)

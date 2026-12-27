@@ -16,6 +16,7 @@ sealed interface Page {
     data object Boosts : Page
     data object BoostHistory : Page
     data object AutoBoost : Page
+    data object Notifications : Page
     data object Wallet : Page
     data object LibrarySettings : Page
     data object Playback : Page
@@ -56,6 +57,7 @@ fun Page.atSingles(): Page = when (this) {
 object SettingsRows {
     val groups: List<List<Page>> = listOf(
         listOf(Page.LibrarySettings, Page.Playback, Page.SavedFilter),
+        listOf(Page.Notifications),
         listOf(Page.Wallet, Page.Boosts),
         listOf(Page.Node, Page.Diagnostics),
         listOf(Page.About),
@@ -97,9 +99,13 @@ data class NavState(
      * Opens the wallet screen in Settings, at the place where the Settings root opens it. A boost tap with no
      * wallet uses it (operator request of 2026-12-20, task boost-wallet-001).
      */
-    fun openWallet(): NavState {
+    fun openWallet(): NavState = openSettings(Page.Wallet)
+
+    fun openNotifications(): NavState = openSettings(Page.Notifications)
+
+    private fun openSettings(page: Page): NavState {
         val stack = stacks.getValue(Destination.Settings)
-        val settings = if (stack.last() == Page.Wallet) stack else stack + Page.Wallet
+        val settings = if (stack.last() == page) stack else stack + page
         return copy(selected = Destination.Settings, stacks = stacks + (Destination.Settings to settings), playerOpen = false)
     }
     /** Shows the Live root, which has **Add Station** (Rainbrook ADR 0029 Decision 3). */
@@ -158,6 +164,7 @@ data class NavState(
                     Page.Boosts -> add("boosts")
                     Page.BoostHistory -> add("boostHistory")
                     Page.AutoBoost -> add("autoBoost")
+                    Page.Notifications -> add("notifications")
                     Page.Wallet -> add("wallet")
                     Page.LibrarySettings -> add("librarySettings")
                     Page.Playback -> add("playback")
@@ -210,6 +217,7 @@ data class NavState(
                         "boosts" -> Page.Boosts
                         "boostHistory" -> Page.BoostHistory
                         "autoBoost" -> Page.AutoBoost
+                        "notifications" -> Page.Notifications
                         "wallet" -> Page.Wallet
                         "librarySettings" -> Page.LibrarySettings
                         "playback" -> Page.Playback

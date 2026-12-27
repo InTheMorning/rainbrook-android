@@ -142,11 +142,11 @@ class LiveModelTest {
                 assertFalse(row.added)
                 val requests = binding.events.count { it is LiveTabEvent.Response }
                 val selected = stations.views.value.selected
-                model.add(row, stations)
+                model.add(row.copy(feedTitle = "Feed title"), stations)
                 runCurrent()
                 val station = stations.views.value.rows.last()
                 assertEquals(row.feedGuid, stations.views.value.feedGuids.single())
-                assertEquals(row.title, station.name)
+                assertEquals("Feed title", station.name)
                 assertEquals("https://image.example/cover.jpg", row.imageUrl)
                 assertEquals(row.imageUrl, station.imageUrl)
                 val stored = org.json.JSONArray(storedStations)

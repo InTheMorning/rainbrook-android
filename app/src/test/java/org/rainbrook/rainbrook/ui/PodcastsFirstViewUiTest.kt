@@ -231,7 +231,8 @@ class PodcastsFirstViewUiTest {
             return top - traySegment.fetchSemanticsNode().boundsInRoot.bottom
         }
         val musicGap = trayGap("Music", "Live now")
-        compose.onNodeWithText(PageDates.dateTime(1003600L, labelLocale("en", Locale.getDefault()))).assertExists()
+        val start = PageDates.startTime(1003600L, System.currentTimeMillis() / 1000, labelLocale("en", Locale.getDefault()))
+        compose.onNodeWithText(uniffi.musicindex_ffi.startTimeText(start, "en")).assertExists()
         val stationsGap = trayGap("My Stations", "Stations")
         assertEquals(stationsGap, musicGap, 0f)
         assertEquals(stationsGap, trayGap("Podcasts", "Live now"), 0f)

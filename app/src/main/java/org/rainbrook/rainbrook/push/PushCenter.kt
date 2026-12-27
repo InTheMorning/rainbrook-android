@@ -38,12 +38,13 @@ internal interface PushTime {
 }
 
 internal data class PushState(
-    val view: PushView = PushView(false, false, false, emptyList(), false),
+    val view: PushView = PushView(false, false, false, emptyList(), false, emptyList()),
     val registration: PushRegistrationState = PushRegistrationState.OFF,
     val maxFeeds: UInt? = null,
     val leftOut: UInt = 0u,
     val isAllowed: Boolean = false,
     val hasPushService: Boolean = false,
+    val nodeKnown: Boolean = false,
 )
 
 internal class PushCenter(
@@ -167,33 +168,60 @@ internal class PushCenter(
         }
     }
 
-    fun setBell(feedGuid: String, on: Boolean, group: MediumGroup) = set(on, PushEvent.SetBell(feedGuid, on, group))
-    fun setStations(on: Boolean) = set(on, PushEvent.SetStations(on))
-    fun setArtists(on: Boolean) = set(on, PushEvent.SetArtists(on))
+    suspend fun setBell(feedGuid: String, on: Boolean, group: MediumGroup, title: String): Boolean =
+        set(on, PushEvent.SetBell(feedGuid, on, group, title))
 
-    private fun set(on: Boolean, event: PushEvent) = enqueue {
-        if (catalog != null) {
-            refreshServices()
-            reconcile()
-            if (!on || isAllowed) {
-                if (choices.update(event)) {
-                    val json = choices.toJson()
-                    withContext(io) { choicesStore.write(json) }
-                }
-                reconcile()
-            }
-        }
+    /** Clears the stored choice. The two switches then control the show again (musicindex ADR 0172 R-PUSH-11 item 8). */
+    suspend fun removeBell(feedGuid: String): Boolean = set(false, PushEvent.RemoveBell(feedGuid))
+
+    /** Turns the bell off again after **Undo** in its pill. */
+    suspend fun undoBell(feedGuid: String, group: MediumGroup, title: String): Boolean =
+        setBell(feedGuid, false, group, title)
+
+    suspend fun setStations(on: Boolean): Boolean = set(on, PushEvent.SetStations(on))
+    suspend fun setArtists(on: Boolean): Boolean = set(on, PushEvent.SetArtists(on))
+
+    private suspend fun <T> query(command: suspend () -> T): T {
+        val result = CompletableDeferred<T>()
+        commands.send { result.complete(command()) }
+        return result.await()
     }
 
-    suspend fun bell(feedGuid: String): Boolean? = withContext(events) {
-        if (ready.isCompleted && catalog != null) choices.bell(feedGuid) else null
+    private suspend fun set(on: Boolean, event: PushEvent): Boolean = query { applyChoice(on, event) }
+
+    private suspend fun applyChoice(on: Boolean, event: PushEvent): Boolean {
+        if (catalog == null) return false
+        refreshServices()
+        reconcile()
+        val state = shown.value
+        if (on && (!state.nodeKnown || !state.view.nodeHasPush || !isAllowed)) return false
+        val saved = choices.toJson()
+        if (!choices.update(event)) return false
+        val json = choices.toJson()
+        val written = try {
+            withContext(io) { choicesStore.write(json) }
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            choices.close()
+            choices = PushChoices.read(saved)
+            inputs = null
+            false
+        }
+        reconcile()
+        return written
+    }
+
+    suspend fun bell(feedGuid: String): Boolean? = query {
+        if (shown.value.nodeKnown) choices.bell(feedGuid) else null
     }
 
     suspend fun awaitOpen() = ready.await()
 
     suspend fun group(feedGuid: String): MediumGroup? {
         awaitOpen()
-        return withContext(events) { if (catalog != null) choices.group(feedGuid) else null }
+        return query { if (catalog != null) choices.group(feedGuid) else null }
     }
 
     private suspend fun refreshChoices(nodeHasPush: Boolean): Pair<PushCatalog, PushView> {
@@ -243,7 +271,7 @@ internal class PushCenter(
                 requestedKey = key
                 acceptsEndpoint = services.register(key)
             }
-            shown.value = PushState(view, info.state, info.maxFeeds, info.leftOut, isAllowed, hasPushService)
+            shown.value = PushState(view, info.state, info.maxFeeds, info.leftOut, isAllowed, hasPushService, current.baseKnown)
             needsChoice.value = hasFeeds && distributor == null
             return
         }

@@ -217,7 +217,7 @@ android {
             }
             listOf("push" to "push", "pushRegistration" to "push-registration",
                 "playerLine" to "player-line", "boostStatusText" to "status-text",
-                "streamStartError" to "stream-start-error").forEach { (property, file) ->
+                "streamStartError" to "stream-start-error", "startTime" to "start-time").forEach { (property, file) ->
                 val cases = ffi.file("cases/$file-cases.json").asFile
                 it.systemProperty("musicindex.${property}Cases", cases.path)
                 it.inputs.file(cases).withPathSensitivity(PathSensitivity.NONE)

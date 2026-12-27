@@ -124,7 +124,7 @@ class LiveModel(
 
     fun add(row: LiveTabRow, stations: StationsModel, onError: (StationError) -> Unit = {}, after: () -> Unit = {}) {
         stations.send(StationEvent.AddFeed(UUID.randomUUID().toString(), row.feedGuid, row.group,
-            row.id, row.title, row.imageUrl), onError) { after() }
+            row.id, row.feedTitle ?: row.title, row.imageUrl), onError) { after() }
     }
 
     fun retry() = runner.send({

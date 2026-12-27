@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.push
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -100,7 +101,7 @@ class PushCenterTest {
         }
 
         fun bell(guid: String = "show") {
-            center.setBell(guid, true, MediumGroup.PODCAST)
+            scope.launch { center.setBell(guid, true, MediumGroup.PODCAST, guid) }
             scope.runCurrent()
         }
 
@@ -117,6 +118,43 @@ class PushCenterTest {
             bell()
             confirm()
         }
+    }
+
+    @Test fun bellNeedsPermissionAndStoresTheFeedTitle() = runTest {
+        val f = Fixture(this)
+        f.allowed = false
+        f.open()
+        assertFalse(f.center.setBell("show", true, MediumGroup.PODCAST, "Feed title"))
+        assertEquals(emptyList<PushBell>(), f.center.state.value.view.bells)
+        f.allowed = true
+        assertTrue(f.center.setBell("show", true, MediumGroup.PODCAST, "Feed title"))
+        val bell = PushBell("show", MediumGroup.PODCAST, "Feed title")
+        assertEquals(listOf(bell), f.center.state.value.view.bells)
+        assertEquals(true, f.center.bell("show"))
+        f.allowed = false
+        assertTrue(f.center.removeBell(bell.feedGuid))
+        assertEquals(emptyList<PushBell>(), f.center.state.value.view.bells)
+    }
+
+    @Test fun aRemovedBellFollowsTheSwitchAgain() = runTest {
+        val f = Fixture(this)
+        f.catalog.value = f.catalog.value.copy(stations = listOf(PushFeed("station", MediumGroup.MUSIC)))
+        f.open()
+        assertTrue(f.center.setStations(true))
+        assertTrue(f.center.setBell("station", true, MediumGroup.MUSIC, "Station"))
+        assertTrue(f.center.removeBell("station"))
+        assertEquals(emptyList<PushBell>(), f.center.state.value.view.bells)
+        assertEquals(true, f.center.bell("station"))
+    }
+
+    @Test fun failedChoiceSaveRestoresTheBellAndAllowsARetry() = runTest {
+        val f = Fixture(this)
+        f.open()
+        f.choices.fail = true
+        assertFalse(f.center.setBell("show", true, MediumGroup.PODCAST, "Feed title"))
+        assertEquals(false, f.center.bell("show"))
+        f.choices.fail = false
+        assertTrue(f.center.setBell("show", true, MediumGroup.PODCAST, "Feed title"))
     }
 
     @Test fun waitsForTheFirstOpenAndLibraryLoad() = runTest {
@@ -320,7 +358,7 @@ class PushCenterTest {
             assertEquals(PushMethod.DELETE, f.requests.last().method)
             assertTrue(f.center.state.value.view.notifiedFeeds.isEmpty())
             assertEquals(stored, f.choices.text)
-            f.center.setStations(true)
+            assertFalse(f.center.setStations(true))
             runCurrent()
             assertEquals(stored, f.choices.text)
         }

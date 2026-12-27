@@ -6,6 +6,7 @@
 - Date: 2026-12-11
 - Revised: 2026-12-11. R-LIVE-4 item 2 uses the live value event of musicindex-lib b9ca06b.
 - Revised: 2026-12-19. R-LIVE-5 item 2 and the mechanical criterion 1 give a new install an empty station list.
+- Revised: 2026-12-27. R-LIVE-2 item 4 and R-LIVE-3 item 2 have the row parts of musicindex ADR 0172 R-PUSH-11.
 - Revised: 2026-12-24. R-LIVE-4 item 1 gives the selected stream of a typed station (musicindex ADR 0165 R-SELECT-6).
 - Owner: musicindex ADR 0140 owns each rule that this record restates. This record owns only the items that name
   this app in their text.
@@ -56,8 +57,9 @@ The crate has no rule at this time that changes the live values of a live item i
 3. A row has **Play** when `canPlay` is true. A row shows the live dot and **Live now** only when `showsLiveDot` is
    true (R-LIVETAB-3 items 1 and 4).
 4. A row has **Add** when `added` is false, and **Added** when it is true. **Add** sends `AddFeed` to the crate station
-   list with the feed GUID, the group, the live item GUID, the title and the image of the row. **Added** is not
-   active (R-LIVETAB-3 items 2 and 3).
+   list with the feed GUID, the group, the live item GUID, the feed title and the image of the row. A row
+   with no feed title gives its own title. **Added** is not active (R-LIVETAB-3 items 2 and 3). The bell is before
+   **Add** (musicindex ADR 0172 R-PUSH-7).
 5. After each change of the station list, the app sends `Stations` with `StationListView.feedGuids` to `LiveTabList`.
 
 ### R-LIVE-3: My Stations
@@ -67,7 +69,7 @@ The crate has no rule at this time that changes the live values of a live item i
    followed feeds and artists of `LibraryView` in `Open` and `Follows`. A section with no row does not show, except
    the station list.
 2. The station list shows the rows of `StationListView` in its order. A row shows the name. A typed station also
-   shows the host of its first stream. A station from a feed also shows its image, the live dot when `showsLiveDot` is
+   shows the URL of its stream. A station from a feed also shows **From a feed**, the bell, its image, the live dot when `showsLiveDot` is
    true, **Off air** for the state `OffAir`, and the text of the state `Failed`. A mark shows the selected station.
 3. A tap on a row with `canPlay` sends `Select` and `Play`. A row with the state `OffAir` has no **Play**, and its tap
    does nothing (R-STATION-2 item 5).

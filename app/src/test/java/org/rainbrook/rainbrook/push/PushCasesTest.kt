@@ -30,7 +30,8 @@ private fun event(value: JSONObject, stations: List<PushFeed>): PushEvent = when
     ))
     "set_stations" -> PushEvent.SetStations(value.getBoolean("on"))
     "set_artists" -> PushEvent.SetArtists(value.getBoolean("on"))
-    "set_bell" -> PushEvent.SetBell(value.getString("feed_guid"), value.getBoolean("on"), group(value.getString("group")))
+    "remove_bell" -> PushEvent.RemoveBell(value.getString("feed_guid"))
+    "set_bell" -> PushEvent.SetBell(value.getString("feed_guid"), value.getBoolean("on"), group(value.getString("group")), value.optString("title"))
     else -> error("Unknown push event.")
 }
 
@@ -42,6 +43,9 @@ private fun checkModel(model: PushChoices, expected: JSONObject, name: String) {
         artistsOn = view.getBoolean("artists_on"),
         notifiedFeeds = view.getJSONArray("notified_feeds").objects().map(::feed),
         feedsKnown = view.getBoolean("feeds_known"),
+        bells = view.getJSONArray("bells").objects().map {
+            PushBell(it.getString("feed_guid"), group(it.getString("group")), it.getString("title"))
+        },
     )) { name }
     val bells = expected.getJSONObject("bells")
     for (guid in bells.keys()) {
@@ -55,6 +59,12 @@ private fun checkModel(model: PushChoices, expected: JSONObject, name: String) {
 }
 
 class PushCasesTest {
+    @Test fun bellLabels() {
+        for (case in readPushCases("musicindex.pushCases").getJSONArray("labels").objects()) {
+            check(pushBellLabel(case.getString("title"), case.getString("language")) == case.getString("expected"))
+        }
+    }
+
     @Test fun choicesCases() {
         val cases = readPushCases("musicindex.pushCases").getJSONArray("cases").objects()
         for (item in cases) {

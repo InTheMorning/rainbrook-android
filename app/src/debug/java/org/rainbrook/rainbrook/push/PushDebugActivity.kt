@@ -68,13 +68,13 @@ class PushDebugActivity : ComponentActivity() {
                 return@launch
             }
             val on = extra.getBooleanExtra("on", false)
-            val change = {
+            val change: suspend () -> Unit = {
                 val group = when (extra.getStringExtra("group")) {
                     "music" -> MediumGroup.MUSIC
                     "podcast" -> MediumGroup.PODCAST
                     else -> null
                 }
-                if (bell != null && group != null) app.push.setBell(bell, on, group)
+                if (bell != null && group != null) app.push.setBell(bell, on, group, extra.getStringExtra("title").orEmpty())
                 if (extra.getBooleanExtra("stations", false)) app.push.setStations(on)
                 if (extra.getBooleanExtra("artists", false)) app.push.setArtists(on)
             }
@@ -82,7 +82,7 @@ class PushDebugActivity : ComponentActivity() {
             else if (app.pushServices.available()) permission.ask { allowed ->
                 if (allowed) app.pushServices.choose(this@PushDebugActivity) { chosen ->
                     app.push.servicesChanged()
-                    if (chosen) change()
+                    if (chosen) lifecycleScope.launch { change() }
                 }
             }
         }

@@ -23,6 +23,43 @@ class LibraryContentTest {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
     }
 
+    @Test fun anotherBellRemovalOrUpNextEndsTheBellUndo() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val files = LibraryFiles(temporary.root)
+        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val model = LibraryContent(files, { _, _, _ -> error("No request was expected") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
+            owner.lifecycle, MutableStateFlow(""), language = MutableStateFlow("en"))
+        val store = ViewModelStore().apply { put("library", model) }
+        try {
+            runCurrent()
+            val release = model.views.value.releases.first()
+            val replace: List<() -> Unit> = listOf(
+                { model.bellOn("Second show") {} },
+                { model.removeRelease(release.feedGuid) },
+                { model.addedToUpNext(UpNextPlace.NEXT, 1) },
+            )
+            for (showAnotherPill in replace) {
+                var restored = false
+                model.bellOn("Show") { restored = true }
+                runCurrent()
+                val undo = requireNotNull(model.pill.value?.undo)
+                showAnotherPill()
+                runCurrent()
+                assertNotEquals(undo, model.pill.value?.undo)
+                model.undo(undo)
+                runCurrent()
+                assertFalse(restored)
+            }
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun loadsSearchesSortsAndPersistsEditsThroughOneOwner() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

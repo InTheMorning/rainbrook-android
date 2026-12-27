@@ -13,6 +13,7 @@ import uniffi.musicindex_ffi.PageKind
 import uniffi.musicindex_ffi.PageMenuItem
 import uniffi.musicindex_ffi.PageMetadataLine
 import uniffi.musicindex_ffi.SpanDay
+import uniffi.musicindex_ffi.StartTime
 import uniffi.musicindex_ffi.pageMetadataText
 import uniffi.musicindex_ffi.pageTrackOrder
 import uniffi.musicindex_ffi.shuffleOrder
@@ -55,10 +56,18 @@ object PageDates {
      */
     fun dateTime(unixSecs: Long, locale: Locale, zone: TimeZone = TimeZone.getDefault()): String {
         val date = Date(unixSecs * 1000)
-        val time = JavaDateFormat.getTimeInstance(JavaDateFormat.SHORT, locale).apply { timeZone = zone }.format(date)
+        val time = clock(date, locale, zone)
         return JavaDateFormat.getDateTimeInstance(JavaDateFormat.MEDIUM, JavaDateFormat.SHORT, locale)
             .apply { timeZone = zone }.format(date).replace(time, time.replace(anySpace, "\u00A0"))
     }
+
+    fun startTime(start: Long, now: Long, locale: Locale, zone: TimeZone = TimeZone.getDefault()) =
+        StartTime(start, now, zone.getOffset(start * 1000) / 1000, zone.getOffset(now * 1000) / 1000,
+            clock(Date(start * 1000), locale, zone).replace(anySpace, "\u00A0"),
+            format(start, "EEEdMMM", locale, zone))
+
+    private fun clock(date: Date, locale: Locale, zone: TimeZone): String =
+        JavaDateFormat.getTimeInstance(JavaDateFormat.SHORT, locale).apply { timeZone = zone }.format(date)
 
     private val anySpace = Regex("\\p{Zs}")
 

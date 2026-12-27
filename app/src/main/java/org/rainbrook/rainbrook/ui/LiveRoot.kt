@@ -4,7 +4,12 @@ import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.station.StationErrorSaver
 import uniffi.musicindex_ffi.stationErrorText
 import uniffi.musicindex_ffi.StationError
-import java.net.URI
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import org.rainbrook.rainbrook.push.PushCenter
 import org.rainbrook.rainbrook.live.LiveModel
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.navigation.Page
@@ -48,10 +53,10 @@ private val CARD_SPACE = 8.dp
 private val COVER_SEPARATOR = CARD_INSET + 44.dp + 12.dp
 
 @Composable
-fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (StationRow) -> Unit,
+internal fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (StationRow) -> Unit,
     onEditor: (String?) -> Unit, onDeleted: (StationDeletion) -> Unit,
     live: LiveModel, library: LibraryContent, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit,
-    stationPlays: Boolean = false) {
+    stationPlays: Boolean = false, push: PushCenter? = null, onNotifications: () -> Unit = {}) {
     val stations by model.views.collectAsState()
     val view by live.views.collectAsState()
     var error by rememberSaveable(stateSaver = StationErrorSaver) { mutableStateOf<StationError?>(null) }
@@ -112,7 +117,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                                 model.send(StationEvent.Delete(item.id), onError = { error = it }) { result ->
                                     result.deletion?.let(onDeleted)
                                 }
-                            })
+                            }, push = push, onNotifications = onNotifications, onBellOn = library::bellOn)
                     }
                 }
                 item(key = "add-station") {
@@ -131,7 +136,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                     liveRows(R.string.live_recently_live, view.recentlyLive, false, live, model, onPlay, onPage)
                 }
             } else {
-                liveSegmentItems(segment, live, model, onPlay, onPage)
+                liveSegmentItems(segment, live, model, onPlay, onPage, push, onNotifications, library::bellOn)
             }
             error?.let { code -> item {
                 Text(stationErrorText(code, stringResource(R.string.language_tag)), Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -151,27 +156,27 @@ internal fun StationListWhileVisible(model: StationsModel, segment: LiveSegment)
     }
 }
 
-/** A station of the list: cover of a feed, name, host, state, and a check mark on the selected station. */
 @Composable
-private fun StationListRow(item: StationRow, selected: Boolean, stationPlays: Boolean, onStation: (StationRow) -> Unit,
-    onEdit: () -> Unit, onDelete: () -> Unit) {
+internal fun StationListRow(item: StationRow, selected: Boolean, stationPlays: Boolean, onStation: (StationRow) -> Unit,
+    onEdit: () -> Unit, onDelete: () -> Unit, push: PushCenter? = null, onNotifications: () -> Unit = {},
+    onBellOn: (String, suspend () -> Unit) -> Unit = { _, _ -> }) {
     var menu by remember { mutableStateOf(false) }
     val nowPlaying = stringResource(R.string.now_playing)
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).selectable(selected = selected, enabled = item.canPlay, role = Role.RadioButton,
+    val feed = item.kind as? StationKind.Feed
+    LiveRowLayout(label = { modifier ->
+        Row(modifier.selectable(selected = selected, enabled = item.canPlay, role = Role.RadioButton,
             onClick = { onStation(item) })
             // The selected station of the player reads "Now playing", as a track row does.
             .semantics { if (selected && stationPlays) stateDescription = nowPlaying }
             .heightIn(min = 56.dp).padding(start = CARD_INSET, top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (item.kind is StationKind.Feed) TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp)
+            if (feed != null) TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.name)
-                if (item.kind == StationKind.Typed) {
-                    Text(runCatching { URI(item.stream.orEmpty()).host }.getOrNull().orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium, color = secondary)
-                }
+                Text(if (feed != null) stringResource(R.string.station_from_feed) else item.stream.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium, color = secondary, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
                 if (item.showsLiveDot) LiveNowLabel()
                 when (val state = item.state) {
                     StationState.OffAir -> Text(stringResource(R.string.off_air), color = secondary)
@@ -181,8 +186,13 @@ private fun StationListRow(item: StationRow, selected: Boolean, stationPlays: Bo
             }
             // The selected state of the row tells TalkBack which station is selected.
             if (selected) Icon(painterResource(R.drawable.check_default), null, tint = MaterialTheme.colorScheme.primary)
+            if (item.canPlay) PlayGlyph()
         }
-        Box(Modifier.padding(end = 8.dp)) {
+    }) {
+        if (feed != null && push != null) {
+            LiveFeedBell(push, feed.feedGuid, feed.group, item.name, onNotifications, onBellOn)
+        }
+        Box {
             AccentIconButton(onClick = { menu = true }) {
                 Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, item.name))
             }
@@ -191,7 +201,28 @@ private fun StationListRow(item: StationRow, selected: Boolean, stationPlays: Bo
     }
 }
 
-/** The iPhone LiveItemLabel: cover, title, feed title, then the live dot or the start date, and a play icon. */
+@Composable
+private fun LiveRowLayout(label: @Composable (Modifier) -> Unit, controls: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 310.dp || LocalDensity.current.fontScale >= 1.5f
+        if (stacked) {
+            Column(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+                label(Modifier.fillMaxWidth())
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) { controls() }
+            }
+        } else {
+            Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                label(Modifier.weight(1f))
+                controls()
+            }
+        }
+    }
+}
+
+/** The glyph is only a drawing: a tap on the label plays the row. */
+@Composable
+private fun PlayGlyph() = Icon(painterResource(R.drawable.play_arrow_fill1), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+
 @Composable
 private fun LiveItemLabel(row: LiveTabRow, cover: Cover?, modifier: Modifier, onClick: () -> Unit) {
     val playLabel = stringResource(R.string.action_play)
@@ -206,12 +237,24 @@ private fun LiveItemLabel(row: LiveTabRow, cover: Cover?, modifier: Modifier, on
             ExplicitTitle(row.title, row.isExplicit)
             row.feedTitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary) }
             if (row.showsLiveDot) LiveNowLabel()
-            else if (row.section == LiveTabSection.STARTING_SOON) row.scheduledStart?.let { start ->
-                Text(PageDates.dateTime(start, labelLocale()), style = MaterialTheme.typography.bodySmall, color = secondary)
-            }
+            else if (row.section == LiveTabSection.STARTING_SOON) row.scheduledStart?.let { UpcomingStart(it) }
         }
-        if (row.canPlay) Icon(painterResource(R.drawable.play_arrow_fill1), null, tint = secondary)
+        if (row.canPlay) PlayGlyph()
     }
+}
+
+@Composable
+private fun UpcomingStart(start: Long) {
+    val now by produceState(System.currentTimeMillis() / 1000) {
+        while (isActive) {
+            val millis = System.currentTimeMillis()
+            value = millis / 1000
+            delay(60_000 - millis % 60_000)
+        }
+    }
+    val text = startTimeText(PageDates.startTime(start, now, labelLocale()), stringResource(R.string.language_tag))
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
+        fontWeight = FontWeight.Medium)
 }
 
 @Composable
@@ -230,7 +273,8 @@ internal fun LiveDot(modifier: Modifier = Modifier) {
 }
 
 private fun LazyListScope.liveSegmentItems(segment: LiveSegmentView, live: LiveModel, stations: StationsModel,
-    onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit) {
+    onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit, push: PushCenter?,
+    onNotifications: () -> Unit, onBellOn: (String, suspend () -> Unit) -> Unit) {
     var hasItem = false
     fun nextSpace(): Dp {
         val space = if (hasItem) CARD_SPACE else 0.dp
@@ -250,10 +294,10 @@ private fun LazyListScope.liveSegmentItems(segment: LiveSegmentView, live: LiveM
         item(key = "note") { CardText(note, Modifier.padding(top = space)) }
     }
     if (segment.liveNow.isNotEmpty()) {
-        liveRows(R.string.live_now, segment.liveNow, true, live, stations, onPlay, onPage, nextSpace())
+        liveRows(R.string.live_now, segment.liveNow, true, live, stations, onPlay, onPage, nextSpace(), push, onNotifications, onBellOn)
     }
     if (segment.startingSoon.isNotEmpty()) {
-        liveRows(R.string.live_starting_soon, segment.startingSoon, true, live, stations, onPlay, onPage, nextSpace())
+        liveRows(R.string.live_starting_soon, segment.startingSoon, true, live, stations, onPlay, onPage, nextSpace(), push, onNotifications, onBellOn)
     }
     if (segment.note == null && segment.liveNow.isEmpty() && segment.startingSoon.isEmpty() &&
         (segment.state == ListState.Idle || segment.state is ListState.Failed)) {
@@ -290,35 +334,51 @@ private fun liveEarlyRows(title: Int, rows: List<LiveTabRow>) = rows.map { row -
 }
 
 private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd: Boolean,
-    live: LiveModel, stations: StationsModel, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit, topSpace: Dp = CARD_SPACE) {
+    live: LiveModel, stations: StationsModel, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit,
+    topSpace: Dp = CARD_SPACE, push: PushCenter? = null, onNotifications: () -> Unit = {},
+    onBellOn: (String, suspend () -> Unit) -> Unit = { _, _ -> }) {
     if (rows.isEmpty()) return
     item(key = "heading:$title") { CardHeader(stringResource(title), Modifier.padding(top = topSpace)) }
     itemsIndexed(rows, key = { _, row -> liveRowKey(title, row) }) { index, row ->
         var error by remember(row.id) { mutableStateOf<StationError?>(null) }
         var adding by remember(row.id) { mutableStateOf(false) }
         CardRow(first = index == 0, last = index == rows.lastIndex, separatorStart = COVER_SEPARATOR) {
-            // The iPhone LiveStationAddRow: the label plays the row, and Add is at the end of the same line.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LiveItemLabel(row, row.rowCover(), Modifier.weight(1f)) {
-                    if (row.canPlay) onPlay(row) else onPage(if (row.group == MediumGroup.PODCAST) Page.Podcast(row.feedGuid, null, row.feedTitle ?: row.title)
-                        else Page.Release(row.feedGuid, row.feedTitle ?: row.title))
-                }
-                val addName = stringResource(R.string.live_add_named, row.title)
-                if (showsAdd) TextButton(enabled = !row.added && !adding, contentPadding = PaddingValues(horizontal = 8.dp),
-                    modifier = Modifier.padding(end = CARD_INSET - 8.dp)
-                        .semantics { if (!row.added) contentDescription = addName }, onClick = {
+            val feedTitle = row.feedTitle ?: row.title
+            LiveTabItemRow(row, showsAdd, adding, onPlay = { onPlay(row) },
+                onOpen = {
+                    onPage(if (row.group == MediumGroup.PODCAST) Page.Podcast(row.feedGuid, null, feedTitle)
+                        else Page.Release(row.feedGuid, feedTitle))
+                }, onAdd = {
                     adding = true
                     error = null
                     live.add(row, stations, onError = { error = it }) { adding = false }
-                }) {
-                    // Add has the name with the row title, so TalkBack does not read the text "Add" a second time.
-                    Text(stringResource(if (row.added) R.string.live_added else R.string.live_add),
-                        if (row.added) Modifier else Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyLarge)
-                } else Spacer(Modifier.width(CARD_INSET))
-            }
+                }, push, onNotifications, onBellOn)
             error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)),
                 Modifier.padding(horizontal = CARD_INSET).padding(bottom = 12.dp).politeLiveRegion(),
                 color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+internal fun LiveTabItemRow(row: LiveTabRow, showsAdd: Boolean, adding: Boolean, onPlay: () -> Unit,
+    onOpen: () -> Unit, onAdd: () -> Unit, push: PushCenter?, onNotifications: () -> Unit,
+    onBellOn: (String, suspend () -> Unit) -> Unit) {
+    LiveRowLayout(label = { modifier ->
+        LiveItemLabel(row, row.rowCover(), modifier, if (row.canPlay) onPlay else onOpen)
+    }) {
+        if (showsAdd) {
+            if (push != null) {
+                LiveFeedBell(push, row.feedGuid, row.group, row.feedTitle ?: row.title, onNotifications, onBellOn)
+            }
+            val addName = stringResource(R.string.live_add_named, row.title)
+            TextButton(enabled = !row.added && !adding, contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.semantics { if (!row.added) contentDescription = addName }, onClick = onAdd) {
+                // Add has the name with the row title, so TalkBack does not read the text "Add" a second time.
+                Text(stringResource(if (row.added) R.string.live_added else R.string.live_add),
+                    if (row.added) Modifier else Modifier.clearAndSetSemantics {},
+                    style = MaterialTheme.typography.bodyLarge)
+            }
         }
     }
 }

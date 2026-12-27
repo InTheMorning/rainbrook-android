@@ -23,6 +23,7 @@ import org.rainbrook.rainbrook.page.PageQueue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import org.rainbrook.rainbrook.push.LocalPushPermission
+import org.rainbrook.rainbrook.push.PushPermission
 import org.rainbrook.rainbrook.relay.ShownTrack
 import org.rainbrook.rainbrook.ui.AppFrame
 import org.rainbrook.rainbrook.ui.RainbrookTheme
@@ -72,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private var livePushPage by mutableStateOf<Page?>(null)
     private var livePushRoute: Job? = null
     private var pushChoice: Job? = null
+    private val pushPermission = PushPermission(this)
     private val radioLinks = RadioLinkRunner(
         waiting = { (application as RainbrookApplication).radioLink },
         player = { controller },
@@ -133,36 +137,38 @@ class MainActivity : ComponentActivity() {
                 val screen by remember(tag, loadErrorText) {
                     derivedStateOf(structuralEqualityPolicy()) { screenFor(tag, loadErrorText) }
                 }
-                AppFrame(
-                    station = station,
-                    state = screen,
-                    statusIsError = remember(state) { playbackErrorMessage(state, tag) != null },
-                    sourcePlays = remember(state) { playbackCanStop(state) },
-                    source = source,
-                    duration = duration,
-                    mediaId = mediaId,
-                    onSeek = ::seek,
-                    onPrevious = ::previous,
-                    onNext = ::next,
-                    track = track,
-                    sourceLoaded = sourceLoaded,
-                    stationSource = stationSource,
-                    playerRequest = playerRequest,
-                    onPlayerRequestHandled = { playerRequest = false },
-                    liveRequest = liveRequest,
-                    onLiveRequestHandled = { liveRequest = false },
-                    livePushPage = livePushPage,
-                    onLivePushPageHandled = { livePushPage = null },
-                    onStation = ::play,
-                    onLiveRow = ::playLiveRow,
-                    onMainAction = { onMainAction(screen.control) },
-                    onPlayQueue = ::playQueue,
-                    onPlayQueueItem = ::playQueueItem,
-                    liveItem = liveItem,
-                    atLiveOffset = liveAtOffset,
-                    video = video,
-                    videoController = controller,
-                )
+                CompositionLocalProvider(LocalPushPermission provides pushPermission) {
+                    AppFrame(
+                        station = station,
+                        state = screen,
+                        statusIsError = remember(state) { playbackErrorMessage(state, tag) != null },
+                        sourcePlays = remember(state) { playbackCanStop(state) },
+                        source = source,
+                        duration = duration,
+                        mediaId = mediaId,
+                        onSeek = ::seek,
+                        onPrevious = ::previous,
+                        onNext = ::next,
+                        track = track,
+                        sourceLoaded = sourceLoaded,
+                        stationSource = stationSource,
+                        playerRequest = playerRequest,
+                        onPlayerRequestHandled = { playerRequest = false },
+                        liveRequest = liveRequest,
+                        onLiveRequestHandled = { liveRequest = false },
+                        livePushPage = livePushPage,
+                        onLivePushPageHandled = { livePushPage = null },
+                        onStation = ::play,
+                        onLiveRow = ::playLiveRow,
+                        onMainAction = { onMainAction(screen.control) },
+                        onPlayQueue = ::playQueue,
+                        onPlayQueueItem = ::playQueueItem,
+                        liveItem = liveItem,
+                        atLiveOffset = liveAtOffset,
+                        video = video,
+                        videoController = controller,
+                    )
+                }
             }
         }
     }

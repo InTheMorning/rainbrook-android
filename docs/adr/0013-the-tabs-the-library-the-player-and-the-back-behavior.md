@@ -140,9 +140,11 @@ This record puts the rules and the changes in one text. It adds no new rule.
 1. **Settings** is the third destination. Its root has the title **Settings**. It has no **Done**, because each
    change applies at once (Rainbrook ADR 0040 items 13 and 16).
 2. Back on the root of **Settings** selects **Live** (R-NAV-8 step 6).
-3. The root of **Settings** has four groups, in this sequence. ADR 0012 R-LOOK-2 item 7 gives their look, and
+3. The root of **Settings** has five groups, in this sequence. ADR 0012 R-LOOK-2 item 7 gives their look, and
    `SettingsRows` holds them (operator choice, 2026-12-24, as the orchestrator session relayed):
    - **Library**, **Playback** and **Saved filter**
+   - **Notifications**, the page of musicindex ADR 0172 R-PUSH-11 items 7 to 9 (operator choice, 2026-12-27, as the
+     orchestrator session relayed)
    - **Wallet** and **Boosts**
    - **Node** and **Diagnostics**
    - **About**

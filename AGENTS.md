@@ -24,9 +24,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `50c84f355b2dcde2612602f0d07da31b287535db`.
+  The binding is at musicindex-lib `a666786f6d96bfbcd971ac082dbe167d880656d5`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
-- The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
+- The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
   (R-LOOK-2 items 1 and 2).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
@@ -316,10 +316,20 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   service list of a new node, it sends no push request. A temporary Keystore error keeps the registration.
   The two backup rule files exclude the token files of UnifiedPush.
 
-  The app has no bell and no Settings page for this push yet, so the release build cannot start a registration.
-  `PushDebugActivity` of the debug build changes the choices. Only the debug build has the embedded FCM distributor,
-  until the two checks of ADR 0172 R-PUSH-6 item 4 pass. The app writes no push data to a log
-  (`docs/tasks/live-push-task-001.md`).
+  A live row with **Add** and a station from a feed have a bell (`LiveBell`, R-PUSH-7 and R-PUSH-11). `PushChanges` does
+  each change to on, for a bell and for a switch, and it asks for the system permission first. A change to off asks
+  nothing. A bell that changes to on shows the pill with **Undo** through `LibraryContent.bellOn`. With no push service,
+  a tap on a bell opens the page **Notifications** (session choice in `docs/tasks/live-push-task-004.md`).
+
+  The Settings row **Notifications** opens `NotificationsScreen` with the two switches and the list of the shows with the
+  bell on. **Remove** sends `PushEvent.RemoveBell`, and the show follows the two switches again. With no push, one line
+  gives the cause and the switches are not active.
+
+  `PushDebugActivity` of the debug build also changes the choices. Only the debug build has the embedded FCM
+  distributor, until the two checks of ADR 0172 R-PUSH-6 item 4 pass. The app writes no push data to a log
+  (`docs/tasks/live-push-task-001.md`). A build with the bell does not ship before the privacy policy of R-PUSH-8 is live.
+- An upcoming live row shows its start time through `startTimeText` of the binding, and `PageDates.startTime` gives the
+  date and the clock text (musicindex ADR 0172 R-PUSH-11 item 2).
 - `LibraryContent` also owns one `PlaylistsModel` of the binding, and `LibraryFiles` writes `playlists.json` from
   `SavePlaylists` (ADR 0009 R-PLAYLIST-1). **Playlists** shows the sections of `playlistsSections`. With a
   name sort, the personal playlists have letter headings (Rainbrook ADR 0044 item 12). A personal

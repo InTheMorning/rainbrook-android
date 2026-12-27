@@ -97,6 +97,7 @@ fun SettingsRoot(
     onAbout: () -> Unit,
     showExplicit: Boolean = false,
     onShowExplicit: (Boolean) -> Unit = {},
+    onNotifications: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
         RootBar(Destination.Settings)
@@ -123,6 +124,8 @@ fun SettingsRoot(
                                         icon = R.drawable.visibility_default, onChange = onShowExplicit)
                                 }
                             }
+                            Page.Notifications -> SettingsRow(index, count, R.drawable.notifications_default,
+                                R.string.notifications, onNotifications)
                             Page.Wallet -> SettingsRow(index, count, R.drawable.account_balance_wallet_default,
                                 R.string.wallet, onWallet, stringResource(walletState.rowValue))
                             Page.Boosts -> SettingsRow(index, count, R.drawable.bolt_default, R.string.boosts, onBoosts,
