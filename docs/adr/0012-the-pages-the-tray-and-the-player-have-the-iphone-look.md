@@ -28,6 +28,8 @@
 - Revised: 2026-12-27, R-LOOK-2 items 1, 2 and 9. The pages below **Settings** get the corners, the inset and the
   section header of the cards of **Live**. The iPhone app shows the same values on an iOS simulator on 2026-12-27. The
   source is the operator choice of 2026-12-27 for the iPhone look.
+- Revised: 2026-12-27, R-LOOK-8 item 1. ⋯ of a track row has the text color, as on the iPhone. The orchestrator session
+  selected this color. The selection is open for the operator.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -207,11 +209,12 @@ look, with the Android behavior.
 
 ### R-LOOK-8: The Buttons Of The Lists, The Pages And The Sheets
 
-1. An icon button has its glyph in the accent color, as on the iPhone. This includes ⋯ of a row, a station and a page,
+1. An icon button has its glyph in the accent color, as on the iPhone. This includes ⋯ of a station and a page,
    **Information** of a page, the sort buttons, **Share** of the playback log and the selection bar. These buttons are
    exceptions:
    - A removal from the Library or from a playlist in the selection bar has the danger color.
    - **Back** and the clear button of **Search** have the text color.
+   - ⋯ of a track row has the text color. On a page, it has the color of the title of its row.
    - A button that is not active is gray.
 2. The information sheet and the description sheet have a centered title (17 sp, semibold). A text button in the
    accent color closes them: **Done** for the information and **Close** for the description. It is the close control

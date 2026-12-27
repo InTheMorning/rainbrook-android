@@ -42,14 +42,13 @@ from pathlib import Path
 ui = Path("app/src/main/java/org/rainbrook/rainbrook/ui")
 surfaces = ["TrackRowSlide.kt", "LibraryStateIcon.kt", "LibrarySelectionBar.kt", "PageHeader.kt",
             "FeedPageScreen.kt", "TrackRows.kt", "LiveRoot.kt"]
-# The mark of a selected row keeps its circle (R-GLYPH-1 item 5).
-selection_mark = "check_circle_fill1"
+allowed_circles = {"LibrarySelectionBar.kt": "check_circle_fill1", "PageHeader.kt": "check_circle_default"}
 found = False
 for name in surfaces:
     path = ui / name
     for line_number, line in enumerate(path.read_text().splitlines(), 1):
         for icon in re.findall(r"\bR\.drawable\.(\w*circle\w*)", line):
-            if name == "LibrarySelectionBar.kt" and icon == selection_mark:
+            if icon == allowed_circles.get(name):
                 continue
             print(f"{path}:{line_number}: {icon}")
             found = True

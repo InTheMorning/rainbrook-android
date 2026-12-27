@@ -195,7 +195,8 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
                         playable = false, title = row.title)
                 } else null
                 val more: @Composable () -> Unit = {
-                    if (menuControls != null) LibraryTrackMenu(row.title, menuControls.actions, menuControls.run)
+                    if (menuControls != null) LibraryTrackMenu(row.title, menuControls.actions, menuControls.run,
+                        tint = titleColor)
                 }
                 TrackRowSlide(controls?.actions, { controls?.run?.invoke(it) }) { modifier ->
                     if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs, row.isExplicit),
@@ -226,13 +227,14 @@ internal fun LibraryTrackMenu(
     title: String,
     actions: TrackRowActions,
     onAction: (TrackRowAction) -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
     extraItems: @Composable (close: () -> Unit) -> Unit = {},
 ) {
     if (actions.menu.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
     Box {
         AccentIconButton(onClick = { expanded = true }) {
-            Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title))
+            Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title), tint = tint)
         }
         TrackActionMenu(expanded, { expanded = false }, actions, onAction, extraItems)
     }

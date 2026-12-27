@@ -62,8 +62,8 @@ class ListButtonColorTest {
             buttons[index].name() to colors.filterValues { color -> pixels.any { it.near(color) } }.keys.joinToString()
         }
         assertEquals("ADR 0012 R-LOOK-8 item 1 and R-LOOK-2 item 3: the color of each icon button and of the row Add Station. " +
-            "Use AccentIconButton in place of IconButton.",
-            mapOf("More, Song" to "accent", "Sort" to "accent", "Done" to "accent", "Add to Library" to "accent",
+            "Use AccentIconButton in place of IconButton. Only the menu of a track row has the text color.",
+            mapOf("More, Song" to "default", "Sort" to "accent", "Done" to "accent", "Add to Library" to "accent",
                 "Download" to "accent", "Remove Download" to "accent", "Remove from Library" to "danger",
                 "Back" to "default", "Add Station" to "accent", "Information" to "accent", "More" to "accent").toSortedMap(), found.toSortedMap())
     }

@@ -428,9 +428,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   action is also a TalkBack custom action of the row. The drag of a row stays on its handle.
   `TrackActionsCasesTest` runs `track-actions-cases.json` of the binding revision.
   A slide button shows only the glyph on the color of musicindex ADR 0154 R-SLIDEICON-1, and ⋯ shows the same glyph
-  beside each word. The slide buttons, the state icon, the selection bar, the round header buttons and the … button
+  beside each word. ⋯ of a page has one glyph on each row, and a shared action has the same glyph
+  (`docs/tasks/page-menu-glyph-task-001.md`). The slide buttons, the state icon, the selection bar, the round header buttons and the … button
   use plain glyphs with no circle (R-GLYPH-1), and `scripts/check.sh` finds a circle icon in their files. The
-  selection mark of a row keeps its circle. The other icons use the usual Material Symbol, for example `info` in the
+  selection mark of a row and the glyph of **Select** keep their circle. The other icons use the usual Material Symbol, for example `info` in the
   player (`docs/tasks/glyph-task-002.md`).
 - A tap on an artist name with no feed in the Library opens the page of that name (Rainbrook ADR 0050 item 19). The page
   reads `RecentFeedsList` with the artist key. Without the node capability `artist_newest`, it sends no request and

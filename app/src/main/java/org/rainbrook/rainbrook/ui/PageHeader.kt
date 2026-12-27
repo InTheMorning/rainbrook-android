@@ -152,6 +152,21 @@ private fun PageMoreButton(items: @Composable ColumnScope.(close: () -> Unit) ->
     }
 }
 
+internal fun PageMenuItem.menuGlyph(following: Boolean = false): Int? = when (this) {
+    PageMenuItem.PLAY_NEXT -> TrackRowAction.PLAY_NEXT.glyph().drawable
+    PageMenuItem.ADD_TO_QUEUE -> TrackRowAction.ADD_TO_QUEUE.glyph().drawable
+    PageMenuItem.DOWNLOAD -> TrackRowAction.DOWNLOAD.glyph().drawable
+    PageMenuItem.REMOVE_DOWNLOADS -> TrackRowAction.REMOVE_DOWNLOAD.glyph().drawable
+    PageMenuItem.ADD_TO_PLAYLIST -> TrackRowAction.ADD_TO_PLAYLIST.glyph().drawable
+    PageMenuItem.AUTO_BOOST -> R.drawable.bolt_default
+    PageMenuItem.SUPPORT_LINKS -> R.drawable.link_default
+    PageMenuItem.SELECT -> R.drawable.check_circle_default
+    PageMenuItem.REVERSE_ORDER -> R.drawable.swap_vert_default
+    PageMenuItem.FOLLOW -> if (following) R.drawable.check_default else R.drawable.add_default
+    PageMenuItem.REPORT -> TrackRowAction.REPORT.glyph().drawable
+    PageMenuItem.SHARE -> null
+}
+
 /**
  * The items of ⋯ that the crate gives for a page (R-PAGEHEADER-1 item 3). [onUpNext] and [onPlaylist] act on all
  * tracks of the page. Support links opens a second menu with the links. Download shows only with [onDownload].
@@ -175,15 +190,20 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
         return
     }
     items.forEach { item ->
+        val glyph = item.menuGlyph() ?: return@forEach
+        val leadingIcon: @Composable () -> Unit = { Icon(painterResource(glyph), null) }
         when (item) {
             PageMenuItem.REPORT -> if (report != null) DropdownMenuItem(text = { Text(reportLabel(language)) },
+                leadingIcon = leadingIcon,
                 onClick = { close(); reportContent(report) })
             PageMenuItem.SELECT -> if (onSelect != null) DropdownMenuItem(text = { Text(stringResource(R.string.select)) },
+                leadingIcon = leadingIcon,
                 onClick = { close(); onSelect() })
             // musicindex ADR 0054 R-LIST-14: the text "Reverse", a check in the reversed order, the pressed state and
             // the accessible name.
             PageMenuItem.REVERSE_ORDER -> if (reverse != null && onReverse != null) {
                 DropdownMenuItem(text = { Text(reverse.title, Modifier.clearAndSetSemantics {}) },
+                    leadingIcon = leadingIcon,
                     trailingIcon = if (reverse.isOn) { { Icon(painterResource(R.drawable.check_default), null) } } else null,
                     modifier = Modifier.semantics {
                         contentDescription = reverse.accessibleName
@@ -193,26 +213,31 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
                     onClick = { close(); onReverse() })
             }
             PageMenuItem.PLAY_NEXT -> DropdownMenuItem(text = { Text(stringResource(R.string.play_next)) },
+                leadingIcon = leadingIcon,
                 onClick = { close(); onUpNext(UpNextPlace.NEXT) })
             PageMenuItem.ADD_TO_QUEUE -> DropdownMenuItem(text = { Text(stringResource(R.string.add_to_queue)) },
+                leadingIcon = leadingIcon,
                 onClick = { close(); onUpNext(UpNextPlace.END) })
             PageMenuItem.AUTO_BOOST -> if (onAutoBoost != null) DropdownMenuItem(text = { Text(autoBoostLabel) },
+                leadingIcon = leadingIcon,
                 onClick = { close(); onAutoBoost() })
             PageMenuItem.DOWNLOAD -> if (onDownload != null) DropdownMenuItem(
                 text = { Text(downloadWord ?: stringResource(R.string.download)) },
+                leadingIcon = leadingIcon,
                 onClick = { close(); onDownload() })
             PageMenuItem.REMOVE_DOWNLOADS -> if (onRemoveDownloads != null && removeDownloadsWord != null) DropdownMenuItem(
-                text = { Text(removeDownloadsWord) }, onClick = { close(); onRemoveDownloads() })
+                text = { Text(removeDownloadsWord) }, leadingIcon = leadingIcon, onClick = { close(); onRemoveDownloads() })
             PageMenuItem.ADD_TO_PLAYLIST -> {
                 DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) },
+                    leadingIcon = leadingIcon,
                     onClick = { close(); onPlaylist() })
             }
             PageMenuItem.FOLLOW -> if (follow != null && library != null) ReleaseFollowMenuItem(follow, library, close)
             PageMenuItem.SUPPORT_LINKS -> if (links.isNotEmpty()) DropdownMenuItem(
                 text = { Text(stringResource(R.string.support_links)) },
-                leadingIcon = { Icon(painterResource(R.drawable.link_default), null) },
+                leadingIcon = leadingIcon,
                 onClick = { showLinks = true })
-            else -> Unit
+            PageMenuItem.SHARE -> Unit
         }
     }
 }
@@ -220,9 +245,10 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
 @Composable
 internal fun ReleaseFollowMenuItem(follow: Follow, library: LibraryContent, close: () -> Unit) {
     val selected by remember(library, follow) { library.isFollowed(follow) }.collectAsState(false)
+    val glyph = requireNotNull(PageMenuItem.FOLLOW.menuGlyph(selected))
     DropdownMenuItem(
         text = { Text(pageFollowWord(selected, stringResource(R.string.language_tag))) },
-        trailingIcon = if (selected) { { Icon(painterResource(R.drawable.check_default), null) } } else null,
+        leadingIcon = { Icon(painterResource(glyph), null) },
         onClick = {
             close()
             if (selected) library.unfollow(follow) else library.follow(follow)
