@@ -38,12 +38,16 @@ class NodeCenter(
     private val serviceState = MutableStateFlow(stored.services ?: fallback(stored.fields))
     val services = serviceState.asStateFlow()
     val index: String get() = services.value.index
+    private val pushKnownState = MutableStateFlow(stored.knowsPush)
+    /** False until the app read the service list of this node. A push base of null then does not mean "no push sender". */
+    val pushKnown = pushKnownState.asStateFlow()
     private var changeNumber = 0L
     private val writes = Mutex()
 
     suspend fun refreshAtStart() {
         val snapshot = stored
-        if (snapshot.readAt?.let { unixSeconds() - it < 24 * 60 * 60 } == true) return
+        val needsPush = snapshot.services != null && !snapshot.pushKnown
+        if (!needsPush && snapshot.readAt?.let { unixSeconds() - it < 24 * 60 * 60 } == true) return
         val number = changeNumber
         val result = read(snapshot.fields)
         if (number == changeNumber && result is Read.ServicesFound) keep(snapshot.fields, result.services)
@@ -71,11 +75,16 @@ class NodeCenter(
         store.write(snapshot)
         stored = snapshot
         fieldsState.value = snapshot.fields
+        pushKnownState.value = snapshot.knowsPush
     }
 
     private fun keep(fields: NodeFields, services: Services) {
-        write(StoredNode(fields, services, unixSeconds()))
+        val snapshot = StoredNode(fields, services, unixSeconds())
+        store.write(snapshot)
+        stored = snapshot
+        fieldsState.value = fields
         serviceState.value = services
+        pushKnownState.value = true
     }
 
     private sealed interface Read {

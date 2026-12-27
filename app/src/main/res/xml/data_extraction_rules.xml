@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="unifiedpush-connector" />
+        <exclude domain="database" path="unifiedpush-connector-journal" />
+        <exclude domain="database" path="unifiedpush-connector-wal" />
+        <exclude domain="database" path="unifiedpush-connector-shm" />
+        <exclude domain="sharedpref" path="UP-embedded_fcm.xml" />
+        <exclude domain="sharedpref" path="unifiedpush.connector.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="unifiedpush-connector" />
+        <exclude domain="database" path="unifiedpush-connector-journal" />
+        <exclude domain="database" path="unifiedpush-connector-wal" />
+        <exclude domain="database" path="unifiedpush-connector-shm" />
+        <exclude domain="sharedpref" path="UP-embedded_fcm.xml" />
+        <exclude domain="sharedpref" path="unifiedpush.connector.xml" />
+    </device-transfer>
+</data-extraction-rules>

@@ -215,8 +215,13 @@ android {
                 it.systemProperty("musicindex.${subject}Cases", ffi.file("cases/$subject-cases.json").asFile.path)
                 it.inputs.file(ffi.file("cases/$subject-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             }
-            it.systemProperty("musicindex.playerLineCases", ffi.file("cases/player-line-cases.json").asFile.path)
-            it.inputs.file(ffi.file("cases/player-line-cases.json")).withPathSensitivity(PathSensitivity.NONE)
+            listOf("push" to "push", "pushRegistration" to "push-registration",
+                "playerLine" to "player-line", "boostStatusText" to "status-text",
+                "streamStartError" to "stream-start-error").forEach { (property, file) ->
+                val cases = ffi.file("cases/$file-cases.json").asFile
+                it.systemProperty("musicindex.${property}Cases", cases.path)
+                it.inputs.file(cases).withPathSensitivity(PathSensitivity.NONE)
+            }
             it.systemProperty("musicindex.nwcCases", ffi.file("cases/nwc-cases.json").asFile.path)
             // Gradle runs the tests again when the case file or the library changes.
             it.inputs.file(ffi.file("cases/amounts.json")).withPathSensitivity(PathSensitivity.NONE)
@@ -265,6 +270,9 @@ dependencies {
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.zxing.core)
+    implementation(libs.unifiedpush.connector)
+    // The two checks of musicindex ADR 0172 R-PUSH-6 item 4 are open, so the release has no embedded FCM distributor.
+    debugImplementation(libs.unifiedpush.embedded.fcm)
     implementation(libs.androidx.work)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)

@@ -1,5 +1,12 @@
 package org.rainbrook.rainbrook
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.navigation.Page
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import org.rainbrook.rainbrook.cover.*
 import org.rainbrook.rainbrook.player.*
@@ -44,7 +51,7 @@ class MainActivity : ComponentActivity() {
     private var position by mutableStateOf<Double?>(null)
     private var windowDuration by mutableStateOf<Double?>(null)
     private var targetDuration by mutableStateOf(0.0)
-    private var loadErrorResource by mutableStateOf<Int?>(null)
+    private var loadErrorCode by mutableStateOf<String?>(null)
     private val language: String get() = (application as RainbrookApplication).labelLanguage.tag.value
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -62,6 +69,9 @@ class MainActivity : ComponentActivity() {
     private var liveAtOffset by mutableStateOf(false)
     private var playerRequest by mutableStateOf(false)
     private var liveRequest by mutableStateOf(false)
+    private var livePushPage by mutableStateOf<Page?>(null)
+    private var livePushRoute: Job? = null
+    private var pushChoice: Job? = null
     private val radioLinks = RadioLinkRunner(
         waiting = { (application as RainbrookApplication).radioLink },
         player = { controller },
@@ -110,11 +120,15 @@ class MainActivity : ComponentActivity() {
         station = StationsModel.shared.selected?.name.orEmpty()
         enableEdgeToEdge()
         // After the end of the process, the system sends the old intent again. Do not open the player again.
-        if (savedInstanceState == null) readPlayerIntent(intent)
+        if (savedInstanceState == null) readOpenIntent(intent)
+        openLivePushPage()
         setContent {
             RainbrookTheme {
                 val tag = stringResource(R.string.language_tag)
-                val loadErrorText = loadErrorResource?.let { stringResource(it) }
+                val context = LocalContext.current
+                val loadErrorText = remember(context, loadErrorCode, tag) {
+                    playbackErrorText(context, loadErrorCode, tag)
+                }
                 // The position changes at each update. Only a changed screen view draws the frame again.
                 val screen by remember(tag, loadErrorText) {
                     derivedStateOf(structuralEqualityPolicy()) { screenFor(tag, loadErrorText) }
@@ -137,6 +151,8 @@ class MainActivity : ComponentActivity() {
                     onPlayerRequestHandled = { playerRequest = false },
                     liveRequest = liveRequest,
                     onLiveRequestHandled = { liveRequest = false },
+                    livePushPage = livePushPage,
+                    onLivePushPageHandled = { livePushPage = null },
                     onStation = ::play,
                     onLiveRow = ::playLiveRow,
                     onMainAction = { onMainAction(screen.control) },
@@ -154,19 +170,34 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        readPlayerIntent(intent)
+        readOpenIntent(intent)
+        openLivePushPage()
         radioLinks.run()
     }
 
-    private fun readPlayerIntent(intent: android.content.Intent) {
+    private fun readOpenIntent(intent: android.content.Intent) {
         if (intent.getBooleanExtra(OPEN_PLAYER, false)) {
             playerRequest = true
             intent.removeExtra(OPEN_PLAYER)
         }
     }
 
+    private fun openLivePushPage() {
+        val app = application as RainbrookApplication
+        val tap = app.livePushTap.getAndUpdate { null } ?: return
+        livePushRoute?.cancel()
+        livePushRoute = lifecycleScope.launch {
+            livePushPage = tap.page(app.push.group(tap.feedGuid))
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+        val app = application as RainbrookApplication
+        pushChoice = lifecycleScope.launch {
+            app.push.needsDistributor.first { it }
+            app.pushServices.choose(this@MainActivity) { app.push.servicesChanged() }
+        }
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         val future = MediaController.Builder(this, token).setListener(controllerListener).buildAsync()
         controllerFuture = future
@@ -174,7 +205,7 @@ class MainActivity : ComponentActivity() {
             if (future.isCancelled) return@addListener
             val connected = runCatching { future.get() }.getOrElse {
                 state = PlaybackState.Failed(it.message.orEmpty())
-                loadErrorResource = null
+                loadErrorCode = null
                 windowDuration = null
                 position = null
                 waitingForNetwork = false
@@ -190,6 +221,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        pushChoice?.cancel()
+        pushChoice = null
         handler.removeCallbacks(tick)
         controller?.let {
             it.removeListener(listener)
@@ -233,9 +266,11 @@ class MainActivity : ComponentActivity() {
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
             ?: PlaybackCenter.queue.value.current?.takeIf { transportSeekRange(source) == SeekRange.ITEM }?.durationSeconds
         waitingForNetwork = extras?.getBoolean(PlaybackService.WAITING_FOR_NETWORK) == true
-        loadErrorResource = if (state is PlaybackState.Failed) {
-            playbackErrorResource(player.playerError != null, extras?.getString(PlaybackService.LOAD_ERROR))
-        } else null
+        loadErrorCode = when {
+            state !is PlaybackState.Failed -> null
+            player.playerError != null -> PLAYBACK_ERROR_COULD_NOT_PLAY
+            else -> extras?.getString(PlaybackService.LOAD_ERROR)
+        }
         position = player.currentPosition.takeIf { it != C.TIME_UNSET }?.div(1000.0)
         windowDuration = hlsWindowDuration(player)
         targetDuration = extras?.getDouble(PlaybackService.TARGET_DURATION) ?: 0.0

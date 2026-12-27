@@ -1,10 +1,14 @@
 package org.rainbrook.rainbrook
 
+import android.content.Context
 import android.os.Bundle
-import androidx.annotation.StringRes
 import androidx.media3.common.Player
 import uniffi.musicindex_ffi.LimitsAction
 import uniffi.musicindex_ffi.PlaybackState
+import uniffi.musicindex_ffi.StreamStartError
+import uniffi.musicindex_ffi.streamStartErrorMessage
+
+internal const val PLAYBACK_ERROR_COULD_NOT_PLAY = "COULD_NOT_PLAY"
 
 fun playbackState(player: Player, extras: Bundle? = null): PlaybackState {
     when (extras?.getString(PlaybackService.LIMIT_ACTION)) {
@@ -25,10 +29,9 @@ fun playbackState(player: Player, extras: Bundle? = null): PlaybackState {
     }
 }
 
-@StringRes
-internal fun playbackErrorResource(playerFailed: Boolean, loadError: String?): Int? = when {
-    playerFailed -> R.string.stream_could_not_play
-    loadError == PlaybackService.LOAD_ERROR_UNPLAYABLE_ITEM -> R.string.unplayable_queue_item
+internal fun playbackErrorText(context: Context, code: String?, language: String): String? = when (code) {
+    PLAYBACK_ERROR_COULD_NOT_PLAY -> streamStartErrorMessage(StreamStartError.CouldNotPlay, language)
+    PlaybackService.LOAD_ERROR_UNPLAYABLE_ITEM -> context.getString(R.string.unplayable_queue_item)
     else -> null
 }
 

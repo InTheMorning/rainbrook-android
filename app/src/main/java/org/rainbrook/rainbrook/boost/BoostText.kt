@@ -35,20 +35,3 @@ sealed interface BoostText {
         is Titled -> text.text(language)?.let { "$title. $it" }
     }
 }
-
-/**
- * The name of a skip reason in the playback log. It contains no title and no key. The names are the same as in
- * `reasonName` of the iPhone app, because musicindex-lib has no such name (musicindex ADR 0117 R-CORE-1).
- */
-internal fun boostSkipLogName(reason: BoostSkipReason): String = when (reason) {
-    BoostSkipReason.Disabled -> "disabled"
-    BoostSkipReason.NoTrack -> "noTrack"
-    BoostSkipReason.NoPayload -> "noPayload"
-    BoostSkipReason.AlreadyPaid -> "alreadyPaid"
-    BoostSkipReason.OutOfScope -> "outOfScope"
-    BoostSkipReason.SongPaidToday -> "songPaidToday"
-    is BoostSkipReason.TooShort -> "tooShort"
-    is BoostSkipReason.OverDailyLimit -> "overDailyLimit"
-    BoostSkipReason.NothingToPay -> "nothingToPay"
-    is BoostSkipReason.Never -> "never"
-}

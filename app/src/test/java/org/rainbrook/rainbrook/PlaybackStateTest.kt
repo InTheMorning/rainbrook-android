@@ -14,11 +14,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.rainbrook.rainbrook.push.objects
+import org.rainbrook.rainbrook.push.readPushCases
 import uniffi.musicindex_ffi.LimitsAction
 import uniffi.musicindex_ffi.playbackCanStop
 import uniffi.musicindex_ffi.playbackStatusText
 import uniffi.musicindex_ffi.PlaybackState
+import uniffi.musicindex_ffi.StreamStartError
 import uniffi.musicindex_ffi.TransportSource
+import uniffi.musicindex_ffi.streamStartErrorMessage
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -79,9 +83,23 @@ class PlaybackStateTest {
         assertEquals(failed, loadFailure)
         assertEquals("Cannot play the stream", playbackStatusText(loadFailure, "en"))
         val context = RuntimeEnvironment.getApplication()
-        assertEquals("The stream could not play. Check the URL, network connection, and stream format.",
-            context.getString(requireNotNull(playbackErrorResource(true, null))))
-        assertNull(playbackErrorResource(false, PlaybackService.LOAD_ERROR_NO_AUDIO))
+        assertNull(playbackErrorText(context, PlaybackService.LOAD_ERROR_NO_AUDIO, "en"))
+    }
+
+    @Test fun streamStartErrorCases() {
+        val context = RuntimeEnvironment.getApplication()
+        for (case in readPushCases("musicindex.streamStartErrorCases").getJSONArray("cases").objects()) {
+            val error = case.getJSONObject("error")
+            val language = case.getString("language")
+            val text = when (error.getString("type")) {
+                "could_not_play" -> playbackErrorText(context, PLAYBACK_ERROR_COULD_NOT_PLAY, language)
+                "no_response" -> streamStartErrorMessage(StreamStartError.NoResponse(error.getInt("seconds").toUInt()),
+                    language)
+                "ended" -> streamStartErrorMessage(StreamStartError.Ended, language)
+                else -> error("Unknown stream start error.")
+            }
+            assertEquals(case.getString("name"), case.getString("expected"), text)
+        }
     }
 
     @Test fun theInfoMenuHasTheStationOnlyWhileItPlays() {

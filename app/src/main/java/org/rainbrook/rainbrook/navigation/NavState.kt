@@ -108,6 +108,21 @@ data class NavState(
         return NavResult(copy(selected = Destination.Live, stacks = stacks + (Destination.Live to stack.take(1)),
             playerOpen = false), closedPages = stack.drop(1).reversed())
     }
+    fun openLiveShow(page: Page): NavResult {
+        val stack = stacks.getValue(Destination.Live)
+        val index = stack.indexOfLast {
+            when (page) {
+                is Page.Release -> it is Page.Release && it.feedGuid == page.feedGuid && it.trackGuid == page.trackGuid
+                is Page.Podcast -> it is Page.Podcast && it.feedGuid == page.feedGuid && it.trackGuid == page.trackGuid
+                else -> it == page
+            }
+        }
+        val live = if (index >= 0) stack.take(index + 1) else stack + page
+        val closed = if (index >= 0) stack.drop(index + 1).reversed() else emptyList()
+        return NavResult(copy(selected = Destination.Live, stacks = stacks + (Destination.Live to live),
+            playerOpen = false), closedPages = closed)
+    }
+
     fun closePlayer() = copy(playerOpen = false)
     fun back(): NavResult = when {
         playerOpen -> NavResult(closePlayer())

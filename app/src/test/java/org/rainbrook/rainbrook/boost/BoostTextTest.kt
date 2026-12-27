@@ -1,8 +1,11 @@
 package org.rainbrook.rainbrook.boost
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.rainbrook.rainbrook.push.objects
+import org.rainbrook.rainbrook.push.readPushCases
 import uniffi.musicindex_ffi.AutoBoostAmount
 import uniffi.musicindex_ffi.BoostOverrideTarget
 import uniffi.musicindex_ffi.BoostResult
@@ -11,6 +14,7 @@ import uniffi.musicindex_ffi.autoBoostLineAfter
 import uniffi.musicindex_ffi.autoBoostLineBefore
 import uniffi.musicindex_ffi.boostNoWalletText
 import uniffi.musicindex_ffi.boostRetryText
+import uniffi.musicindex_ffi.boostSkipLogName
 import uniffi.musicindex_ffi.boostSkipText
 import uniffi.musicindex_ffi.boostStatusText
 
@@ -34,16 +38,36 @@ class BoostTextTest {
         assertNull(BoostText.Titled("Track title", skip).text(language))
     }
 
-    // On 2026-12-27 the playback log had the class name and the object hash of the reason.
-    @Test fun eachSkipReasonHasItsLogName() {
-        assertEquals(
-            listOf("disabled", "noTrack", "noPayload", "alreadyPaid", "outOfScope", "songPaidToday", "tooShort",
-                "overDailyLimit", "nothingToPay", "never"),
-            listOf(BoostSkipReason.Disabled, BoostSkipReason.NoTrack, BoostSkipReason.NoPayload,
-                BoostSkipReason.AlreadyPaid, BoostSkipReason.OutOfScope, BoostSkipReason.SongPaidToday,
-                BoostSkipReason.TooShort(10), BoostSkipReason.OverDailyLimit(0), BoostSkipReason.NothingToPay,
-                BoostSkipReason.Never(BoostOverrideTarget.Station("id"))).map(::boostSkipLogName),
-        )
+    @Test fun skipLogNameCases() {
+        for (case in readPushCases("musicindex.boostStatusTextCases").getJSONArray("cases").objects()) {
+            for (step in case.getJSONArray("steps").objects()) {
+                val event = step.getJSONObject("event")
+                if (event.getString("op") != "skip_log_name") continue
+                assertEquals(case.getString("name"), step.getString("expected"),
+                    boostSkipLogName(skipReason(event.getJSONObject("reason"))))
+            }
+        }
+    }
+
+    private fun skipReason(reason: JSONObject): BoostSkipReason = when (reason.getString("type")) {
+        "disabled" -> BoostSkipReason.Disabled
+        "no_track" -> BoostSkipReason.NoTrack
+        "no_payload" -> BoostSkipReason.NoPayload
+        "already_paid" -> BoostSkipReason.AlreadyPaid
+        "out_of_scope" -> BoostSkipReason.OutOfScope
+        "song_paid_today" -> BoostSkipReason.SongPaidToday
+        "too_short" -> BoostSkipReason.TooShort(reason.getLong("minimum_seconds"))
+        "over_daily_limit" -> BoostSkipReason.OverDailyLimit(reason.getLong("remaining_sats"))
+        "nothing_to_pay" -> BoostSkipReason.NothingToPay
+        "never" -> {
+            val target = reason.getJSONObject("target")
+            BoostSkipReason.Never(when (target.getString("type")) {
+                "release" -> BoostOverrideTarget.Release(target.getString("feed_guid"))
+                "station" -> BoostOverrideTarget.Station(target.getString("id"))
+                else -> error("Unknown boost override target.")
+            })
+        }
+        else -> error("Unknown BoostSkipReason type.")
     }
 
     @Test fun noWalletUsesTheBindingText() {

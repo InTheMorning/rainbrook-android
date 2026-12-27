@@ -33,14 +33,15 @@ class PrivateFeedHttp(client: OkHttpClient = OkHttpClient()) {
 
     fun get(request: PrivateFeedRequest): PrivateFeedResponse = read(call(request))
 
-    suspend fun fetch(request: PrivateFeedRequest): PrivateFeedResponse = withContext(Dispatchers.IO) {
-        coroutineScope {
-            val call = call(request)
-            val cancel = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
-                try { awaitCancellation() } finally { call.cancel() }
-            }
-            try { read(call) } finally { cancel.cancel() }
+    suspend fun fetch(request: PrivateFeedRequest): PrivateFeedResponse = call(request).readCancellable(::read)
+}
+
+internal suspend fun <T> Call.readCancellable(read: (Call) -> T): T = withContext(Dispatchers.IO) {
+    coroutineScope {
+        val cancellation = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { this@readCancellable.cancel() }
         }
+        try { read(this@readCancellable) } finally { cancellation.cancel() }
     }
 }
 

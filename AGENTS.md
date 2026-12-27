@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `aed4402844d3be3b96d7563de3f07a24a2fd9509`.
+  The binding is at musicindex-lib `d2d1569bc1b5ae7c45c0440232db10bbb1394753`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -302,6 +302,23 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   refuses an HTTP address, also after a redirect (ADR 0009 R-PRIVATE-1). A private release row shows the crate texts
   and the mark, and opens the page of its stored tracks. `isPrivateKey` of the binding selects that page and the cover
   source. The app refreshes the private feeds when the Library root opens (R-PRIVATE-2).
+- The app registers for the "Live now" push of musicindex ADR 0172. `PushCenter` (`RainbrookApplication.push`) runs
+  `PushChoices` and `PushRegistration` of the binding on one serial queue. At each open it gives the crate the
+  permission, the station feeds, the artist feeds and the push address of the node, then sends one `Start` with the
+  target. It writes each `Save` before the next request. `isAllowed` needs the system permission and a push service.
+  `PushRegistrationStore` encrypts the registration with a Keystore key in `noBackupFilesDir/push`, through the text store
+  that the wallet also uses. The device address stays in memory only.
+
+  UnifiedPush gives the device address. `RainbrookPushService` receives each message, and `pushMessage` of the binding
+  reads it. `PushNotifier` shows the notification in the channel **Live shows**. A tap opens the show in **Live** and
+  starts no playback. `LivePushActivity` is not exported and gives the tap to the app in memory. While the app has no
+  service list of a new node, it sends no push request. A temporary Keystore error keeps the registration.
+  The two backup rule files exclude the token files of UnifiedPush.
+
+  The app has no bell and no Settings page for this push yet, so the release build cannot start a registration.
+  `PushDebugActivity` of the debug build changes the choices. Only the debug build has the embedded FCM distributor,
+  until the two checks of ADR 0172 R-PUSH-6 item 4 pass. The app writes no push data to a log
+  (`docs/tasks/live-push-task-001.md`).
 - `LibraryContent` also owns one `PlaylistsModel` of the binding, and `LibraryFiles` writes `playlists.json` from
   `SavePlaylists` (ADR 0009 R-PLAYLIST-1). **Playlists** shows the sections of `playlistsSections`. With a
   name sort, the personal playlists have letter headings (Rainbrook ADR 0044 item 12). A personal

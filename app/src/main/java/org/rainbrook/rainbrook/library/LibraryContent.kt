@@ -97,6 +97,7 @@ class LibraryContent(
         }
     }
 
+    private var pushArtistsOn: Boolean? = null
     private var model = LibraryModel.withBaseUrl(initialIndex)
     private var binding = LibraryBinding(model, files, unixSeconds)
     private val runner = ListRunner(binding, http, clock, viewModelScope, events, io, language)
@@ -195,6 +196,7 @@ class LibraryContent(
                                 add(LibraryEvent.PodcastView(previous.lists.podcasts.view))
                                 add(LibraryEvent.Search(searchText))
                                 addAll(filterEvents)
+                                pushArtistsOn?.let { add(LibraryEvent.PushArtists(it, clock().toULong(), unixSeconds())) }
                             }
                         }
                         index = base
@@ -210,6 +212,14 @@ class LibraryContent(
                 }
         }
         lifecycle.addObserver(observer)
+    }
+
+    internal suspend fun pushArtists(on: Boolean) {
+        loaded.await()
+        runner.dispatch {
+            pushArtistsOn = on
+            listOf(LibraryEvent.PushArtists(on, clock().toULong(), unixSeconds()))
+        }
     }
 
     private fun send(event: LibraryEvent) {

@@ -1,0 +1,311 @@
+package org.rainbrook.rainbrook.push
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uniffi.musicindex_ffi.*
+
+internal data class PushCatalog(
+    val base: String?,
+    /** False until the app read the services of the node. No target goes to the crate then. */
+    val baseKnown: Boolean,
+    val showExplicit: Boolean,
+    val stations: List<PushFeed>,
+    val artists: List<LibraryPushFeed>,
+    val artistsKnown: Boolean,
+)
+
+internal interface PushSources {
+    suspend fun awaitLoaded()
+    fun read(): PushCatalog
+    val changes: Flow<Unit>
+    suspend fun pushArtists(on: Boolean)
+}
+
+internal interface PushTime {
+    fun elapsedMs(): ULong
+    fun unixSeconds(): Long
+}
+
+internal data class PushState(
+    val view: PushView = PushView(false, false, false, emptyList(), false),
+    val registration: PushRegistrationState = PushRegistrationState.OFF,
+    val maxFeeds: UInt? = null,
+    val leftOut: UInt = 0u,
+    val isAllowed: Boolean = false,
+    val hasPushService: Boolean = false,
+)
+
+internal class PushCenter(
+    private val scope: CoroutineScope,
+    private val time: PushTime,
+    private val http: PushRequests,
+    private val choicesStore: PushTextStore,
+    private val registrationStore: PushTextStore,
+    private val services: PushServices,
+    private val permission: () -> Boolean,
+    private val sources: () -> PushSources,
+    private val events: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private val ready = CompletableDeferred<Unit>()
+    private var catalog: PushSources? = null
+    private lateinit var choices: PushChoices
+    private lateinit var registration: PushRegistration
+    private var inputs: PushInputs? = null
+    private var target: PushTarget? = null
+    private var artistsOn: Boolean? = null
+    private var hasPushService = false
+    private var isAllowed = false
+    private var distributor: String? = null
+    private var address: DeviceAddress.WebPush? = null
+    private var requestedKey: String? = null
+    private var acceptsEndpoint = false
+    private var keyRead: ULong? = null
+    private var wake: Job? = null
+    private var wakeEffect: PushRegistrationEffect.WakeAt? = null
+    private var pendingSave: PushRegistrationEffect.Save? = null
+    private val shown = MutableStateFlow(PushState())
+    val state = shown.asStateFlow()
+    private val needsChoice = MutableStateFlow(false)
+    val needsDistributor = needsChoice.asStateFlow()
+
+    init {
+        scope.launch(events) {
+            for (command in commands) command()
+        }
+    }
+
+    private fun enqueue(command: suspend () -> Unit) {
+        commands.trySend(command)
+    }
+
+    fun opened() = enqueue {
+        if (catalog == null) {
+            val source = sources()
+            source.awaitLoaded()
+            val (savedChoices, savedRegistration) = try {
+                withContext(io) { choicesStore.read() to registrationStore.read() }
+            } catch (_: PushRegistrationReadUnavailable) {
+                ready.complete(Unit)
+                return@enqueue
+            }
+            choices = try {
+                savedChoices?.let { PushChoices.read(it) } ?: PushChoices()
+            } catch (_: PushReadException) {
+                PushChoices()
+            }
+            registration = try {
+                savedRegistration?.let { PushRegistration.read(PushPlatform.Android, it) }
+                    ?: PushRegistration(PushPlatform.Android)
+            } catch (_: PushReadException) {
+                PushRegistration(PushPlatform.Android)
+            }
+            catalog = source
+            scope.launch(events) { source.changes.collect { enqueue { reconcile() } } }
+        }
+        refreshServices()
+        address = null
+        requestedKey = null
+        val info = registration.view()
+        val (current, view) = refreshChoices(info.nodeHasPush)
+        target = targetFor(current, view, info)
+        apply(PushRegistrationEvent.Start(target, time.elapsedMs(), time.unixSeconds()))
+        reconcile()
+        ready.complete(Unit)
+    }
+
+    fun servicesChanged() = enqueue {
+        if (catalog != null) {
+            refreshServices()
+            reconcile()
+        }
+    }
+
+    private fun refreshServices() {
+        hasPushService = services.available()
+        isAllowed = hasPushService && permission()
+        val saved = if (hasPushService) services.savedDistributor() else null
+        if (distributor != saved || !isAllowed) {
+            address = null
+            requestedKey = null
+        }
+        distributor = saved
+    }
+
+    fun endpoint(value: DeviceAddress.WebPush?) = enqueue {
+        if (catalog != null && (value == null || (acceptsEndpoint && requestedKey != null))) {
+            address = value
+            reconcile()
+        }
+    }
+
+    fun unregistered() = enqueue {
+        address = null
+        requestedKey = null
+        if (catalog != null) {
+            refreshServices()
+            reconcile()
+        }
+    }
+
+    fun code(message: PushMessage.Code) = enqueue {
+        if (catalog != null) {
+            apply(PushRegistrationEvent.Code(message.id, message.code, time.elapsedMs(), time.unixSeconds()))
+            reconcile()
+        }
+    }
+
+    fun setBell(feedGuid: String, on: Boolean, group: MediumGroup) = set(on, PushEvent.SetBell(feedGuid, on, group))
+    fun setStations(on: Boolean) = set(on, PushEvent.SetStations(on))
+    fun setArtists(on: Boolean) = set(on, PushEvent.SetArtists(on))
+
+    private fun set(on: Boolean, event: PushEvent) = enqueue {
+        if (catalog != null) {
+            refreshServices()
+            reconcile()
+            if (!on || isAllowed) {
+                if (choices.update(event)) {
+                    val json = choices.toJson()
+                    withContext(io) { choicesStore.write(json) }
+                }
+                reconcile()
+            }
+        }
+    }
+
+    suspend fun bell(feedGuid: String): Boolean? = withContext(events) {
+        if (ready.isCompleted && catalog != null) choices.bell(feedGuid) else null
+    }
+
+    suspend fun awaitOpen() = ready.await()
+
+    suspend fun group(feedGuid: String): MediumGroup? {
+        awaitOpen()
+        return withContext(events) { if (catalog != null) choices.group(feedGuid) else null }
+    }
+
+    private suspend fun refreshChoices(nodeHasPush: Boolean): Pair<PushCatalog, PushView> {
+        val source = checkNotNull(catalog)
+        while (true) {
+            val current = source.read()
+            val nextInputs = PushInputs(nodeHasPush, isAllowed, current.showExplicit,
+                current.stations, current.artists, current.artistsKnown)
+            if (inputs != nextInputs) {
+                choices.update(PushEvent.Inputs(nextInputs))
+                inputs = nextInputs
+            }
+            val view = choices.view()
+            if (artistsOn == view.artistsOn) return current to view
+            source.pushArtists(view.artistsOn)
+            artistsOn = view.artistsOn
+        }
+    }
+
+    private fun targetFor(current: PushCatalog, view: PushView, info: PushRegistrationView): PushTarget? {
+        if (!current.baseKnown) return null
+        val activeAddress = address.takeIf {
+            current.base == target?.base && keyRead == null && requestedKey == info.vapidKey
+        }
+        return PushTarget(current.base, activeAddress, view.notifiedFeeds.map { it.feedGuid }, view.feedsKnown)
+    }
+
+    private suspend fun reconcile() {
+        while (true) {
+            val info = registration.view()
+            val (current, view) = refreshChoices(info.nodeHasPush)
+            val nextTarget = targetFor(current, view, info)
+            if (nextTarget != null && target != nextTarget) {
+                if (target?.base != nextTarget.base) {
+                    address = null
+                    requestedKey = null
+                }
+                target = nextTarget
+                apply(PushRegistrationEvent.Target(nextTarget, time.elapsedMs(), time.unixSeconds()))
+                continue
+            }
+            val hasFeeds = view.notifiedFeeds.isNotEmpty()
+            val key = info.vapidKey
+            if (target != null && hasFeeds && distributor != null && key != null &&
+                keyRead == null && requestedKey != key) {
+                address = null
+                requestedKey = key
+                acceptsEndpoint = services.register(key)
+            }
+            shown.value = PushState(view, info.state, info.maxFeeds, info.leftOut, isAllowed, hasPushService)
+            needsChoice.value = hasFeeds && distributor == null
+            return
+        }
+    }
+
+    private suspend fun savePending(): Boolean {
+        val save = pendingSave ?: return true
+        return try {
+            withContext(io) { registrationStore.write(save.json) }
+            pendingSave = null
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun apply(event: PushRegistrationEvent) {
+        var saveFailed = false
+        for (effect in registration.update(event)) {
+            when (effect) {
+                is PushRegistrationEffect.Save -> {
+                    pendingSave = effect
+                    saveFailed = !savePending()
+                }
+                is PushRegistrationEffect.WakeAt -> {
+                    wake?.cancel()
+                    wakeEffect = effect
+                    wake = scope.launch(events) {
+                        val now = time.elapsedMs()
+                        delay((effect.atMs - minOf(effect.atMs, now)).coerceAtMost(Long.MAX_VALUE.toULong()).toLong())
+                        enqueue {
+                            if (wakeEffect === effect) {
+                                wakeEffect = null
+                                apply(PushRegistrationEvent.Clock(time.elapsedMs(), time.unixSeconds()))
+                                reconcile()
+                            }
+                        }
+                    }
+                }
+                is PushRegistrationEffect.Send -> {
+                    if (effect.method == PushMethod.GET) keyRead = effect.request
+                    if (saveFailed || !savePending()) {
+                        enqueue { response(effect.request, null) }
+                    } else {
+                        scope.launch(events) {
+                            val reply = if (catalog?.read()?.baseKnown == true) http.send(effect) else null
+                            enqueue { response(effect.request, reply) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun response(request: ULong, reply: PushReply?) {
+        if (keyRead == request) keyRead = null
+        val now = time.elapsedMs()
+        val seconds = time.unixSeconds()
+        apply(if (reply == null) PushRegistrationEvent.NetworkFailed(request, now, seconds)
+            else PushRegistrationEvent.Response(request, reply.status, reply.retryAfter, reply.body, now, seconds))
+        reconcile()
+    }
+}

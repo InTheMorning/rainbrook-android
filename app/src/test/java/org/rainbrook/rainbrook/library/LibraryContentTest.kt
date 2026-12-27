@@ -186,6 +186,45 @@ class LibraryContentTest {
         }
     }
 
+    @Test fun replacementModelKeepsArtistPushReadsOn() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val files = LibraryFiles(temporary.root)
+        files.saveFollows("""{"follows":[{"kind":"artistName","key":"artist-key","name":"Artist"}]}""".toByteArray())
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val store = ViewModelStore()
+        val urls = mutableListOf<String>()
+        val initial = "https://old-index.example"
+        val replacement = "https://new-index.example"
+        val options = nodeOptions(200u, """{"list_filters":{"feeds/by-name":{"feed":["not_host"]}}}""".toByteArray())
+        val catalog = MutableStateFlow<Pair<String, NodeOptions?>>(initial to options)
+        val model = LibraryContent(files, { url, _, _ ->
+            urls.add(url)
+            val status = if (url == "$initial/v1/feeds/by-name?artist_key=artist-key") 500 else 200
+            HttpResult(status, """{"data":[],"pagination":{"has_more":false,"cursor":null},
+                "meta":{"api_version":"v1","node_pubkey":"test"}}""".toByteArray())
+        }, { testScheduler.currentTime }, { 1_800_000_000 }, dispatcher, dispatcher,
+            owner.lifecycle, MutableStateFlow("-host:wavlake.com"), initialIndex = initial, catalog = catalog,
+            language = MutableStateFlow("en"))
+        store.put("library", model)
+        try {
+            runCurrent()
+            assertFalse(urls.any { it == "$initial/v1/feeds/by-name?artist_key=artist-key" })
+            model.pushArtists(true)
+            runCurrent()
+            assertTrue(urls.any { it == "$initial/v1/feeds/by-name?artist_key=artist-key" })
+            catalog.value = replacement to options
+            runCurrent()
+            assertTrue(urls.any { it == "$replacement/v1/feeds/by-name?artist_key=artist-key" })
+            assertTrue(model.views.value.artistPushFeedsKnown)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun processPauseDefersPublicReadsUntilResume() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

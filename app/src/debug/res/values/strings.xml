@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_debug_state" translatable="false">Stations: %1$s\nArtists: %2$s\nNotified feeds: %3$d\nRegistration: %4$s\nleftOut: %5$d\nisAllowed: %6$s\nhasPushService: %7$s%8$s</string>
+    <string name="push_debug_bell" translatable="false">\nBell: %1$s</string>
+    <string name="push_debug_on" translatable="false">On</string>
+    <string name="push_debug_off" translatable="false">Off</string>
+    <string name="push_debug_unknown" translatable="false">Unavailable</string>
+</resources>

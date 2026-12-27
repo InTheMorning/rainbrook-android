@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="database" path="unifiedpush-connector" />
+    <exclude domain="database" path="unifiedpush-connector-journal" />
+    <exclude domain="database" path="unifiedpush-connector-wal" />
+    <exclude domain="database" path="unifiedpush-connector-shm" />
+    <exclude domain="sharedpref" path="UP-embedded_fcm.xml" />
+    <exclude domain="sharedpref" path="unifiedpush.connector.xml" />
+</full-backup-content>

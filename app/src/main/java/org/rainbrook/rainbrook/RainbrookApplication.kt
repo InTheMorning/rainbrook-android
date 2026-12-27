@@ -2,6 +2,13 @@ package org.rainbrook.rainbrook
 
 import android.app.Application
 import android.content.res.Configuration
+import android.os.SystemClock
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.flow.combine
+import org.rainbrook.rainbrook.push.*
+import uniffi.musicindex_ffi.pushStationFeeds
 import org.rainbrook.rainbrook.node.NodeCenter
 import org.rainbrook.rainbrook.node.NodeStore
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
@@ -24,11 +31,37 @@ open class RainbrookApplication : Application() {
     val labelLanguage by lazy { LabelLanguage(getString(R.string.language_tag)) }
     val node by lazy { NodeCenter(NodeStore.create(this), HttpUrlConnectionTransport()) }
     val savedFilter by lazy { SavedFilterStore.create(this) }
+    internal val pushServices by lazy { UnifiedPushServices(this) }
+    internal val push by lazy {
+        PushCenter(scope, object : PushTime {
+            override fun elapsedMs() = SystemClock.elapsedRealtime().toULong()
+            override fun unixSeconds() = System.currentTimeMillis() / 1000
+        }, PushHttp(), PushChoicesStore(this), PushRegistrationStore(this), pushServices,
+            permission = { PushPermission.allowed(this) },
+            sources = {
+                StationsModel.initialize(this)
+                val stations = StationsModel.shared.views
+                val library = libraryContent
+                object : PushSources {
+                    override suspend fun awaitLoaded() = library.awaitLoaded()
+                    override val changes = combine(node.services, node.pushKnown, savedFilter.showExplicit, stations, library.views) {
+                            _, _, _, _, _ -> Unit
+                    }
+                    override fun read(): PushCatalog {
+                        val view = library.views.value
+                        return PushCatalog(node.services.value.push, node.pushKnown.value, savedFilter.showExplicit.value,
+                            pushStationFeeds(stations.value.rows), view.artistPushFeeds, view.artistPushFeedsKnown)
+                    }
+                    override suspend fun pushArtists(on: Boolean) = library.pushArtists(on)
+                }
+            })
+    }
     val libraryOptions = MutableStateFlow<Pair<String, NodeOptions>?>(null)
     /** A connection link that waits for its question. It has the wallet secret, so it stays in memory only (ADR 0011). */
     val walletLink = MutableStateFlow<String?>(null)
     /** The action of a Play or Stop link until [MainActivity] runs it. */
     internal val radioLink = MutableStateFlow<RadioLink?>(null)
+    internal val livePushTap = MutableStateFlow<LivePushPage?>(null)
     val libraryContent by lazy {
         LibraryContent.create(this, savedFilter, node, libraryOptions, labelLanguage.tag,
             restoreUpNext = { PlaybackCenter.queue(QueueEvent.RestoreUpNext(it)) },
@@ -45,5 +78,8 @@ open class RainbrookApplication : Application() {
         labelLanguage.update(getString(R.string.language_tag))
         scope.launch { node.refreshAtStart() }
         DownloadCenter.get(this)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = push.opened()
+        })
     }
 }

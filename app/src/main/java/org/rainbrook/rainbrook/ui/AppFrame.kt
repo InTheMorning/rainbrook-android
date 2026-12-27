@@ -160,6 +160,8 @@ fun AppFrame(
     videoController: MediaController? = null,
     liveRequest: Boolean = false,
     onLiveRequestHandled: () -> Unit = {},
+    livePushPage: Page? = null,
+    onLivePushPageHandled: () -> Unit = {},
 ) {
     val viewContext = LocalContext.current.applicationContext
     val libraryViews = remember(viewContext) { LibraryViewStore(viewContext) }
@@ -284,6 +286,14 @@ fun AppFrame(
             pageModels.close(result.closedPages)
             nav = result.state
             onLiveRequestHandled()
+        }
+    }
+    LaunchedEffect(livePushPage) {
+        livePushPage?.let {
+            val result = nav.openLiveShow(it)
+            pageModels.close(result.closedPages)
+            nav = result.state
+            onLivePushPageHandled()
         }
     }
     val scope = rememberCoroutineScope()

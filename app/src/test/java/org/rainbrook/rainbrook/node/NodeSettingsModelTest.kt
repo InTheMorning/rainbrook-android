@@ -202,6 +202,23 @@ class NodeSettingsModelTest {
         assertEquals(old, f.store.read())
     }
 
+    @Test fun startupReadsServicesWhenThePushKeyIsMissing() = withModel(
+        old.copy(fields = NodeFields(address), pushKnown = false),
+    ) { f ->
+        assertFalse(f.store.read().pushKnown)
+        val push = "https://push.example"
+        f.http.replies[listUrl] = HttpResult(200, """
+            {"version":1,"index":"${advertised.index}","push":"$push"}
+        """.trimIndent().toByteArray())
+        f.http.replies["${advertised.index}/v1/node/capabilities"] = HttpResult(200, byteArrayOf())
+        f.center.refreshAtStart()
+        assertEquals(push, f.center.services.value.push)
+        assertEquals(push, f.values["rainbrook.node.services.push"])
+        val count = f.http.urls.size
+        f.center.refreshAtStart()
+        assertEquals(count, f.http.urls.size)
+    }
+
     @Test fun staleStartupReadKeepsLastGoodBasesOnFailureAndUpdatesThemOnSuccess() {
         val stale = old.copy(fields = NodeFields(address), readAt = now - 24 * 60 * 60 - 1)
         withModel(stale) { f ->
