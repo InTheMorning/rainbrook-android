@@ -11,6 +11,8 @@
   **Settings** gets the groups of Material 3, and the pages below it keep their look.
 - Revised: 2026-12-25, R-LOOK-5 items 4 to 8. Operator choice of 2026-12-25 for the two phone apps (musicindex ADR 0165
   R-VIDEO-1 item 2, R-VIDEO-2 item 8 and R-VIDEO-4).
+- Revised: 2026-12-27, R-LOOK-5 item 9. Operator choice, 2026-12-27, as the orchestrator session relayed: the small
+  buttons of the player get the accent color, as on the iPhone.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -134,6 +136,10 @@ look, with the Android behavior.
    is not in the semantics tree (musicindex ADR 0165 R-VIDEO-4 items 1 and 2).
 8. When the height is too small for the full artwork and a title of two lines, the title has one line.
    - Choice of this session, open for the operator.
+9. Each small button of the player has its glyph in the accent color, in dark and in light: close, **Queue**, the two
+   transport buttons beside the main control, the output control and **Info**. A button that is not active is gray.
+   The Library state control keeps the color of its state. The Boost heart keeps its gray with no wallet. The controls
+   on a video stay white.
 
 ### R-LOOK-6: The mini player
 
@@ -212,6 +218,8 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
 6. The last review of the diff finds no `SegmentedButton`, `TabRow` or `ScrollableTabRow` in `app/src/main`
    (R-LOOK-3 item 2).
 7. `scripts/check.sh` passes.
+8. `PlayerButtonColorTest` reads the pixels of each button of the player in dark and in light. The small buttons have
+   the accent color, and no small button has the default content color (R-LOOK-5 item 9).
 
 ### Visual
 
@@ -226,4 +234,5 @@ each item as open until a person does that check.
    width and the bold centered track title. Behind a video, the blurred cover fills the square.
 5. The mini player shows the boost heart and no word **Boost**.
 6. The close button, back, predictive back and a drag down still close the player screen.
+7. The small buttons of the player have the same colors as on the iPhone.
 7. TalkBack reads each segment with its position and its selected state, and **Boost** on the heart.

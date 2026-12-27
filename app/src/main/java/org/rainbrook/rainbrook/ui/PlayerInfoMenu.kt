@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,7 +57,7 @@ fun PlayerInfoMenu(state: InfoMenuState, onAction: (InfoMenuAction) -> Unit,
     }
     val copiedText = stringResource(R.string.copied)
     Box(contentAlignment = Alignment.BottomCenter) {
-        IconButton(onClick = { open = true }, enabled = state.active,
+        AccentIconButton(onClick = { open = true }, enabled = state.active,
             modifier = Modifier.size(48.dp).testTag("infoButton").semantics { if (copied) stateDescription = copiedText }) {
             Icon(painterResource(R.drawable.info_default), stringResource(R.string.info))
         }

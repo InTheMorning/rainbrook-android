@@ -23,7 +23,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import uniffi.musicindex_ffi.InfoMenuAction
 import uniffi.musicindex_ffi.InfoMenuState
 import androidx.compose.material3.MaterialTheme
@@ -141,9 +140,9 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     }
                 }
             }, navigationIcon = {
-                IconButton(onClick = onClose) { Icon(painterResource(R.drawable.keyboard_arrow_down_default), stringResource(R.string.close_player)) }
+                AccentIconButton(onClick = onClose) { Icon(painterResource(R.drawable.keyboard_arrow_down_default), stringResource(R.string.close_player)) }
             }, actions = {
-                if (hasCurrent) IconButton(onClick = onUpNext) {
+                if (hasCurrent) AccentIconButton(onClick = onUpNext) {
                     Icon(painterResource(R.drawable.queue_music_default), stringResource(R.string.queue))
                 }
             })
@@ -231,7 +230,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 @Composable
                 fun SideButton(button: Pair<Int, Int>?, onClick: () -> Unit) {
                     Box(Modifier.size(PLAYER_BUTTON)) {
-                        if (button != null) IconButton(onClick, Modifier.fillMaxSize()) {
+                        if (button != null) AccentIconButton(onClick, Modifier.fillMaxSize()) {
                             Icon(painterResource(button.first), stringResource(button.second))
                         }
                     }

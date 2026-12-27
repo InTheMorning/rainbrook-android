@@ -4,7 +4,6 @@ import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,7 +27,7 @@ import uniffi.musicindex_ffi.playerItemTap
 internal fun AudioOutputButton() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
     val context = LocalContext.current
-    IconButton(onClick = { SystemOutputSwitcherDialogController.showDialog(context) },
+    AccentIconButton(onClick = { SystemOutputSwitcherDialogController.showDialog(context) },
         modifier = Modifier.size(48.dp).testTag("audioOutputButton")) {
         Icon(painterResource(R.drawable.media_output_default), stringResource(R.string.audio_output))
     }
