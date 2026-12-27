@@ -843,9 +843,8 @@ class AutoBoostModel(
 
     private fun skipped(reason: BoostSkipReason, enabled: Boolean = settings.isEnabled): BoostText.Skip? {
         val skip = BoostText.Skip(reason)
-        val line = skip.text("en")
-        logger("Boost skipped: $reason: ${line.orEmpty()}")
-        if (line == null) return null
+        logger("Boost skipped: ${boostSkipLogName(reason)}")
+        if (skip.text("en") == null) return null
         if (enabled) mutableStatus.value = skip
         return skip
     }

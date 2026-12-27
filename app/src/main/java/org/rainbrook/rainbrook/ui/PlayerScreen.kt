@@ -86,6 +86,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     /** The title of the queue item, for the Library state control. */
     itemTitle: String? = null,
     songs: EpisodeSongList = EpisodeSongList(),
+    statusIsError: Boolean = false,
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var savedFullScreen by rememberSaveable(stateSaver = listSaver({ it.saved() }, FullScreenState::restored)) {
@@ -189,7 +190,9 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                             }
                             state.status?.let {
                                 Text(it, Modifier.weight(1f, fill = false).politeLiveRegion(), textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.bodyMedium)
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (statusIsError) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (current != null && selection != null) key(current.play) {
                                 PlayerSourceLine(selection, Modifier.weight(1f, fill = false),

@@ -272,7 +272,7 @@ private fun QueueTopBar(selecting: Boolean, canSelect: Boolean, onSelect: () -> 
             Text(title, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge)
         }
     } else {
-        TopAppBar(title = { Text(title) }, navigationIcon = start, actions = { end() })
+        CenterAlignedTopAppBar(title = { SmallBarTitle(title) }, navigationIcon = start, actions = { end() })
     }
 }
 

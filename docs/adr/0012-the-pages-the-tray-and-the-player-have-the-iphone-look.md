@@ -17,6 +17,8 @@
   session relayed: the Android app must look like the iPhone app. This closes open point 2.
 - Revised: 2026-12-27, R-LOOK-5 items 10 to 12. Operator choice, 2026-12-27, as the orchestrator session relayed: the
   seek bar and the **Queue** glyph get the iPhone shape, and the buttons get no round plate.
+- Revised: 2026-12-27, R-LOOK-5 item 13 and R-LOOK-8 item 2. The status line gets the iPhone colors, and the sheets
+  **Queue** and **Songs** get the centered title. Both follow the operator choice of 2026-12-27 for the iPhone look.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -156,6 +158,8 @@ look, with the Android behavior.
 11. The **Queue** button has the list glyph `format_list_bulleted`, with no music note. The action **Add to Queue** is
     a different meaning and keeps the glyph of musicindex ADR 0154 R-SLIDEICON-1.
 12. The close button and the **Queue** button have no round plate. This is an accepted difference from the iPhone.
+13. The status text has the secondary text color. When `playbackErrorMessage` of the binding gives a text for the
+    playback state, the status text has the danger color.
 
 ### R-LOOK-6: The mini player
 
@@ -182,7 +186,8 @@ look, with the Android behavior.
    - A button that is not active is gray.
 2. The information sheet and the description sheet have a centered title (17 sp, semibold). A text button in the
    accent color closes them: **Done** for the information and **Close** for the description. It is the close control
-   of musicindex ADR 0167 item 3.
+   of musicindex ADR 0167 item 3. The sheets **Queue** and **Songs** have the same title. At a large text size, the
+   title of **Queue** is below the buttons, at the start.
 
 ### Durable And Situational Rules
 
@@ -239,16 +244,17 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
    `surfaceContainer`.
 4. The tray model gives the segments of each control in the sequence of its screen model, with one selected segment.
 5. The title style of each destination root is large for **Live** and **Search**, and small for **Library** and
-   **Settings** (R-LOOK-2 item 4).
+   **Settings** (R-LOOK-2 item 4). An opened page has the small title in the center (item 5). `BarTitleTest` reads the
+   size, the weight and the position.
 6. The last review of the diff finds no `SegmentedButton`, `TabRow` or `ScrollableTabRow` in `app/src/main`
    (R-LOOK-3 item 2).
 7. `scripts/check.sh` passes.
 8. `PlayerButtonColorTest` reads the pixels of each button of the player in dark and in light. The small buttons have
    the accent color, and no small button has the default content color (R-LOOK-5 item 9). It also reads the color of
-   the layer, its corners, the artist and the times (R-LOOK-5 items 2, 5 and 7). `EpisodeSongUiTest` finds each song
+   the layer, its corners, the artist, the times and the status (R-LOOK-5 items 2, 5, 7 and 13). `EpisodeSongUiTest` finds each song
    mark below the knob, at the center of the knob position (R-LOOK-5 item 10).
-9. `ListButtonColorTest` reads the pixels of ⋯ of a track row and of a page, **Information**, **Sort** and the
-   selection bar, in dark and in light (R-LOOK-8 item 1). `InformationSheetTest` closes the sheet with **Done**.
+9. `ListButtonColorTest` reads the pixels of ⋯ of a track row and of a page, **Information**, **Sort**, the
+   selection bar and **Add Station**, in dark and in light (R-LOOK-8 item 1, R-LOOK-2 item 3). `InformationSheetTest` closes the sheet with **Done**.
    The last review of the diff examines ⋯ of a station and of a Library item, **Sort** of the Library and **Share**,
    because their screens need a store.
 

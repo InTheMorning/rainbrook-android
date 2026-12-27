@@ -48,16 +48,13 @@ internal fun PlaylistError(library: LibraryContent) {
         Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.error)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewPlaylistScreen(library: LibraryContent, onBack: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.new_playlist)) }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back)) }
-        })
+        PageBar(stringResource(R.string.new_playlist), onBack)
         OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.playlist_name)) },
             modifier = Modifier.fillMaxWidth().padding(16.dp), singleLine = true)
         PlaylistError(library)

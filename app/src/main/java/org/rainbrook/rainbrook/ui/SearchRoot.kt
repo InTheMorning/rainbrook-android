@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.navigation.Destination
 import android.net.ConnectivityManager
 import android.net.Network
 import androidx.compose.foundation.layout.Box
@@ -188,7 +189,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
         }
     }
     Column(Modifier.fillMaxSize()) {
-        RootBar(R.string.destination_search, actions = {
+        RootBar(Destination.Search, actions = {
             if (query.isNotEmpty()) {
                 SortMenu(view.sort.title, SearchListSort.entries, { it.title }, model::sort)
             } else if (artistBrowser != null && artistView != null && artistView.sorts.size > 1) {

@@ -56,7 +56,7 @@ internal fun EpisodeSongSheet(songs: EpisodeSongList, onSeek: (Double) -> Unit, 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, dragHandle = null,
         modifier = Modifier.fillMaxHeight()) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text(songs.title) }, actions = {
+            CenterAlignedTopAppBar(title = { SmallBarTitle(songs.title) }, actions = {
                 TextButton(onClick = onClose) { Text(stringResource(R.string.done)) }
             })
             EarlyCovers(list, earlyRows)

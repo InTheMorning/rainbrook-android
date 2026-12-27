@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import uniffi.musicindex_ffi.AutoBoostAmount
+import uniffi.musicindex_ffi.BoostOverrideTarget
 import uniffi.musicindex_ffi.BoostResult
 import uniffi.musicindex_ffi.BoostSkipReason
 import uniffi.musicindex_ffi.autoBoostLineAfter
@@ -31,6 +32,18 @@ class BoostTextTest {
         val skip = BoostText.Skip(BoostSkipReason.NoTrack)
         assertNull(skip.text(language))
         assertNull(BoostText.Titled("Track title", skip).text(language))
+    }
+
+    // On 2026-12-27 the playback log had the class name and the object hash of the reason.
+    @Test fun eachSkipReasonHasItsLogName() {
+        assertEquals(
+            listOf("disabled", "noTrack", "noPayload", "alreadyPaid", "outOfScope", "songPaidToday", "tooShort",
+                "overDailyLimit", "nothingToPay", "never"),
+            listOf(BoostSkipReason.Disabled, BoostSkipReason.NoTrack, BoostSkipReason.NoPayload,
+                BoostSkipReason.AlreadyPaid, BoostSkipReason.OutOfScope, BoostSkipReason.SongPaidToday,
+                BoostSkipReason.TooShort(10), BoostSkipReason.OverDailyLimit(0), BoostSkipReason.NothingToPay,
+                BoostSkipReason.Never(BoostOverrideTarget.Station("id"))).map(::boostSkipLogName),
+        )
     }
 
     @Test fun noWalletUsesTheBindingText() {

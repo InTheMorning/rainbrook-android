@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.station.StationErrorSaver
 import uniffi.musicindex_ffi.stationErrorText
 import uniffi.musicindex_ffi.StationError
@@ -73,7 +74,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
         }
     }
     Column(Modifier.fillMaxSize()) {
-        RootBar(R.string.destination_live)
+        RootBar(Destination.Live)
         Tray(view.segments, view.segment, label = { segment ->
             stringResource(when (segment) {
                 LiveSegment.MY_STATIONS -> R.string.live_my_stations
@@ -134,10 +135,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                         }
                     }
                 }
-                item {
-                    ListItem(leadingContent = { Icon(painterResource(R.drawable.add_default), null) },
-                        modifier = Modifier.clickable { onEditor(null) }) { Text(stringResource(R.string.add_station)) }
-                }
+                item { AddStationRow { onEditor(null) } }
                 liveStatus(view.filter, view.state, live::retry)
                 liveRows(R.string.live_now, view.liveNow, false, live, model, onPlay, onPage)
                 liveRows(R.string.live_starting_soon, view.startingSoon, false, live, model, onPlay, onPage)
@@ -292,4 +290,12 @@ internal fun StationMenu(item: StationRow, expanded: Boolean, onDismiss: () -> U
             text = { Text(reportLabel(stringResource(R.string.language_tag))) },
             onClick = { onDismiss(); report(subject) })
     }
+}
+
+/** A row that does an action has the accent color (ADR 0012 R-LOOK-2 item 3). */
+@Composable
+internal fun AddStationRow(onClick: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    ListItem(leadingContent = { Icon(painterResource(R.drawable.add_default), null, tint = accent) },
+        modifier = Modifier.clickable(onClick = onClick)) { Text(stringResource(R.string.add_station), color = accent) }
 }

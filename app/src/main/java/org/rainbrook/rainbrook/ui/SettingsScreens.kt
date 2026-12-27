@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.wallet.text
 import uniffi.musicindex_ffi.nwcKeysendWarning
 import androidx.lifecycle.viewmodel.initializer
@@ -43,9 +44,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
@@ -53,7 +52,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -102,7 +100,7 @@ fun SettingsRoot(
     onShowExplicit: (Boolean) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
-        RootBar(R.string.settings)
+        RootBar(Destination.Settings)
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             items(SettingsRows.groups) { group ->
                 Column(
@@ -194,24 +192,17 @@ private fun VersionLine() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiagnosticsScreen(onBack: () -> Unit, onPlaybackLog: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text(stringResource(R.string.diagnostics)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back)) }
-                },
-            )
+            PageBar(stringResource(R.string.diagnostics), onBack)
             ListItem(trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
                 modifier = Modifier.clickable(onClick = onPlaybackLog)) { Text(stringResource(R.string.playback_log)) }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
     val state by editor.state.collectAsState()
@@ -227,12 +218,7 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
     DisposableEffect(editor) { onDispose { editor.save() } }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text(stringResource(R.string.saved_filter)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back)) }
-                },
-            )
+            PageBar(stringResource(R.string.saved_filter), onBack)
             OutlinedTextField(
                 value = state.text,
                 onValueChange = editor::edit,
@@ -306,7 +292,6 @@ private fun SettingsSwitchRow(label: String, checked: Boolean, help: String? = n
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibrarySettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -314,11 +299,7 @@ fun LibrarySettingsScreen(onBack: () -> Unit) {
     var automatic by remember(settings) { mutableStateOf(settings.downloadWhatYouAdd()) }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text(stringResource(R.string.destination_library)) }, navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
-                }
-            })
+            PageBar(stringResource(R.string.destination_library), onBack)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                 SettingsSwitchRow(stringResource(R.string.download_what_you_add), automatic,
                     stringResource(R.string.download_what_you_add_help)) {
@@ -330,7 +311,6 @@ fun LibrarySettingsScreen(onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaybackSettingsScreen(onBack: () -> Unit) {
     val selected by PlaybackCenter.endAction.collectAsState()
@@ -340,11 +320,7 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
     val chimeLabel = stringResource(R.string.chime_while_connecting)
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text(stringResource(R.string.playback)) }, navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
-                }
-            })
+            PageBar(stringResource(R.string.playback), onBack)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                 // The row is the switch for TalkBack. The label and the help text are the name of the row.
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -373,7 +349,6 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaybackLogScreen(onBack: () -> Unit) {
     val entries by PlaybackCenter.log.collectAsState()
@@ -381,11 +356,7 @@ fun PlaybackLogScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text(stringResource(R.string.playback_log)) }, navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
-                }
-            }, actions = {
+            PageBar(stringResource(R.string.playback_log), onBack, actions = {
                 AccentIconButton(enabled = entries.isNotEmpty(), onClick = {
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
@@ -405,7 +376,6 @@ fun PlaybackLogScreen(onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 // Gives the wallet model of the activity. The ViewModel store keeps it through a configuration change, so load runs
 // once, and the test text, the warning and a running test stay.
 @Composable
@@ -436,11 +406,7 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
     }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text(stringResource(R.string.wallet)) }, navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
-                }
-            })
+            PageBar(stringResource(R.string.wallet), onBack)
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (state.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().loadingLabel())
                 val summary = state.summary

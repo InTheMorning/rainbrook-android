@@ -122,6 +122,7 @@ class MainActivity : ComponentActivity() {
                 AppFrame(
                     station = station,
                     state = screen,
+                    statusIsError = remember(state) { playbackErrorMessage(state, tag) != null },
                     source = source,
                     duration = duration,
                     mediaId = mediaId,

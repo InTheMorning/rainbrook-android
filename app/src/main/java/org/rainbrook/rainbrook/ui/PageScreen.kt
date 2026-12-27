@@ -11,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -43,7 +42,6 @@ import org.rainbrook.rainbrook.page.inShuffleOrder
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageScreen(page: Page, onBack: () -> Unit, library: LibraryContent) {
     if (page == Page.AddPrivateFeed) { AddPrivateFeedScreen(library, onBack); return }
@@ -51,7 +49,6 @@ fun PageScreen(page: Page, onBack: () -> Unit, library: LibraryContent) {
     error("This page has its own screen")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddPrivateFeedScreen(library: LibraryContent, onBack: () -> Unit) {
     var url by rememberSaveable { mutableStateOf("") }
@@ -62,9 +59,7 @@ private fun AddPrivateFeedScreen(library: LibraryContent, onBack: () -> Unit) {
     BackHandler(onBack = back)
     DisposableEffect(Unit) { onDispose { operation?.cancel() } }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.add_private_feed)) }, navigationIcon = {
-            IconButton(onClick = back) { Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back)) }
-        })
+        PageBar(stringResource(R.string.add_private_feed), back)
         OutlinedTextField(url, { url = it }, label = { Text(stringResource(R.string.feed_url)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
             readOnly = operation != null, singleLine = true, modifier = Modifier.fillMaxWidth().padding(16.dp))

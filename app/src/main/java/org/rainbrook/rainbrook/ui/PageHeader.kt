@@ -70,7 +70,6 @@ internal fun hasHeaderGlow(cover: Cover?, sdk: Int = Build.VERSION.SDK_INT): Boo
  * header with the glow of the cover. The bar shows the title only after the header title goes under the bar
  * (R-PAGEHEADER-1 item 2). [menu] gives the items of ⋯, or `null` for a page with no ⋯.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PageScaffold(
     title: String?,
@@ -118,13 +117,8 @@ internal fun PageScaffold(
             }
             content()
         }
-        TopAppBar(title = { barTitle?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-            modifier = Modifier.onGloballyPositioned { barHeight = it.size.height },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
-                }
-            }, actions = {
+        PageBar(barTitle, onBack, Modifier.onGloballyPositioned { barHeight = it.size.height },
+            containerColor = if (scrolled) background else Color.Transparent, actions = {
                 if (selectionAction != null) selectionAction() else {
                     information?.let {
                         AccentIconButton(onClick = { informationOpen = true }) {
@@ -133,8 +127,7 @@ internal fun PageScaffold(
                     }
                     menu?.let { PageMoreButton(it) }
                 }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = if (scrolled) background else Color.Transparent))
+            })
         Box(Modifier.align(Alignment.BottomCenter).onGloballyPositioned { bottomHeight = it.size.height }) { bottomBar?.invoke() }
     }
     if (informationOpen && information != null) {

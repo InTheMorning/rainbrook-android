@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -41,12 +42,13 @@ class PlayerButtonColorTest {
             setContent {
                 RainbrookTheme {
                     PlayerScreen(
-                        station = "Station", state = PlayerScreenView(null, MainControl.PAUSE, true, true,
+                        station = "Station", state = PlayerScreenView("Status", MainControl.PAUSE, true, true,
                             null, SeekRow("0:10", "-0:50", "10 seconds", 0.17)),
                         track = ShownTrack("Artist", "Song", null, CoverSource.Index), stationSource = false,
                         onClose = {}, onMainAction = {}, source = TransportSource.TRACK, duration = 60.0,
                         mediaId = "track", onSeek = {}, onPrevious = {}, onNext = {}, hasCurrent = true, onUpNext = {},
                         infoMenu = InfoMenuState(emptyList(), true),
+                        statusIsError = intent.getBooleanExtra(STATUS_IS_ERROR, false),
                     )
                 }
             }
@@ -56,6 +58,22 @@ class PlayerButtonColorTest {
     @Test fun lightTheme() = check(dark = false)
 
     @Test @Config(qualifiers = "+night") fun darkTheme() = check(dark = true)
+
+    @Test fun lightErrorStatus() = checkError(dark = false)
+
+    @Test @Config(qualifiers = "+night") fun darkErrorStatus() = checkError(dark = true)
+
+    private fun checkError(dark: Boolean) {
+        val controller = Robolectric.buildActivity(ColorsActivity::class.java,
+            Intent().putExtra(STATUS_IS_ERROR, true)).setup()
+        try {
+            compose.waitForIdle()
+            assertTrue("ADR 0012 R-LOOK-5 item 13: the status of an error has the danger color, colorScheme.error.",
+                compose.onNodeWithText("Status").colors().any { it.near(SuiteColors.value("danger", dark)) })
+        } finally {
+            controller.closeComposeActivity()
+        }
+    }
 
     private fun check(dark: Boolean) {
         val controller = Robolectric.buildActivity(ColorsActivity::class.java).setup()
@@ -77,8 +95,8 @@ class PlayerButtonColorTest {
                 root[root.width / 2, 4].near(card))
             assertTrue("ADR 0012 R-LOOK-5 item 2: the top corners of the player layer are rounded and show the page color.",
                 listOf(0, root.width - 1).all { root[it, 0].near(if (dark) Color.Black else Color(0xFFF2F2F7)) })
-            for (text in listOf("Artist", "0:10", "-0:50")) {
-                assertTrue("ADR 0012 R-LOOK-5 items 5 and 7: $text has the secondary text color, onSurfaceVariant.",
+            for (text in listOf("Artist", "Status", "0:10", "-0:50")) {
+                assertTrue("ADR 0012 R-LOOK-5 items 5, 7 and 13: $text has the secondary text color, onSurfaceVariant.",
                     compose.onNodeWithText(text).colors().none { it.near(default) })
             }
             assertEquals("ADR 0012 R-LOOK-5 item 9: the player buttons with the accent color. Use AccentIconButton.",
@@ -89,6 +107,8 @@ class PlayerButtonColorTest {
     }
 
     private companion object {
+        const val STATUS_IS_ERROR = "statusIsError"
+
         /** The main control is a filled circle, and its glyph can have the label color. */
         const val MAIN = "Pause"
     }

@@ -12,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -21,7 +20,6 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
     // The row gives the fields, as the editor of Rainbrook does (StationEditorView.swift).
@@ -40,12 +38,7 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
     }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().keyboardPadding()) {
-            TopAppBar(title = { Text(stringResource(if (id == null) R.string.add_station else R.string.edit_station)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
-                    }
-                }, actions = {
+            PageBar(stringResource(if (id == null) R.string.add_station else R.string.edit_station), onBack, actions = {
                     TextButton(enabled = !saving, onClick = {
                         saving = true
                         val event = if (id == null) StationEvent.AddTyped(newId, name, stream, alternate, trackInfo)

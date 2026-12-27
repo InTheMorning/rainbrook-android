@@ -32,15 +32,9 @@ import uniffi.musicindex_ffi.boostSettingsConstants
 internal fun BoostPage(@StringRes title: Int, onBack: () -> Unit, inSheet: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text(stringResource(title)) }, navigationIcon = {
-                if (inSheet) {
-                    TextButton(onClick = onBack) { Text(stringResource(R.string.done)) }
-                } else {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
-                    }
-                }
-            })
+            if (inSheet) CenterAlignedTopAppBar(title = { SmallBarTitle(stringResource(title)) }, navigationIcon = {
+                TextButton(onClick = onBack) { Text(stringResource(R.string.done)) }
+            }) else PageBar(stringResource(title), onBack)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp), content = content)

@@ -131,6 +131,7 @@ private fun Destination.icon(selected: Boolean): Int = when (this) {
 fun AppFrame(
     station: String,
     state: PlayerScreenView,
+    statusIsError: Boolean,
     source: TransportSource,
     duration: Double?,
     mediaId: String?,
@@ -483,7 +484,7 @@ fun AppFrame(
                         val playingSource by PlaybackCenter.playingSources.collectAsState()
                         val songs by PlaybackCenter.episodeSongs.collectAsState()
                         PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction, playInfo.libraryItem,
-                            contextTitle = queue.contextTitle, liveItem = liveItem,
+                            statusIsError = statusIsError, contextTitle = queue.contextTitle, liveItem = liveItem,
                             showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset),
                             video = video, videoController = videoController, itemTitle = itemTitle, playingSource = playingSource,
                             onSelectSource = PlaybackCenter::selectSource, onSelectQuality = PlaybackCenter::selectQuality,

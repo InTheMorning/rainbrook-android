@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import org.rainbrook.rainbrook.navigation.Destination
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -236,7 +237,7 @@ fun LibraryRoot(
         playlistLines(sections, playlistHeadings, state.view)
     }
     Column(Modifier.fillMaxSize()) {
-        RootBar(R.string.destination_library, actions = {
+        RootBar(Destination.Library, actions = {
             // R-NAV-13 item 3: Select shows while the segment has rows. Playlists has no selection, as on the iPhone.
             val hasRows = when (state.segment) {
                 LibrarySegment.Releases -> releases.isNotEmpty()

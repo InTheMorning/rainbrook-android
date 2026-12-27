@@ -10,7 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 
-/** The small title of a `CenterAlignedTopAppBar`, 17 sp and semibold as on the iPhone (ADR 0012 R-LOOK-5 item 3). */
+/** The small title of a `CenterAlignedTopAppBar`, 17 sp and semibold as on the iPhone (ADR 0012 R-LOOK-2 items 4 and 5). */
 @Composable
 internal fun SmallBarTitle(title: String, modifier: Modifier = Modifier, subtitle: String? = null) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {

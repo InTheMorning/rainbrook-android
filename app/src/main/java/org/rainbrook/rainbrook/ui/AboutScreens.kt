@@ -45,16 +45,11 @@ private fun licensesModel(): LicensesModel {
     return viewModel(factory = viewModelFactory { initializer { LicensesModel(assets) } })
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AboutPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text(title) }, navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
-                }
-            })
+            PageBar(title, onBack)
             content()
         }
     }
