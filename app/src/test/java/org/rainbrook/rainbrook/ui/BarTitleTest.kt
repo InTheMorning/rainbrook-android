@@ -30,6 +30,11 @@ class BarTitleTest {
             listOf("Live", "Library", "Settings", "Search").associateWith(::style))
     }
 
+    @Test fun scrolledRootTitle() {
+        compose.setContent { RainbrookTheme { RootBar(Destination.Live, scrolled = true) } }
+        assertEquals("ADR 0012 R-LOOK-2 item 8: a scrolled root has the small title.", SMALL, style("Live"))
+    }
+
     @Test fun pageTitle() {
         compose.setContent { RainbrookTheme { PageBar("Playback log", onBack = {}) } }
         assertEquals("ADR 0012 R-LOOK-2 item 5: the title style of an opened page. Use PageBar.",

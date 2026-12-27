@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.captureToImage
@@ -23,7 +24,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -186,6 +189,25 @@ class PodcastsFirstViewUiTest {
         compose.onNodeWithContentDescription("My Stations").performSemanticsAction(SemanticsActions.OnClick)
         await("the Stations section") { shows("Add Station") }
         compose.onAllNodesWithText("New from your artists").assertCountEquals(0)
+    }
+
+    /** ADR 0012 R-LOOK-2 item 8. */
+    @Test fun aScrollOfLiveMakesTheTitleSmall() = live({ url, _, _ -> HttpResult(200, liveBody(url)) }, prepare = { list ->
+        repeat(30) { list.update(StationEvent.AddTyped("s$it", "Station $it", "https://s$it.example/live", "", "")) }
+    }) {
+        fun titleSize(): Float {
+            val results = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("Live").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
+            return results.single().layoutInput.style.fontSize.value
+        }
+        compose.onNodeWithContentDescription("My Stations").performSemanticsAction(SemanticsActions.OnClick)
+        await("the stations") { shows("Station 0") }
+        assertEquals(34f, titleSize())
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(20)
+        assertEquals(17f, titleSize())
+        list.performScrollToIndex(0)
+        assertEquals(34f, titleSize())
     }
 
     /** R-LIVETAB-1 item 4: after a 404 for the group podcast, Podcasts shows the note and no list error. */

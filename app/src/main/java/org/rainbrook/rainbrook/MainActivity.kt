@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
                     station = station,
                     state = screen,
                     statusIsError = remember(state) { playbackErrorMessage(state, tag) != null },
+                    sourcePlays = remember(state) { playbackCanStop(state) },
                     source = source,
                     duration = duration,
                     mediaId = mediaId,
@@ -232,8 +233,8 @@ class MainActivity : ComponentActivity() {
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
             ?: PlaybackCenter.queue.value.current?.takeIf { transportSeekRange(source) == SeekRange.ITEM }?.durationSeconds
         waitingForNetwork = extras?.getBoolean(PlaybackService.WAITING_FOR_NETWORK) == true
-        loadErrorResource = if (player.playerError == null && state is PlaybackState.Failed) {
-            playbackLoadErrorResource(extras?.getString(PlaybackService.LOAD_ERROR))
+        loadErrorResource = if (state is PlaybackState.Failed) {
+            playbackErrorResource(player.playerError != null, extras?.getString(PlaybackService.LOAD_ERROR))
         } else null
         position = player.currentPosition.takeIf { it != C.TIME_UNSET }?.div(1000.0)
         windowDuration = hlsWindowDuration(player)

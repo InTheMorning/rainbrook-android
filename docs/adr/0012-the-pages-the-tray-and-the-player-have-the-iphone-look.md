@@ -19,6 +19,9 @@
   seek bar and the **Queue** glyph get the iPhone shape, and the buttons get no round plate.
 - Revised: 2026-12-27, R-LOOK-5 item 13 and R-LOOK-8 item 2. The status line gets the iPhone colors, and the sheets
   **Queue** and **Songs** get the centered title. Both follow the operator choice of 2026-12-27 for the iPhone look.
+- Revised: 2026-12-27, R-LOOK-2 item 8 and R-LOOK-5 items 5, 14 and 15. The title of **Live** during a scroll, the
+  station name below the cover, the gray **Info** button and the error text follow the iPhone. The source is the
+  operator choice of 2026-12-27 for the iPhone look.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -106,6 +109,10 @@ look, with the Android behavior.
    round container of 40 dp in the color `primaryContainer`, the title, and the value below the title. It has no
    chevron. The glyph is decoration, so TalkBack does not read it. The pages below **Settings** keep item 1.
 
+8. When the list of **Live** is scrolled, its large title becomes the small centered title of item 4. At the top of the
+   list, the large title shows again. The title of **Search** stays large during a scroll. Both agree with the iPhone
+   app on an iOS simulator on 2026-12-27.
+
 ### R-LOOK-3: The tray
 
 1. Each segmented control of **Live**, **Library** and **Search** is a tray of musicindex ADR 0051 R-SEG-1 and
@@ -138,6 +145,8 @@ look, with the Android behavior.
    card color.
 5. The track title is bold and in the center. The artist is below it, in the center and in the secondary
    text color. The status, **Live now** and the source line share one line of constant height below the artist.
+   A station with no track shows the station name as the title, in each state of the player. The top bar also shows it.
+   Rainbrook ADR 0058 item 39 gives the same rule.
 6. In a landscape window with a height below 480 dp, the artwork is at the start and the controls are at the end, as on
    the iPhone. The transport buttons and the player row then share one line.
 7. The seek row has a slot of constant height. With no seek range and no window, the slot is empty, takes no input and
@@ -160,6 +169,11 @@ look, with the Android behavior.
 12. The close button and the **Queue** button have no round plate. This is an accepted difference from the iPhone.
 13. The status text has the secondary text color. When `playbackErrorMessage` of the binding gives a text for the
     playback state, the status text has the danger color.
+14. When the player gives an error before the first audio, the status is "The stream could not play. Check the URL,
+    network connection, and stream format." The text is in the resources of this app until musicindex-lib gives it
+    (musicindex ADR 0117 R-CORE-1).
+15. **Info** has the station group only while the station connects, plays or has a pause (Rainbrook ADR 0058 item 49).
+    With no group, **Info** is not active.
 
 ### R-LOOK-6: The mini player
 
@@ -245,7 +259,7 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
 4. The tray model gives the segments of each control in the sequence of its screen model, with one selected segment.
 5. The title style of each destination root is large for **Live** and **Search**, and small for **Library** and
    **Settings** (R-LOOK-2 item 4). An opened page has the small title in the center (item 5). `BarTitleTest` reads the
-   size, the weight and the position.
+   size, the weight and the position. `PodcastsFirstViewUiTest` scrolls **Live** and reads the title size (item 8).
 6. The last review of the diff finds no `SegmentedButton`, `TabRow` or `ScrollableTabRow` in `app/src/main`
    (R-LOOK-3 item 2).
 7. `scripts/check.sh` passes.
@@ -257,6 +271,8 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
    selection bar and **Add Station**, in dark and in light (R-LOOK-8 item 1, R-LOOK-2 item 3). `InformationSheetTest` closes the sheet with **Done**.
    The last review of the diff examines ⋯ of a station and of a Library item, **Sort** of the Library and **Share**,
    because their screens need a store.
+10. `PlayerScreenTitleTest` finds the station name in the top bar and below the cover (R-LOOK-5 item 5).
+    `PlaybackStateTest` examines the error text (item 14) and the states that give the station group (item 15).
 
 ### Visual
 

@@ -17,7 +17,7 @@ The orchestrator session sent these points after the look at the two apps on 202
 
 ## Known limits
 
-- The large title does not become small during a scroll, as it does on the iPhone. ADR 0012 has no rule for this.
+- Task `iphone-look-task-003.md` has the title of **Live** during a scroll.
 - The names of the skip reasons are in the iPhone app (`reasonName` in `Rainbrook/BoostModel.swift`) and in this app.
   musicindex-lib has no such name. When the lib gets the names, this app deletes `boostSkipLogName`
   (musicindex ADR 0117 R-CORE-1).

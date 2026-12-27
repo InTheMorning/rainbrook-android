@@ -73,8 +73,11 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                 liveEarlyRows(R.string.live_starting_soon, segment.startingSoon)
         }
     }
+    val scrolled by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+    }
     Column(Modifier.fillMaxSize()) {
-        RootBar(Destination.Live)
+        RootBar(Destination.Live, scrolled)
         Tray(view.segments, view.segment, label = { segment ->
             stringResource(when (segment) {
                 LiveSegment.MY_STATIONS -> R.string.live_my_stations

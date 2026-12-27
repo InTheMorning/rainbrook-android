@@ -162,9 +162,9 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     val language = stringResource(R.string.language_tag)
                     val selection = remember(current, language) { current?.selection(language) }
                     val showSourceLine = selection?.showsControl == true
-                    val title = track?.takeUnless {
-                        !showSourceLine && stationSource && liveItem == null && it.artist == null && it.title == station
-                    }?.title ?: name.title.takeIf { showSourceLine }
+                    // A station with no track shows its name here also, as on the iPhone (ADR 0012 R-LOOK-5 item 5).
+                    val title = track?.title
+                        ?: name.title.takeIf { showSourceLine || (stationSource && liveItem == null) }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Column(Modifier.heightIn(min = titleLine * layout.titleLines + artistLine),
                             horizontalAlignment = Alignment.CenterHorizontally) {

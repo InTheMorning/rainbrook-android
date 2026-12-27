@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook
 import android.os.Bundle
 import androidx.media3.session.CommandButton
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.ui.playingStationId
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -11,8 +12,10 @@ import androidx.media3.common.Player
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 import uniffi.musicindex_ffi.LimitsAction
+import uniffi.musicindex_ffi.playbackCanStop
 import uniffi.musicindex_ffi.playbackStatusText
 import uniffi.musicindex_ffi.PlaybackState
 import uniffi.musicindex_ffi.TransportSource
@@ -75,6 +78,22 @@ class PlaybackStateTest {
         val loadFailure = playbackState(player(Player.STATE_IDLE, true), extras)
         assertEquals(failed, loadFailure)
         assertEquals("Cannot play the stream", playbackStatusText(loadFailure, "en"))
+        val context = RuntimeEnvironment.getApplication()
+        assertEquals("The stream could not play. Check the URL, network connection, and stream format.",
+            context.getString(requireNotNull(playbackErrorResource(true, null))))
+        assertNull(playbackErrorResource(false, PlaybackService.LOAD_ERROR_NO_AUDIO))
+    }
+
+    @Test fun theInfoMenuHasTheStationOnlyWhileItPlays() {
+        fun station(state: PlaybackState, id: String = "station") =
+            playingStationId(id, stationSource = true, sourcePlays = playbackCanStop(state))
+        for (state in listOf(PlaybackState.Connecting, PlaybackState.Playing, PlaybackState.Paused)) {
+            assertEquals("station", station(state))
+        }
+        for (state in listOf(PlaybackState.Failed(""), PlaybackState.FailedAtDropLimit, PlaybackState.Stopped)) {
+            assertNull("ADR 0012 R-LOOK-5 item 15: no station group after $state", station(state))
+        }
+        assertNull(station(PlaybackState.Playing, "live:item"))
     }
 
     @Test fun theMediaButtonsUseTheSlotsOfTheSource() {

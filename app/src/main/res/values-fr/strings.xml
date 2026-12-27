@@ -129,6 +129,7 @@
     <string name="next">Suivant</string>
     <string name="back_15_seconds">Reculer de 15 secondes</string>
     <string name="forward_30_seconds">Avancer de 30 secondes</string>
+    <string name="stream_could_not_play">Impossible de lire le flux audio. Vérifiez l’URL, la connexion réseau et le format du flux audio.</string>
     <string name="unplayable_queue_item">Rainbrook n’a pas d’audio qu’il peut lire pour cet élément.</string>
     <string name="go_live">Revenir au direct</string>
     <string name="position">Position</string>

@@ -12,14 +12,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import org.rainbrook.rainbrook.navigation.Destination
 
-/** **Live** and **Search** have a large bold title. The other roots have a small centered title (ADR 0012 R-LOOK-2 item 4). */
+/** **Live** and **Search** have a large bold title. The other roots have a small centered title (ADR 0012 R-LOOK-2 item 4).
+ * The large title of **Live** becomes the small one when its list is scrolled (item 8). */
 internal val Destination.hasLargeTitle get() = this == Destination.Live || this == Destination.Search
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RootBar(destination: Destination, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun RootBar(destination: Destination, scrolled: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
     val title = stringResource(destination.title)
-    if (destination.hasLargeTitle) TopAppBar(title = {
+    if (destination.hasLargeTitle && !scrolled) TopAppBar(title = {
         Text(title, fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
     }, actions = actions)

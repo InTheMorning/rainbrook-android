@@ -127,11 +127,17 @@ private fun Destination.icon(selected: Boolean): Int = when (this) {
     Destination.Search -> if (selected) R.drawable.search_fill1 else R.drawable.search_default
 }
 
+/** The station of the info menu. After an error or a stop there is none, as on the iPhone (Rainbrook ADR 0058 item 49). */
+internal fun playingStationId(mediaId: String?, stationSource: Boolean, sourcePlays: Boolean): String? =
+    mediaId?.takeIf { sourcePlays && stationSource && !it.startsWith("live:") }
+
 @Composable
 fun AppFrame(
     station: String,
     state: PlayerScreenView,
     statusIsError: Boolean,
+    /** The player connects, plays or has a pause (`playbackCanStop` of the binding). */
+    sourcePlays: Boolean,
     source: TransportSource,
     duration: Double?,
     mediaId: String?,
@@ -457,7 +463,7 @@ fun AppFrame(
                         val playInfo by PlaybackCenter.autoBoost.playInfo.collectAsState()
                         val stationView by StationsModel.shared.views.collectAsState()
                         val liveView by liveModel.views.collectAsState()
-                        val playingStation = mediaId?.takeIf { stationSource && !it.startsWith("live:") }
+                        val playingStation = playingStationId(mediaId, stationSource, sourcePlays)
                             ?.let { id -> stationView.rows.find { it.id == id } }
                         val language = stringResource(R.string.language_tag)
                         // The metadata can show a song of the episode, and the menu keeps the episode.

@@ -142,9 +142,12 @@ class PlayerScreenTitleTest {
         }
     }
 
-    @Test fun aStationWithNoTrackShowsItsNameOneTime() {
-        withStationTrack(ShownTrack(null, "Station name", null, CoverSource.Relay)) { nodes ->
-            assertEquals(1, nodes.flatMap { it.texts() }.count { it == "Station name" })
+    /** ADR 0012 R-LOOK-5 item 5: the title bar and the line below the cover, as on the iPhone. */
+    @Test fun aStationWithNoTrackShowsItsNameBelowTheCover() {
+        for (track in listOf(null, ShownTrack(null, "Station name", null, CoverSource.Relay))) {
+            withStationTrack(track) { nodes ->
+                assertEquals(2, nodes.flatMap { it.texts() }.count { it == "Station name" })
+            }
         }
         withStationTrack(ShownTrack(null, "Station identity", null, CoverSource.Relay)) { nodes ->
             assertEquals(1, nodes.flatMap { it.texts() }.count { it == "Station identity" })
@@ -165,7 +168,7 @@ class PlayerScreenTitleTest {
         }
     }
 
-    private fun withStationTrack(track: ShownTrack, check: (List<SemanticsNode>) -> Unit) {
+    private fun withStationTrack(track: ShownTrack?, check: (List<SemanticsNode>) -> Unit) {
         PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
         withContent({
             PlayerScreen(

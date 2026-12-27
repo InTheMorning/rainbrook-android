@@ -26,8 +26,9 @@ fun playbackState(player: Player, extras: Bundle? = null): PlaybackState {
 }
 
 @StringRes
-internal fun playbackLoadErrorResource(code: String?): Int? = when (code) {
-    PlaybackService.LOAD_ERROR_UNPLAYABLE_ITEM -> R.string.unplayable_queue_item
+internal fun playbackErrorResource(playerFailed: Boolean, loadError: String?): Int? = when {
+    playerFailed -> R.string.stream_could_not_play
+    loadError == PlaybackService.LOAD_ERROR_UNPLAYABLE_ITEM -> R.string.unplayable_queue_item
     else -> null
 }
 

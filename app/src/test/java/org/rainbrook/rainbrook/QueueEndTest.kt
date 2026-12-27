@@ -231,7 +231,7 @@ class QueueEndTest {
                 val code = extras.getString(PlaybackService.LOAD_ERROR)
                 assertEquals(PlaybackService.LOAD_ERROR_UNPLAYABLE_ITEM, code)
                 assertEquals(PlaybackState.Failed(""), playbackState(player, extras))
-                val message = RuntimeEnvironment.getApplication().getString(requireNotNull(playbackLoadErrorResource(code)))
+                val message = RuntimeEnvironment.getApplication().getString(requireNotNull(playbackErrorResource(false, code)))
                 assertEquals("Rainbrook has no audio that it can play for this item.", message)
             }
 
