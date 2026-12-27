@@ -24,6 +24,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.hls.HlsManifest
 import org.rainbrook.rainbrook.player.*
+import org.rainbrook.rainbrook.live.LiveModel
 import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
 import java.util.Locale
@@ -37,7 +38,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.SessionCommand
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import org.rainbrook.rainbrook.download.DownloadCenter
@@ -65,7 +68,7 @@ import uniffi.musicindex_ffi.parseRelayEvent
  * The Media3 session service that owns the player. The service keeps the playback on when the screen is locked,
  * and the media session gives the lock screen controls.
  */
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
     companion object {
         /** The extras key that tells the screen that the metadata holds the lines of a track. */
         const val EXTRA_SHOWN_TRACK = "org.rainbrook.rainbrook.SHOWN_TRACK"
@@ -158,7 +161,7 @@ class PlaybackService : MediaSessionService() {
     // The station identity stays when playback stops.
     private val stationIdentity = StationIdentityState()
     private var pendingBoostText: String? = null
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private var libraryObserver: Job? = null
     private var buttonPreferences = emptyList<CommandButton>()
     private val handler = Handler(Looper.getMainLooper())
@@ -176,6 +179,8 @@ class PlaybackService : MediaSessionService() {
     private var stationObserver: Job? = null
     private var languageObserver: Job? = null
     private var stationReload: Any? = null
+    // The live item of the service start. Its master playlist is read at the first Play.
+    private var unresolvedLive: String? = null
     private var sourceRead: Any? = null
     private var client: RelayEventStreamClient? = null
     private var serial: ExecutorService? = null
@@ -336,6 +341,10 @@ class PlaybackService : MediaSessionService() {
             endSourceOrder()
             demandPositionActive = false
             stationReload = null
+            if (mediaItem?.mediaId != unresolvedLive ||
+                mediaItem?.localConfiguration?.tag is PlayingSources.PreparedStation) {
+                unresolvedLive = null
+            }
             updatePlayingSources(mediaItem)
             if (mediaItem?.mediaId != limitsMediaId || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
                 lostLivePosition = false
@@ -455,27 +464,31 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         queuePlayer = QueuePlayer(player, ::nextQueue, ::previousQueue, ::beforePlay, ::reloadStationOnPlay,
-            cancelStationReload = { stationReload = null }, targetDuration = ::targetDuration)
-        session = MediaSession.Builder(this, queuePlayer)
+            cancelStationReload = { stationReload = null }, targetDuration = ::targetDuration,
+            awaitsLiveResolution = { unresolvedLive != null && engine.currentMediaItem?.mediaId == unresolvedLive })
+        session = MediaLibrarySession.Builder(this, queuePlayer, callback)
             .setBitmapLoader(CoverBitmapLoader(this))
-            .setCallback(callback).setSessionActivity(activity).build()
+            .setSessionActivity(activity).build()
         player.addListener(listener)
         PlaybackCenter.sourceSelectionHandler = ::chooseSource
         PlaybackCenter.qualitySelectionHandler = ::chooseQuality
         // The stored last source decides what the mini player shows. Playback does not start (Rainbrook ADR 0034 §Persistence).
         val saved = PlaybackCenter.queue.value
         val stations = StationsModel.shared.views.value.rows
-        fun showQueueItem() {
-            val item = saved.current ?: return
-            setQueueItem(item, (saved.resumeSeconds * 1000).toLong())
-        }
-        when (val shown = launchShownFor(PlaybackCenter.lastSource, stations, null, saved.current != null)) {
+        val rows = LiveModel.knownLiveRows()
+        val shown = launchShownFor(PlaybackCenter.lastSource, stations, rows, saved.current != null)
+        when (shown) {
             is LaunchShown.Station -> stations.find { it.id == shown.id }?.let { player.setMediaItem(launchStationItem(it, language)) }
-            LaunchShown.QueueItem -> showQueueItem()
-            // The queue item shows while the activity waits for the first read of the Live tab.
-            LaunchShown.WaitForLive -> { showQueueItem(); PlaybackCenter.waitsForLive = true }
-            is LaunchShown.LiveItem, LaunchShown.Nothing -> Unit
+            is LaunchShown.LiveItem -> shown.mediaItem(rows, language)?.let {
+                unresolvedLive = it.mediaId
+                player.setMediaItem(it)
+            }
+            LaunchShown.QueueItem, LaunchShown.WaitForLive -> saved.current?.let {
+                setQueueItem(it, (saved.resumeSeconds * 1000).toLong())
+            }
+            LaunchShown.Nothing -> Unit
         }
+        PlaybackCenter.waitsForLive = shown == LaunchShown.WaitForLive
         stationObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
             var selected = StationsModel.shared.views.value.selected
             StationsModel.shared.views.collect { view ->
@@ -507,6 +520,19 @@ class PlaybackService : MediaSessionService() {
     private fun reloadStationOnPlay(stopped: Boolean): Boolean {
         if (!stopped && engine.playWhenReady && relayActive(engine)) return false
         val item = engine.currentMediaItem ?: return false
+        if (item.mediaId == unresolvedLive) {
+            val request = Any()
+            stationReload = request
+            loadStream(item, request) { resolved ->
+                if (engine.currentMediaItem?.mediaId == item.mediaId) {
+                    unresolvedLive = null
+                    engine.setMediaItem(resolved)
+                    engine.prepare()
+                    engine.play()
+                }
+            }
+            return true
+        }
         val row = loadedStation(item, StationsModel.shared.views.value.rows) ?: return false
         val candidates = playableCandidates(row.candidates)
         val current = sources.state.value
@@ -834,8 +860,11 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun loadStation(play: StationPlay, name: String, request: Any, onReady: (MediaItem) -> Unit) {
+        loadStream(stationMediaItem(play, name, language), request, onReady)
+    }
+
+    private fun loadStream(item: MediaItem, request: Any, onReady: (MediaItem) -> Unit) {
         if (stationReload !== request) return
-        val item = stationMediaItem(play, name, language)
         val url = item.requestMetadata.mediaUri.toString()
         resolver.execute {
             val masterText = MasterPlaylistReader.read(url)
@@ -1098,13 +1127,37 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private val callback = object : MediaSession.Callback {
+    private val callback = object : MediaLibrarySession.Callback {
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
             driver.time()
-            return super.onConnect(session, controller)
+            val connection = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+            val defaults = connection.build()
+            // Media3 gives the browser of System UI to this function as the notification controller of the app.
+            if (session.isMediaNotificationController(controller) || controller.packageName == "com.android.systemui") {
+                return defaults
+            }
+            val commands = defaults.availableSessionCommands.buildUpon()
+            for (code in SessionCommand.COMMAND_CODE_LIBRARY_GET_LIBRARY_ROOT..
+                SessionCommand.COMMAND_CODE_LIBRARY_GET_SEARCH_RESULT) {
+                commands.remove(code)
+            }
+            return connection.setAvailableSessionCommands(commands.build()).build()
+        }
+
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val item = engine.currentMediaItem
+                ?: return Futures.immediateFailedFuture(UnsupportedOperationException())
+            val recent = item.buildUpon().setMediaMetadata(
+                item.mediaMetadata.buildUpon().setIsBrowsable(false).setIsPlayable(true).build(),
+            ).build()
+            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(listOf(recent), 0, engine.currentPosition))
         }
 
         // The controller sends the station ID as the media ID. The service resolves the stream of the station.
@@ -1482,7 +1535,7 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onDestroy() {
         stationObserver?.cancel()

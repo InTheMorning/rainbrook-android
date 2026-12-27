@@ -25,6 +25,7 @@ class QueuePlayer(
     private val cancelStationReload: () -> Unit = {},
     private val targetDuration: () -> Double = { 0.0 },
     private val libraryTrack: (String, String) -> LibraryTrack? = PlaybackCenter::libraryTrack,
+    private val awaitsLiveResolution: () -> Boolean = { false },
 ) : ForwardingPlayer(sourcePlayer) {
     private class Registration(
         val forwarding: Player.Listener,
@@ -94,7 +95,7 @@ class QueuePlayer(
     }
 
     override fun prepare() {
-        if (currentMediaItem?.isUnplayableQueueItem() == true) return
+        if (currentMediaItem?.isUnplayableQueueItem() == true || awaitsLiveResolution()) return
         if (playbackState == Player.STATE_IDLE) preparedFromStop = true
         super.prepare()
     }

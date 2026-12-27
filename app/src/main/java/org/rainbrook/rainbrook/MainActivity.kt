@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook
 import androidx.compose.ui.res.stringResource
 import org.rainbrook.rainbrook.cover.*
 import org.rainbrook.rainbrook.player.*
+import org.rainbrook.rainbrook.live.LiveModel
 import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
 import androidx.media3.common.C
@@ -105,7 +106,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         PlaybackCenter.initialize(this)
         StationsModel.initialize(this)
-        org.rainbrook.rainbrook.live.LiveModel.initialize(this)
+        LiveModel.initialize(this)
         station = StationsModel.shared.selected?.name.orEmpty()
         enableEdgeToEdge()
         // After the end of the process, the system sends the old intent again. Do not open the player again.
@@ -208,10 +209,10 @@ class MainActivity : ComponentActivity() {
         val saved = PlaybackCenter.queue.value
         val startItem = saved.current?.let { "queue:" + it.id }
         if (!player.playWhenReady && player.currentMediaItem?.mediaId == startItem) {
-            val rows = liveNowRows(org.rainbrook.rainbrook.live.LiveModel.shared.views.value)
+            val rows = LiveModel.knownLiveRows()
             val shown = launchShownFor(PlaybackCenter.lastSource, StationsModel.shared.views.value.rows, rows, saved.current != null)
             if (shown == LaunchShown.WaitForLive) return
-            if (shown is LaunchShown.LiveItem) rows?.find { it.id == shown.id }?.let { player.setMediaItem(liveRowMediaItem(it, language)) }
+            if (shown is LaunchShown.LiveItem) shown.mediaItem(rows, language)?.let(player::setMediaItem)
         }
         PlaybackCenter.waitsForLive = false
     }

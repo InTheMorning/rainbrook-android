@@ -13,6 +13,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
 - `docs/README.md` is the index of the current decisions of this app.
 - The app plays the selected station through a Media3 session service (ADR 0001 R-ANDROID-6).
+- Android stops the service about 11 minutes after a pause. The Play key of a headset and the system controls then
+  start the last source again (ADR 0016). `ResumeReceiver` does not start the service when no item can play.
+  `PlaybackService` is a `MediaLibraryService` for the system controls only, and other apps get no content.
 - `scripts/build-musicindex-ffi.sh` builds the Kotlin binding of `musicindex-ffi` from one musicindex-lib revision
   (ADR 0001 R-ANDROID-8).
   `AmountCasesTest` runs the amount case file through the binding. `NwcUriCaseTest` calls `parseNwcUri` with two

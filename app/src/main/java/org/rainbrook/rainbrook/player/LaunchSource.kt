@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.player
 
+import androidx.media3.common.MediaItem
 import uniffi.musicindex_ffi.LastSource
 import uniffi.musicindex_ffi.LaunchShown
 import uniffi.musicindex_ffi.ListState
@@ -26,9 +27,23 @@ fun launchShownFor(stored: LastSource, stations: List<StationRow>, liveNow: List
     launchShown(stored, stations.filter { it.candidates.isNotEmpty() }.map { it.id },
         liveNow?.filter { it.streamUrl != null }?.map { it.id }, queueHasCurrent)
 
+internal fun hasLaunchItem(shown: LaunchShown, queueCanPlay: Boolean): Boolean = when (shown) {
+    LaunchShown.Nothing -> false
+    LaunchShown.WaitForLive, LaunchShown.QueueItem -> queueCanPlay
+    is LaunchShown.Station, is LaunchShown.LiveItem -> true
+}
+
+internal fun LaunchShown.LiveItem.mediaItem(rows: List<LiveTabRow>?, language: String): MediaItem? =
+    rows?.firstOrNull { it.id == id && it.streamUrl != null }?.let { liveRowMediaItem(it, language) }
+
 /** The live items of both segments, or null until each segment has a completed read or a failure. */
 fun liveNowRows(view: LiveTabView): List<LiveTabRow>? {
     val segments = listOf(view.music, view.podcasts)
     if (segments.any { it.readAtMs == null && it.state !is ListState.Failed }) return null
     return segments.flatMap { it.liveNow }
 }
+
+/** The rows of [liveNowRows]. When one segment is not read, a stored live item in the other segment is sufficient. */
+internal fun knownLiveRows(view: LiveTabView, stored: LastSource): List<LiveTabRow>? =
+    liveNowRows(view) ?: (view.music.liveNow + view.podcasts.liveNow)
+        .takeIf { rows -> rows.any { stored == LastSource.LiveItem(it.id) } }

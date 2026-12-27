@@ -9,6 +9,8 @@ import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import org.rainbrook.rainbrook.RainbrookApplication
+import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.player.knownLiveRows
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.*
 import org.rainbrook.rainbrook.station.StationsModel
@@ -164,6 +166,10 @@ class LiveModel(
     companion object {
         lateinit var shared: LiveModel
             private set
+
+        internal fun knownLiveRows(): List<LiveTabRow>? =
+            if (::shared.isInitialized) knownLiveRows(shared.views.value, PlaybackCenter.lastSource) else null
+
         fun initialize(context: Context) {
             if (::shared.isInitialized) return
             val unixSeconds = { System.currentTimeMillis() / 1000 }

@@ -73,15 +73,26 @@
             </intent-filter>
         </activity>
 
-        <!-- The lock screen, the notification and Bluetooth devices connect to the media session from other
-             processes, so the service is exported with no permission. -->
+        <!-- Android sends Play to this receiver after the playback service stops. -->
+        <receiver android:name=".ResumeReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The system controls and Bluetooth devices connect from other processes. -->
         <service
             android:name=".PlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback"
             tools:ignore="ExportedService">
             <intent-filter>
+                <!-- The app controller uses the session service. -->
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <!-- Media3 routes Play from the receiver to the library service. -->
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <!-- The browser service supplies the recent item to Android. -->
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
     </application>

@@ -73,8 +73,8 @@ difficult to change after a release, because it removes the app from the devices
 1. The build uses the Gradle wrapper, the Kotlin DSL and the version catalog `gradle/libs.versions.toml`.
 2. The app uses Kotlin, Jetpack Compose and Media3. It does not use Dioxus (musicindex ADR 0117, "Dioxus for the
    Android client app").
-3. A Media3 `MediaSessionService` owns the player. Thus the playback continues when the screen is locked, and the
-   lock screen shows the controls of the media session.
+3. A Media3 `MediaLibraryService` owns the player (ADR 0016 R-RESUME-2). Thus the playback continues when
+   the screen is locked, and the lock screen shows the controls of the media session.
 
 ### R-ANDROID-7: The gate
 
