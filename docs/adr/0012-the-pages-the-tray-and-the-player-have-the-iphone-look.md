@@ -22,6 +22,9 @@
 - Revised: 2026-12-27, R-LOOK-2 item 8 and R-LOOK-5 items 5, 14 and 15. The title of **Live** during a scroll, the
   station name below the cover, the gray **Info** button and the error text follow the iPhone. The source is the
   operator choice of 2026-12-27 for the iPhone look.
+- Revised: 2026-12-27, R-LOOK-2 items 6 and 9, R-LOOK-5 items 4 and 5, and R-LOOK-6 item 1. The lists of **Live** get
+  the cards of the iPhone, an empty cover gets the radio glyph, and the error text is directly below the title. The
+  source is the operator choice of 2026-12-27 for the iPhone look.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -103,7 +106,7 @@ look, with the Android behavior.
 5. A page that the listener opened from a destination shows a small centered title, with the Up button of ADR 0013
    R-NAV-4 item 3.
 6. The rows of a list that is not a group of settings, for example the tracks of a release page, keep their current
-   layout. They get the colors of R-LOOK-1.
+   layout. They get the colors of R-LOOK-1. Item 9 gives the exception for **Live**.
 7. Exception to item 1: the root of **Settings** uses the grouped list of Material 3, `SegmentedListItem`. Each group
    has the shapes and the gap of `ListItemDefaults`, and no separator. A row has the card color, a plain glyph in a
    round container of 40 dp in the color `primaryContainer`, the title, and the value below the title. It has no
@@ -112,6 +115,14 @@ look, with the Android behavior.
 8. When the list of **Live** is scrolled, its large title becomes the small centered title of item 4. At the top of the
    list, the large title shows again. The title of **Search** stays large during a scroll. Both agree with the iPhone
    app on an iOS simulator on 2026-12-27.
+9. Each list of **Live** is in cards, as on the iPhone:
+   - A card has 16 dp at each side, the card color and corners of 26 dp. Its rows start 20 dp from its edge. The
+     separator starts at the text of the row. The corner size comes from a screenshot of iOS.
+   - A section header is 16 sp, semibold and in the secondary text color. A section footer is 13 sp.
+   - A station row shows the cover, the name, the host of the stream, **Live now** or the failure, and ⋯. The selected
+     station has a check mark in the accent color.
+   - A live row and a **Recently live** row have the same form. They have no Library state icon.
+   - An empty station list, the station footer and a list with no followed artist show the texts of the iPhone.
 
 ### R-LOOK-3: The tray
 
@@ -142,9 +153,11 @@ look, with the Android behavior.
    can make it smaller (musicindex ADR 0165 R-VIDEO-4 items 3 and 4). Its corner radius is the art radius of
    musicindex ADR 0021 R-ART-4 item 5: 6 % of the edge, rounded to a full dp, with a minimum of 4 dp. The iPhone uses
    the same rule. An empty cover has the fill `button-fill` of `tokens.json`, so the square shows its full size on the
-   card color.
+   card color. Its glyph is `radio_default`, the Material Symbol for the meaning `station` of musicindex-assets, in the
+   text color of the lowest level (`#3C3C43` or `#EBEBF5` at 30 %).
 5. The track title is bold and in the center. The artist is below it, in the center and in the secondary
-   text color. The status, **Live now** and the source line share one line of constant height below the artist.
+   text color. The status, **Live now** and the source line are directly below the last text line, with no empty
+   line. The text block has a constant minimum height, so the controls do not move when a text of one line changes.
    A station with no track shows the station name as the title, in each state of the player. The top bar also shows it.
    Rainbrook ADR 0058 item 39 gives the same rule.
 6. In a landscape window with a height below 480 dp, the artwork is at the start and the controls are at the end, as on
@@ -178,7 +191,8 @@ look, with the Android behavior.
 ### R-LOOK-6: The mini player
 
 1. The mini player shows the artwork at 52 dp, the title, the artist, the boost button and the main control. The
-   artwork corners have the art radius of musicindex ADR 0021 R-ART-4 item 5.
+   artwork corners have the art radius of musicindex ADR 0021 R-ART-4 item 5. An empty cover has the
+   glyph `radio_default` in the secondary text color, as in each list.
 2. The boost button shows the boost heart that `AutoBoostHeart.kt` draws for the player. It has no word. TalkBack
    reads **Boost**. ADR 0013 R-NAV-5 item 2 restates this rule.
 3. The main control is a filled circle symbol of 36 dp in a target of 52 dp.
@@ -273,6 +287,9 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
    because their screens need a store.
 10. `PlayerScreenTitleTest` finds the station name in the top bar and below the cover (R-LOOK-5 item 5).
     `PlaybackStateTest` examines the error text (item 14) and the states that give the station group (item 15).
+11. `PodcastsFirstViewUiTest` examines the cards, the station rows and the texts of **Live** (R-LOOK-2 item 9).
+    `ArtShapeTest` compares the art radius with the rule of 6 %. `PlayerPositionsTest` finds the status directly below
+    the last text line (R-LOOK-5 item 5).
 
 ### Visual
 
@@ -281,7 +298,8 @@ each item as open until a person does that check.
 
 1. **Settings**: a black page and the four groups of R-LOOK-2 item 7. A page below **Settings** has its rows in a
    rounded card and a small centered title.
-2. **Live**, **Library** and **Search**: the tray with the lit selected segment, and no underline.
+2. **Live**, **Library** and **Search**: the tray with the lit selected segment, and no underline. The cards of **Live**
+   look like the cards of the iPhone.
 3. **Live** and **Search** show a large title. **Search** shows the rounded search field.
 4. The player screen: rounded top corners, a centered title, the artwork with rounded corners at the full content
    width and the bold centered track title. Behind a video, the blurred cover fills the square.

@@ -215,8 +215,7 @@ private fun InformationCreditRow(
 
 @Composable
 private fun InformationArtwork(url: String?, entity: RowDotColor) {
-    TrackArtwork(url?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 48.dp,
-        shape = MaterialTheme.shapes.small) {
+    TrackArtwork(url?.let { Cover(it, CoverSource.Index) }, CoverUse.Page, size = 48.dp) {
         MarkPlaceholder(EntityColors.color(entity, androidx.compose.foundation.isSystemInDarkTheme()))
     }
 }

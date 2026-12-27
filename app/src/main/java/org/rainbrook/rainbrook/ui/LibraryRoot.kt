@@ -640,7 +640,7 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
                 .semantics { contentDescription = spoken },
             leadingContent = {
                 TrackArtwork(row.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page,
-                    size = 48.dp, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) }
+                    size = 48.dp) { MarkPlaceholder(placeholder) }
             },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {

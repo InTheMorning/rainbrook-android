@@ -86,7 +86,7 @@ internal fun EpisodeSongItem(row: EpisodeSongRow, isCurrent: Boolean, onClick: (
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(contentAlignment = Alignment.Center) {
             val placeholder = EntityColors.color(RowDotColor.TRACK, dark)
-            TrackArtwork(row.cover(), CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
+            TrackArtwork(row.cover(), CoverUse.Page, size = 48.dp) {
                 MarkPlaceholder(placeholder)
             }
             // The selected state tells TalkBack which song is current.

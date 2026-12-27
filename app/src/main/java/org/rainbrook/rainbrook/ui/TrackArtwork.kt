@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -45,6 +46,10 @@ import androidx.compose.ui.semantics.semantics
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.PlaybackService
 import kotlinx.coroutines.flow.map
+import kotlin.math.roundToInt
+
+/** The art radius: 6 % of the edge, rounded to a full dp, with a minimum of 4 dp (musicindex ADR 0021 R-ART-4 item 5). */
+internal fun artShape(edge: Dp) = RoundedCornerShape((edge.value * .06f).roundToInt().coerceAtLeast(4).dp)
 
 internal val TrackArtworkAnimated = SemanticsPropertyKey<Boolean>("TrackArtworkAnimated")
 
@@ -56,7 +61,7 @@ fun TrackArtwork(
     use: CoverUse,
     modifier: Modifier = Modifier,
     size: Dp = 240.dp,
-    shape: Shape = MaterialTheme.shapes.small,
+    shape: Shape = artShape(size),
     colorFilter: ColorFilter? = null,
     side: Int? = null,
     animate: Boolean = true,
@@ -64,8 +69,11 @@ fun TrackArtwork(
     blurred: Boolean = false,
     onFailure: () -> Unit = {},
     placeholder: @Composable () -> Unit = {
-        Icon(painterResource(R.drawable.sensors_default), null,
-            modifier = Modifier.size(size), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // The iPhone glyph has a space of 10 pt at each side of a cover of 52 pt, and the Material glyph has its own space.
+        Box(Modifier.size(size), Alignment.Center) {
+            Icon(painterResource(R.drawable.radio_default), null, Modifier.size(size * .73f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     },
 ) {
     val artworkModifier = modifier.size(size).clip(shape)
@@ -169,6 +177,6 @@ internal fun rememberCoverAnimation(animate: Boolean = true): Boolean {
 internal fun MarkPlaceholder(entity: Color) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.mark_shape), null,
-            modifier = Modifier.fillMaxSize(.65f), tint = entity.copy(alpha = .45f))
+            modifier = Modifier.fillMaxSize(), tint = entity.copy(alpha = .45f))
     }
 }

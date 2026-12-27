@@ -145,7 +145,7 @@ class EntityArtworkUiTest {
         }.use { server ->
             val mosaic = EntityCoverArt.Mosaic(listOf(null, null, null, null))
             val artwork = mutableStateOf(EntityCoverArt.Image(server.cover("/first"), next = mosaic))
-            show { EntityArtworkView(artwork.value, 96.dp, RectangleShape, Color.Blue) {} }
+            show { EntityArtworkView(artwork.value, 96.dp, Color.Blue, shape = RectangleShape) {} }
             try {
                 assertMosaic()
                 compose.runOnIdle { artwork.value = EntityCoverArt.Image(server.cover("/second"), next = mosaic) }

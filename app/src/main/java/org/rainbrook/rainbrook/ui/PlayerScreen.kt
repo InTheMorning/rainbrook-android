@@ -165,29 +165,21 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     // A station with no track shows its name here also, as on the iPhone (ADR 0012 R-LOOK-5 item 5).
                     val title = track?.title
                         ?: name.title.takeIf { showSourceLine || (stationSource && liveItem == null) }
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Column(Modifier.heightIn(min = titleLine * layout.titleLines + artistLine),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (title != null) {
-                                Text(title, style = titleStyle, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                                    maxLines = layout.titleLines, overflow = TextOverflow.Ellipsis)
-                                track?.artist?.let { artist ->
-                                    Text(artist, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis)
-                                }
+                    // The block has the constant height, and its lines have no space between them (ADR 0012 R-LOOK-5 item 5).
+                    Column(Modifier.fillMaxWidth().heightIn(min = titleLine * layout.titleLines + artistLine + PLAYER_BUTTON),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (title != null) {
+                            Text(title, style = titleStyle, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                                maxLines = layout.titleLines, overflow = TextOverflow.Ellipsis)
+                            track?.artist?.let { artist ->
+                                Text(artist, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        Row(Modifier.heightIn(min = PLAYER_BUTTON), Arrangement.spacedBy(PLAYER_GAP),
+                        Row(Modifier, Arrangement.spacedBy(PLAYER_GAP),
                             Alignment.CenterVertically) {
-                            if (showLiveDot) Row(
-                                Modifier.semantics(mergeDescendants = true) {},
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                LiveDot()
-                                Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
-                            }
+                            if (showLiveDot) LiveNowLabel()
                             state.status?.let {
                                 Text(it, Modifier.weight(1f, fill = false).politeLiveRegion(), textAlign = TextAlign.Center,
                                     style = MaterialTheme.typography.bodyMedium,

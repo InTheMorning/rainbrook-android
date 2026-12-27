@@ -164,7 +164,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                     ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit), columnText,
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) },
-                            CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
+                            CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
                         item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, isNew = isNew,
                         more = { LibraryTrackMenu(track.title, controls.actions, controls.run) { close ->
                             DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) },
@@ -253,7 +253,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                     ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit), columnText,
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.Index) },
-                            CoverUse.Page, size = edge, shape = MaterialTheme.shapes.small) { MarkPlaceholder(placeholder) } },
+                            CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
                         item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
                         more = { LibraryTrackMenu(track.title, controls.actions, controls.run) },
                         modifier = modifier) { play(index) }

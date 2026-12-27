@@ -213,7 +213,7 @@ internal fun PlaylistTrackRow(
             .padding(start = 16.dp, end = if (selecting) 16.dp else 0.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.clearNewTrackText(isNew), contentAlignment = Alignment.Center) {
-                TrackArtwork(imageUrl?.let { Cover(it, coverSource) }, CoverUse.Page, size = 48.dp, shape = MaterialTheme.shapes.small) {
+                TrackArtwork(imageUrl?.let { Cover(it, coverSource) }, CoverUse.Page, size = 48.dp) {
                     MarkPlaceholder(placeholder)
                 }
                 if (playing) ArtworkBars(stringResource(R.string.now_playing))
@@ -252,7 +252,7 @@ internal fun PlaylistTrackRow(
 /** The bars icon on a cover of 48 dp (musicindex ADR 0141 R-TRACKROW-3). */
 @Composable
 internal fun ArtworkBars(description: String?) {
-    Box(Modifier.size(48.dp).background(Color.Black.copy(alpha = .45f), MaterialTheme.shapes.small),
+    Box(Modifier.size(48.dp).background(Color.Black.copy(alpha = .45f), artShape(48.dp)),
         contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.equalizer_default), description, Modifier.size(20.dp), tint = Color.White)
     }

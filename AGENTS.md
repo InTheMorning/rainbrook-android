@@ -189,8 +189,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `SocketIoAdapter` for the source that the crate selects.
 - `LiveModel` keeps the `LiveTabList` of the crate (ADR 0008 R-LIVE-1 and R-LIVE-2). The Live root shows the segments
   **My Stations**, **Music** and **Podcasts**, and `LiveSegmentStore` keeps the last segment. **My Stations** shows the
-  station list, then the followed sections. It has no section **New from your artists** (musicindex ADR 0155
-  R-NEW-9). A row of **Music** or **Podcasts** has **Play** and **Add**. **Add** sends
+  station list, then the followed sections, or a help text when the Library has no follow. It has no section **New from
+  your artists** (musicindex ADR 0155 R-NEW-9). The rows are in cards (ADR 0012 R-LOOK-2 item 9, `CardRows.kt`). A row of **Music** or **Podcasts** has **Play** and **Add**. **Add** sends
   `AddFeed` to the station list, and the crate then gives **Added**.
 - The crate gives the three Live segments from the first view. After a 404, **Podcasts** shows the `note` of the
   segment and no rows (musicindex ADR 0140 R-LIVETAB-1 items 3 and 4).

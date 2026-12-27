@@ -117,7 +117,7 @@ internal fun LibraryTile(
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val coverArt = artwork ?: cover?.let { EntityCoverArt.Image(it) } ?: EntityCoverArt.Placeholder
-            EntityArtworkView(coverArt, maxWidth, MaterialTheme.shapes.medium,
+            EntityArtworkView(coverArt, maxWidth,
                 color ?: EntityColors.color(RowDotColor.ARTIST, isSystemInDarkTheme()), Modifier.testTag("library-tile-cover")) {
                 Box(Modifier.fillMaxSize().testTag("library-tile-placeholder")) {
                     if (color != null) MarkPlaceholder(color)

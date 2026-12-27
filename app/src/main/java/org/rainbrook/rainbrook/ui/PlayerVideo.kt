@@ -97,8 +97,9 @@ private fun emptyCoverFill() = SuiteColors.value("button-fill", isSystemInDarkTh
 private fun PlayerCover(cover: Cover?, size: Dp) {
     TrackArtwork(cover, CoverUse.Playback, size = size, thenOriginal = true) {
         Box(Modifier.size(size).background(emptyCoverFill()), Alignment.Center) {
-            Icon(painterResource(R.drawable.sensors_default), null, Modifier.size(size / 2),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            // The iPhone glyph has a size of 72 pt in the tertiary label color, 30 % of the secondary base color.
+            Icon(painterResource(R.drawable.radio_default), null, Modifier.size(minOf(96.dp, size / 2)),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .3f))
         }
     }
 }
@@ -118,13 +119,13 @@ internal fun PlayerArtwork(
     val action = if (video.showsVideo) {
         Modifier.clickable(onClickLabel = stringResource(R.string.full_screen), role = Role.Button, onClick = onFullScreen)
     } else Modifier
-    Box(Modifier.size(size).clip(MaterialTheme.shapes.small).then(action)) {
+    Box(Modifier.size(size).clip(artShape(size)).then(action)) {
         // A still, blurred copy of the cover fills the square behind the picture (musicindex ADR 0165 R-VIDEO-1 item 2).
         if (video.showsVideo) TrackArtwork(cover, CoverUse.Playback, size = size, animate = false, blurred = true) {
             Box(Modifier.size(size).background(emptyCoverFill()))
         }
         if (controller != null) {
-            PlayerVideo(controller, video, Modifier.align(Alignment.Center).clip(MaterialTheme.shapes.small))
+            PlayerVideo(controller, video, Modifier.align(Alignment.Center).clip(artShape(size)))
         }
         if (!video.showsVideo) PlayerCover(cover, size)
     }

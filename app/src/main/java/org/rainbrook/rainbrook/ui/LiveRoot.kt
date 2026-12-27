@@ -11,7 +11,6 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.search.shownNote
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
@@ -20,7 +19,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,6 +40,12 @@ import org.rainbrook.rainbrook.cover.*
 import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
 
+/** The space above a card or a heading that follows another card. */
+private val CARD_SPACE = 8.dp
+
+/** The separator starts at the text of a row with a cover of 44 dp. */
+private val COVER_SEPARATOR = CARD_INSET + 44.dp + 12.dp
+
 @Composable
 fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (StationRow) -> Unit,
     onEditor: (String?) -> Unit, onDeleted: (StationDeletion) -> Unit,
@@ -49,10 +54,12 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
     val stations by model.views.collectAsState()
     val view by live.views.collectAsState()
     var error by rememberSaveable(stateSaver = StationErrorSaver) { mutableStateOf<StationError?>(null) }
+    val content by library.views.collectAsState()
+    var libraryLoaded by remember(library) { mutableStateOf(false) }
     LaunchedEffect(model, live) {
         library.awaitLoaded()
-        val content = library.views.value
-        live.open(content.followedFeeds)
+        libraryLoaded = true
+        live.open(library.views.value.followedFeeds)
     }
     DisposableEffect(model, live) {
         onDispose { live.hide() }
@@ -86,74 +93,52 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
             })
         }, onSelect = live::select, modifier = Modifier.padding(horizontal = 16.dp))
         EarlyCovers(listState, earlyRows)
-        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+        LazyColumn(state = listState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (view.segment == LiveSegment.MY_STATIONS) {
-                item { Text(stringResource(R.string.stations), Modifier.padding(16.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium) }
-                items(stations.rows, key = { it.id }) { item ->
-                    var menu by remember { mutableStateOf(false) }
-                    val selected = item.id == stations.selected
-                    val nowPlaying = stringResource(R.string.now_playing)
-                    val feed = item.kind as? StationKind.Feed
-                    ListItem(
-                        supportingContent = {
-                            when (val state = item.state) {
-                                StationState.OffAir -> Text(stringResource(R.string.off_air))
-                                is StationState.Failed -> Text(state.text)
-                                else -> if (item.kind == StationKind.Typed) {
-                                    Text(runCatching { URI(item.stream.orEmpty()).host }.getOrNull().orEmpty())
-                                }
-                            }
-                        },
-                        leadingContent = if (feed != null) ({
-                            TrackArtwork(item.rowCover(),
-                                CoverUse.Page, size = 48.dp)
-                        }) else null,
-                        trailingContent = {
-                            Row {
-                                RadioButton(selected = selected, onClick = null)
-                                Box {
-                                    AccentIconButton(onClick = { menu = true }) {
-                                        Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, item.name))
-                                    }
-                                    StationMenu(item, menu, onDismiss = { menu = false }, onEdit = { onEditor(item.id) },
-                                        onDelete = {
-                                            model.send(StationEvent.Delete(item.id), onError = { error = it }) { result ->
-                                                result.deletion?.let(onDeleted)
-                                            }
-                                        })
-                                }
-                            }
-                        },
-                        modifier = Modifier.selectable(selected = selected, enabled = item.canPlay,
-                            role = Role.RadioButton, onClick = { onStation(item) })
-                            // The selected station of the player reads "Now playing", as a track row does.
-                            .semantics { if (selected && stationPlays) stateDescription = nowPlaying },
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (item.showsLiveDot) {
-                                val liveLabel = stringResource(R.string.live_now)
-                                LiveDot(Modifier.padding(top = 6.dp).semantics { contentDescription = liveLabel })
-                            }
-                            Text(item.name)
-                        }
+                item(key = "stations") { CardHeader(stringResource(R.string.stations)) }
+                if (stations.rows.isEmpty()) item(key = "no-stations") {
+                    CardRow(first = true, last = false) {
+                        Text(stringResource(R.string.stations_empty),
+                            Modifier.padding(horizontal = CARD_INSET, vertical = 14.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                item { AddStationRow { onEditor(null) } }
-                liveStatus(view.filter, view.state, live::retry)
-                liveRows(R.string.live_now, view.liveNow, false, live, model, onPlay, onPage)
-                liveRows(R.string.live_starting_soon, view.startingSoon, false, live, model, onPlay, onPage)
-                liveRows(R.string.live_recently_live, view.recentlyLive, false, live, model, onPlay, onPage)
+                itemsIndexed(stations.rows, key = { _, item -> item.id }) { index, item ->
+                    CardRow(first = index == 0, last = false,
+                        separatorStart = if (item.kind is StationKind.Feed) COVER_SEPARATOR else CARD_INSET) {
+                        StationListRow(item, selected = item.id == stations.selected, stationPlays, onStation, onEdit = { onEditor(item.id) },
+                            onDelete = {
+                                model.send(StationEvent.Delete(item.id), onError = { error = it }) { result ->
+                                    result.deletion?.let(onDeleted)
+                                }
+                            })
+                    }
+                }
+                item(key = "add-station") {
+                    CardRow(first = false, last = true) { AddStationRow { onEditor(null) } }
+                    CardFooter(stringResource(R.string.stations_help))
+                }
+                view.filter.shownNote()?.let { note -> item { CardText(note, Modifier.padding(top = CARD_SPACE)) } }
+                // With no follow, no section can get a row, so one text replaces the sections, as on the iPhone.
+                if (libraryLoaded && content.follows.isEmpty()) item(key = "no-follows") {
+                    CardText(stringResource(R.string.live_no_follows), Modifier.padding(top = CARD_SPACE),
+                        MaterialTheme.colorScheme.onSurface)
+                } else {
+                    liveStatus(view.state, live::retry)
+                    liveRows(R.string.live_now, view.liveNow, false, live, model, onPlay, onPage)
+                    liveRows(R.string.live_starting_soon, view.startingSoon, false, live, model, onPlay, onPage)
+                    liveRows(R.string.live_recently_live, view.recentlyLive, false, live, model, onPlay, onPage)
+                }
             } else {
-                liveStatus(segment.filter, segment.state, live::retry)
+                segment.filter.shownNote()?.let { note -> item { CardText(note, Modifier.padding(top = CARD_SPACE)) } }
+                liveStatus(segment.state, live::retry)
                 // musicindex ADR 0140 R-LIVETAB-1 item 4: a node with no podcasts gives the note in place of the rows.
-                segment.note?.let { note -> item(key = "note") {
-                    Text(note, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } }
+                segment.note?.let { note -> item(key = "note") { CardText(note, Modifier.padding(top = CARD_SPACE)) } }
                 liveRows(R.string.live_now, segment.liveNow, true, live, model, onPlay, onPage)
                 liveRows(R.string.live_starting_soon, segment.startingSoon, true, live, model, onPlay, onPage)
                 if (segment.note == null && segment.liveNow.isEmpty() && segment.startingSoon.isEmpty() &&
                     (segment.state == ListState.Idle || segment.state is ListState.Failed)) item {
-                    Text(stringResource(R.string.live_empty), Modifier.padding(16.dp))
+                    CardText(stringResource(R.string.live_empty), Modifier.padding(top = CARD_SPACE))
                 }
             }
             error?.let { code -> item {
@@ -174,37 +159,75 @@ internal fun StationListWhileVisible(model: StationsModel, segment: LiveSegment)
     }
 }
 
+/** A station of the list: cover of a feed, name, host, state, and a check mark on the selected station. */
+@Composable
+private fun StationListRow(item: StationRow, selected: Boolean, stationPlays: Boolean, onStation: (StationRow) -> Unit,
+    onEdit: () -> Unit, onDelete: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val nowPlaying = stringResource(R.string.now_playing)
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).selectable(selected = selected, enabled = item.canPlay, role = Role.RadioButton,
+            onClick = { onStation(item) })
+            // The selected station of the player reads "Now playing", as a track row does.
+            .semantics { if (selected && stationPlays) stateDescription = nowPlaying }
+            .heightIn(min = 56.dp).padding(start = CARD_INSET, top = 12.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (item.kind is StationKind.Feed) TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.name)
+                if (item.kind == StationKind.Typed) {
+                    Text(runCatching { URI(item.stream.orEmpty()).host }.getOrNull().orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium, color = secondary)
+                }
+                if (item.showsLiveDot) LiveNowLabel()
+                when (val state = item.state) {
+                    StationState.OffAir -> Text(stringResource(R.string.off_air), color = secondary)
+                    is StationState.Failed -> Text(state.text, color = secondary)
+                    else -> Unit
+                }
+            }
+            // The selected state of the row tells TalkBack which station is selected.
+            if (selected) Icon(painterResource(R.drawable.check_default), null, tint = MaterialTheme.colorScheme.primary)
+        }
+        Box(Modifier.padding(end = 8.dp)) {
+            AccentIconButton(onClick = { menu = true }) {
+                Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, item.name))
+            }
+            StationMenu(item, menu, onDismiss = { menu = false }, onEdit = onEdit, onDelete = onDelete)
+        }
+    }
+}
+
 /** The iPhone LiveItemLabel: cover, title, feed title, then the live dot or the start date, and a play icon. */
 @Composable
-private fun LiveItemLabel(row: LiveTabRow, modifier: Modifier, onClick: () -> Unit) {
+private fun LiveItemLabel(row: LiveTabRow, cover: Cover?, modifier: Modifier, onClick: () -> Unit) {
     val playLabel = stringResource(R.string.action_play)
-    Row(modifier.clickable(onClickLabel = if (row.canPlay) playLabel else null, onClick = onClick),
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(modifier.clickable(onClickLabel = if (row.canPlay) playLabel else null, onClick = onClick)
+        .heightIn(min = 56.dp).padding(start = CARD_INSET, top = 12.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        TrackArtwork(cover, CoverUse.Page, size = 44.dp) {
+            MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ExplicitTitle(row.title, row.isExplicit)
+            row.feedTitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary) }
+            if (row.showsLiveDot) LiveNowLabel()
+            else if (row.section == LiveTabSection.STARTING_SOON) row.scheduledStart?.let { start ->
+                Text(PageDates.dateTime(start, labelLocale()), style = MaterialTheme.typography.bodySmall, color = secondary)
+            }
+        }
+        if (row.canPlay) Icon(painterResource(R.drawable.play_arrow_fill1), null, tint = secondary)
+    }
+}
+
+@Composable
+internal fun LiveNowLabel() {
+    Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        ListItem(
-            modifier = Modifier.weight(1f),
-            leadingContent = {
-                TrackArtwork(row.rowCover(), CoverUse.Page, size = 48.dp,
-                    shape = MaterialTheme.shapes.small) {
-                    MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
-                }
-            },
-            headlineContent = { ExplicitTitle(row.title, row.isExplicit) },
-            supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.feedTitle?.let { Text(it) }
-                    if (row.showsLiveDot) Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        LiveDot()
-                        Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
-                    } else if (row.section == LiveTabSection.STARTING_SOON) row.scheduledStart?.let { start ->
-                        Text(PageDates.dateTime(start, labelLocale()),
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            },
-        )
-        if (row.canPlay) Icon(painterResource(R.drawable.play_arrow_fill1), null, Modifier.padding(end = 8.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        LiveDot()
+        Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -214,17 +237,16 @@ internal fun LiveDot(modifier: Modifier = Modifier) {
     Canvas(modifier.size(EntityColors.dotSize.dp)) { drawCircle(color) }
 }
 
-private fun LazyListScope.liveHeading(title: Int) {
-    item(key = "heading:$title") {
-        Text(stringResource(title), Modifier.padding(16.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium)
+private fun LazyListScope.liveStatus(state: ListState, retry: () -> Unit) {
+    when (state) {
+        ListState.Loading -> item { BrowseListEnd(state, retry) }
+        is ListState.Failed -> item {
+            CardRow(first = true, last = true, modifier = Modifier.padding(top = CARD_SPACE)) {
+                Box(Modifier.padding(horizontal = 4.dp)) { ListFailure(state.text, retry) }
+            }
+        }
+        else -> Unit
     }
-}
-
-private fun LazyListScope.liveStatus(filter: FilterState, state: ListState, retry: () -> Unit) {
-    filter.shownNote()?.let { note -> item { Text(note, Modifier.padding(16.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-    item { BrowseListEnd(state, retry) }
 }
 
 private fun StationRow.rowCover(): Cover? {
@@ -232,36 +254,33 @@ private fun StationRow.rowCover(): Cover? {
     return imageUrl?.let { Cover(it, keyCoverSource(feed.feedGuid)) }
 }
 
-private fun LiveTabRow.rowCover() = imageUrl?.let { Cover(it, keyCoverSource(feedGuid)) }
+private fun LiveTabRow.rowCover() = imageUrl?.let {
+    Cover(it, if (section == LiveTabSection.RECENTLY_LIVE) CoverSource.Index else keyCoverSource(feedGuid))
+}
 
 private fun liveRowKey(title: Int, row: LiveTabRow) = "live:$title:${row.feedGuid}:${row.id}"
 
 private fun liveEarlyRows(title: Int, rows: List<LiveTabRow>) = rows.map { row ->
-    earlyCoverRow(liveRowKey(title, row)) {
-        if (row.section == LiveTabSection.RECENTLY_LIVE) row.imageUrl?.let { Cover(it, CoverSource.Index) }
-        else row.rowCover()
-    }
+    earlyCoverRow(liveRowKey(title, row)) { row.rowCover() }
 }
 
 private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd: Boolean,
     live: LiveModel, stations: StationsModel, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit) {
     if (rows.isEmpty()) return
-    liveHeading(title)
-    items(rows, key = { liveRowKey(title, it) }) { row ->
+    item(key = "heading:$title") { CardHeader(stringResource(title), Modifier.padding(top = CARD_SPACE)) }
+    itemsIndexed(rows, key = { _, row -> liveRowKey(title, row) }) { index, row ->
         var error by remember(row.id) { mutableStateOf<StationError?>(null) }
         var adding by remember(row.id) { mutableStateOf(false) }
-        Column {
-            if (row.section == LiveTabSection.RECENTLY_LIVE) {
-                RecentFeedRowContent(row.feedGuid, row.title, row.feedTitle, false, row.imageUrl, onPage, isExplicit = row.isExplicit)
-            } else Row(verticalAlignment = Alignment.CenterVertically) {
-                // The iPhone LiveStationAddRow: the label plays the row, and Add is at the end of the same line.
-                LiveItemLabel(row, Modifier.weight(1f)) {
+        CardRow(first = index == 0, last = index == rows.lastIndex, separatorStart = COVER_SEPARATOR) {
+            // The iPhone LiveStationAddRow: the label plays the row, and Add is at the end of the same line.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LiveItemLabel(row, row.rowCover(), Modifier.weight(1f)) {
                     if (row.canPlay) onPlay(row) else onPage(if (row.group == MediumGroup.PODCAST) Page.Podcast(row.feedGuid, null, row.feedTitle ?: row.title)
                         else Page.Release(row.feedGuid, row.feedTitle ?: row.title))
                 }
                 val addName = stringResource(R.string.live_add_named, row.title)
-                if (showsAdd) TextButton(enabled = !row.added && !adding,
-                    modifier = Modifier.padding(end = 8.dp).widthIn(min = 88.dp)
+                if (showsAdd) TextButton(enabled = !row.added && !adding, contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.padding(end = CARD_INSET - 8.dp)
                         .semantics { if (!row.added) contentDescription = addName }, onClick = {
                     adding = true
                     error = null
@@ -269,10 +288,11 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
                 }) {
                     // Add has the name with the row title, so TalkBack does not read the text "Add" a second time.
                     Text(stringResource(if (row.added) R.string.live_added else R.string.live_add),
-                        if (row.added) Modifier else Modifier.clearAndSetSemantics {})
-                }
+                        if (row.added) Modifier else Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyLarge)
+                } else Spacer(Modifier.width(CARD_INSET))
             }
-            error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)), Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)),
+                Modifier.padding(horizontal = CARD_INSET).padding(bottom = 12.dp).politeLiveRegion(),
                 color = MaterialTheme.colorScheme.error) }
         }
     }
@@ -298,7 +318,8 @@ internal fun StationMenu(item: StationRow, expanded: Boolean, onDismiss: () -> U
 /** A row that does an action has the accent color (ADR 0012 R-LOOK-2 item 3). */
 @Composable
 internal fun AddStationRow(onClick: () -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary
-    ListItem(leadingContent = { Icon(painterResource(R.drawable.add_default), null, tint = accent) },
-        modifier = Modifier.clickable(onClick = onClick)) { Text(stringResource(R.string.add_station), color = accent) }
+    Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp)
+        .padding(horizontal = CARD_INSET, vertical = 12.dp), Alignment.CenterStart) {
+        Text(stringResource(R.string.add_station), color = MaterialTheme.colorScheme.primary)
+    }
 }

@@ -51,13 +51,13 @@ fun MainControl(state: PlayerScreenView, onMainAction: () -> Unit) {
 @Composable
 fun MiniPlayer(station: String, state: PlayerScreenView, track: ShownTrack?, onOpen: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true, walletConnected: Boolean = false, hasManualTarget: Boolean = false, onBoost: () -> Unit = {}) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.open_player), onClick = onOpen),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TrackArtwork(track?.cover, CoverUse.Playback, size = 48.dp, animate = false)
+                TrackArtwork(track?.cover, CoverUse.Playback, size = 52.dp, animate = false)
                 Column {
                     Text(if (stationSource) track?.title?.takeIf { it.isNotBlank() } ?: station else track?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     track?.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }

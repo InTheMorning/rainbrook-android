@@ -372,8 +372,7 @@ internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, endPad
     Row(modifier.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = 56.dp)
         .padding(start = 16.dp, top = 6.dp, end = endPadding, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp,
-            shape = MaterialTheme.shapes.small)
+        TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp)
         Column(Modifier.weight(1f)) {
             ExplicitTitle(item.title, item.isExplicit, maxLines = if (wraps) Int.MAX_VALUE else 1)
             item.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,

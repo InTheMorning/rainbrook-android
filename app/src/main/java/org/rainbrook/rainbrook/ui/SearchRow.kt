@@ -215,7 +215,7 @@ internal fun EntityRowContent(
         modifier = if (selecting || onClick == null) modifier else modifier.clickable(onClick = onClick),
         leadingContent = {
             val coverArt = artwork ?: imageUrl?.let { EntityCoverArt.Image(Cover(it, coverSource)) } ?: EntityCoverArt.Placeholder
-            EntityArtworkView(coverArt, 48.dp, MaterialTheme.shapes.small,
+            EntityArtworkView(coverArt, 48.dp,
                 color ?: EntityColors.color(RowDotColor.ARTIST, isSystemInDarkTheme())) {
                 if (color != null) MarkPlaceholder(color)
                 else Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant))

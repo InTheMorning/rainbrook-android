@@ -37,7 +37,7 @@ class PlayerPositionsTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     data class Shown(val source: TransportSource, val window: WindowRow?, val playing: PlayingSource?, val live: Boolean,
-        val status: String?)
+        val status: String?, val artist: String? = "Artist")
 
     class PositionsActivity : ComponentActivity() {
         var shown by mutableStateOf(ICECAST)
@@ -50,7 +50,7 @@ class PlayerPositionsTest {
                     PlayerScreen(
                         station = "Station",
                         state = PlayerScreenView(shown.status, MainControl.PAUSE, true, true, shown.window, null),
-                        track = ShownTrack("Artist", "Song", null, CoverSource.Index),
+                        track = ShownTrack(shown.artist, "Song", null, CoverSource.Index),
                         onClose = {}, onMainAction = {}, source = shown.source, duration = null, mediaId = "station",
                         onSeek = {}, onPrevious = {}, onNext = {}, hasCurrent = true, onUpNext = {},
                         showLiveDot = shown.live, playingSource = shown.playing,
@@ -94,6 +94,8 @@ class PlayerPositionsTest {
                 val now = positions()
                 assertTrue("Song" in now && "infoButton" in now && "Pause" in now)
                 assertEquals("${now - icecast.keys}", icecast, now.filterKeys { it in icecast })
+                // ADR 0012 R-LOOK-5 item 5: the status has no space above it.
+                now["Connecting"]?.let { assertEquals(now.getValue("Artist").bottom, it.top, 1f) }
                 assertEquals(next.window != null, "Position" in now)
             }
         } finally {
@@ -108,6 +110,19 @@ class PlayerPositionsTest {
     @Test @Config(qualifiers = "w891dp-h411dp-land-mdpi") fun nothingMovesInLandscape() = compare(331f)
 
     @Test @Config(fontScale = 2f) fun nothingMovesWithLargeText() = compare(379f)
+
+    @Test fun theStatusIsDirectlyBelowATitleWithNoArtist() {
+        val controller = Robolectric.buildActivity(PositionsActivity::class.java).setup()
+        try {
+            compose.runOnIdle { controller.get().shown = ICECAST.copy(status = "Connecting", artist = null) }
+            val now = positions()
+            assertFalse("Artist" in now)
+            assertEquals("ADR 0012 R-LOOK-5 item 5: an empty artist line leaves no space above the status.",
+                now.getValue("Song").bottom, now.getValue("Connecting").top, 1f)
+        } finally {
+            controller.closeComposeActivity()
+        }
+    }
 
     private companion object {
         val ICECAST = Shown(TransportSource.ICECAST_STATION, null, null, false, null)

@@ -5,7 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -161,7 +163,7 @@ class PodcastsFirstViewUiTest {
         val library = library(lifecycle)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
-            controller.get().setContent { MaterialTheme {
+            controller.get().setContent { RainbrookTheme {
                 LiveRoot(stations, rememberLazyListState(), {}, {}, {}, live, library, {}, {}, stationPlays)
             } }
             check()
@@ -189,6 +191,64 @@ class PodcastsFirstViewUiTest {
         compose.onNodeWithContentDescription("My Stations").performSemanticsAction(SemanticsActions.OnClick)
         await("the Stations section") { shows("Add Station") }
         compose.onAllNodesWithText("New from your artists").assertCountEquals(0)
+    }
+
+    /** ADR 0012 R-LOOK-2 item 9: a row is on a card, and the page color shows at the two sides of the card. */
+    private fun checkCard(row: String, dark: Boolean) {
+        val root = compose.onRoot().captureToImage().toPixelMap()
+        val bounds = compose.onAllNodesWithText(row)[0].fetchSemanticsNode().boundsInRoot
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val y = bounds.center.y.toInt()
+        fun at(dp: Int) = root[(dp * density).toInt(), y]
+        val page = if (dark) Color.Black else Color(0xFFF2F2F7)
+        val card = if (dark) Color(0xFF1C1C1E) else Color.White
+        val message = "ADR 0012 R-LOOK-2 item 9: a row of Live is in a card. Use CardRow for $row."
+        assertTrue(message, at(8).near(page) && at(20).near(card) && at(411 - 8).near(page) && at(411 - 20).near(card))
+    }
+
+    private fun checkMusicCards(dark: Boolean, name: String) = live({ url, _, _ -> HttpResult(200, liveBody(url)) }) {
+        await("the live rows") { shows("Followed feed") }
+        checkCard("Followed feed", dark)
+        shot("live-music-$name")
+    }
+
+    @Test fun musicRowsAreInCards() = checkMusicCards(dark = false, "light")
+
+    @Test @Config(qualifiers = "+night") fun musicRowsAreInCardsInDark() = checkMusicCards(dark = true, "dark")
+
+    private fun checkStationCards(dark: Boolean, name: String) = live({ url, _, _ -> HttpResult(200, liveBody(url)) },
+        prepare = { list ->
+            list.update(StationEvent.AddTyped("first", "Test Station", "https://test-station.example/live", "", ""))
+            list.update(StationEvent.Select("first"))
+        }) {
+        val context = RuntimeEnvironment.getApplication()
+        compose.onNodeWithContentDescription(context.getString(R.string.live_my_stations))
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val noFollows = context.getString(R.string.live_no_follows)
+        await("the station") { shows("Test Station") }
+        compose.waitForIdle()
+        for (row in listOf("Test Station", context.getString(R.string.add_station))) checkCard(row, dark)
+        shot("live-stations-$name")
+        // At a large text size, the text is below the visible part of the list.
+        await("the text of the empty follows") {
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+            shows(noFollows)
+        }
+        checkCard(noFollows, dark)
+        assertTrue(shows(context.getString(R.string.stations_help)))
+        shot("live-stations-$name-end")
+    }
+
+    @Test fun stationsAreInCards() = checkStationCards(dark = false, "light")
+
+    @Test @Config(qualifiers = "+night") fun stationsAreInCardsInDark() = checkStationCards(dark = true, "dark")
+
+    @Test @Config(qualifiers = "fr-rFR-w411dp-h891dp", fontScale = 2f) fun stationsAreInCardsWithLargeFrenchText() =
+        checkStationCards(dark = false, "french-large")
+
+    @Test fun anEmptyStationListShowsItsText() = live({ url, _, _ -> HttpResult(200, liveBody(url)) }) {
+        compose.onNodeWithContentDescription("My Stations").performSemanticsAction(SemanticsActions.OnClick)
+        await("the text of the empty list") { shows("Add a station to play.") }
     }
 
     /** ADR 0012 R-LOOK-2 item 8. */

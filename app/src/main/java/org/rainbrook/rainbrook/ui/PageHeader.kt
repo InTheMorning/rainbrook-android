@@ -436,7 +436,7 @@ internal fun PageHeaderArtwork(cover: Cover?, placeholder: Color, circle: Boolea
 internal fun PageHeaderArtwork(artwork: EntityCoverArt, placeholder: Color, circle: Boolean = false) {
     val edge = 200.dp
     EntityArtworkView(artwork, edge,
-        shape = if (circle) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(edge * .06f),
+        shape = if (circle) androidx.compose.foundation.shape.CircleShape else artShape(edge),
         color = placeholder) {
         MarkPlaceholder(placeholder)
     }

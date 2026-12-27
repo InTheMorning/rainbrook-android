@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -23,8 +22,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.EntityCoverArt
 
@@ -38,17 +35,16 @@ internal fun EntityCoverArt.sizedCovers(size: Dp): List<SizedCover> = when (this
 internal fun EntityArtworkView(
     artwork: EntityCoverArt,
     size: Dp,
-    shape: Shape,
     color: Color,
     modifier: Modifier = Modifier,
+    shape: Shape = artShape(size),
     placeholder: @Composable () -> Unit,
 ) {
     var displayed by remember(artwork) { mutableStateOf(artwork) }
     when (val current = displayed) {
         is EntityCoverArt.Mosaic -> {
-            val radius = (size.value * .06f).roundToInt().coerceAtLeast(4).dp
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Box(modifier.size(size).clip(RoundedCornerShape(radius))) {
+                Box(modifier.size(size).clip(artShape(size))) {
                     Column(Modifier.fillMaxSize().testTag("entity-artwork-mosaic")) {
                         current.sizedCovers(size).chunked(2).forEach { cells ->
                             Row(Modifier.weight(1f).fillMaxWidth()) {

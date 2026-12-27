@@ -110,7 +110,7 @@ fun PersonalPlaylistRow(playlist: PersonalPlaylist, onClick: () -> Unit) {
     val color = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     ListItem(modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
-            EntityArtworkView(artwork, 48.dp, MaterialTheme.shapes.small, color) {
+            EntityArtworkView(artwork, 48.dp, color) {
                 MarkPlaceholder(color)
             }
         }, supportingContent = {
