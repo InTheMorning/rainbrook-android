@@ -125,7 +125,7 @@ internal fun TrackStateIcon(item: LibraryItem?) {
 internal fun LibraryItemMore(item: LibraryItem, title: String, onPlay: (() -> Unit)?) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        androidx.compose.material3.IconButton(onClick = { expanded = true }) {
+        AccentIconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title))
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {

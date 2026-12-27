@@ -1,5 +1,8 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,12 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderColors
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,8 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -39,6 +44,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
@@ -68,10 +74,9 @@ internal fun PlayerSeekRow(
     onSeek: (Double) -> Unit,
     modifier: Modifier = Modifier,
     keepsSlot: Boolean = true,
-    // The tick colors are the colors of the song marks, on the played part and on the other part.
-    colors: SliderColors = SliderDefaults.colors(
-        activeTickColor = MaterialTheme.colorScheme.onPrimary,
-        inactiveTickColor = MaterialTheme.colorScheme.primary,
+    colors: SeekColors = SeekColors(
+        played = MaterialTheme.colorScheme.primary,
+        rest = SuiteColors.value("button-fill", isSystemInDarkTheme()),
     ),
     textColor: Color = Color.Unspecified,
     onDraggingChange: ((Boolean) -> Unit)? = null,
@@ -115,11 +120,13 @@ internal fun PlayerSeekRow(
                     draft?.let { onSeek(it.toDouble()) }
                     draft = null
                 },
-                colors = colors,
-                track = {
-                    SliderDefaults.Track(sliderState = it, colors = colors, drawStopIndicator = null,
-                        modifier = Modifier.songMarks(marks, colors) { (it.value - start) / (end - start) })
+                thumb = {
+                    // The slider takes input only at the height of its parts, so the area of the knob is 48 dp high.
+                    Box(Modifier.size(KNOB.width, 48.dp), Alignment.Center) {
+                        Box(Modifier.size(KNOB).shadow(3.dp, CircleShape).background(colors.knob, CircleShape))
+                    }
                 },
+                track = { SeekTrack(marks, colors) { (it.value - start) / (end - start) } },
                 modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
                     contentDescription = positionLabel
                     if (spoken.isNotEmpty()) stateDescription = spoken
@@ -137,22 +144,40 @@ internal fun PlayerSeekRow(
     }
 }
 
+/** The colors of the seek bar. The played part and the song marks have one color. */
+internal data class SeekColors(val played: Color, val rest: Color, val knob: Color = Color.White)
+
+/** The iPhone slider has no size in its code. These sizes come from a screenshot of it (ADR 0012 R-LOOK-5 item 10). */
+private val KNOB = DpSize(37.dp, 24.dp)
+private val TRACK = 6.dp
+
 /**
- * One mark at the start of each song (Rainbrook ADR 0035 §The songs of an episode item 7). The center of the thumb
- * moves along the full width of the track, so a fraction of the track width is the thumb position. The marks are only
- * a drawing: they have no semantics and no input.
+ * The thin track, with one mark at the start of each song (Rainbrook ADR 0035 §The songs of an episode item 7).
+ *
+ * The slider makes this area narrower than itself by the width of the knob, and the center of the knob moves along the
+ * full width of the area. Thus a fraction of the width is the center of the knob, and the track continues for half a
+ * knob at each end. The marks are below the track, so the knob does not hide them. They have no semantics and no input.
  */
-private fun Modifier.songMarks(marks: List<Double>, colors: SliderColors, played: () -> Float): Modifier =
-    if (marks.isEmpty()) this else drawWithContent {
-        drawContent()
-        val width = 2.dp.toPx()
-        for (mark in marks) {
-            val fraction = mark.toFloat()
-            val x = size.width * if (layoutDirection == LayoutDirection.Rtl) 1 - fraction else fraction
-            drawRect(if (fraction <= played()) colors.activeTickColor else colors.inactiveTickColor,
-                topLeft = Offset(x - width / 2, 0f), size = Size(width, size.height))
+@Composable
+private fun SeekTrack(marks: List<Double>, colors: SeekColors, played: () -> Float) {
+    Canvas(Modifier.fillMaxWidth().height(TRACK)) {
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        fun center(fraction: Float) = size.width * if (rtl) 1 - fraction else fraction
+        val end = KNOB.width.toPx() / 2
+        val round = CornerRadius(size.height / 2)
+        val knob = center(played())
+        drawRoundRect(colors.rest, Offset(-end, 0f), Size(size.width + 2 * end, size.height), round)
+        val from = if (rtl) knob else -end
+        drawRoundRect(colors.played, Offset(from, 0f),
+            Size(if (rtl) size.width + end - knob else knob + end, size.height), round)
+        val mark = Size(2.dp.toPx(), 10.dp.toPx())
+        for (fraction in marks) {
+            drawRoundRect(colors.played,
+                Offset(center(fraction.toFloat()) - mark.width / 2, size.height / 2 + 13.dp.toPx() - mark.height / 2),
+                mark, CornerRadius(mark.width / 2))
         }
     }
+}
 
 /**
  * The two times with [button] between them. The line keeps the height of the times, and the target of the button

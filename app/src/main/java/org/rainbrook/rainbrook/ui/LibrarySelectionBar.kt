@@ -122,9 +122,8 @@ internal fun LibrarySelectionBar(
 
 @Composable
 private fun SelectionAction(icon: Int, label: Int, enabled: Boolean, onClick: () -> Unit, danger: Boolean = false) {
-    val colors = if (danger) IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error)
-        else IconButtonDefaults.iconButtonColors()
-    IconButton(onClick = onClick, enabled = enabled, colors = colors) {
-        Icon(painterResource(icon), stringResource(label))
-    }
+    val glyph = @Composable { Icon(painterResource(icon), stringResource(label)) }
+    if (danger) IconButton(onClick, enabled = enabled, content = glyph,
+        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error))
+    else AccentIconButton(onClick, enabled = enabled, content = glyph)
 }

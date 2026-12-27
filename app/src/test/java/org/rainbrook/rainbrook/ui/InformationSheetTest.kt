@@ -151,4 +151,16 @@ class InformationSheetTest {
         compose.onNodeWithText("Try Again").performClick()
         assertEquals(1, retries)
     }
+
+    // ADR 0012 R-LOOK-8 item 2.
+    @Test fun doneClosesTheSheet() {
+        var closes = 0
+        compose.setContent {
+            MaterialTheme {
+                TrackInformationSheet(TrackInformationView("Information", ListState.Idle, sheet, null, null), {}, { closes++ }, {})
+            }
+        }
+        compose.onNodeWithText("Done").performClick()
+        compose.runOnIdle { assertEquals(1, closes) }
+    }
 }

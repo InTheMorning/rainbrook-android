@@ -13,6 +13,10 @@
   R-VIDEO-1 item 2, R-VIDEO-2 item 8 and R-VIDEO-4).
 - Revised: 2026-12-27, R-LOOK-5 item 9. Operator choice, 2026-12-27, as the orchestrator session relayed: the small
   buttons of the player get the accent color, as on the iPhone.
+- Revised: 2026-12-27, R-LOOK-5 items 2 to 5 and 7, and R-LOOK-8. Operator choice, 2026-12-27, as the orchestrator
+  session relayed: the Android app must look like the iPhone app. This closes open point 2.
+- Revised: 2026-12-27, R-LOOK-5 items 10 to 12. Operator choice, 2026-12-27, as the orchestrator session relayed: the
+  seek bar and the **Queue** glyph get the iPhone shape, and the buttons get no round plate.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -121,25 +125,37 @@ look, with the Android behavior.
 ### R-LOOK-5: The player screen
 
 1. The player screen stays a full-screen layer with the behavior of ADR 0013 R-NAV-6. Only its look changes.
-2. The layer has the card color, and its top corners are rounded. A small space above the layer shows the page color.
+2. The layer has the card color. Its top corners have the shape of the sheets of Material 3, 28 dp. The area of the
+   status bar above the layer shows the page color.
 3. The top bar has the close button at the start, in the accent color. The source name of Rainbrook ADR 0048 item
    40 is in the center (17 sp, semibold). A second line shows the episode name when there is one.
 4. The artwork is square and fills the width less the screen margin of 16 dp at each side. Only the available height
    can make it smaller (musicindex ADR 0165 R-VIDEO-4 items 3 and 4). Its corner radius is the art radius of
    musicindex ADR 0021 R-ART-4 item 5: 6 % of the edge, rounded to a full dp, with a minimum of 4 dp. The iPhone uses
-   the same rule. An empty cover has the card fill, so the square shows its full size.
-5. The track title is bold and in the center. The artist is below it, in the center. The status, **Live now** and the
-   source line share one line of constant height below the artist.
+   the same rule. An empty cover has the fill `button-fill` of `tokens.json`, so the square shows its full size on the
+   card color.
+5. The track title is bold and in the center. The artist is below it, in the center and in the secondary
+   text color. The status, **Live now** and the source line share one line of constant height below the artist.
 6. In a landscape window with a height below 480 dp, the artwork is at the start and the controls are at the end, as on
    the iPhone. The transport buttons and the player row then share one line.
 7. The seek row has a slot of constant height. With no seek range and no window, the slot is empty, takes no input and
-   is not in the semantics tree (musicindex ADR 0165 R-VIDEO-4 items 1 and 2).
+   is not in the semantics tree (musicindex ADR 0165 R-VIDEO-4 items 1 and 2). The times have the secondary text
+   color. On a video in full screen they are white.
 8. When the height is too small for the full artwork and a title of two lines, the title has one line.
    - Choice of this session, open for the operator.
 9. Each small button of the player has its glyph in the accent color, in dark and in light: close, **Queue**, the two
    transport buttons beside the main control, the output control and **Info**. A button that is not active is gray.
    The Library state control keeps the color of its state. The Boost heart keeps its gray with no wallet. The controls
    on a video stay white.
+10. The seek bar is a thin track of 6 dp with a white rounded knob of 37 x 24 dp. The played part has the accent color,
+    and the other part has the fill `button-fill` of `tokens.json`. The touch area is 48 dp high. Each song of an
+    episode has a mark of 2 x 10 dp in the accent color, directly below the track. The knob does not hide the full
+    mark. On a video in full screen, the track, the marks and the knob are white.
+    - The iPhone app uses the slider of the system, so its code has no sizes. The sizes of the track and the knob come
+      from a screenshot of iOS. The size of the mark comes from the iPhone code.
+11. The **Queue** button has the list glyph `format_list_bulleted`, with no music note. The action **Add to Queue** is
+    a different meaning and keeps the glyph of musicindex ADR 0154 R-SLIDEICON-1.
+12. The close button and the **Queue** button have no round plate. This is an accepted difference from the iPhone.
 
 ### R-LOOK-6: The mini player
 
@@ -156,6 +172,18 @@ look, with the Android behavior.
    with `tokens.json`.
 2. This record adds no rule to a crate (musicindex ADR 0117 R-CORE-4).
 
+### R-LOOK-8: The Buttons Of The Lists, The Pages And The Sheets
+
+1. An icon button has its glyph in the accent color, as on the iPhone. This includes ⋯ of a row, a station and a page,
+   **Information** of a page, the sort buttons, **Share** of the playback log and the selection bar. These buttons are
+   exceptions:
+   - A removal from the Library or from a playlist in the selection bar has the danger color.
+   - **Back** and the clear button of **Search** have the text color.
+   - A button that is not active is gray.
+2. The information sheet and the description sheet have a centered title (17 sp, semibold). A text button in the
+   accent color closes them: **Done** for the information and **Close** for the description. It is the close control
+   of musicindex ADR 0167 item 3.
+
 ### Durable And Situational Rules
 
 Each rule of this record is situational. Each rule copies one look of the iPhone app.
@@ -168,6 +196,7 @@ ADR 0013 §Where Android Differs From The iPhone restates these rows.
 | --- | --- | --- | --- |
 | Player screen | A sheet with a close button and a swipe down | A full-screen layer with the look of a sheet. It closes with the close button, back and a drag down | Compose has no sheet that covers the full screen with a stack |
 | Segmented control | The tray of Rainbrook ADR 0041 | The same tray | None |
+| Close and **Queue** buttons of the player | On a round plate | No plate | Operator choice, 2026-12-27 (R-LOOK-5 item 12) |
 
 ## Alternatives Considered
 
@@ -196,10 +225,6 @@ The token colors are the colors of musicindex.org. The iPhone does not use them 
 1. The large text scale. R-SEG-1 item 5 does not tell what the tray does when its labels do not fit at the minimum
    space. The recommended option: the tray scrolls to the side, and each segment keeps the same width. The
    implementer uses this option until the operator decides.
-2. The top corners of the player layer have no token. Before the code, task look-003 finds out the radius of the
-   iPhone sheet and if Studio or HitIt has a sheet with the same element. If one has, the main session proposes a
-   shared record first. Musicindex ADR 0021 R-ART-4 item 5 (musicindex `451db6f`) closes the artwork half of
-   this point.
 
 ## Acceptance Criteria
 
@@ -219,7 +244,13 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
    (R-LOOK-3 item 2).
 7. `scripts/check.sh` passes.
 8. `PlayerButtonColorTest` reads the pixels of each button of the player in dark and in light. The small buttons have
-   the accent color, and no small button has the default content color (R-LOOK-5 item 9).
+   the accent color, and no small button has the default content color (R-LOOK-5 item 9). It also reads the color of
+   the layer, its corners, the artist and the times (R-LOOK-5 items 2, 5 and 7). `EpisodeSongUiTest` finds each song
+   mark below the knob, at the center of the knob position (R-LOOK-5 item 10).
+9. `ListButtonColorTest` reads the pixels of ⋯ of a track row and of a page, **Information**, **Sort** and the
+   selection bar, in dark and in light (R-LOOK-8 item 1). `InformationSheetTest` closes the sheet with **Done**.
+   The last review of the diff examines ⋯ of a station and of a Library item, **Sort** of the Library and **Share**,
+   because their screens need a store.
 
 ### Visual
 
@@ -234,5 +265,7 @@ each item as open until a person does that check.
    width and the bold centered track title. Behind a video, the blurred cover fills the square.
 5. The mini player shows the boost heart and no word **Boost**.
 6. The close button, back, predictive back and a drag down still close the player screen.
-7. The small buttons of the player have the same colors as on the iPhone.
-7. TalkBack reads each segment with its position and its selected state, and **Boost** on the heart.
+7. The small buttons of the player have the same colors as on the iPhone. The seek bar and the **Queue** glyph have the
+   same shape.
+8. The lists, the pages and the two sheets have the same button colors as on the iPhone (R-LOOK-8).
+9. TalkBack reads each segment with its position and its selected state, and **Boost** on the heart.

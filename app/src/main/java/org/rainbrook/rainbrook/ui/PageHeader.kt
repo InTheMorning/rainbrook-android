@@ -127,7 +127,7 @@ internal fun PageScaffold(
             }, actions = {
                 if (selectionAction != null) selectionAction() else {
                     information?.let {
-                        IconButton(onClick = { informationOpen = true }) {
+                        AccentIconButton(onClick = { informationOpen = true }) {
                             Icon(painterResource(R.drawable.info_default), it.title)
                         }
                     }
@@ -138,7 +138,7 @@ internal fun PageScaffold(
         Box(Modifier.align(Alignment.BottomCenter).onGloballyPositioned { bottomHeight = it.size.height }) { bottomBar?.invoke() }
     }
     if (informationOpen && information != null) {
-        TextSheet(information.title, onClose = { informationOpen = false }) {
+        TextSheet(information.title, R.string.done, onClose = { informationOpen = false }) {
             InformationContent(information) {
                 informationOpen = false
                 openTarget(it)
@@ -152,7 +152,7 @@ internal fun PageScaffold(
 private fun PageMoreButton(items: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
+        AccentIconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more))
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) { items { expanded = false } }
@@ -416,7 +416,7 @@ private fun PageDescription(text: String, title: String, color: Color) {
         if (overflows) Text(more, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold, color = SuiteColors.value("text", isSystemInDarkTheme()))
     }
-    if (open) TextSheet(title, onClose = { open = false }) {
+    if (open) TextSheet(title, R.string.close, onClose = { open = false }) {
         Text(text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge)
     }
 }

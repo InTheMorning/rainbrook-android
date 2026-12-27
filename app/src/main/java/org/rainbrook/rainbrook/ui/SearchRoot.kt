@@ -395,7 +395,7 @@ internal fun <T> SortMenu(currentTitle: Int, values: List<T>, title: (T) -> Int,
     var expanded by remember { mutableStateOf(false) }
     val current = stringResource(currentTitle)
     Box {
-        IconButton(onClick = { expanded = true }, modifier = Modifier.semantics { stateDescription = current }) {
+        AccentIconButton(onClick = { expanded = true }, modifier = Modifier.semantics { stateDescription = current }) {
             Icon(painterResource(R.drawable.sort_default), stringResource(label))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

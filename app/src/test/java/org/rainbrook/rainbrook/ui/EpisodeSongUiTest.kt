@@ -6,7 +6,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -208,9 +207,7 @@ class EpisodeSongUiTest {
                 MaterialTheme {
                     Surface(color = Color.White) {
                         PlayerSeekRow(screen(seconds / 100), TransportSource.EPISODE, 100.0, "queue:one", {},
-                            colors = SliderDefaults.colors(thumbColor = THUMB, activeTrackColor = Color.Gray,
-                                inactiveTrackColor = Color.LightGray, activeTickColor = PLAYED,
-                                inactiveTickColor = OTHER),
+                            colors = SeekColors(played = PLAYED, rest = Color.LightGray, knob = KNOB),
                             marks = marks)
                     }
                 }
@@ -218,39 +215,44 @@ class EpisodeSongUiTest {
         }
     }
 
-    @Test fun eachFractionHasOneMarkAtTheThumbPositionWithNoSemantics() {
+    @Test fun eachFractionHasOneMarkBelowTheKnobPositionWithNoSemantics() {
         val controller = Robolectric.buildActivity(SeekActivity::class.java).setup()
         try {
             val activity = controller.get()
             fun nodes() = compose.onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true)
                 .fetchSemanticsNodes().size
-            /** The centers of the pixel columns of one color, from left to right. */
-            fun columns(color: Color): List<Float> {
+            fun draw(): Bitmap {
                 compose.waitForIdle()
                 val root = activity.window.decorView
-                val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-                root.draw(Canvas(bitmap))
-                val found = (0 until bitmap.width).filter { x ->
-                    (0 until bitmap.height).any { y -> bitmap.getPixel(x, y) == color.toArgb() }
-                }
+                return Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) }
+            }
+            /** The centers of the pixel columns of one color in some rows, from left to right. */
+            fun Bitmap.columns(color: Color, rows: IntRange): List<Float> {
+                val found = (0 until width).filter { x -> rows.any { y -> getPixel(x, y) == color.toArgb() } }
                 val groups = mutableListOf<MutableList<Int>>()
                 for (x in found) {
                     if (groups.lastOrNull()?.last() == x - 1) groups.last().add(x) else groups.add(mutableListOf(x))
                 }
                 return groups.map { (it.first() + it.last() + 1) / 2f }
             }
+            // The touch area is 48 dp high, and the knob is lower.
+            val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress), true).fetchSemanticsNode()
+            assertEquals(48f, slider.size.height / activity.resources.displayMetrics.density, 0.5f)
             val without = nodes()
-            assertEquals(emptyList<Float>(), columns(OTHER))
+            val plain = draw()
+            val knob = (0 until plain.height).filter { y -> (0 until plain.width).any { plain.getPixel(it, y) == KNOB.toArgb() } }
+            // The marks continue below the knob, so the knob does not hide them.
+            val below = knob.last() + 2..knob.last() + 5
+            assertEquals(emptyList<Float>(), plain.columns(PLAYED, below))
 
             compose.runOnIdle { activity.marks = listOf(0.1, 0.5, 0.8) }
-            assertEquals(1, columns(PLAYED).size)
-            assertEquals(2, columns(OTHER).size)
+            assertEquals(3, draw().columns(PLAYED, below).size)
             assertEquals(without, nodes())
 
-            // The thumb is at the song start, and the mark is below it.
-            val mark = columns(OTHER).first()
+            // The knob is at the song start, and the mark is below its center.
             compose.runOnIdle { activity.seconds = 50.0 }
-            assertEquals(mark, columns(THUMB).single(), 1.5f)
+            val at = draw()
+            assertEquals(at.columns(KNOB, knob.first()..knob.last()).single(), at.columns(PLAYED, below)[1], 1.5f)
         } finally {
             controller.closeComposeActivity()
         }
@@ -258,8 +260,7 @@ class EpisodeSongUiTest {
 }
 
 private val PLAYED = Color(0xFF00FF00)
-private val OTHER = Color(0xFFFF0000)
-private val THUMB = Color(0xFF0000FF)
+private val KNOB = Color(0xFF0000FF)
 
 private fun screen(fraction: Double = 0.35) = PlayerScreenView(null, MainControl.PAUSE, true, true,
     null, SeekRow("0:35", "-1:05", "35 seconds", fraction))

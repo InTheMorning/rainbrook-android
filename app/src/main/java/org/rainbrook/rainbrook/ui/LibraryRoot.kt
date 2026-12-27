@@ -18,7 +18,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -250,7 +249,7 @@ fun LibraryRoot(
             } else if (hasRows) TextButton(onClick = { selection = selection.start() }) { Text(stringResource(R.string.select)) }
             val list = state.segment.list
             if (list != null) Box {
-                IconButton(onClick = { menuOpen = true }) {
+                AccentIconButton(onClick = { menuOpen = true }) {
                     Icon(painterResource(R.drawable.sort_default), stringResource(R.string.sort_and_view))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

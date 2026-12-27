@@ -108,7 +108,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                             Row {
                                 RadioButton(selected = selected, onClick = null)
                                 Box {
-                                    IconButton(onClick = { menu = true }) {
+                                    AccentIconButton(onClick = { menu = true }) {
                                         Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, item.name))
                                     }
                                     StationMenu(item, menu, onDismiss = { menu = false }, onEdit = { onEditor(item.id) },

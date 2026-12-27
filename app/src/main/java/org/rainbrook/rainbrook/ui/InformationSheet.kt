@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -30,18 +31,18 @@ import uniffi.musicindex_ffi.*
 internal val LocalTrackInformation = staticCompositionLocalOf<(String, String, MediumGroup) -> Unit> { { _, _, _ -> } }
 internal val LocalInformationTarget = staticCompositionLocalOf<(SearchListRowTarget) -> Unit> { {} }
 
-/** A bottom sheet with a title, Close and content that scrolls. The description of a page also uses it. */
+/**
+ * A bottom sheet with a centered title, a text button that closes it and content that scrolls, as on the iPhone
+ * (ADR 0012 R-LOOK-8 item 2). [closeLabel] is **Done** for information and **Close** for the description of a page.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TextSheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun TextSheet(title: String, closeLabel: Int, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold)
-            IconButton(onClick = onClose) {
-                Icon(painterResource(R.drawable.close_default), stringResource(R.string.close))
-            }
-        }
+        CenterAlignedTopAppBar(title = { SmallBarTitle(title, Modifier.semantics { heading() }) },
+            actions = { TextButton(onClick = onClose) { Text(stringResource(closeLabel)) } },
+            windowInsets = WindowInsets(0, 0, 0, 0),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
@@ -54,7 +55,7 @@ internal fun TrackInformationSheet(
     onClose: () -> Unit,
     onTarget: (SearchListRowTarget) -> Unit,
 ) {
-    TextSheet(view.title, onClose) {
+    TextSheet(view.title, R.string.done, onClose) {
         when (val state = view.state) {
             is ListState.Failed -> {
                 Text(state.text, Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.error)

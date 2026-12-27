@@ -5,13 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import kotlin.math.abs
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,7 +41,8 @@ class PlayerButtonColorTest {
             setContent {
                 RainbrookTheme {
                     PlayerScreen(
-                        station = "Station", state = PlayerScreenView(null, MainControl.PAUSE, true, true, null, null),
+                        station = "Station", state = PlayerScreenView(null, MainControl.PAUSE, true, true,
+                            null, SeekRow("0:10", "-0:50", "10 seconds", 0.17)),
                         track = ShownTrack("Artist", "Song", null, CoverSource.Index), stationSource = false,
                         onClose = {}, onMainAction = {}, source = TransportSource.TRACK, duration = 60.0,
                         mediaId = "track", onSeek = {}, onPrevious = {}, onNext = {}, hasCurrent = true, onUpNext = {},
@@ -72,24 +71,22 @@ class PlayerButtonColorTest {
                     "Use AccentIconButton in place of IconButton.", name == MAIN || pixels.none { it.near(default) })
                 name.takeIf { pixels.any { it.near(accent) } }
             }.toSet()
+            val root = compose.onRoot().captureToImage().toPixelMap()
+            val card = if (dark) Color(0xFF1C1C1E) else Color.White
+            assertTrue("ADR 0012 R-LOOK-5 item 2: the player layer has the card color, surfaceContainer.",
+                root[root.width / 2, 4].near(card))
+            assertTrue("ADR 0012 R-LOOK-5 item 2: the top corners of the player layer are rounded and show the page color.",
+                listOf(0, root.width - 1).all { root[it, 0].near(if (dark) Color.Black else Color(0xFFF2F2F7)) })
+            for (text in listOf("Artist", "0:10", "-0:50")) {
+                assertTrue("ADR 0012 R-LOOK-5 items 5 and 7: $text has the secondary text color, onSurfaceVariant.",
+                    compose.onNodeWithText(text).colors().none { it.near(default) })
+            }
             assertEquals("ADR 0012 R-LOOK-5 item 9: the player buttons with the accent color. Use AccentIconButton.",
                 setOf("Close player", "Queue", "Previous", "Next", "Audio output", "Info", MAIN), accentButtons)
         } finally {
             controller.closeComposeActivity()
         }
     }
-
-    private fun SemanticsNodeInteraction.name() = fetchSemanticsNode().config.let {
-        it.getOrNull(SemanticsProperties.ContentDescription)?.first()
-            ?: it.getOrNull(SemanticsProperties.Text)?.first()?.text ?: "with no name"
-    }
-
-    private fun SemanticsNodeInteraction.colors(): Set<Color> = captureToImage().toPixelMap().let { pixels ->
-        buildSet { for (x in 0 until pixels.width) for (y in 0 until pixels.height) add(pixels[x, y]) }
-    }
-
-    private fun Color.near(other: Color) =
-        listOf(red - other.red, green - other.green, blue - other.blue).all { abs(it) <= 3f / 255 }
 
     private companion object {
         /** The main control is a filled circle, and its glyph can have the label color. */

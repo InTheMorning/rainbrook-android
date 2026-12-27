@@ -231,7 +231,7 @@ internal fun LibraryTrackMenu(
     if (actions.menu.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
+        AccentIconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title))
         }
         TrackActionMenu(expanded, { expanded = false }, actions, onAction, extraItems)

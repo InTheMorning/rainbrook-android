@@ -386,7 +386,7 @@ fun PlaybackLogScreen(onBack: () -> Unit) {
                     Icon(painterResource(R.drawable.arrow_back_default), stringResource(R.string.back))
                 }
             }, actions = {
-                IconButton(enabled = entries.isNotEmpty(), onClick = {
+                AccentIconButton(enabled = entries.isNotEmpty(), onClick = {
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, text)

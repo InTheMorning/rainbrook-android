@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.TextureView
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -87,12 +87,16 @@ private fun PlayerVideo(
 
 /**
  * An empty cover has a neutral fill, so the square shows its full size (musicindex ADR 0165 R-VIDEO-4 item 3). It is the
- * card fill, because the raised fill of ADR 0012 R-LOOK-1 is the page color in the light theme.
+ * token `button-fill`, because the player layer has the card color (ADR 0012 R-LOOK-5 item 4).
  */
+@Composable
+private fun emptyCoverFill() = SuiteColors.value("button-fill", isSystemInDarkTheme())
+
+/** The cover, or a glyph on [emptyCoverFill]. */
 @Composable
 private fun PlayerCover(cover: Cover?, size: Dp) {
     TrackArtwork(cover, CoverUse.Playback, size = size, thenOriginal = true) {
-        Box(Modifier.size(size).background(MaterialTheme.colorScheme.surfaceContainer), Alignment.Center) {
+        Box(Modifier.size(size).background(emptyCoverFill()), Alignment.Center) {
             Icon(painterResource(R.drawable.sensors_default), null, Modifier.size(size / 2),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -117,7 +121,7 @@ internal fun PlayerArtwork(
     Box(Modifier.size(size).clip(MaterialTheme.shapes.small).then(action)) {
         // A still, blurred copy of the cover fills the square behind the picture (musicindex ADR 0165 R-VIDEO-1 item 2).
         if (video.showsVideo) TrackArtwork(cover, CoverUse.Playback, size = size, animate = false, blurred = true) {
-            Box(Modifier.size(size).background(MaterialTheme.colorScheme.surfaceContainer))
+            Box(Modifier.size(size).background(emptyCoverFill()))
         }
         if (controller != null) {
             PlayerVideo(controller, video, Modifier.align(Alignment.Center).clip(MaterialTheme.shapes.small))
@@ -223,13 +227,7 @@ internal fun FullScreenVideo(
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
                         keepsSlot = false,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.6f),
-                            activeTickColor = Color.Black,
-                            inactiveTickColor = Color.Black,
-                        ),
+                        colors = SeekColors(played = Color.White, rest = Color.White.copy(alpha = 0.3f)),
                         marks = marks,
                         textColor = Color.White,
                         onDraggingChange = { controls = controls.withDrag(it) },

@@ -28,7 +28,12 @@ import uniffi.musicindex_ffi.InfoMenuState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,7 +106,8 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
         sourceName(liveItem, contextTitle?.takeIf { !stationSource && it.isNotBlank() },
             station.takeIf { stationSource }, if (stationSource) station else appName)
     }
-    Surface(Modifier.fillMaxSize().onSizeChanged { height = it.height }.pointerInput(height) {
+    // The page color shows behind the status bar, above the rounded top corners (ADR 0012 R-LOOK-5 item 2).
+    Surface(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).onSizeChanged { height = it.height }.pointerInput(height) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var dragging = false
@@ -128,24 +134,15 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 }
             } while (true)
         }
-    }) {
+    }.statusBarsPadding(), shape = BottomSheetDefaults.ExpandedShape, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopAppBar(title = {
-                Column {
-                    Text(name.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    name.subtitle?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }, navigationIcon = {
+            CenterAlignedTopAppBar(title = { SmallBarTitle(name.title, subtitle = name.subtitle) }, navigationIcon = {
                 AccentIconButton(onClick = onClose) { Icon(painterResource(R.drawable.keyboard_arrow_down_default), stringResource(R.string.close_player)) }
             }, actions = {
                 if (hasCurrent) AccentIconButton(onClick = onUpNext) {
-                    Icon(painterResource(R.drawable.queue_music_default), stringResource(R.string.queue))
+                    Icon(painterResource(R.drawable.format_list_bulleted_default), stringResource(R.string.queue))
                 }
-            })
+            }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val titleStyle = MaterialTheme.typography.titleLarge
                 val titleLine = textLineHeight(titleStyle)
@@ -174,7 +171,8 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                                 Text(title, style = titleStyle, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                                     maxLines = layout.titleLines, overflow = TextOverflow.Ellipsis)
                                 track?.artist?.let { artist ->
-                                    Text(artist, textAlign = TextAlign.Center, maxLines = 1,
+                                    Text(artist, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -205,6 +203,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 @Composable
                 fun Seek() {
                     PlayerSeekRow(state, source, duration, mediaId, onSeek, marks = songs.marks,
+                        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         songsButton = if (songs.rows.isEmpty()) null else {
                             { SongsButton(songs.buttonText) { songsOpen = true } }
                         })
