@@ -10,6 +10,5 @@ object SuiteShapes {
     val labelSpace = 12.dp
     val minimumLabelSpace = 4.dp
     val chipRadius = 6.dp
-    val rowRadius = 10.dp
     val fieldRadius = 10.dp
 }

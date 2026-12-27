@@ -12,7 +12,7 @@ class SuiteShapesTest {
             "segmented" to mapOf("track-space" to SuiteShapes.trackSpace, "track-radius" to SuiteShapes.trackRadius,
                 "segment-radius" to SuiteShapes.segmentRadius, "label-space" to SuiteShapes.labelSpace,
                 "minimum-label-space" to SuiteShapes.minimumLabelSpace),
-            "radius" to mapOf("chip" to SuiteShapes.chipRadius, "row" to SuiteShapes.rowRadius, "field" to SuiteShapes.fieldRadius),
+            "radius" to mapOf("chip" to SuiteShapes.chipRadius, "field" to SuiteShapes.fieldRadius),
         )
         values.forEach { (group, entries) -> entries.forEach { (name, value) ->
             assertEquals("shape/$group/$name differs (musicindex ADR 0032 R-DOT-2, ADR 0012 R-LOOK-3 item 3). " +

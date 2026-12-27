@@ -8,12 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -24,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -55,42 +52,48 @@ fun NodeSettingsScreen(model: NodeSettingsModel, onBack: () -> Unit) {
     }
     val default = defaultNode()
     val none = stringResource(R.string.node_none)
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().keyboardPadding()) {
             PageBar(stringResource(R.string.node), onBack)
-            Column(
-                Modifier.verticalScroll(scroll).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Column(Modifier.verticalScroll(scroll).padding(vertical = 8.dp)) {
                 if (result is NodeResult.Cause) {
-                    Text(nodeResultText(result), Modifier.testTag("nodeResult").politeLiveRegion(),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    CardText(nodeResultText(result), Modifier.padding(bottom = 8.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        textModifier = Modifier.testTag("nodeResult").politeLiveRegion())
                 }
-                NodeField(R.string.node_address, fields.address, default, "nodeAddress", enabled) {
-                    model.edit(fields.copy(address = it))
+                CardRow {
+                    NodeField(R.string.node_address, fields.address, default, "nodeAddress", enabled) {
+                        model.edit(fields.copy(address = it))
+                    }
                 }
-                NodeFooter(R.string.node_address_help)
-                Text(stringResource(R.string.node_overrides),
-                    Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                NodeField(R.string.node_index, fields.index, services.index, "nodeIndex", enabled) {
-                    model.edit(fields.copy(index = it))
+                CardFooter(stringResource(R.string.node_address_help))
+                CardHeader(stringResource(R.string.node_overrides), Modifier.padding(top = 8.dp))
+                CardRow(last = false) {
+                    NodeField(R.string.node_index, fields.index, services.index, "nodeIndex", enabled) {
+                        model.edit(fields.copy(index = it))
+                    }
                 }
-                NodeField(R.string.node_image_cache, fields.imageCache, services.imageCache ?: none, "nodeImageCache", enabled) {
-                    model.edit(fields.copy(imageCache = it))
+                CardRow(first = false) {
+                    NodeField(R.string.node_image_cache, fields.imageCache, services.imageCache ?: none, "nodeImageCache", enabled) {
+                        model.edit(fields.copy(imageCache = it))
+                    }
                 }
-                NodeFooter(R.string.node_overrides_help)
-                Button(onClick = model::save, enabled = enabled,
-                    modifier = Modifier.testTag("nodeSave")) {
-                    Text(stringResource(if (state.checking) R.string.node_checking else R.string.node_save),
-                        if (state.checking) Modifier.politeLiveRegion() else Modifier)
+                CardFooter(stringResource(R.string.node_overrides_help))
+                val actionColor = if (enabled) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                CardRow(last = false, modifier = Modifier.padding(top = 8.dp)) {
+                    CardActionRow(model::save, Modifier.testTag("nodeSave"), enabled) {
+                        Text(stringResource(if (state.checking) R.string.node_checking else R.string.node_save),
+                            if (state.checking) Modifier.politeLiveRegion() else Modifier, color = actionColor)
+                    }
                 }
-                TextButton(onClick = model::reset, enabled = enabled,
-                    modifier = Modifier.testTag("nodeReset")) {
-                    Text(stringResource(R.string.node_reset, nodeHost(default)))
+                CardRow(first = false) {
+                    CardActionRow(model::reset, Modifier.testTag("nodeReset"), enabled) {
+                        Text(stringResource(R.string.node_reset, nodeHost(default)), color = actionColor)
+                    }
                 }
                 if (result == NodeResult.Saved) {
-                    Text(nodeResultText(result), Modifier.testTag("nodeResult").politeLiveRegion(),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    CardFooter(nodeResultText(result), Modifier.testTag("nodeResult").politeLiveRegion())
                 }
             }
         }
@@ -100,7 +103,7 @@ fun NodeSettingsScreen(model: NodeSettingsModel, onBack: () -> Unit) {
 @Composable
 private fun NodeField(label: Int, text: String, placeholder: String, tag: String, enabled: Boolean, edit: (String) -> Unit) {
     val name = stringResource(label)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.cardRowContent(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(name, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(value = text, onValueChange = edit,
@@ -108,11 +111,6 @@ private fun NodeField(label: Int, text: String, placeholder: String, tag: String
             placeholder = { Text(placeholder) }, enabled = enabled, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
     }
-}
-
-@Composable
-private fun NodeFooter(text: Int) {
-    Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

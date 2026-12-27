@@ -35,6 +35,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,7 @@ import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.live.LiveModel
 import org.rainbrook.rainbrook.live.LiveSegmentStore
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.BrowseTab
 import org.rainbrook.rainbrook.search.ListHttp
@@ -215,6 +217,25 @@ class PodcastsFirstViewUiTest {
     @Test fun musicRowsAreInCards() = checkMusicCards(dark = false, "light")
 
     @Test @Config(qualifiers = "+night") fun musicRowsAreInCardsInDark() = checkMusicCards(dark = true, "dark")
+
+    @Test fun firstLiveHeadingsHaveTheSameGapBelowTheTray() = live({ url, _, _ -> HttpResult(200, liveBody(url)) }) {
+        fun trayGap(segment: String, heading: String): Float {
+            val traySegment = compose.onNodeWithContentDescription(segment)
+            traySegment.performClick()
+            val matcher = hasText(heading) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+            await(heading) {
+                compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() &&
+                    (segment == "My Stations" || shows("Starting soon"))
+            }
+            val top = compose.onNode(matcher).fetchSemanticsNode().boundsInRoot.top
+            return top - traySegment.fetchSemanticsNode().boundsInRoot.bottom
+        }
+        val musicGap = trayGap("Music", "Live now")
+        compose.onNodeWithText(PageDates.dateTime(1003600L, labelLocale("en", Locale.getDefault()))).assertExists()
+        val stationsGap = trayGap("My Stations", "Stations")
+        assertEquals(stationsGap, musicGap, 0f)
+        assertEquals(stationsGap, trayGap("Podcasts", "Live now"), 0f)
+    }
 
     private fun checkStationCards(dark: Boolean, name: String) = live({ url, _, _ -> HttpResult(200, liveBody(url)) },
         prepare = { list ->

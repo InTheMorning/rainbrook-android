@@ -65,41 +65,53 @@ fun BoostHistoryList(
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val tag = stringResource(R.string.language_tag)
     val locale = labelLocale()
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (entries.isEmpty()) Text(stringResource(R.string.boost_history_empty), color = secondary)
-        for (entry in entries) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (closedRow) 8.dp else 0.dp)) {
+        if (entries.isEmpty()) {
+            val empty = stringResource(R.string.boost_history_empty)
+            if (closedRow) Text(empty, color = secondary) else CardText(empty)
+        }
+        for ((index, entry) in entries.withIndex()) {
             key(entry.id) {
                 val open = entry.id in openEntries
-                HistoryDisclosure(open, {
-                    openEntries = if (open) openEntries - entry.id else openEntries + entry.id
-                }) {
-                    Text(entry.title, style = MaterialTheme.typography.titleSmall)
-                    entry.artist?.let { Text(it, color = secondary) }
-                    Text(PageDates.dateTime(entry.dateSeconds, locale), color = secondary)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(when (entry.kind) {
-                            BoostEntryKind.AUTO -> R.string.boost_history_auto
-                            BoostEntryKind.MANUAL -> R.string.boost_history_manual
-                        }))
-                        Text(boostSatsText(entry.amountSats, tag), Modifier.padding(start = 8.dp))
+                val row: @Composable () -> Unit = {
+                    HistoryDisclosure(open, {
+                        openEntries = if (open) openEntries - entry.id else openEntries + entry.id
+                    }, inCard = !closedRow) {
+                        Text(entry.title, style = MaterialTheme.typography.titleSmall)
+                        entry.artist?.let { Text(it, color = secondary) }
+                        Text(PageDates.dateTime(entry.dateSeconds, locale), color = secondary)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(when (entry.kind) {
+                                BoostEntryKind.AUTO -> R.string.boost_history_auto
+                                BoostEntryKind.MANUAL -> R.string.boost_history_manual
+                            }), if (closedRow) Modifier else Modifier.weight(1f))
+                            Text(boostSatsText(entry.amountSats, tag), Modifier.padding(start = 8.dp)
+                                .then(if (closedRow) Modifier else Modifier.weight(1f, fill = false)))
+                        }
+                        val result = boostEntryResult(entry)
+                        HistoryResult(boostHistoryEntryMark(result), boostHistoryResultWords(entry, tag), historyResultColor(result))
                     }
-                    val result = boostEntryResult(entry)
-                    HistoryResult(boostHistoryEntryMark(result), boostHistoryResultWords(entry, tag), historyResultColor(result))
+                    if (open) BoostHistoryParts(entry, entry.id in retrying, inCard = !closedRow) { onRetry(entry.id) }
                 }
-                if (open) BoostHistoryParts(entry, entry.id in retrying) { onRetry(entry.id) }
-                HorizontalDivider()
+                if (closedRow) {
+                    row()
+                    HorizontalDivider()
+                } else CardRow(first = index == 0, last = index == entries.lastIndex, content = row)
             }
         }
-        Text(boostHistoryFooter(tag), color = secondary, style = MaterialTheme.typography.bodySmall)
+        if (closedRow) Text(boostHistoryFooter(tag), color = secondary, style = MaterialTheme.typography.bodySmall)
     }
+    if (!closedRow) CardFooter(boostHistoryFooter(tag))
 }
 
 @Composable
-private fun HistoryDisclosure(open: Boolean, onClick: () -> Unit, label: @Composable ColumnScope.() -> Unit) {
+private fun HistoryDisclosure(open: Boolean, onClick: () -> Unit, inCard: Boolean = false, label: @Composable ColumnScope.() -> Unit) {
     val state = stringResource(if (open) R.string.state_open else R.string.state_closed)
+    val layout = if (inCard) Modifier.cardRowContent()
+        else Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 8.dp)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { stateDescription = state }.padding(vertical = 8.dp),
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { stateDescription = state }.then(layout),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -109,10 +121,11 @@ private fun HistoryDisclosure(open: Boolean, onClick: () -> Unit, label: @Compos
 }
 
 @Composable
-private fun BoostHistoryParts(entry: BoostHistoryEntry, retrying: Boolean, onRetry: () -> Unit) {
+private fun BoostHistoryParts(entry: BoostHistoryEntry, retrying: Boolean, inCard: Boolean, onRetry: () -> Unit) {
     val tag = stringResource(R.string.language_tag)
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.padding(start = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val inset = if (inCard) Modifier.padding(horizontal = CARD_INSET) else Modifier.padding(start = 16.dp)
+    Column(inset.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (part in entry.parts) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(part.name ?: stringResource(R.string.boost_history_recipient), style = MaterialTheme.typography.titleSmall)
@@ -133,8 +146,10 @@ private fun BoostHistoryParts(entry: BoostHistoryEntry, retrying: Boolean, onRet
         }
         entry.message?.takeIf { it.isNotEmpty() }?.let { Text(it) }
         if (boostEntryHasRetryableParts(entry)) {
-            TextButton(onClick = onRetry, enabled = !retrying, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                Text(stringResource(R.string.retry))
+            val size = if (inCard) Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                else Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            TextButton(onClick = onRetry, enabled = !retrying, modifier = size) {
+                Text(stringResource(R.string.retry), if (inCard) Modifier.fillMaxWidth() else Modifier)
             }
         }
     }

@@ -1,17 +1,16 @@
 package org.rainbrook.rainbrook.ui
 
 import android.content.res.AssetManager
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -46,8 +45,9 @@ private fun licensesModel(): LicensesModel {
 }
 
 @Composable
-private fun AboutPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxSize()) {
+private fun AboutPage(title: String, onBack: () -> Unit, cards: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val color = if (cards) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surface
+    Surface(Modifier.fillMaxSize(), color = color) {
         Column(Modifier.fillMaxSize()) {
             PageBar(title, onBack)
             content()
@@ -60,24 +60,18 @@ fun AboutScreen(onBack: () -> Unit, onLicenses: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     val contentConcern = LocalContentConcern.current
     val language = stringResource(R.string.language_tag)
-    AboutPage(stringResource(R.string.about), onBack) {
-        LazyColumn {
-            items(AboutRows.rows) { row ->
-                if (row.email != null) {
-                    ListItem(supportingContent = { Text(row.email) },
-                        modifier = Modifier.clickable(onClick = contentConcern)) {
-                        Text(contentConcernLabel(language))
+    AboutPage(stringResource(R.string.about), onBack, cards = true) {
+        LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+            itemsIndexed(AboutRows.rows) { index, row ->
+                CardRow(first = index == 0, last = index == AboutRows.rows.lastIndex) {
+                    if (row.email != null) {
+                        CardLinkRow(contentConcernLabel(language), contentConcern, supportingText = row.email, chevron = false)
+                    } else row.label?.let {
+                        CardLinkRow(stringResource(it), onClick = { row.address?.let(uriHandler::openUri) ?: onLicenses() })
                     }
-                } else ListItem(
-                    trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
-                    modifier = Modifier.clickable { row.address?.let(uriHandler::openUri) ?: onLicenses() }) {
-                    row.label?.let { Text(stringResource(it)) }
                 }
             }
-            item {
-                Text(stringResource(R.string.about_footer), Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            item { CardFooter(stringResource(R.string.about_footer)) }
         }
     }
 }
@@ -95,16 +89,15 @@ private fun LicenseContent(content: @Composable (List<LicenseEntry>) -> Unit) {
 
 @Composable
 fun LicensesScreen(onBack: () -> Unit, onEntry: (Int) -> Unit) {
-    AboutPage(stringResource(R.string.licenses), onBack) {
+    AboutPage(stringResource(R.string.licenses), onBack, cards = true) {
         LicenseContent { entries ->
-            LazyColumn {
-                items(entries.size) { index ->
-                    val entry = entries[index]
-                    ListItem(
-                        supportingContent = { Text(entry.licenseExpression) },
-                        trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
-                        modifier = Modifier.clickable { onEntry(index) }) {
-                        Text(listOf(entry.name, entry.version).filter { it.isNotEmpty() }.joinToString(" "))
+            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+                itemsIndexed(entries) { index, entry ->
+                    CardRow(first = index == 0, last = index == entries.lastIndex) {
+                        CardLinkRow(
+                            listOf(entry.name, entry.version).filter { it.isNotEmpty() }.joinToString(" "),
+                            onClick = { onEntry(index) }, supportingText = entry.licenseExpression,
+                        )
                     }
                 }
             }

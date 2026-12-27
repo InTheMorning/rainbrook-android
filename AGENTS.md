@@ -27,7 +27,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The binding is at musicindex-lib `d2d1569bc1b5ae7c45c0440232db10bbb1394753`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
-  R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
+  R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
+  (R-LOOK-2 items 1 and 2).
 - Settings has **Boosts** after **Wallet**, with **Auto-boost on** or **Auto-boost off** (Rainbrook ADR 0048 item 12).
   **Boosts** has the wallet notice, **Your name**, **Auto-boost** and **Each boost**, and **Auto-boost** has the switches and daily limit.
   `BoostSettingsModel` uses the binding edit results and keeps field text through a configuration change.

@@ -1,7 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -15,13 +14,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.*
@@ -30,21 +29,15 @@ import uniffi.musicindex_ffi.boostSettingsConstants
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BoostPage(@StringRes title: Int, onBack: () -> Unit, inSheet: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             if (inSheet) CenterAlignedTopAppBar(title = { SmallBarTitle(stringResource(title)) }, navigationIcon = {
                 TextButton(onClick = onBack) { Text(stringResource(R.string.done)) }
-            }) else PageBar(stringResource(title), onBack)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+            else PageBar(stringResource(title), onBack)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp), content = content)
         }
     }
-}
-
-@Composable
-internal fun BoostHeading(@StringRes label: Int) {
-    Text(stringResource(label), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall)
 }
 
 @Composable
@@ -53,6 +46,7 @@ internal fun BoostFieldRow(
     field: BoostField,
     enabled: Boolean,
     onEdit: (String) -> Unit,
+    modifier: Modifier = Modifier,
     @StringRes unit: Int? = null,
     hint: String? = null,
     onCommit: (() -> Unit)? = null,
@@ -62,7 +56,7 @@ internal fun BoostFieldRow(
     var wasFocused by remember { mutableStateOf(false) }
     if (onCommit != null) DisposableEffect(Unit) { onDispose { onCommit() } }
     OutlinedTextField(value = field.text, onValueChange = onEdit, enabled = enabled,
-        modifier = Modifier.fillMaxWidth().onFocusChanged {
+        modifier = modifier.fillMaxWidth().onFocusChanged {
             if (wasFocused && !it.isFocused) onCommit?.invoke()
             wasFocused = it.isFocused
         }, label = { Text(stringResource(label)) },
@@ -74,17 +68,6 @@ internal fun BoostFieldRow(
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         isError = field.error != null,
         supportingText = error?.let { { Text(it) } })
-}
-
-@Composable
-private fun BoostSwitch(@StringRes label: Int, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    val text = stringResource(label)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), color = if (enabled) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled,
-            modifier = Modifier.semantics { contentDescription = text })
-    }
 }
 
 @Composable
@@ -100,33 +83,40 @@ fun BoostsScreen(
     val state by model.state.collectAsState()
     BoostPage(R.string.boosts, onBack) {
         if (!connected) {
-            Text(stringResource(R.string.boost_wallet_notice))
-            TextButton(onClick = onWallet) { Text(stringResource(R.string.connect_a_wallet)) }
+            CardRow(last = false) {
+                Box(Modifier.cardRowContent(), contentAlignment = Alignment.CenterStart) {
+                    Text(stringResource(R.string.boost_wallet_notice))
+                }
+            }
+            CardRow(first = false) {
+                CardLinkRow(stringResource(R.string.connect_a_wallet), onWallet)
+            }
         }
-        BoostFieldRow(R.string.boost_your_name, state.senderName, connected, model::editSenderName)
-        Text(stringResource(R.string.boost_name_notice), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val rowColor = if (connected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = connected, onClick = onAutoBoost),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.auto_boost), Modifier.weight(1f), color = rowColor)
-            Text(stringResource(if (state.isEnabled) R.string.boost_on else R.string.boost_off), color = rowColor)
-            Icon(painterResource(R.drawable.chevron_right_default), null, tint = rowColor)
+        CardRow(modifier = Modifier.padding(top = if (connected) 0.dp else 8.dp)) {
+            BoostFieldRow(R.string.boost_your_name, state.senderName, connected, model::editSenderName,
+                modifier = Modifier.cardRowContent())
         }
-        BoostHeading(R.string.each_boost)
-        BoostFieldRow(R.string.boost_amount, state.amountSats, connected, model::editAmountSats, R.string.boost_sats, onCommit = model::commitAmountSats)
-        BoostFieldRow(R.string.boost_message, state.message, connected, model::editMessage)
-        Text(stringResource(R.string.boost_text_notice), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        CardFooter(stringResource(R.string.boost_name_notice))
+        CardRow(modifier = Modifier.padding(top = 8.dp)) {
+            CardLinkRow(stringResource(R.string.auto_boost), onAutoBoost, enabled = connected,
+                value = stringResource(if (state.isEnabled) R.string.boost_on else R.string.boost_off))
+        }
+        CardHeader(stringResource(R.string.each_boost), Modifier.padding(top = 8.dp))
+        CardRow(last = false) {
+            BoostFieldRow(R.string.boost_amount, state.amountSats, connected, model::editAmountSats, unit = R.string.boost_sats,
+                onCommit = model::commitAmountSats, modifier = Modifier.cardRowContent())
+        }
+        CardRow(first = false) {
+            BoostFieldRow(R.string.boost_message, state.message, connected, model::editMessage,
+                modifier = Modifier.cardRowContent())
+        }
+        CardFooter(stringResource(R.string.boost_text_notice))
         if (lastBoost != null) {
-            BoostHeading(R.string.last_boost)
-            Text(lastBoost)
+            CardHeader(stringResource(R.string.last_boost), Modifier.padding(top = 8.dp))
+            CardText(lastBoost, color = MaterialTheme.colorScheme.onSurface)
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clickable(enabled = connected, role = Role.Button, onClick = onHistory),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.boost_history), Modifier.weight(1f), color = rowColor)
-            Icon(painterResource(R.drawable.chevron_right_default), null, tint = rowColor)
+        CardRow(modifier = Modifier.padding(top = 8.dp)) {
+            CardLinkRow(stringResource(R.string.boost_history), onHistory, enabled = connected)
         }
     }
 }
@@ -145,57 +135,92 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
         onDispose { lifecycle.removeObserver(observer) }
     }
     BoostPage(R.string.auto_boost, onBack, inSheet) {
-        BoostHeading(R.string.auto_boost)
-        BoostSwitch(R.string.auto_boost, state.isEnabled, connected, model::setIsEnabled)
-        BoostFieldRow(R.string.boost_minimum_play, state.minimumPlaySeconds, connected, model::editMinimumPlaySeconds, R.string.boost_seconds, onCommit = model::commitMinimumPlaySeconds)
-        BoostSwitch(R.string.boost_once_each_day, state.oncePerSongEachDay, connected, model::setOncePerSongEachDay)
-        Text(stringResource(R.string.boost_amount_help, boostSatsText(state.storedAmountSats)), style = MaterialTheme.typography.bodySmall)
-        BoostHeading(R.string.boost_limit)
-        Text(stringResource(R.string.boost_daily_limit))
+        CardHeader(stringResource(R.string.auto_boost))
+        CardRow(last = false) {
+            SettingsSwitchRow(stringResource(R.string.auto_boost), state.isEnabled, enabled = connected, onChange = model::setIsEnabled)
+        }
+        CardRow(first = false, last = false) {
+            BoostFieldRow(R.string.boost_minimum_play, state.minimumPlaySeconds, connected, model::editMinimumPlaySeconds,
+                unit = R.string.boost_seconds, onCommit = model::commitMinimumPlaySeconds, modifier = Modifier.cardRowContent())
+        }
+        CardRow(first = false) {
+            SettingsSwitchRow(stringResource(R.string.boost_once_each_day), state.oncePerSongEachDay,
+                enabled = connected, onChange = model::setOncePerSongEachDay)
+        }
+        CardFooter(stringResource(R.string.boost_amount_help, boostSatsText(state.storedAmountSats)))
+        CardHeader(stringResource(R.string.boost_limit), Modifier.padding(top = 8.dp))
+        CardRow(last = false) {
+            Box(Modifier.cardRowContent(), contentAlignment = Alignment.CenterStart) {
+                Text(stringResource(R.string.boost_daily_limit))
+            }
+        }
         Column(Modifier.selectableGroup()) {
             val options = model.choices.map { LimitChoice.Amount(it) } + listOf(LimitChoice.Custom, LimitChoice.NoLimit)
             options.forEach { choice ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
-                    selected = state.limitChoice == choice, enabled = connected, role = Role.RadioButton,
-                    onClick = { model.selectLimit(choice) }), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = state.limitChoice == choice, enabled = connected, onClick = null)
-                    Text(when (choice) {
-                        is LimitChoice.Amount -> boostSatsText(choice.sats)
-                        LimitChoice.Custom -> stringResource(R.string.boost_custom)
-                        LimitChoice.NoLimit -> stringResource(R.string.boost_no_limit)
-                    }, Modifier.padding(start = 16.dp))
+                CardRow(first = false, last = false) {
+                    Row(Modifier.selectable(
+                        selected = state.limitChoice == choice, enabled = connected, role = Role.RadioButton,
+                        onClick = { model.selectLimit(choice) }).cardRowContent(), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = state.limitChoice == choice, enabled = connected, onClick = null)
+                        Text(when (choice) {
+                            is LimitChoice.Amount -> boostSatsText(choice.sats)
+                            LimitChoice.Custom -> stringResource(R.string.boost_custom)
+                            LimitChoice.NoLimit -> stringResource(R.string.boost_no_limit)
+                        }, Modifier.padding(start = 16.dp))
+                    }
                 }
             }
         }
-        if (state.limitChoice == LimitChoice.Custom)
-            BoostFieldRow(R.string.boost_sats_each_day, state.customLimit, connected, model::editCustomLimit, R.string.boost_sats, onCommit = model::commitCustomLimit)
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.boost_sent_today), Modifier.weight(1f))
-            Text(boostSatsText(state.spentSats))
+        if (state.limitChoice == LimitChoice.Custom) CardRow(first = false, last = false) {
+            BoostFieldRow(R.string.boost_sats_each_day, state.customLimit, connected, model::editCustomLimit,
+                unit = R.string.boost_sats, onCommit = model::commitCustomLimit, modifier = Modifier.cardRowContent())
         }
-        Text(stringResource(R.string.boost_limit_help), style = MaterialTheme.typography.bodySmall)
-        BoostHeading(R.string.boost_where)
-        BoostSwitch(R.string.boost_stations_live, state.stationsAndLiveItems, connected, model::setStationsAndLiveItems)
-        BoostSwitch(R.string.boost_episodes_without_songs, state.episodesWithoutSongs, connected, model::setEpisodesWithoutSongs)
-        Text(stringResource(R.string.boost_live_blocks), style = MaterialTheme.typography.titleSmall)
+        CardRow(first = false) {
+            Row(Modifier.cardRowContent(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.boost_sent_today), Modifier.weight(1f))
+                Text(boostSatsText(state.spentSats), Modifier.weight(1f), textAlign = TextAlign.End)
+            }
+        }
+        CardFooter(stringResource(R.string.boost_limit_help))
+        CardHeader(stringResource(R.string.boost_where), Modifier.padding(top = 8.dp))
         val blocksEnabled = connected && state.stationsAndLiveItems
-        BoostSwitch(R.string.boost_songs, state.music, blocksEnabled, model::setMusic)
-        BoostSwitch(R.string.boost_chapters, state.chapter, blocksEnabled, model::setChapter)
-        BoostSwitch(R.string.boost_show, state.podcast, blocksEnabled, model::setPodcast)
-        BoostSwitch(R.string.boost_other, state.other, blocksEnabled, model::setOther)
-        if (!state.stationsAndLiveItems) Text(stringResource(R.string.boost_blocks_help), style = MaterialTheme.typography.bodySmall)
+        CardRow(last = false) {
+            SettingsSwitchRow(stringResource(R.string.boost_stations_live), state.stationsAndLiveItems,
+                enabled = connected, onChange = model::setStationsAndLiveItems)
+        }
+        CardRow(first = false, last = false) {
+            SettingsSwitchRow(stringResource(R.string.boost_episodes_without_songs), state.episodesWithoutSongs,
+                enabled = connected, onChange = model::setEpisodesWithoutSongs)
+        }
+        CardRow(first = false, last = false) {
+            Box(Modifier.cardRowContent(), contentAlignment = Alignment.CenterStart) {
+                Text(stringResource(R.string.boost_live_blocks), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall)
+            }
+        }
+        CardRow(first = false, last = false) {
+            SettingsSwitchRow(stringResource(R.string.boost_songs), state.music, enabled = blocksEnabled, onChange = model::setMusic)
+        }
+        CardRow(first = false, last = false) {
+            SettingsSwitchRow(stringResource(R.string.boost_chapters), state.chapter, enabled = blocksEnabled, onChange = model::setChapter)
+        }
+        CardRow(first = false, last = false) {
+            SettingsSwitchRow(stringResource(R.string.boost_show), state.podcast, enabled = blocksEnabled, onChange = model::setPodcast)
+        }
+        CardRow(first = false) {
+            SettingsSwitchRow(stringResource(R.string.boost_other), state.other, enabled = blocksEnabled, onChange = model::setOther)
+        }
+        if (!state.stationsAndLiveItems) CardFooter(stringResource(R.string.boost_blocks_help))
         if (state.overrides.isNotEmpty()) {
-            BoostHeading(R.string.boost_overrides)
-            state.overrides.forEach { override ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clickable { model.openOverride(override.target, override.name) },
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(override.name, Modifier.weight(1f))
-                    Text(when (val choice = override.choice) {
-                        is uniffi.musicindex_ffi.BoostOverrideChoice.Amount -> boostSatsText(choice.sats)
-                        uniffi.musicindex_ffi.BoostOverrideChoice.Never -> stringResource(R.string.boost_off)
-                    })
-                    Icon(painterResource(R.drawable.chevron_right_default), null)
+            CardHeader(stringResource(R.string.boost_overrides), Modifier.padding(top = 8.dp))
+            state.overrides.forEachIndexed { index, override ->
+                CardRow(first = index == 0, last = index == state.overrides.lastIndex) {
+                    CardLinkRow(override.name, onClick = { model.openOverride(override.target, override.name) },
+                        value = when (val choice = override.choice) {
+                            is uniffi.musicindex_ffi.BoostOverrideChoice.Amount -> boostSatsText(choice.sats)
+                            uniffi.musicindex_ffi.BoostOverrideChoice.Never -> stringResource(R.string.boost_off)
+                        })
                 }
             }
         }

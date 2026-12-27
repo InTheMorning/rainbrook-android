@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import org.rainbrook.rainbrook.R
@@ -130,16 +131,7 @@ fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (Station
                     liveRows(R.string.live_recently_live, view.recentlyLive, false, live, model, onPlay, onPage)
                 }
             } else {
-                segment.filter.shownNote()?.let { note -> item { CardText(note, Modifier.padding(top = CARD_SPACE)) } }
-                liveStatus(segment.state, live::retry)
-                // musicindex ADR 0140 R-LIVETAB-1 item 4: a node with no podcasts gives the note in place of the rows.
-                segment.note?.let { note -> item(key = "note") { CardText(note, Modifier.padding(top = CARD_SPACE)) } }
-                liveRows(R.string.live_now, segment.liveNow, true, live, model, onPlay, onPage)
-                liveRows(R.string.live_starting_soon, segment.startingSoon, true, live, model, onPlay, onPage)
-                if (segment.note == null && segment.liveNow.isEmpty() && segment.startingSoon.isEmpty() &&
-                    (segment.state == ListState.Idle || segment.state is ListState.Failed)) item {
-                    CardText(stringResource(R.string.live_empty), Modifier.padding(top = CARD_SPACE))
-                }
+                liveSegmentItems(segment, live, model, onPlay, onPage)
             }
             error?.let { code -> item {
                 Text(stationErrorText(code, stringResource(R.string.language_tag)), Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -237,11 +229,44 @@ internal fun LiveDot(modifier: Modifier = Modifier) {
     Canvas(modifier.size(EntityColors.dotSize.dp)) { drawCircle(color) }
 }
 
-private fun LazyListScope.liveStatus(state: ListState, retry: () -> Unit) {
+private fun LazyListScope.liveSegmentItems(segment: LiveSegmentView, live: LiveModel, stations: StationsModel,
+    onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit) {
+    var hasItem = false
+    fun nextSpace(): Dp {
+        val space = if (hasItem) CARD_SPACE else 0.dp
+        hasItem = true
+        return space
+    }
+    segment.filter.shownNote()?.let { note ->
+        val space = nextSpace()
+        item { CardText(note, Modifier.padding(top = space)) }
+    }
+    if (segment.state == ListState.Loading || segment.state is ListState.Failed) {
+        liveStatus(segment.state, live::retry, nextSpace())
+    }
+    // musicindex ADR 0140 R-LIVETAB-1 item 4: a node with no podcasts gives the note in place of the rows.
+    segment.note?.let { note ->
+        val space = nextSpace()
+        item(key = "note") { CardText(note, Modifier.padding(top = space)) }
+    }
+    if (segment.liveNow.isNotEmpty()) {
+        liveRows(R.string.live_now, segment.liveNow, true, live, stations, onPlay, onPage, nextSpace())
+    }
+    if (segment.startingSoon.isNotEmpty()) {
+        liveRows(R.string.live_starting_soon, segment.startingSoon, true, live, stations, onPlay, onPage, nextSpace())
+    }
+    if (segment.note == null && segment.liveNow.isEmpty() && segment.startingSoon.isEmpty() &&
+        (segment.state == ListState.Idle || segment.state is ListState.Failed)) {
+        val space = nextSpace()
+        item { CardText(stringResource(R.string.live_empty), Modifier.padding(top = space)) }
+    }
+}
+
+private fun LazyListScope.liveStatus(state: ListState, retry: () -> Unit, topSpace: Dp = CARD_SPACE) {
     when (state) {
         ListState.Loading -> item { BrowseListEnd(state, retry) }
         is ListState.Failed -> item {
-            CardRow(first = true, last = true, modifier = Modifier.padding(top = CARD_SPACE)) {
+            CardRow(modifier = Modifier.padding(top = topSpace)) {
                 Box(Modifier.padding(horizontal = 4.dp)) { ListFailure(state.text, retry) }
             }
         }
@@ -265,9 +290,9 @@ private fun liveEarlyRows(title: Int, rows: List<LiveTabRow>) = rows.map { row -
 }
 
 private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd: Boolean,
-    live: LiveModel, stations: StationsModel, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit) {
+    live: LiveModel, stations: StationsModel, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit, topSpace: Dp = CARD_SPACE) {
     if (rows.isEmpty()) return
-    item(key = "heading:$title") { CardHeader(stringResource(title), Modifier.padding(top = CARD_SPACE)) }
+    item(key = "heading:$title") { CardHeader(stringResource(title), Modifier.padding(top = topSpace)) }
     itemsIndexed(rows, key = { _, row -> liveRowKey(title, row) }) { index, row ->
         var error by remember(row.id) { mutableStateOf<StationError?>(null) }
         var adding by remember(row.id) { mutableStateOf(false) }

@@ -25,6 +25,9 @@
 - Revised: 2026-12-27, R-LOOK-2 items 6 and 9, R-LOOK-5 items 4 and 5, and R-LOOK-6 item 1. The lists of **Live** get
   the cards of the iPhone, an empty cover gets the radio glyph, and the error text is directly below the title. The
   source is the operator choice of 2026-12-27 for the iPhone look.
+- Revised: 2026-12-27, R-LOOK-2 items 1, 2 and 9. The pages below **Settings** get the corners, the inset and the
+  section header of the cards of **Live**. The iPhone app shows the same values on an iOS simulator on 2026-12-27. The
+  source is the operator choice of 2026-12-27 for the iPhone look.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -95,10 +98,10 @@ look, with the Android behavior.
 ### R-LOOK-2: The pages and the lists
 
 1. A list of rows, for example on **Settings** and its pages, is in cards. A card has 16 dp at each side, the card
-   color and the radius `radius.row` of `tokens.json`. A row in a card has a separator at its start inset, and the
-   last row has no separator.
-2. A section header is above its card, in the secondary text color, at the footnote size (13 sp). A section footer is
-   below its card, in the same style.
+   color and corners of 26 dp. The corner size comes from a screenshot of iOS. The rows start 20 dp from the edge of
+   the card. A row in a card has a separator at its start inset, and the last row has no separator.
+2. A section header is above its card, in the secondary text color, at 16 sp, semibold. A section footer is below its
+   card, in the secondary text color, at the footnote size (13 sp).
 3. A row that does an action and opens no page, for example **Add Station**, has the accent color.
 4. The root of **Live** and the root of **Search** show a large bold title at the start (34 sp). The root of
    **Library** and the root of **Settings** show a small centered title (17 sp, semibold). ADR 0013 R-NAV-4 item
@@ -115,10 +118,8 @@ look, with the Android behavior.
 8. When the list of **Live** is scrolled, its large title becomes the small centered title of item 4. At the top of the
    list, the large title shows again. The title of **Search** stays large during a scroll. Both agree with the iPhone
    app on an iOS simulator on 2026-12-27.
-9. Each list of **Live** is in cards, as on the iPhone:
-   - A card has 16 dp at each side, the card color and corners of 26 dp. Its rows start 20 dp from its edge. The
-     separator starts at the text of the row. The corner size comes from a screenshot of iOS.
-   - A section header is 16 sp, semibold and in the secondary text color. A section footer is 13 sp.
+9. Each list of **Live** is in the cards of items 1 and 2, as on the iPhone:
+   - The separator starts at the text of the row.
    - A station row shows the cover, the name, the host of the stream, **Live now** or the failure, and ⋯. The selected
      station has a check mark in the accent color.
    - A live row and a **Recently live** row have the same form. They have no Library state icon.
@@ -265,7 +266,7 @@ The token colors are the colors of musicindex.org. The iPhone does not use them 
 
 Each criterion is a JVM unit test of the class that it names, unless it names a different check.
 
-1. A test compares each value of `shape.segmented`, `radius.row`, `radius.field` and `radius.chip` in the shape object
+1. A test compares each value of `shape.segmented`, `radius.field` and `radius.chip` in the shape object
    with the copy of `tokens.json` (R-LOOK-3 item 3).
 2. The grouped color values give the table of R-LOOK-1 item 1, in dark and in light.
 3. The color scheme of the theme gives the page color for `background` and `surface`, and the card color for

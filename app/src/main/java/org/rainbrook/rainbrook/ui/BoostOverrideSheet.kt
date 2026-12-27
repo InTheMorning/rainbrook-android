@@ -58,7 +58,7 @@ fun BoostOverrideSheet(model: BoostSettingsModel) {
                 }
             }
             if (sheet.selection == OverrideSelection.Amount)
-                BoostFieldRow(R.string.boost_amount, sheet.amount, true, model::editOverrideAmount, R.string.boost_sats)
+                BoostFieldRow(R.string.boost_amount, sheet.amount, true, model::editOverrideAmount, unit = R.string.boost_sats)
             if (sheet.saveError) Text(stringResource(R.string.boost_override_save_error), Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.error)
             Button(onClick = model::saveOverride, enabled = sheet.canSave, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.boost_override_save))

@@ -112,7 +112,10 @@ class LiveModelTest {
             val view = list.view("en")
             assertEquals(LiveSegment.MY_STATIONS, view.segment)
             assertEquals(listOf("a"), view.liveNow.map { it.id })
-            assertEquals(listOf("b"), view.startingSoon.map { it.id })
+            val upcoming = view.startingSoon.single()
+            assertEquals("b", upcoming.id)
+            assertEquals(1003600L, upcoming.scheduledStart)
+            assertFalse(upcoming.showsLiveDot)
             assertEquals(listOf("c"), view.recentlyLive.map { it.id })
             assertEquals(ListState.Idle, view.state)
         }

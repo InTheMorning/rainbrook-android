@@ -19,7 +19,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -45,7 +44,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +59,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -194,11 +193,12 @@ private fun VersionLine() {
 
 @Composable
 fun DiagnosticsScreen(onBack: () -> Unit, onPlaybackLog: () -> Unit) {
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             PageBar(stringResource(R.string.diagnostics), onBack)
-            ListItem(trailingContent = { Icon(painterResource(R.drawable.chevron_right_default), null) },
-                modifier = Modifier.clickable(onClick = onPlaybackLog)) { Text(stringResource(R.string.playback_log)) }
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                CardRow { CardLinkRow(stringResource(R.string.playback_log), onPlaybackLog) }
+            }
         }
     }
 }
@@ -216,57 +216,63 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     val example = stringResource(R.string.saved_filter_example)
     DisposableEffect(editor) { onDispose { editor.save() } }
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             PageBar(stringResource(R.string.saved_filter), onBack)
-            OutlinedTextField(
-                value = state.text,
-                onValueChange = editor::edit,
-                modifier = Modifier.fillMaxWidth().padding(16.dp).semantics { contentDescription = example },
-                singleLine = true,
-                placeholder = { Text(example) },
-                isError = errors.isNotEmpty(),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.None,
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Ascii,
-                    imeAction = ImeAction.Done,
-                ),
-                // Done closes the keyboard after a save. An error keeps it open for a correction (R-FILTER-2 item 3).
-                keyboardActions = KeyboardActions(onDone = {
-                    if (editor.save()) {
-                        focus.clearFocus()
-                        keyboard?.hide()
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                CardRow(last = errors.isEmpty() && warnings.isEmpty()) {
+                    OutlinedTextField(
+                        value = state.text,
+                        onValueChange = editor::edit,
+                        modifier = Modifier.cardRowContent().semantics { contentDescription = example },
+                        singleLine = true,
+                        placeholder = { Text(example) },
+                        isError = errors.isNotEmpty(),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.None,
+                            autoCorrectEnabled = false,
+                            keyboardType = KeyboardType.Ascii,
+                            imeAction = ImeAction.Done,
+                        ),
+                        // Done closes the keyboard after a save. An error keeps it open for a correction (R-FILTER-2 item 3).
+                        keyboardActions = KeyboardActions(onDone = {
+                            if (editor.save()) {
+                                focus.clearFocus()
+                                keyboard?.hide()
+                            }
+                        }),
+                    )
+                }
+                errors.forEachIndexed { index, error ->
+                    CardRow(first = false, last = index == errors.lastIndex && warnings.isEmpty()) {
+                        Box(Modifier.cardRowContent(), contentAlignment = Alignment.CenterStart) {
+                            Text(error, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error)
+                        }
                     }
-                }),
-            )
-            // The texts scroll, so a large text size does not hide the switch below them.
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                errors.forEach { error ->
-                    Text(error, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
                 // The warning color with an icon, so the color is not the only sign (musicindex ADR 0068 R-STATUS-1).
                 val warningColor = SuiteColors.warning(isSystemInDarkTheme())
-                warnings.forEach { warning ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(
-                            painterResource(R.drawable.warning_default),
-                            stringResource(R.string.warning),
-                            Modifier.size(20.dp),
-                            tint = warningColor,
-                        )
-                        Text(warning, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = warningColor)
+                warnings.forEachIndexed { index, warning ->
+                    CardRow(first = false, last = index == warnings.lastIndex) {
+                        Row(Modifier.cardRowContent(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painterResource(R.drawable.warning_default),
+                                stringResource(R.string.warning),
+                                Modifier.size(20.dp),
+                                tint = warningColor,
+                            )
+                            Text(warning, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = warningColor)
+                        }
                     }
                 }
-                Text(
-                    stringResource(R.string.saved_filter_help),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                CardFooter(stringResource(R.string.saved_filter_help))
                 if (savedFilterRowValue(savedText) != null) {
-                    SettingsSwitchRow(stringResource(R.string.saved_filter_public_playlists),
-                        publicPlaylists, onChange = editor::setPublicPlaylists)
+                    CardRow {
+                        SettingsSwitchRow(stringResource(R.string.saved_filter_public_playlists),
+                            publicPlaylists, onChange = editor::setPublicPlaylists)
+                    }
                 }
             }
         }
@@ -275,20 +281,23 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
 
 /** A switch row. With [icon], the row has the space and the icon of a row of the Settings root. */
 @Composable
-private fun SettingsSwitchRow(label: String, checked: Boolean, help: String? = null, icon: Int? = null,
-    onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange)
-        .then(if (icon == null) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 10.dp)),
+internal fun SettingsSwitchRow(label: String, checked: Boolean, help: String? = null, icon: Int? = null,
+    enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val rowLayout = if (icon == null) Modifier.cardRowContent()
+        else Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp)
+    val color = MaterialTheme.colorScheme.onSurface
+    Row(Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).then(rowLayout),
         verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             SettingsIcon(icon)
             Spacer(Modifier.width(12.dp))
         }
-        Column(Modifier.weight(1f)) {
-            Text(label)
-            if (help != null) Text(help, style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.weight(1f).padding(end = if (icon == null) 8.dp else 0.dp)) {
+            Text(label, color = if (enabled) Color.Unspecified else color.copy(alpha = 0.38f))
+            if (help != null) Text(help, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(modifier = Modifier.clearAndSetSemantics {}, checked = checked, onCheckedChange = null)
+        Switch(modifier = Modifier.clearAndSetSemantics {}, checked = checked, enabled = enabled, onCheckedChange = null)
     }
 }
 
@@ -297,14 +306,16 @@ fun LibrarySettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val settings = remember(context) { QueueSettingsStore(context) }
     var automatic by remember(settings) { mutableStateOf(settings.downloadWhatYouAdd()) }
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             PageBar(stringResource(R.string.destination_library), onBack)
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                SettingsSwitchRow(stringResource(R.string.download_what_you_add), automatic,
-                    stringResource(R.string.download_what_you_add_help)) {
-                    automatic = it
-                    settings.setDownloadWhatYouAdd(it)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                CardRow {
+                    SettingsSwitchRow(stringResource(R.string.download_what_you_add), automatic,
+                        stringResource(R.string.download_what_you_add_help)) {
+                        automatic = it
+                        settings.setDownloadWhatYouAdd(it)
+                    }
                 }
             }
         }
@@ -317,33 +328,31 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val settings = remember(context) { QueueSettingsStore(context) }
     var chime by remember { mutableStateOf(settings.chimeWhileConnecting()) }
-    val chimeLabel = stringResource(R.string.chime_while_connecting)
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             PageBar(stringResource(R.string.playback), onBack)
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                // The row is the switch for TalkBack. The label and the help text are the name of the row.
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(chime, role = Role.Switch, onValueChange = { chime = it; settings.setChimeWhileConnecting(it) }),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(chimeLabel)
-                        Text(stringResource(R.string.chime_while_connecting_help), style = MaterialTheme.typography.bodySmall)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                CardRow {
+                    SettingsSwitchRow(stringResource(R.string.chime_while_connecting), chime,
+                        stringResource(R.string.chime_while_connecting_help)) {
+                        chime = it
+                        settings.setChimeWhileConnecting(it)
                     }
-                    Switch(modifier = Modifier.clearAndSetSemantics {}, checked = chime, onCheckedChange = null)
                 }
-                Text(stringResource(R.string.queue_end_action), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                CardHeader(stringResource(R.string.queue_end_action), Modifier.padding(top = 8.dp))
                 Column(Modifier.selectableGroup()) {
-                    QueueEndAction.entries.forEach { action ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(selected == action, role = Role.RadioButton, onClick = { PlaybackCenter.setEndAction(action) }),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected == action, onClick = null)
-                            Text(queueEndActionLabel(action, stringResource(R.string.language_tag)), Modifier.padding(start = 16.dp))
+                    QueueEndAction.entries.forEachIndexed { index, action ->
+                        CardRow(first = index == 0, last = index == QueueEndAction.entries.lastIndex) {
+                            Row(Modifier.selectable(selected == action, role = Role.RadioButton,
+                                onClick = { PlaybackCenter.setEndAction(action) }).cardRowContent(),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected == action, onClick = null)
+                                Text(queueEndActionLabel(action, stringResource(R.string.language_tag)), Modifier.padding(start = 16.dp))
+                            }
                         }
                     }
                 }
-                Text(stringResource(R.string.queue_end_help), style = MaterialTheme.typography.bodySmall)
+                CardFooter(stringResource(R.string.queue_end_help))
             }
         }
     }
@@ -404,21 +413,27 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
             scanning = true
         }
     }
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             PageBar(stringResource(R.string.wallet), onBack)
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                 if (state.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().loadingLabel())
                 val summary = state.summary
+                val keysendWarning = state.testedMethods?.let { nwcKeysendWarning(it, language) }
+                val hasError = state.error != null || cameraDenied
+                val actionColor = if (state.busy) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    else MaterialTheme.colorScheme.primary
                 if (summary == null) {
-                    TextButton(enabled = !state.busy, modifier = Modifier.padding(horizontal = 16.dp), onClick = {
-                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clip = clipboard.primaryClip
-                        val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context).toString() else ""
-                        model.connect(text)
-                    }) { Text(stringResource(R.string.wallet_paste)) }
-                    if (hasCamera) TextButton(enabled = !state.busy,
-                        modifier = Modifier.padding(horizontal = 16.dp), onClick = {
+                    CardRow(last = !hasCamera && !hasError) {
+                        CardActionRow(enabled = !state.busy, onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val clip = clipboard.primaryClip
+                            val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context).toString() else ""
+                            model.connect(text)
+                        }) { Text(stringResource(R.string.wallet_paste), color = actionColor) }
+                    }
+                    if (hasCamera) CardRow(first = false, last = !hasError) {
+                        CardActionRow(enabled = !state.busy, onClick = {
                             cameraDenied = false
                             if (androidx.core.content.ContextCompat.checkSelfPermission(context,
                                     android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -427,52 +442,59 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
                             } else {
                                 cameraPermission.launch(android.Manifest.permission.CAMERA)
                             }
-                        }) { Text(stringResource(R.string.wallet_scan)) }
-                } else {
-                    ListItem(supportingContent = { Text(summary.relayHost) }) {
-                        Text(stringResource(R.string.wallet_relay))
+                        }) { Text(stringResource(R.string.wallet_scan), color = actionColor) }
                     }
-                    ListItem(supportingContent = { Text(summary.walletKeyPrefix + "…") }) {
-                        Text(stringResource(R.string.wallet))
+                } else {
+                    CardRow(last = false) {
+                        WalletSummaryRow(stringResource(R.string.wallet_relay), summary.relayHost)
+                    }
+                    CardRow(first = false, last = false) {
+                        WalletSummaryRow(stringResource(R.string.wallet), summary.walletKeyPrefix + "…")
                     }
                     summary.lud16?.let { address ->
-                        ListItem(supportingContent = { Text(address) }) {
-                            Text(stringResource(R.string.wallet_address))
+                        CardRow(first = false, last = false) {
+                            WalletSummaryRow(stringResource(R.string.wallet_address), address)
                         }
                     }
-                }
-                if (summary != null) {
-                    TextButton(enabled = !state.busy && !state.testing,
-                        modifier = Modifier.padding(horizontal = 16.dp), onClick = { model.test() }) {
-                        if (state.testing) androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp).loadingLabel(), strokeWidth = 2.dp)
-                        Text(stringResource(R.string.wallet_test), if (state.testing) Modifier.padding(start = 8.dp) else Modifier)
+                    CardRow(first = false, last = state.testResult == null && keysendWarning == null && !hasError) {
+                        CardActionRow(enabled = !state.busy && !state.testing, onClick = { model.test() }) {
+                            if (state.testing) androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp).loadingLabel(), strokeWidth = 2.dp)
+                            val color = if (state.testing) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else actionColor
+                            Text(stringResource(R.string.wallet_test), color = color)
+                        }
                     }
-                    state.testResult?.let { Text(it.text(language), Modifier.padding(16.dp).politeLiveRegion(), style = MaterialTheme.typography.bodyMedium) }
-                    state.testedMethods?.let { nwcKeysendWarning(it, language) }?.let {
-                        val warningColor = SuiteColors.warning(isSystemInDarkTheme())
-                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(painterResource(R.drawable.warning_default), stringResource(R.string.warning), tint = warningColor)
-                            Text(it, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = warningColor)
+                    state.testResult?.let {
+                        CardRow(first = false, last = keysendWarning == null && !hasError) {
+                            WalletStatusRow(it.text(language), MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    keysendWarning?.let {
+                        CardRow(first = false, last = !hasError) {
+                            val warningColor = SuiteColors.warning(isSystemInDarkTheme())
+                            Row(Modifier.cardRowContent(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(R.drawable.warning_default), stringResource(R.string.warning), tint = warningColor)
+                                Text(it, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = warningColor)
+                            }
                         }
                     }
                 }
                 state.error?.let {
-                    Text(it.text(language), Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.error)
+                    CardRow(first = false, last = !cameraDenied) {
+                        WalletStatusRow(it.text(language), MaterialTheme.colorScheme.error)
+                    }
                 }
-                if (cameraDenied) Text(stringResource(R.string.wallet_camera_access), Modifier.padding(16.dp).politeLiveRegion(),
-                    color = MaterialTheme.colorScheme.error)
-                Text(stringResource(when {
+                if (cameraDenied) CardRow(first = false) {
+                    WalletStatusRow(stringResource(R.string.wallet_camera_access), MaterialTheme.colorScheme.error)
+                }
+                CardFooter(stringResource(when {
                     summary != null -> R.string.wallet_connected_help
                     hasCamera -> R.string.wallet_connect_scan_help
                     else -> R.string.wallet_connect_help
-                }),
-                    Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (summary != null) {
-                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                    TextButton(enabled = !state.busy, modifier = Modifier.padding(horizontal = 16.dp),
-                        onClick = { confirming = true }) {
+                }))
+                if (summary != null) CardRow(modifier = Modifier.padding(top = 8.dp)) {
+                    CardActionRow(enabled = !state.busy, onClick = { confirming = true }) {
                         Text(stringResource(R.string.wallet_disconnect), color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -497,6 +519,21 @@ fun WalletScreen(model: org.rainbrook.rainbrook.wallet.WalletModel, onBack: () -
         },
         dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(android.R.string.cancel)) } },
     )
+}
+
+@Composable
+private fun WalletSummaryRow(label: String, value: String) {
+    Column(Modifier.cardRowContent(), verticalArrangement = Arrangement.Center) {
+        Text(label)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun WalletStatusRow(text: String, color: Color) {
+    Box(Modifier.cardRowContent(), contentAlignment = Alignment.CenterStart) {
+        Text(text, Modifier.politeLiveRegion(), style = MaterialTheme.typography.bodyMedium, color = color)
+    }
 }
 
 @Composable
