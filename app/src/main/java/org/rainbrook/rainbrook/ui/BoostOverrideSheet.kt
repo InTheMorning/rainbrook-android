@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.*
@@ -58,7 +60,7 @@ fun BoostOverrideSheet(model: BoostSettingsModel) {
                 }
             }
             if (sheet.selection == OverrideSelection.Amount)
-                BoostFieldRow(R.string.boost_amount, sheet.amount, true, model::editOverrideAmount, unit = R.string.boost_sats)
+                OverrideAmountField(sheet.amount, model::editOverrideAmount)
             if (sheet.saveError) Text(stringResource(R.string.boost_override_save_error), Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.error)
             Button(onClick = model::saveOverride, enabled = sheet.canSave, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.boost_override_save))
@@ -68,4 +70,16 @@ fun BoostOverrideSheet(model: BoostSettingsModel) {
             }
         }
     }
+}
+
+@Composable
+private fun OverrideAmountField(field: BoostField, onEdit: (String) -> Unit) {
+    val error = field.error?.text(stringResource(R.string.language_tag))
+    OutlinedTextField(value = field.text, onValueChange = onEdit, modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.boost_amount)) },
+        suffix = { Text(stringResource(R.string.boost_sats)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } })
 }

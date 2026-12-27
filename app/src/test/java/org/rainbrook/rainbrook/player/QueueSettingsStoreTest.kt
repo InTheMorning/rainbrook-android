@@ -36,6 +36,40 @@ class QueueSettingsStoreTest {
         }
     }
 
+    @Test fun streamSettingsDefaultForAbsentUnknownAndWrongTypes() {
+        val context = RuntimeEnvironment.getApplication()
+        val preferences = context.getSharedPreferences("rainbrook", Context.MODE_PRIVATE)
+        val store = QueueSettingsStore(context)
+        val defaults = StreamPlaySettings(StreamQuality.MEDIUM, 30)
+        preferences.edit().clear().commit()
+        assertEquals(defaults, store.streamPlaySettings())
+        preferences.edit().putString("rainbrook.streamQuality", "auto").putInt("rainbrook.hlsBufferSeconds", 50).commit()
+        assertEquals(defaults, store.streamPlaySettings())
+        preferences.edit().putInt("rainbrook.streamQuality", 1).putString("rainbrook.hlsBufferSeconds", "60").commit()
+        assertEquals(defaults, store.streamPlaySettings())
+    }
+
+    @Test fun streamSettingsPersistAndEachPlayKeepsItsSnapshot() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = QueueSettingsStore(context)
+        store.setStreamQuality(StreamQuality.MEDIUM)
+        store.setHlsBufferSeconds(30)
+        val initial = store.streamPlaySettings()
+        val preferences = context.getSharedPreferences("rainbrook", Context.MODE_PRIVATE)
+        for (quality in StreamQuality.entries) {
+            store.setStreamQuality(quality)
+            assertEquals(quality, QueueSettingsStore(context).streamQuality())
+            assertEquals(quality.key, preferences.getString("rainbrook.streamQuality", null))
+        }
+        for (seconds in listOf(10, 30, 60, 90)) {
+            store.setHlsBufferSeconds(seconds)
+            assertEquals(seconds, QueueSettingsStore(context).hlsBufferSeconds())
+            assertEquals(seconds, preferences.getInt("rainbrook.hlsBufferSeconds", -1))
+        }
+        assertEquals(StreamPlaySettings(StreamQuality.MEDIUM, 30), initial)
+        assertEquals(StreamPlaySettings(StreamQuality.LOW, 90), store.streamPlaySettings())
+    }
+
     @Test fun eachActionStaysAfterTheStoreRestarts() {
         val context = RuntimeEnvironment.getApplication()
         QueueEndAction.entries.forEach { action ->

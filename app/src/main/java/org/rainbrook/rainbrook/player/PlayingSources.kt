@@ -34,7 +34,8 @@ data class PlayingSource(
 
 internal class PlayingSources {
     /** Holds the quality until the player starts this media item. */
-    class PreparedStation(val mediaId: String, val stream: PlaybackStream, private var quality: QualityMenu?) {
+    class PreparedStation(val mediaId: String, val stream: PlaybackStream, private var quality: QualityMenu?,
+        val settings: StreamPlaySettings) {
         fun takeQuality(id: String): QualityMenu? {
             if (id != mediaId) return null
             return quality.also { quality = null }

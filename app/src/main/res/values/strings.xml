@@ -158,6 +158,16 @@
     <string name="move_down">Move down</string>
     <string name="playback">Playback</string>
     <string name="playback_quality_medium">Medium</string>
+    <string name="playback_quality_high">High</string>
+    <string name="playback_quality_low">Low</string>
+    <string name="playback_stream_quality">Stream quality</string>
+    <string name="playback_stream_quality_help">Sets one fixed bitrate for HLS streams. Applies at the next Play.</string>
+    <string name="playback_hls_buffer">HLS buffer</string>
+    <string name="playback_hls_buffer_help">A larger buffer survives a longer network gap, but you hear the stream later. Applies at the next Play.</string>
+    <plurals name="playback_buffer_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
     <string name="queue_end_action">At end of queue</string>
     <string name="queue_end_help">What plays after the last track of the queue.</string>
     <string name="playback_log">Playback log</string>

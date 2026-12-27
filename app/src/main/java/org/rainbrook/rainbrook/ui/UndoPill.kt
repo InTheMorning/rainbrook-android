@@ -20,7 +20,7 @@ import uniffi.musicindex_ffi.Pill
 fun UndoPill(pill: Pill, onUndo: (ULong) -> Unit) {
     val wraps = wrapsRowText()
     Surface(
-        shape = if (wraps) RoundedCornerShape(24.dp) else RoundedCornerShape(percent = 50),
+        shape = if (wraps) RoundedCornerShape(24.dp) else RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         shadowElevation = 6.dp,
     ) {
@@ -31,7 +31,7 @@ fun UndoPill(pill: Pill, onUndo: (ULong) -> Unit) {
         ) {
             if (pill.text.isNotEmpty()) {
                 Text(pill.text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp).politeLiveRegion(),
-                    maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+                    maxLines = if (wraps) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
             }
             val number = pill.undo
             val word = pill.undoWord

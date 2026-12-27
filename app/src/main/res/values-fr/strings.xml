@@ -148,6 +148,17 @@
     <string name="move_down">Descendre</string>
     <string name="playback">Lecture</string>
     <string name="playback_quality_medium">Moyenne</string>
+    <string name="playback_quality_high">Haute</string>
+    <string name="playback_quality_low">Basse</string>
+    <string name="playback_stream_quality">Qualité du flux audio</string>
+    <string name="playback_stream_quality_help">Définit un débit fixe pour les flux HLS. S’applique à la prochaine lecture.</string>
+    <string name="playback_hls_buffer">Mémoire tampon HLS</string>
+    <string name="playback_hls_buffer_help">Une mémoire tampon plus grande résiste à une coupure réseau plus longue, mais vous entendez le flux audio plus tard. S’applique à la prochaine lecture.</string>
+    <plurals name="playback_buffer_seconds">
+        <item quantity="one">%1$d seconde</item>
+        <item quantity="many">%1$d secondes</item>
+        <item quantity="other">%1$d secondes</item>
+    </plurals>
     <string name="queue_end_action">À la fin de la file d’attente</string>
     <string name="queue_end_help">Ce qui est lu après la dernière piste de la file d’attente.</string>
     <string name="playback_log">Journal de lecture</string>

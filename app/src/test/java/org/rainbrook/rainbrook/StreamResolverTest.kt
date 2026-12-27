@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.rainbrook.rainbrook.player.StreamQuality
 import uniffi.musicindex_ffi.HlsVariant
 import uniffi.musicindex_ffi.SelectionItem
 import uniffi.musicindex_ffi.hlsSelectVariant
@@ -18,10 +19,10 @@ import uniffi.musicindex_ffi.newQuality
  * file here (musicindex ADR 0117 R-CORE-5 item 1).
  */
 class StreamResolverTest {
-    private val medium = StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH
+    private val medium = requireNotNull(StreamQuality.MEDIUM.maximumBandwidth)
     private fun resolve(url: String, text: String?, item: SelectionItem = SelectionItem.TYPED_STATION,
-        storedBandwidth: Long? = null): PlaybackStream {
-        return newQuality(item, storedBandwidth, medium).use { StreamResolver.resolve(url, text, it) }
+        storedBandwidth: Long? = null, quality: StreamQuality = StreamQuality.MEDIUM): PlaybackStream {
+        return newQuality(item, storedBandwidth, quality.maximumBandwidth).use { StreamResolver.resolve(url, text, it, quality) }
     }
 
     private fun cases(): List<JSONObject> {
@@ -62,6 +63,32 @@ class StreamResolverTest {
         assertNull(stream.maximumBitrate)
     }
 
+    @Test fun eachQualitySelectsItsVariantAndUsesItsMaximumWithoutVariants() {
+        val base = "https://media.example/master.m3u8"
+        val master = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=64000
+            low.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=120000
+            medium.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=150000
+            high.m3u8
+        """.trimIndent()
+        val expected = mapOf(StreamQuality.HIGH to null, StreamQuality.MEDIUM to 120_000, StreamQuality.LOW to 64_000)
+        for ((quality, maximum) in expected) {
+            val selected = resolve(base, master, quality = quality)
+            assertEquals("https://media.example/${quality.key}.m3u8", selected.url)
+            assertNull(selected.maximumBitrate)
+            assertEquals(maximum, resolve(base, null, quality = quality).maximumBitrate)
+            val separateAudio = master.replace("#EXTM3U",
+                "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",URI=\"audio.m3u8\"")
+                .replace(Regex("(BANDWIDTH=[0-9]+)"), "$1,AUDIO=\"audio\"")
+            val separate = resolve(base, separateAudio, quality = quality)
+            assertEquals(base, separate.url)
+            assertEquals(maximum ?: 150_000, separate.maximumBitrate)
+        }
+    }
+
     @Test fun separateAudioUsesTheMasterForTheUsualQualityAndTheStoredBandwidth() {
         for (case in cases().filter { it.getString("name").startsWith("The audio group comes") }) {
             val base = case.getString("base_url")
@@ -90,7 +117,7 @@ class StreamResolverTest {
             resolve(hls, null))
         val icecast = "https://bastone.heycitizen.xyz/stream"
         assertEquals(PlaybackStream(icecast, isHls = false, maximumBitrate = 120_000),
-            StreamResolver.resolve(icecast, null, null))
+            StreamResolver.resolve(icecast, null, null, StreamQuality.MEDIUM))
     }
 
     @Test fun theReaderGivesOnlyAPlaylist() {

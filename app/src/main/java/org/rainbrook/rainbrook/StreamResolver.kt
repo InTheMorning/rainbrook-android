@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook
 
 import java.net.URI
 import androidx.annotation.MainThread
+import org.rainbrook.rainbrook.player.StreamQuality
 import uniffi.musicindex_ffi.HlsVariant
 import uniffi.musicindex_ffi.Quality
 import uniffi.musicindex_ffi.QualityMenu
@@ -30,15 +31,12 @@ data class PlaybackStream(
  * playlist and selects the variant. The example is `RadioPlayer.resolveStreams`.
  */
 object StreamResolver {
-    /** The maximum bandwidth of the usual quality (Rainbrook ADR 0020). */
-    const val MEDIUM_MAXIMUM_BANDWIDTH = 120_000L
-
     /**
      * Gives the stream of [url]. [masterText] is the text of [url], or null when the read failed or the response is
      * not a playlist.
      */
     @MainThread
-    fun resolve(url: String, masterText: String?, quality: Quality?): PlaybackStream {
+    fun resolve(url: String, masterText: String?, quality: Quality?, streamQuality: StreamQuality): PlaybackStream {
         // The crate gives no variant for a base URL that it cannot read.
         val variants = masterText?.let {
             try {
@@ -57,7 +55,7 @@ object StreamResolver {
         return PlaybackStream(
             url,
             isHls = masterText != null || path.lowercase().endsWith(".m3u8"),
-            maximumBitrate = MEDIUM_MAXIMUM_BANDWIDTH.toInt(),
+            maximumBitrate = streamQuality.maximumBandwidth?.toMedia3Bitrate(),
             variants = variants,
         )
     }

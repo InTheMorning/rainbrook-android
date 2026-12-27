@@ -123,7 +123,7 @@ class ManualBoostSemanticsTest {
                 org.rainbrook.rainbrook.boost.FakeLimit(), org.rainbrook.rainbrook.boost.FakeOverrides())
             withContent({ BoostsScreen(model, wallet, {}, {}, {}, {}) }) { nodes ->
                 val field = nodes().single { node -> node.config.contains(SemanticsProperties.EditableText) &&
-                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Boost message" } }
+                    node.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Boost message") }
                 assertEquals(!wallet, field.config.contains(SemanticsProperties.Disabled))
                 assertEquals(wallet, field.config.contains(SemanticsActions.SetText))
                 val history = requireNotNull(nodes().withText("Boost history"))
@@ -141,11 +141,11 @@ class ManualBoostSemanticsTest {
         for (wallet in listOf(true, false)) {
             val model = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
             withContent({ BoostsScreen(model, wallet, {}, {}, {}, {}) }) { nodes ->
-                val shown = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
-                    .map { it.text }.filter { it in order }
+                val shown = nodes().flatMap { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }.filter { it in order }
                 assertEquals(if (wallet) order.drop(1) else order, shown)
                 val field = nodes().single { node -> node.config.contains(SemanticsProperties.EditableText) &&
-                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == order[1] } }
+                    node.config.getOrNull(SemanticsProperties.ContentDescription) == listOf(order[1]) }
                 assertEquals(!wallet, field.config.contains(SemanticsProperties.Disabled))
             }
         }

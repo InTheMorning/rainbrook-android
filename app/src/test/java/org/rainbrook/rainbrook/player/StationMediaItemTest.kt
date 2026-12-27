@@ -8,6 +8,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import java.lang.reflect.Proxy
 import org.rainbrook.rainbrook.PlaybackService
+import org.rainbrook.rainbrook.PlaybackStream
 import org.rainbrook.rainbrook.SocketTrigger
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverSource
@@ -44,6 +45,18 @@ class StationMediaItemTest {
     private fun display(track: TrackLines? = null, ended: Boolean = false,
         identity: StationIdentity? = stationIdentity(deadBlock())) =
         streamDisplayMetadata(stationName, null, track, ended, identity, event, Bundle(), "en")
+
+    @Test fun theHlsItemUsesEachBufferAsItsLiveOffset() {
+        val stream = PlaybackStream("https://media.example/live.m3u8", isHls = true, maximumBitrate = null)
+        for (seconds in listOf(10, 30, 60, 90)) {
+            val item = streamMediaItem(MediaItem.EMPTY, stream, seconds)
+            assertEquals(seconds * 1000L, item.liveConfiguration.targetOffsetMs)
+            assertEquals(1f, item.liveConfiguration.minPlaybackSpeed)
+            assertEquals(1f, item.liveConfiguration.maxPlaybackSpeed)
+            assertEquals(MediaItem.LiveConfiguration.UNSET,
+                streamMediaItem(item, stream.copy(isHls = false), seconds).liveConfiguration)
+        }
+    }
 
     @Test fun deadBlockGivesTheStationTitleAndCoverWithoutATrack() {
         val metadata = display()

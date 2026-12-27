@@ -35,6 +35,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
@@ -82,14 +83,14 @@ class PlaybackService : MediaLibraryService() {
         const val LOAD_ERROR_NO_AUDIO = "NO_AUDIO"
         const val LOAD_ERROR_UNPLAYABLE_ITEM = "UNPLAYABLE_ITEM"
         private const val TAG = "Rainbrook"
-        /** The HLS buffer of ADR 0020, the default of 30 seconds. The app has no HLS buffer setting. */
-        private const val HLS_LIVE_OFFSET_MILLISECONDS = 30_000L
+        private const val STREAM_BUFFER_MS = 90_000
     }
 
     private lateinit var engine: ExoPlayer
     private lateinit var queuePlayer: QueuePlayer
     private lateinit var driver: LimitsDriver
     private lateinit var queueSettings: QueueSettingsStore
+    private var streamPlaySettings: StreamPlaySettings? = null
     private lateinit var preferences: SharedPreferences
     private var chime: MediaPlayer? = null
     private var chimeAllowed = false
@@ -446,6 +447,11 @@ class PlaybackService : MediaLibraryService() {
             onChimeAllowed = { chimeAllowed = it; updateChime() },
         )
         val player = ExoPlayer.Builder(this)
+            .setLoadControl(DefaultLoadControl.Builder()
+                .setBufferDurationsMsForStreaming(STREAM_BUFFER_MS, STREAM_BUFFER_MS,
+                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS)
+                .build())
             .setMediaSourceFactory(DefaultMediaSourceFactory(this)
                 .setLoadErrorHandlingPolicy(DropRetryPolicy { playedPhase }))
             .setAudioAttributes(
@@ -519,11 +525,13 @@ class PlaybackService : MediaLibraryService() {
 
     private fun reloadStationOnPlay(stopped: Boolean): Boolean {
         if (!stopped && engine.playWhenReady && relayActive(engine)) return false
-        val item = engine.currentMediaItem ?: return false
-        if (item.mediaId == unresolvedLive) {
+        val item = engine.currentMediaItem?.takeIf(::isStationItem) ?: return false
+        val settings = queueSettings.streamPlaySettings()
+        val settingsChanged = (stopped || !engine.playWhenReady) && settings != streamPlaySettings
+        if (item.mediaId == unresolvedLive || (item.mediaId.startsWith("live:") && settingsChanged)) {
             val request = Any()
             stationReload = request
-            loadStream(item, request) { resolved ->
+            loadStream(item, request, settings) { resolved ->
                 if (engine.currentMediaItem?.mediaId == item.mediaId) {
                     unresolvedLive = null
                     engine.setMediaItem(resolved)
@@ -536,12 +544,12 @@ class PlaybackService : MediaLibraryService() {
         val row = loadedStation(item, StationsModel.shared.views.value.rows) ?: return false
         val candidates = playableCandidates(row.candidates)
         val current = sources.state.value
-        if (!stationNeedsReload(item, row, current?.currentUrl, stopped, current?.qualityFailed == true)) return false
+        if (!settingsChanged && !stationNeedsReload(item, row, current?.currentUrl, stopped, current?.qualityFailed == true)) return false
         if (firstSource(candidates) == null) return false
         val request = Any()
         stationReload = request
         val reload: (StationPlay) -> Unit = { play ->
-            loadStation(play, row.name, request) { next ->
+            loadStation(play, row.name, request, settings) { next ->
                 val latest = loadedStation(engine.currentMediaItem, StationsModel.shared.views.value.rows)
                 if (latest?.id != row.id) return@loadStation
                 if (playableCandidates(latest.candidates) != itemCandidates(next)) {
@@ -849,9 +857,10 @@ class PlaybackService : MediaLibraryService() {
         val selected = StationsModel.shared.selected ?: return
         val request = Any()
         stationReload = request
+        val settings = queueSettings.streamPlaySettings()
         StationsModel.shared.play(selected.id, { play ->
             val name = StationsModel.shared.views.value.rows.find { it.id == play.id }?.name.orEmpty()
-            loadStation(play, name, request) { item ->
+            loadStation(play, name, request, settings) { item ->
                 engine.setMediaItem(item)
                 engine.prepare()
                 engine.play()
@@ -859,11 +868,12 @@ class PlaybackService : MediaLibraryService() {
         })
     }
 
-    private fun loadStation(play: StationPlay, name: String, request: Any, onReady: (MediaItem) -> Unit) {
-        loadStream(stationMediaItem(play, name, language), request, onReady)
+    private fun loadStation(play: StationPlay, name: String, request: Any, settings: StreamPlaySettings,
+        onReady: (MediaItem) -> Unit) {
+        loadStream(stationMediaItem(play, name, language), request, settings, onReady)
     }
 
-    private fun loadStream(item: MediaItem, request: Any, onReady: (MediaItem) -> Unit) {
+    private fun loadStream(item: MediaItem, request: Any, settings: StreamPlaySettings, onReady: (MediaItem) -> Unit) {
         if (stationReload !== request) return
         val url = item.requestMetadata.mediaUri.toString()
         resolver.execute {
@@ -871,7 +881,7 @@ class PlaybackService : MediaLibraryService() {
             handler.post {
                 if (stationReload !== request) return@post
                 stationReload = null
-                onReady(resolveStation(item, url, masterText))
+                onReady(resolveStation(item, url, masterText, settings))
             }
         }
     }
@@ -883,13 +893,13 @@ class PlaybackService : MediaLibraryService() {
         else -> SelectionItem.TYPED_STATION
     }
 
-    private fun resolveStation(item: MediaItem, url: String, masterText: String?): MediaItem {
-        val quality = newQuality(selectionItem(item), item.stationBandwidth(), StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH)
-        val stream = StreamResolver.resolve(url, masterText, quality)
+    private fun resolveStation(item: MediaItem, url: String, masterText: String?, settings: StreamPlaySettings): MediaItem {
+        val quality = newQuality(selectionItem(item), item.stationBandwidth(), settings.quality.maximumBandwidth)
+        val stream = StreamResolver.resolve(url, masterText, quality, settings.quality)
         val menu = quality?.let { QualityMenu(it, stream.variants) }
-        val prepared = PlayingSources.PreparedStation(item.mediaId, stream, menu)
+        val prepared = PlayingSources.PreparedStation(item.mediaId, stream, menu, settings)
         Log.i(TAG, "Stream of ${item.mediaId}: ${stream.url}, maximum ${stream.maximumBitrate}")
-        return playbackItem(item, stream).buildUpon().setTag(prepared).build()
+        return streamMediaItem(item, stream, settings.hlsBufferSeconds).buildUpon().setTag(prepared).build()
     }
 
     private fun setStreamLimits(stream: PlaybackStream?) {
@@ -914,6 +924,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun updatePlayingSources(item: MediaItem?) {
         val prepared = item?.localConfiguration?.tag as? PlayingSources.PreparedStation
+        streamPlaySettings = prepared?.settings
         setStreamLimits(prepared?.stream)
         if (item == null) {
             sources.clear()
@@ -1111,6 +1122,7 @@ class PlaybackService : MediaLibraryService() {
             replace(item.withTrialSource(action.url, action.mimeType))
             return
         }
+        val settings = streamPlaySettings ?: queueSettings.streamPlaySettings().also { streamPlaySettings = it }
         val read = Any()
         sourceRead = read
         resolver.execute {
@@ -1119,10 +1131,10 @@ class PlaybackService : MediaLibraryService() {
                 if (sourceRead !== read || sourceOrder !== order) return@post
                 sourceRead = null
                 val current = engine.currentMediaItem?.takeIf { it.mediaId == order.mediaId } ?: return@post
-                val stream = StreamResolver.resolve(action.url, masterText, sources.state.value?.quality?.state)
+                val stream = StreamResolver.resolve(action.url, masterText, sources.state.value?.quality?.state, settings.quality)
                 sources.variants(stream.variants)
                 setStreamLimits(stream)
-                replace(playbackItem(current, stream))
+                replace(streamMediaItem(current, stream, settings.hlsBufferSeconds))
             }
         }
     }
@@ -1168,6 +1180,7 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<MutableList<MediaItem>> {
             val result = SettableFuture.create<MutableList<MediaItem>>()
             stationReload = null
+            val settings = queueSettings.streamPlaySettings()
             val urls = mediaItems.map { item ->
                 if (isStationItem(item)) (item.localConfiguration?.uri ?: item.requestMetadata.mediaUri)?.toString()
                 else null
@@ -1178,33 +1191,13 @@ class PlaybackService : MediaLibraryService() {
                     if (result.isCancelled) return@post
                     result.set(mediaItems.mapIndexed { index, item ->
                         val url = urls[index]
-                        if (url != null) resolveStation(item, url, playlists[index])
+                        if (url != null) resolveStation(item, url, playlists[index], settings)
                         else item.requestMetadata.mediaUri?.let { item.buildUpon().setUri(it).build() } ?: item
                     }.toMutableList())
                 }
             }
             return result
         }
-    }
-
-    /** Gives the media item that plays [stream]. */
-    private fun playbackItem(item: MediaItem, stream: PlaybackStream): MediaItem {
-        val builder = item.buildUpon().setUri(stream.url)
-        if (stream.isHls) {
-            builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
-            // ADR 0020 §The HLS live offset: 30 seconds behind the live edge at the start. A playback speed of 1.0
-            // stops the player from a move back to the offset after a stall.
-            builder.setLiveConfiguration(
-                MediaItem.LiveConfiguration.Builder()
-                    .setTargetOffsetMs(HLS_LIVE_OFFSET_MILLISECONDS)
-                    .setMinPlaybackSpeed(1f)
-                    .setMaxPlaybackSpeed(1f)
-                    .build(),
-            )
-        } else {
-            builder.setMimeType(null).setLiveConfiguration(MediaItem.LiveConfiguration.UNSET)
-        }
-        return builder.build()
     }
 
     private fun startRelay(player: Player, station: MediaItem) {

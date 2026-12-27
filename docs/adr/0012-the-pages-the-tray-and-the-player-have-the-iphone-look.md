@@ -28,6 +28,9 @@
 - Revised: 2026-12-27, R-LOOK-2 items 1, 2 and 9. The pages below **Settings** get the corners, the inset and the
   section header of the cards of **Live**. The iPhone app shows the same values on an iOS simulator on 2026-12-27. The
   source is the operator choice of 2026-12-27 for the iPhone look.
+- Revised: 2026-12-27, R-LOOK-2 items 9 to 11. A text field and a choice on a page below **Settings** get the row of the
+  iPhone. Item 9 gives the station row of musicindex ADR 0172. The source is the operator choice of 2026-12-27 for the
+  iPhone look.
 - Revised: 2026-12-27, R-LOOK-8 item 1. ⋯ of a track row has the text color, as on the iPhone. The orchestrator session
   selected this color. The selection is open for the operator.
 - Owner: operator
@@ -122,10 +125,17 @@ look, with the Android behavior.
    app on an iOS simulator on 2026-12-27.
 9. Each list of **Live** is in the cards of items 1 and 2, as on the iPhone:
    - The separator starts at the text of the row.
-   - A station row shows the cover, the name, the host of the stream, **Live now** or the failure, and ⋯. The selected
+   - A station row shows the cover, the name, the address of the stream or **From a feed**, **Live now** or the failure,
+     the play glyph, and ⋯. A station from a feed also has the bell of musicindex ADR 0172 R-PUSH-11. The selected
      station has a check mark in the accent color.
    - A live row and a **Recently live** row have the same form. They have no Library state icon.
    - An empty station list, the station footer and a list with no followed artist show the texts of the iPhone.
+10. A text field on a page below **Settings** is a card row with no outline and no fill (`CardTextField`). The label is
+    at the start and the value is at the end. The error is in the same row, below the value. From a font scale of 1.8,
+    the label is above the value. The field of **Saved filter** has no visible label. The sheets, the dialogs and the
+    station editor keep the Material 3 field, but **Auto-boost settings** of the boost sheet uses these rows.
+11. A choice from a list on a page below **Settings** is one card row with the help text, the current value and a menu
+    (`CardMenuRow`). The page shows no radio buttons.
 
 ### R-LOOK-3: The tray
 
@@ -300,7 +310,7 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
 A person must examine these items on a device or on an emulator, with the iPhone app at its side, in dark and in light. Report
 each item as open until a person does that check.
 
-1. **Settings**: a black page and the four groups of R-LOOK-2 item 7. A page below **Settings** has its rows in a
+1. **Settings**: a black page and the five groups of R-LOOK-2 item 7. A page below **Settings** has its rows in a
    rounded card and a small centered title.
 2. **Live**, **Library** and **Search**: the tray with the lit selected segment, and no underline. The cards of **Live**
    look like the cards of the iPhone.

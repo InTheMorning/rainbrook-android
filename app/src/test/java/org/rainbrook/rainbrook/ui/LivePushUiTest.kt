@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,7 @@ import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.push.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import uniffi.musicindex_ffi.*
 
 @RunWith(RobolectricTestRunner::class)
@@ -43,6 +45,17 @@ class LivePushUiTest {
     private fun SemanticsNode.descriptions() = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
     private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
     private fun SemanticsNode.isSwitch() = config.getOrNull(SemanticsProperties.Role) == Role.Switch
+
+    /** At 360 dp, the pill of a bell keeps the full show name on a second line. */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun theBellPillDoesNotCutTheShowName() {
+        val text = "Notifications on for Homegrown Hits Radio"
+        withContent({ Box(Modifier.width(328.dp)) { UndoPill(Pill(1u, text, 1u, "Undo", null)) {} } }) { nodes ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            nodes().single { text in it.texts() }.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            assertEquals(2, layouts.single().lineCount)
+            assertFalse(layouts.single().isLineEllipsized(1))
+        }
+    }
 
     @Test fun onlyAnEligibleRowHasABellBetweenTheLabelAndAdd() {
         val scope = CoroutineScope(Dispatchers.Unconfined)

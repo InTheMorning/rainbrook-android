@@ -5,6 +5,7 @@ package org.rainbrook.rainbrook.player
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import android.os.Bundle
 import android.net.Uri
@@ -20,6 +21,7 @@ import uniffi.musicindex_ffi.StationRow
 import uniffi.musicindex_ffi.RelayEvent
 import uniffi.musicindex_ffi.RelayParseException
 import uniffi.musicindex_ffi.parseRelayEvent
+import org.rainbrook.rainbrook.PlaybackStream
 import org.rainbrook.rainbrook.boost.PlayingShowSource
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverExtras
@@ -35,6 +37,21 @@ data class ItemSource(val uri: String, val candidates: List<MediaCandidate>)
 /** The item starts at the first playable source of the crate sequence (musicindex ADR 0150 R-SOURCEORDER-1). */
 fun streamSource(candidates: List<MediaCandidate>, fallback: String): ItemSource =
     ItemSource(firstSource(playableCandidates(candidates)) ?: fallback, candidates)
+
+internal fun streamMediaItem(item: MediaItem, stream: PlaybackStream, bufferSeconds: Int): MediaItem {
+    // A fixed playback speed keeps the player from moving back to the target offset after a stall.
+    val liveConfiguration = if (stream.isHls) MediaItem.LiveConfiguration.Builder()
+        .setTargetOffsetMs(bufferSeconds * 1000L)
+        .setMinPlaybackSpeed(1f)
+        .setMaxPlaybackSpeed(1f)
+        .build()
+    else MediaItem.LiveConfiguration.UNSET
+    return item.buildUpon()
+        .setUri(stream.url)
+        .setMimeType(if (stream.isHls) MimeTypes.APPLICATION_M3U8 else null)
+        .setLiveConfiguration(liveConfiguration)
+        .build()
+}
 
 fun queueMediaItem(item: QueueItem, source: ItemSource = streamSource(item.candidates, item.audioUrl)): MediaItem {
     val unplayable = source.candidates.isNotEmpty() && playableCandidates(source.candidates).isEmpty()

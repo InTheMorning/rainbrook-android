@@ -3,8 +3,6 @@ package org.rainbrook.rainbrook.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -15,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -24,7 +21,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.*
-import uniffi.musicindex_ffi.boostSettingsConstants
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,33 +37,31 @@ internal fun BoostPage(@StringRes title: Int, onBack: () -> Unit, inSheet: Boole
 }
 
 @Composable
-internal fun BoostFieldRow(
+private fun SettingsBoostField(
     @StringRes label: Int,
     field: BoostField,
     enabled: Boolean,
     onEdit: (String) -> Unit,
-    modifier: Modifier = Modifier,
     @StringRes unit: Int? = null,
-    hint: String? = null,
     onCommit: (() -> Unit)? = null,
 ) {
-    val error = field.error?.text(stringResource(R.string.language_tag))
-    val focusManager = LocalFocusManager.current
+    val focus = LocalFocusManager.current
+    val commit by rememberUpdatedState(onCommit)
     var wasFocused by remember { mutableStateOf(false) }
-    if (onCommit != null) DisposableEffect(Unit) { onDispose { onCommit() } }
-    OutlinedTextField(value = field.text, onValueChange = onEdit, enabled = enabled,
-        modifier = modifier.fillMaxWidth().onFocusChanged {
-            if (wasFocused && !it.isFocused) onCommit?.invoke()
+    if (onCommit != null) DisposableEffect(Unit) { onDispose { commit?.invoke() } }
+    CardTextField(field.text, onEdit, label = stringResource(label),
+        modifier = Modifier.onFocusChanged {
+            if (wasFocused && !it.isFocused) commit?.invoke()
             wasFocused = it.isFocused
-        }, label = { Text(stringResource(label)) },
-        placeholder = hint?.let { { Text(it) } },
-        suffix = unit?.let { { Text(stringResource(it)) } },
+        },
+        unit = unit?.let { stringResource(it) },
+        error = field.error?.text(stringResource(R.string.language_tag)),
+        enabled = enabled,
         singleLine = label != R.string.boost_message,
         keyboardOptions = KeyboardOptions(keyboardType = if (unit != null) KeyboardType.Number else KeyboardType.Text,
             imeAction = if (onCommit != null) ImeAction.Done else ImeAction.Default),
-        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        isError = field.error != null,
-        supportingText = error?.let { { Text(it) } })
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+    )
 }
 
 @Composable
@@ -93,8 +87,7 @@ fun BoostsScreen(
             }
         }
         CardRow(modifier = Modifier.padding(top = if (connected) 0.dp else 8.dp)) {
-            BoostFieldRow(R.string.boost_your_name, state.senderName, connected, model::editSenderName,
-                modifier = Modifier.cardRowContent())
+            SettingsBoostField(R.string.boost_your_name, state.senderName, connected, model::editSenderName)
         }
         CardFooter(stringResource(R.string.boost_name_notice))
         CardRow(modifier = Modifier.padding(top = 8.dp)) {
@@ -103,12 +96,11 @@ fun BoostsScreen(
         }
         CardHeader(stringResource(R.string.each_boost), Modifier.padding(top = 8.dp))
         CardRow(last = false) {
-            BoostFieldRow(R.string.boost_amount, state.amountSats, connected, model::editAmountSats, unit = R.string.boost_sats,
-                onCommit = model::commitAmountSats, modifier = Modifier.cardRowContent())
+            SettingsBoostField(R.string.boost_amount, state.amountSats, connected, model::editAmountSats, unit = R.string.boost_sats,
+                onCommit = model::commitAmountSats)
         }
         CardRow(first = false) {
-            BoostFieldRow(R.string.boost_message, state.message, connected, model::editMessage,
-                modifier = Modifier.cardRowContent())
+            SettingsBoostField(R.string.boost_message, state.message, connected, model::editMessage)
         }
         CardFooter(stringResource(R.string.boost_text_notice))
         if (lastBoost != null) {
@@ -140,8 +132,8 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
             SettingsSwitchRow(stringResource(R.string.auto_boost), state.isEnabled, enabled = connected, onChange = model::setIsEnabled)
         }
         CardRow(first = false, last = false) {
-            BoostFieldRow(R.string.boost_minimum_play, state.minimumPlaySeconds, connected, model::editMinimumPlaySeconds,
-                unit = R.string.boost_seconds, onCommit = model::commitMinimumPlaySeconds, modifier = Modifier.cardRowContent())
+            SettingsBoostField(R.string.boost_minimum_play, state.minimumPlaySeconds, connected, model::editMinimumPlaySeconds,
+                unit = R.string.boost_seconds, onCommit = model::commitMinimumPlaySeconds)
         }
         CardRow(first = false) {
             SettingsSwitchRow(stringResource(R.string.boost_once_each_day), state.oncePerSongEachDay,
@@ -149,31 +141,14 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
         }
         CardFooter(stringResource(R.string.boost_amount_help, boostSatsText(state.storedAmountSats)))
         CardHeader(stringResource(R.string.boost_limit), Modifier.padding(top = 8.dp))
+        val options = model.choices.map { LimitChoice.Amount(it) } + listOf(LimitChoice.Custom, LimitChoice.NoLimit)
         CardRow(last = false) {
-            Box(Modifier.cardRowContent(), contentAlignment = Alignment.CenterStart) {
-                Text(stringResource(R.string.boost_daily_limit))
-            }
-        }
-        Column(Modifier.selectableGroup()) {
-            val options = model.choices.map { LimitChoice.Amount(it) } + listOf(LimitChoice.Custom, LimitChoice.NoLimit)
-            options.forEach { choice ->
-                CardRow(first = false, last = false) {
-                    Row(Modifier.selectable(
-                        selected = state.limitChoice == choice, enabled = connected, role = Role.RadioButton,
-                        onClick = { model.selectLimit(choice) }).cardRowContent(), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = state.limitChoice == choice, enabled = connected, onClick = null)
-                        Text(when (choice) {
-                            is LimitChoice.Amount -> boostSatsText(choice.sats)
-                            LimitChoice.Custom -> stringResource(R.string.boost_custom)
-                            LimitChoice.NoLimit -> stringResource(R.string.boost_no_limit)
-                        }, Modifier.padding(start = 16.dp))
-                    }
-                }
-            }
+            CardMenuRow(stringResource(R.string.boost_daily_limit), state.limitChoice, options,
+                choiceLabel = { limitChoiceLabel(it) }, enabled = connected, onSelect = model::selectLimit)
         }
         if (state.limitChoice == LimitChoice.Custom) CardRow(first = false, last = false) {
-            BoostFieldRow(R.string.boost_sats_each_day, state.customLimit, connected, model::editCustomLimit,
-                unit = R.string.boost_sats, onCommit = model::commitCustomLimit, modifier = Modifier.cardRowContent())
+            SettingsBoostField(R.string.boost_sats_each_day, state.customLimit, connected, model::editCustomLimit,
+                unit = R.string.boost_sats, onCommit = model::commitCustomLimit)
         }
         CardRow(first = false) {
             Row(Modifier.cardRowContent(), horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -229,3 +204,10 @@ fun AutoBoostScreen(model: BoostSettingsModel, connected: Boolean, onBack: () ->
 
 @Composable
 private fun boostSatsText(sats: Long): String = boostSatsText(sats, stringResource(R.string.language_tag))
+
+@Composable
+private fun limitChoiceLabel(choice: LimitChoice): String = when (choice) {
+    is LimitChoice.Amount -> boostSatsText(choice.sats)
+    LimitChoice.Custom -> stringResource(R.string.boost_custom)
+    LimitChoice.NoLimit -> stringResource(R.string.boost_no_limit)
+}

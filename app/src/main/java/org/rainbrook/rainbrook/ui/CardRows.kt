@@ -10,20 +10,37 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -36,6 +53,10 @@ internal val CARD_INSET = 20.dp
 
 /** The space between the edge of the screen and a card. */
 private val CARD_MARGIN = 16.dp
+
+/** The label of a field row and the value of a link or menu row get their own width, with these limits. */
+private val FIELD_LABEL_WIDTH = 170.dp
+private val ROW_VALUE_WIDTH = 150.dp
 
 /** The corner radius of a card, from the grouped list of iOS. */
 private val CARD_RADIUS = 26.dp
@@ -81,8 +102,129 @@ internal fun CardLinkRow(label: String, onClick: () -> Unit, enabled: Boolean = 
             Text(label, color = foreground)
             supportingText?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary) }
         }
-        value?.let { Text(it, Modifier.weight(1f), color = secondary, textAlign = TextAlign.End) }
+        value?.let { Text(it, Modifier.widthIn(max = ROW_VALUE_WIDTH), color = secondary, textAlign = TextAlign.End) }
         if (chevron) Icon(painterResource(R.drawable.chevron_right_default), null, tint = secondary)
+    }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+internal fun CardTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    unit: String? = null,
+    error: String? = null,
+    enabled: Boolean = true,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    testTag: String? = null,
+) {
+    val stack = label != null && LocalDensity.current.fontScale >= 1.8f
+    val alignment = if (stack || label == null) TextAlign.Start else TextAlign.End
+    val colors = MaterialTheme.colorScheme
+    val foreground = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)
+    val secondary = if (enabled) colors.onSurfaceVariant else foreground
+    val style = MaterialTheme.typography.bodyLarge
+    Column {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier
+                .then(if (testTag == null) Modifier else Modifier.testTag(testTag))
+                .semantics {
+                    (label ?: placeholder)?.let { contentDescription = it }
+                    if (error != null) error(error)
+                },
+            enabled = enabled,
+            singleLine = singleLine,
+            textStyle = style.copy(color = foreground, textAlign = alignment),
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            cursorBrush = SolidColor(colors.primary),
+            decorationBox = { inner ->
+                val field: @Composable () -> Unit = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f), propagateMinConstraints = true) {
+                            if (value.isEmpty() && placeholder != null) {
+                                Text(placeholder, Modifier.fillMaxWidth().clearAndSetSemantics {},
+                                    color = secondary, style = style, textAlign = alignment)
+                            }
+                            inner()
+                        }
+                        if (unit != null) Text(unit, color = secondary, style = style)
+                    }
+                }
+                if (stack) {
+                    Column(Modifier.cardRowContent(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(label.orEmpty(), Modifier.clearAndSetSemantics {}, color = foreground, style = style)
+                        field()
+                    }
+                } else {
+                    Row(Modifier.cardRowContent(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (label != null) Text(label, Modifier.widthIn(max = FIELD_LABEL_WIDTH).clearAndSetSemantics {},
+                            color = foreground, style = style)
+                        Box(Modifier.weight(1f)) { field() }
+                    }
+                }
+            },
+        )
+        if (error != null) {
+            Text(error, Modifier.padding(start = CARD_INSET, end = CARD_INSET, bottom = 8.dp).politeLiveRegion(),
+                color = colors.error, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+internal fun <T> CardMenuRow(
+    title: String,
+    value: T,
+    choices: List<T>,
+    choiceLabel: @Composable (T) -> String,
+    help: String? = null,
+    enabled: Boolean = true,
+    onSelect: (T) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val stack = LocalDensity.current.fontScale >= 1.8f
+    val colors = MaterialTheme.colorScheme
+    val foreground = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)
+    val secondary = if (enabled) colors.onSurfaceVariant else foreground
+    Box {
+        Row(
+            Modifier.clickable(enabled = enabled, role = Role.DropdownList) { expanded = true }.cardRowContent(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = foreground)
+                if (help != null) Text(help, color = secondary, style = MaterialTheme.typography.bodyMedium)
+                if (stack) Text(choiceLabel(value), Modifier.padding(top = 4.dp), color = secondary)
+            }
+            if (!stack) Text(choiceLabel(value), Modifier.widthIn(max = ROW_VALUE_WIDTH), color = secondary, textAlign = TextAlign.End)
+            Icon(painterResource(R.drawable.unfold_more_default), null, tint = secondary)
+        }
+        DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
+            choices.forEach { choice ->
+                val isSelected = choice == value
+                DropdownMenuItem(
+                    text = { Text(choiceLabel(choice)) },
+                    modifier = Modifier.semantics { selected = isSelected },
+                    onClick = {
+                        expanded = false
+                        onSelect(choice)
+                    },
+                    trailingIcon = if (isSelected) {
+                        { Icon(painterResource(R.drawable.check_default), null) }
+                    } else null,
+                )
+            }
+        }
     }
 }
 
@@ -107,7 +249,7 @@ internal fun CardHeader(text: String, modifier: Modifier = Modifier) {
 
 /** The help text below a card. */
 @Composable
-internal fun CardFooter(text: String, modifier: Modifier = Modifier) {
+internal fun CardFooter(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Text(text, modifier.padding(horizontal = CARD_MARGIN + CARD_INSET, vertical = 8.dp), fontSize = 13.sp, lineHeight = 18.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
+        color = color)
 }

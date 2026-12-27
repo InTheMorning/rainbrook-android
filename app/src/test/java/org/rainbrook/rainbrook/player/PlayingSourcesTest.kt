@@ -49,9 +49,10 @@ class PlayingSourcesTest {
 
     private fun startStation(sources: PlayingSources, storedBandwidth: Long? = null): PlayingSource {
         val kind = SelectionItem.TYPED_STATION
-        val quality = requireNotNull(newQuality(kind, storedBandwidth, StreamResolver.MEDIUM_MAXIMUM_BANDWIDTH))
-        val stream = StreamResolver.resolve(station.sources.first(), master, quality)
-        val prepared = PlayingSources.PreparedStation("station", stream, QualityMenu(quality, stream.variants))
+        val quality = requireNotNull(newQuality(kind, storedBandwidth, StreamQuality.MEDIUM.maximumBandwidth))
+        val stream = StreamResolver.resolve(station.sources.first(), master, quality, StreamQuality.MEDIUM)
+        val prepared = PlayingSources.PreparedStation("station", stream, QualityMenu(quality, stream.variants),
+            StreamPlaySettings(StreamQuality.MEDIUM, QueueSettingsStore.DEFAULT_HLS_BUFFER_SECONDS))
         sources.start("station", kind, listOf(station), emptyList(), prepared = prepared)
         return requireNotNull(sources.state.value)
     }
@@ -111,13 +112,13 @@ class PlayingSourcesTest {
             val quality = requireNotNull(initial.quality).state
             SourceOrder(initial.mediaId, listOf(station)).use { order ->
                 val first = order.first as SourceAction.Try
-                assertEquals("https://media.example/high.m3u8", StreamResolver.resolve(first.url, master, quality).url)
+                assertEquals("https://media.example/high.m3u8", StreamResolver.resolve(first.url, master, quality, StreamQuality.MEDIUM).url)
                 if (hasAudio) order.audioStarted()
                 assertTrue(sources.qualityFailed())
                 val retry = order.trySameSource() as SourceAction.Try
                 assertEquals(first, retry)
                 assertFalse(order.hasAudio)
-                assertEquals("https://media.example/low.m3u8", StreamResolver.resolve(retry.url, master, quality).url)
+                assertEquals("https://media.example/low.m3u8", StreamResolver.resolve(retry.url, master, quality, StreamQuality.MEDIUM).url)
                 assertFalse(sources.qualityFailed())
                 val next = order.failed(SourceFailure.Transport) as SourceAction.Try
                 sources.trying(next)

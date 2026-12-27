@@ -7,18 +7,15 @@ import androidx.lifecycle.viewmodel.initializer
 import android.content.Intent
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -47,7 +44,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,6 +64,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
@@ -75,6 +72,7 @@ import org.rainbrook.rainbrook.BuildValues
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.navigation.SettingsRows
 import org.rainbrook.rainbrook.player.QueueSettingsStore
+import org.rainbrook.rainbrook.player.StreamQuality
 import org.rainbrook.rainbrook.search.SavedFilterEditor
 import org.rainbrook.rainbrook.search.savedFilterRowValue
 import uniffi.musicindex_ffi.liveStatement
@@ -99,6 +97,9 @@ fun SettingsRoot(
     onShowExplicit: (Boolean) -> Unit = {},
     onNotifications: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val settings = remember(context) { QueueSettingsStore(context) }
+    val streamQuality = selectedStreamQuality(settings)
     Column(Modifier.fillMaxSize()) {
         RootBar(Destination.Settings)
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
@@ -114,7 +115,7 @@ fun SettingsRoot(
                                 R.string.destination_library, onLibrary,
                                 stringResource(if (downloadWhatYouAdd) R.string.auto_download_on else R.string.auto_download_off))
                             Page.Playback -> SettingsRow(index, count, R.drawable.play_arrow_default,
-                                R.string.playback, onPlayback, stringResource(R.string.playback_quality_medium))
+                                R.string.playback, onPlayback, streamQualityLabel(streamQuality))
                             Page.SavedFilter -> {
                                 SettingsRow(index, count, R.drawable.filter_list_default, R.string.saved_filter,
                                     onSavedFilter, savedFilterRowValue(savedFilterText) ?: stringResource(R.string.saved_filter_off))
@@ -224,13 +225,13 @@ fun SavedFilterScreen(editor: SavedFilterEditor, onBack: () -> Unit) {
             PageBar(stringResource(R.string.saved_filter), onBack)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                 CardRow(last = errors.isEmpty() && warnings.isEmpty()) {
-                    OutlinedTextField(
+                    CardTextField(
                         value = state.text,
                         onValueChange = editor::edit,
-                        modifier = Modifier.cardRowContent().semantics { contentDescription = example },
-                        singleLine = true,
-                        placeholder = { Text(example) },
-                        isError = errors.isNotEmpty(),
+                        modifier = Modifier.semantics {
+                            if (errors.isNotEmpty()) error(errors.joinToString("\n"))
+                        },
+                        placeholder = example,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.None,
                             autoCorrectEnabled = false,
@@ -327,39 +328,63 @@ fun LibrarySettingsScreen(onBack: () -> Unit) {
 
 @Composable
 fun PlaybackSettingsScreen(onBack: () -> Unit) {
-    val selected by PlaybackCenter.endAction.collectAsState()
+    val endAction by PlaybackCenter.endAction.collectAsState()
     val context = LocalContext.current
+    val language = stringResource(R.string.language_tag)
     val settings = remember(context) { QueueSettingsStore(context) }
-    var chime by remember { mutableStateOf(settings.chimeWhileConnecting()) }
+    val quality = selectedStreamQuality(settings)
+    var chime by remember(settings) { mutableStateOf(settings.chimeWhileConnecting()) }
+    var bufferSeconds by remember(settings) { mutableStateOf(settings.hlsBufferSeconds()) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             PageBar(stringResource(R.string.playback), onBack)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-                CardRow {
+                CardRow(last = false) {
                     SettingsSwitchRow(stringResource(R.string.chime_while_connecting), chime,
                         stringResource(R.string.chime_while_connecting_help)) {
                         chime = it
                         settings.setChimeWhileConnecting(it)
                     }
                 }
-                CardHeader(stringResource(R.string.queue_end_action), Modifier.padding(top = 8.dp))
-                Column(Modifier.selectableGroup()) {
-                    QueueEndAction.entries.forEachIndexed { index, action ->
-                        CardRow(first = index == 0, last = index == QueueEndAction.entries.lastIndex) {
-                            Row(Modifier.selectable(selected == action, role = Role.RadioButton,
-                                onClick = { PlaybackCenter.setEndAction(action) }).cardRowContent(),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected == action, onClick = null)
-                                Text(queueEndActionLabel(action, stringResource(R.string.language_tag)), Modifier.padding(start = 16.dp))
-                            }
-                        }
+                CardRow(first = false, last = false) {
+                    CardMenuRow(stringResource(R.string.queue_end_action), endAction, QueueEndAction.entries,
+                        choiceLabel = { queueEndActionLabel(it, language) },
+                        help = stringResource(R.string.queue_end_help), onSelect = PlaybackCenter::setEndAction)
+                }
+                CardRow(first = false, last = false) {
+                    CardMenuRow(stringResource(R.string.playback_stream_quality), quality, StreamQuality.entries,
+                        choiceLabel = { streamQualityLabel(it) }, help = stringResource(R.string.playback_stream_quality_help),
+                        onSelect = settings::setStreamQuality)
+                }
+                CardRow(first = false) {
+                    CardMenuRow(stringResource(R.string.playback_hls_buffer), bufferSeconds, QueueSettingsStore.HLS_BUFFER_CHOICES,
+                        choiceLabel = { pluralStringResource(R.plurals.playback_buffer_seconds, it, it) },
+                        help = stringResource(R.string.playback_hls_buffer_help)) {
+                        settings.setHlsBufferSeconds(it)
+                        bufferSeconds = it
                     }
                 }
-                CardFooter(stringResource(R.string.queue_end_help))
             }
         }
     }
 }
+
+@Composable
+private fun selectedStreamQuality(settings: QueueSettingsStore): StreamQuality {
+    var quality by remember(settings) { mutableStateOf(settings.streamQuality()) }
+    DisposableEffect(settings) {
+        val stopObserving = settings.observeStreamQuality { quality = it }
+        onDispose(stopObserving)
+    }
+    return quality
+}
+
+@Composable
+private fun streamQualityLabel(quality: StreamQuality): String = stringResource(when (quality) {
+    StreamQuality.HIGH -> R.string.playback_quality_high
+    StreamQuality.MEDIUM -> R.string.playback_quality_medium
+    StreamQuality.LOW -> R.string.playback_quality_low
+})
 
 @Composable
 fun PlaybackLogScreen(onBack: () -> Unit) {

@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.player
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import uniffi.musicindex_ffi.*
 
@@ -21,8 +22,46 @@ class QueueSettingsStore(context: Context) {
     fun setDownloadWhatYouAdd(value: Boolean) { preferences.edit { putBoolean(downloadWhatYouAddKey(), value) } }
     fun chimeWhileConnecting(): Boolean = preferences.getBoolean(CHIME_KEY, true)
     fun setChimeWhileConnecting(value: Boolean) { preferences.edit { putBoolean(CHIME_KEY, value) } }
+
+    fun streamQuality(): StreamQuality = readStreamQuality(preferences.all[STREAM_QUALITY_KEY])
+
+    fun setStreamQuality(value: StreamQuality) {
+        preferences.edit { putString(STREAM_QUALITY_KEY, value.key) }
+    }
+
+    internal fun observeStreamQuality(onChange: (StreamQuality) -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == STREAM_QUALITY_KEY || key == null) onChange(streamQuality())
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onChange(streamQuality())
+        return { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    fun hlsBufferSeconds(): Int = readHlsBufferSeconds(preferences.all[HLS_BUFFER_KEY])
+
+    fun setHlsBufferSeconds(value: Int) {
+        require(value in HLS_BUFFER_CHOICES)
+        preferences.edit { putInt(HLS_BUFFER_KEY, value) }
+    }
+
+    internal fun streamPlaySettings(): StreamPlaySettings {
+        val values = preferences.all
+        return StreamPlaySettings(readStreamQuality(values[STREAM_QUALITY_KEY]), readHlsBufferSeconds(values[HLS_BUFFER_KEY]))
+    }
+
+    private fun readStreamQuality(value: Any?): StreamQuality =
+        StreamQuality.entries.firstOrNull { it.key == value } ?: StreamQuality.MEDIUM
+
+    private fun readHlsBufferSeconds(value: Any?): Int =
+        (value as? Int)?.takeIf { it in HLS_BUFFER_CHOICES } ?: DEFAULT_HLS_BUFFER_SECONDS
+
     companion object {
         const val CHIME_KEY = "rainbrook.chimeWhileConnecting"
         const val END_ACTION_KEY = "rainbrook.queue.endAction"
+        internal const val STREAM_QUALITY_KEY = "rainbrook.streamQuality"
+        internal const val HLS_BUFFER_KEY = "rainbrook.hlsBufferSeconds"
+        internal const val DEFAULT_HLS_BUFFER_SECONDS = 30
+        internal val HLS_BUFFER_CHOICES = listOf(10, 30, 60, 90)
     }
 }

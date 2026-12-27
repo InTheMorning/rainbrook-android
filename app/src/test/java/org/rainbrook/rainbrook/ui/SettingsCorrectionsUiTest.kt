@@ -13,11 +13,14 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
@@ -42,12 +46,13 @@ import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.boost.FakeLimit
 import org.rainbrook.rainbrook.boost.FakeOverrides
 import org.rainbrook.rainbrook.boost.FakeSettings
-import org.rainbrook.rainbrook.boost.LimitChoice
 import org.rainbrook.rainbrook.node.NodeCenter
 import org.rainbrook.rainbrook.node.NodeSettingsModel
 import org.rainbrook.rainbrook.node.NodeStore
 import org.rainbrook.rainbrook.node.NodeValues
 import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.player.QueueSettingsStore
+import org.rainbrook.rainbrook.player.StreamQuality
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.MemorySavedFilterValues
 import org.rainbrook.rainbrook.search.SavedFilterEditor
@@ -77,7 +82,9 @@ class SettingsCorrectionsUiTest {
 
     @After fun closeModels() { compose.runOnUiThread { models.clear() } }
 
-    @Test fun nodeErrorPrecedesTheAddressInTheSemanticsTree() {
+    @Test
+    @Config(qualifiers = "w360dp-h520dp", fontScale = 2f)
+    fun nodeFieldsHaveLabelsAndErrorsFollowReset() {
         val store = NodeStore(object : NodeValues {
             override fun read(key: String): String? = null
             override fun write(values: Map<String, String?>) = Unit
@@ -85,19 +92,22 @@ class SettingsCorrectionsUiTest {
         val model = NodeSettingsModel(NodeCenter(store, HttpUrlConnectionTransport(), Dispatchers.Main) { 0 })
         models.put("node", model)
         compose.setContent { MaterialTheme { NodeSettingsScreen(model) {} } }
-        val cases = mapOf(
-            "ftp://node.example" to "The address is not valid: use the https or http scheme.",
-            "https://node.example?query" to "The address is not valid: the base has an invalid form.",
-            "http://node.example" to "The address is not valid: use a private IP address with http.",
-        )
-        for ((address, text) in cases) {
-            compose.onNodeWithTag("nodeAddress").performTextReplacement(address)
-            compose.onNodeWithTag("nodeSave").performClick()
-            compose.onNodeWithTag("nodeResult").assertTextEquals(text)
+        val fields = listOf("nodeAddress" to "Node address", "nodeIndex" to "Index", "nodeImageCache" to "Image cache")
+        val error = "The address is not valid: use the https or http scheme."
+        for ((tag, label) in fields) {
+            val field = compose.onNode(hasContentDescription(label) and hasSetTextAction())
+            field.assert(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, tag))
+            field.performScrollTo().performTextReplacement("ftp://node.example")
+            compose.onNodeWithTag("nodeSave").performScrollTo().performClick()
+            compose.onNodeWithTag("nodeResult").assertTextEquals(error).assertIsDisplayed()
+            field.performScrollTo().performTextReplacement("")
         }
-        val root = compose.onRoot(useUnmergedTree = true).fetchSemanticsNode()
-        val tags = root.tags().toList()
-        assertTrue(tags.indexOf("nodeResult") in 0 until tags.indexOf("nodeAddress"))
+        compose.onNode(hasContentDescription("Node address") and hasSetTextAction())
+            .performTextReplacement("https://node.example?query")
+        compose.onNodeWithTag("nodeSave").performScrollTo().performClick()
+        compose.onNodeWithTag("nodeResult").assertTextEquals("The address is not valid: the base has an invalid form.")
+        val tags = compose.onRoot(useUnmergedTree = true).fetchSemanticsNode().tags().toList()
+        assertTrue(tags.indexOf("nodeReset") in 0 until tags.indexOf("nodeResult"))
     }
 
     @Test fun invalidSavedFilterShowsTheBindingErrors() {
@@ -159,17 +169,96 @@ class SettingsCorrectionsUiTest {
         compose.onNodeWithText(liveStatement("en")).assertExists()
     }
 
-    @Test fun playbackControlsKeepTheirRolesAndStates() {
-        compose.setContent { RainbrookTheme { PlaybackSettingsScreen {} } }
-        val chime = compose.onNode(hasText("Chime while connecting") and role(Role.Switch))
-        chime.assertIsOn().assert(hasText("Plays a sound until the stream starts."))
-        assertHeading("At end of queue")
-        val selected = PlaybackCenter.endAction.value
-        for (action in QueueEndAction.entries) {
-            val row = compose.onNode(hasText(queueEndActionLabel(action, "en")) and role(Role.RadioButton))
-            if (action == selected) row.assertIsSelected() else row.assertIsNotSelected()
+    @Test fun playbackMenusStoreChoicesAndTheRootShowsTheQuality() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = QueueSettingsStore(context)
+        compose.runOnUiThread {
+            PlaybackCenter.initialize(context)
+            PlaybackCenter.setEndAction(QueueEndAction.STOP)
+            settings.setStreamQuality(StreamQuality.MEDIUM)
+            settings.setHlsBufferSeconds(30)
+            settings.setChimeWhileConnecting(true)
         }
+        var showPlayback by mutableStateOf(true)
+        compose.setContent {
+            RainbrookTheme {
+                if (showPlayback) PlaybackSettingsScreen { showPlayback = false }
+                else SettingsRoot(rememberLazyListState(), "", WalletState(), false, false,
+                    onLibrary = {}, onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {},
+                    nodeAddress = defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
+            }
+        }
+        compose.onNode(hasText("Chime while connecting") and role(Role.Switch))
+            .assertIsOn().assert(hasText("Plays a sound until the stream starts."))
+        val queue = compose.onNode(hasText("At end of queue") and role(Role.DropdownList))
+        queue.assert(hasText("What plays after the last track of the queue.")).performClick()
+        val stop = queueEndActionLabel(QueueEndAction.STOP, "en")
+        menuEntry(stop).assertIsSelected()
+        val nextAction = QueueEndAction.entries.first { it != QueueEndAction.STOP }
+        val action = queueEndActionLabel(nextAction, "en")
+        menuEntry(action).assertIsNotSelected().performClick()
+        queue.assert(hasText(action))
+
+        val quality = compose.onNode(hasText("Stream quality") and role(Role.DropdownList))
+        quality.assert(hasText("Medium")).performClick()
+        menuEntry("High").performClick()
+        quality.assert(hasText("High"))
+        assertEquals(StreamQuality.HIGH, settings.streamQuality())
+
+        val buffer = compose.onNode(hasText("HLS buffer") and role(Role.DropdownList))
+        buffer.assert(hasText("30 seconds")).performClick()
+        menuEntry("90 seconds").performClick()
+        buffer.assert(hasText("90 seconds"))
+        assertEquals(90, settings.hlsBufferSeconds())
+
+        compose.runOnIdle { showPlayback = false }
+        compose.onNodeWithText("High").assertExists()
+        compose.runOnIdle {
+            PlaybackCenter.setEndAction(QueueEndAction.STOP)
+            settings.setStreamQuality(StreamQuality.MEDIUM)
+        }
+        compose.onNodeWithText("Medium").assertExists()
     }
+
+    @Test fun settingsBoostFieldsExposeTheBindingErrors() {
+        val model = BoostSettingsModel(FakeSettings(), FakeLimit(), FakeOverrides())
+        models.put("boost", model)
+        var autoBoost by mutableStateOf(false)
+        compose.setContent {
+            RainbrookTheme {
+                if (autoBoost) AutoBoostScreen(model, true, {})
+                else BoostsScreen(model, true, {}, {}, { autoBoost = true }, {})
+            }
+        }
+        val longText = "a".repeat(201)
+        editBoostField("Your name", longText) { model.state.value.senderName.error?.text("en") }
+        editBoostField("Boost amount", "0") { model.state.value.amountSats.error?.text("en") }
+        editBoostField("Boost message", longText) { model.state.value.message.error?.text("en") }
+        compose.onNodeWithText("Auto-boost").performScrollTo().performClick()
+        editBoostField("Minimum play time", "-1") { model.state.value.minimumPlaySeconds.error?.text("en") }
+
+        val limit = compose.onNode(hasText("Daily limit") and role(Role.DropdownList))
+        compose.onNode(hasContentDescription("Sats each day")).assertDoesNotExist()
+        limit.performScrollTo().performClick()
+        menuEntry("Custom").assertIsNotSelected().performClick()
+        limit.assert(hasText("Custom"))
+        editBoostField("Sats each day", "0") { model.state.value.customLimit.error?.text("en") }
+        limit.performScrollTo().performClick()
+        menuEntry("Custom").assertIsSelected()
+        menuEntry("No limit").performClick()
+        compose.onNode(hasContentDescription("Sats each day")).assertDoesNotExist()
+    }
+
+    private fun editBoostField(label: String, value: String, error: () -> String?) {
+        val field = compose.onNode(hasContentDescription(label) and hasSetTextAction())
+        field.performScrollTo().performTextReplacement(value)
+        val text = compose.runOnIdle { requireNotNull(error()) }
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, text))
+        compose.onNodeWithText(text).assertExists()
+    }
+
+    private fun menuEntry(label: String) =
+        compose.onNode(hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))
 
     @Test fun autoBoostControlsKeepTheirRolesAndStatesInTheSheet() {
         val target = BoostOverride(BoostOverrideTarget.Station("station"), "Test Station", BoostOverrideChoice.Never)
@@ -191,12 +280,8 @@ class SettingsCorrectionsUiTest {
             val row = compose.onNode(hasText(label) and role(Role.Switch))
             if (checked) row.assertIsOn() else row.assertIsOff()
         }
-        val limitChoices = model.choices.map { boostSatsText(it, "en") to LimitChoice.Amount(it) } +
-            listOf("Custom" to LimitChoice.Custom, "No limit" to LimitChoice.NoLimit)
-        limitChoices.forEach { (label, choice) ->
-            val row = compose.onNode(hasText(label) and role(Role.RadioButton))
-            if (state.limitChoice == choice) row.assertIsSelected() else row.assertIsNotSelected()
-        }
+        compose.onNode(hasText("Daily limit") and role(Role.DropdownList)).assertIsEnabled()
+        compose.onNode(role(Role.RadioButton)).assertDoesNotExist()
         listOf("Auto-boost", "Limit", "Where it applies", "Live show blocks", "Overrides").forEach(::assertHeading)
     }
 

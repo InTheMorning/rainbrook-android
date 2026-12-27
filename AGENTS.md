@@ -196,8 +196,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The crate gives the three Live segments from the first view. After a 404, **Podcasts** shows the `note` of the
   segment and no rows (musicindex ADR 0140 R-LIVETAB-1 items 3 and 4).
 - For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the
-  variant of the usual quality, with a maximum of 120,000 bits each second, and an HLS item starts 30 seconds behind the
-  live edge (Rainbrook ADR 0020). The app has no quality or HLS buffer setting in Settings.
+  variant of the usual quality. The settings **Stream quality** and **HLS buffer** of the page **Playback** give the
+  maximum bandwidth and the distance from the live edge, with the defaults Medium (120,000 bits each second) and 30
+  seconds (Rainbrook ADR 0020). `StreamPlaySettings` keeps the two values of a play, and a change applies at the next Play.
   `StreamResolver` gives the stream of `Quality` of the binding. When the variants use a separate audio playlist, the
   player gets the master playlist and a maximum bitrate for sound and picture (musicindex ADR 0165 R-SELECT-7 item 10).
   For a selected variant, the minimum picture bitrate is equal to the maximum, so the player plays that variant and does
