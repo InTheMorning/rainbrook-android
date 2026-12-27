@@ -70,8 +70,8 @@ The main session sets the lib revision, builds the binding and adds `res/drawabl
 - In `updatePill`, `UndoEnd.PutBack` with the number of the bell runs only that action. It does not read or clear
   `kept`, `pendingDownloads` or `stoppedDownloads`. A pending removal keeps its undo.
 - Drop the kept bell when its pill is no longer the pill of the view.
-- The action is `PushCenter.undoBell`. It sends `setBell` with off until lib gives the event that puts back the choice
-  from before the tap. A bell that changes to off shows no pill.
+- The action is `PushCenter.undoBell`. It sends `PushEvent.UndoBell`, and the crate puts back the choice from before the
+  tap (musicindex-lib `eeb7006`). The spoken name of **Remove** is `pushBellRemoveLabel`. A bell that changes to off shows no pill.
 - The pill shows only when `setBell` gives true.
 
 ### 6. The Settings root and the page Notifications

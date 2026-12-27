@@ -320,7 +320,6 @@
     <string name="notifications_artists">Artistes que je suis</string>
     <string name="notifications_bells">Émissions avec la cloche activée</string>
     <string name="notifications_remove">Retirer</string>
-    <string name="notifications_remove_named">Retirer %1$s</string>
     <string name="notifications_no_node">Ce nœud n’envoie pas de notifications.</string>
     <string name="notifications_no_service">Ce téléphone n’a pas de service push. Installez une application UnifiedPush, par exemple ntfy.</string>
     <string name="notifications_footer">Rainbrook envoie une notification quand une émission passe en direct. Le nœud conserve une adresse de ce téléphone et les émissions que vous choisissez. Quand vous les désactivez toutes, le nœud les supprime.</string>

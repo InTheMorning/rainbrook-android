@@ -46,14 +46,28 @@ class LivePushUiTest {
     private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
     private fun SemanticsNode.isSwitch() = config.getOrNull(SemanticsProperties.Role) == Role.Switch
 
-    /** At 360 dp, the pill of a bell keeps the full show name on a second line. */
+    /** At 360 dp, the pill of a bell shows the full show name, and **Undo** stays in view (ADR 0139 R-NOTICE-2 item 9). */
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun theBellPillDoesNotCutTheShowName() {
-        val text = "Notifications on for Homegrown Hits Radio"
-        withContent({ Box(Modifier.width(328.dp)) { UndoPill(Pill(1u, text, 1u, "Undo", null)) {} } }) { nodes ->
-            val layouts = mutableListOf<TextLayoutResult>()
-            nodes().single { text in it.texts() }.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-            assertEquals(2, layouts.single().lineCount)
-            assertFalse(layouts.single().isLineEllipsized(1))
+        val texts = mapOf(
+            "Notifications on for Homegrown Hits Radio" to 2,
+            "Notifications on for The Long Saturday Night Homegrown Hits Radio Show" to 3,
+        )
+        texts.forEach { (text, lines) ->
+            withContent({ Box(Modifier.width(328.dp)) { UndoPill(Pill(1u, text, 1u, "Undo", null)) {} } }) { nodes ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                nodes().single { text in it.texts() }.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+                val layout = layouts.single()
+                assertEquals(lines, layout.lineCount)
+                assertFalse(layout.hasVisualOverflow)
+                assertFalse(layout.isLineEllipsized(lines - 1))
+                val undo = nodes().single { "Undo" in it.texts() && SemanticsActions.OnClick in it.config }
+                val density = undo.layoutInfo.density.density
+                val bounds = undo.boundsInRoot
+                assertTrue("$bounds", bounds.width >= 48 * density && bounds.height >= 48 * density)
+                assertTrue("$bounds", bounds.left >= 0 && bounds.right <= 328 * density)
+                // The bounds are cut at the parent, so the full size proves that no part is out of view.
+                assertEquals(undo.size.width.toFloat(), bounds.width, 1f)
+            }
         }
     }
 
@@ -139,7 +153,7 @@ class LivePushUiTest {
                 assertTrue(all.any { "Shows with the bell on" in it.texts() })
                 assertTrue(all.any { bell.title in it.texts() })
                 assertTrue(all.any { it.texts().any { text -> text.startsWith(footer) } })
-                val remove = all.single { "Remove Feed title" in it.descriptions() }
+                val remove = all.single { "Remove notifications for Feed title" in it.descriptions() }
                 assertTrue(remove.config[SemanticsActions.OnClick].action!!.invoke())
                 assertEquals(listOf(bell), removed)
             }

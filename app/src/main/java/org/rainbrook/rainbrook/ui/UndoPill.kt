@@ -12,7 +12,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import uniffi.musicindex_ffi.Pill
 
@@ -30,8 +29,7 @@ fun UndoPill(pill: Pill, onUndo: (ULong) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (pill.text.isNotEmpty()) {
-                Text(pill.text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp).politeLiveRegion(),
-                    maxLines = if (wraps) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                Text(pill.text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp).politeLiveRegion())
             }
             val number = pill.undo
             val word = pill.undoWord

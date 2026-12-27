@@ -330,7 +330,6 @@
     <string name="notifications_artists">Artists I follow</string>
     <string name="notifications_bells">Shows with the bell on</string>
     <string name="notifications_remove">Remove</string>
-    <string name="notifications_remove_named">Remove %1$s</string>
     <string name="notifications_no_node">This node sends no notifications.</string>
     <string name="notifications_no_service">This phone has no push service. Install a UnifiedPush app, for example ntfy.</string>
     <string name="notifications_footer">Rainbrook sends a notification when a show goes live. The node keeps an address of this phone and the shows that you select. When you turn all of them off, the node deletes them.</string>

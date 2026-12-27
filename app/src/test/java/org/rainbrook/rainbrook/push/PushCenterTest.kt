@@ -147,6 +147,25 @@ class PushCenterTest {
         assertEquals(true, f.center.bell("station"))
     }
 
+    @Test fun undoOfABellPutsBackTheChoiceFromBeforeTheTap() = runTest {
+        val f = Fixture(this)
+        f.catalog.value = f.catalog.value.copy(stations = listOf(PushFeed("station", MediumGroup.MUSIC)))
+        f.open()
+        // With no earlier choice, the switch controls the show again after the undo.
+        assertTrue(f.center.setBell("station", true, MediumGroup.MUSIC, "Station"))
+        f.allowed = false
+        assertTrue(f.center.undoBell("station"))
+        assertEquals(false, f.center.bell("station"))
+        f.allowed = true
+        assertTrue(f.center.setStations(true))
+        assertEquals(true, f.center.bell("station"))
+        // A bell that was off stays off, also with the switch on.
+        assertTrue(f.center.setBell("station", false, MediumGroup.MUSIC, "Station"))
+        assertTrue(f.center.setBell("station", true, MediumGroup.MUSIC, "Station"))
+        assertTrue(f.center.undoBell("station"))
+        assertEquals(false, f.center.bell("station"))
+    }
+
     @Test fun failedChoiceSaveRestoresTheBellAndAllowsARetry() = runTest {
         val f = Fixture(this)
         f.open()

@@ -76,10 +76,8 @@ settings **Stream quality** and **HLS buffer**.
 ### 5. The undo pill, for the main session
 
 - The main session does this item after the ChatGPT run. ChatGPT does not do it.
-- The text of `UndoPill` has a maximum of two lines at a usual text size, so a show name is not cut at 360 dp. The iPhone
-  pill also uses more than one line. A long text keeps the ellipsis at the end of the second line.
-- musicindex ADR 0139 R-NOTICE-2 item 9 gives one line at a usual text size. The orchestrator session asked for the
-  second line on 2026-12-27, and it must change item 9.
+- The text of `UndoPill` has no line limit, so a show name is not cut at 360 dp (musicindex ADR 0139 R-NOTICE-2 item 9).
+  **Undo** stays in view and keeps its touch target of 48 dp. The iPhone pill also has no line limit.
 
 The Settings root does not change in this task. ADR 0012 R-LOOK-2 item 7 owns its look, and the orchestrator session has
 the question for the operator.

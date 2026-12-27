@@ -25,6 +25,7 @@ import org.rainbrook.rainbrook.push.PushCenter
 import org.rainbrook.rainbrook.push.PushPermission
 import org.rainbrook.rainbrook.push.PushState
 import uniffi.musicindex_ffi.PushBell
+import uniffi.musicindex_ffi.pushBellRemoveLabel
 
 @Composable
 internal fun NotificationsScreen(center: PushCenter, permission: PushPermission?, onBack: () -> Unit) {
@@ -68,7 +69,7 @@ internal fun NotificationsScreen(state: PushState, onBack: () -> Unit, onStation
                         CardRow(first = index == 0, last = index == bells.lastIndex) {
                             Row(Modifier.cardRowContent(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(bell.title, Modifier.weight(1f).padding(end = 8.dp))
-                                val name = stringResource(R.string.notifications_remove_named, bell.title)
+                                val name = pushBellRemoveLabel(bell.title, stringResource(R.string.language_tag))
                                 TextButton(onClick = { onRemove(bell) },
                                     modifier = Modifier.semantics { contentDescription = name }) {
                                     Text(stringResource(R.string.notifications_remove), Modifier.clearAndSetSemantics {})

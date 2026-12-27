@@ -45,7 +45,7 @@ internal fun LiveFeedBell(center: PushCenter, feedGuid: String, group: MediumGro
         LiveBell(title, checked) { next ->
             permission?.change(next, center.state.value.hasPushService, onNoService) {
                 if (center.setBell(feedGuid, next, group, title) && next) {
-                    onBellOn(title) { center.undoBell(feedGuid, group, title) }
+                    onBellOn(title) { center.undoBell(feedGuid) }
                 }
             }
         }
