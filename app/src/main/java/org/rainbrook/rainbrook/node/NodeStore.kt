@@ -33,7 +33,7 @@ class NodeStore(private val values: NodeValues) {
         values.read("rainbrook.node.services.index")?.let { index ->
             // A value from before the relay base has no relay. The lib then uses the index base (musicindex ADR 0157 R-NODE-8).
             val relay = values.read("rainbrook.node.services.relay") ?: index
-            Services(index, values.read("rainbrook.node.services.imageCache"), lyrics = null, relay)
+            Services(index, values.read("rainbrook.node.services.imageCache"), lyrics = null, relay, push = null)
         },
         values.read("rainbrook.node.readAt")?.toLongOrNull(),
     )

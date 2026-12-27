@@ -5,6 +5,7 @@ package org.rainbrook.rainbrook.cover
 import android.os.Bundle
 import androidx.media3.common.MediaMetadata
 import org.rainbrook.rainbrook.PlaybackService
+import org.rainbrook.rainbrook.player.displayAlbum
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 private const val SOURCE = "org.rainbrook.rainbrook.COVER_SOURCE"
@@ -21,4 +22,5 @@ fun MediaMetadata.coverSource(): CoverSource =
 
 fun MediaMetadata.shownTrack(): ShownTrack = ShownTrack(
     artist?.toString()?.ifEmpty { null }, title?.toString().orEmpty(), artworkUri?.toString(), coverSource(),
+    displayAlbum(),
 )

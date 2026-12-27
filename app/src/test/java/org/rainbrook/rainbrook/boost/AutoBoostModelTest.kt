@@ -423,7 +423,8 @@ class AutoBoostModelTest {
         val track = track().copy(funding = listOf(link))
         model.selectedTrack(track, false)
         val playing = model.playInfo.value
-        assertEquals(PlayInfo(TrackSong("feed", "item", "Song", MediumGroup.MUSIC), null, null, listOf(link)), playing)
+        assertEquals(PlayInfo(TrackSong("feed", "item", "Song", MediumGroup.MUSIC), null, null, listOf(link),
+            songFeed = PlayerSongFeed("feed", MediumGroup.MUSIC), isLiveStream = true), playing)
         assertEquals(listOf("Song: Song", "Support links"), playing.menu("Song", null, "en").groups.map { it.title })
         model.selectedTrack(track, true)
         assertEquals(emptyList<RelaySupportLink>(), model.playInfo.value.supportLinks)
@@ -448,9 +449,93 @@ class AutoBoostModelTest {
         assertEquals(1, feedReads.size)
         model.playingSource(PlayingShowSource(liveFeedGuid = "L404", liveGroup = MediumGroup.MUSIC))
         testScheduler.runCurrent()
-        assertEquals(PlayInfo(null, "L404", null, emptyList()), model.playInfo.value)
+        assertEquals(PlayInfo(null, "L404", null, emptyList(), isLiveStream = true), model.playInfo.value)
         model.playingSource(PlayingShowSource(stationName = "Test Radio"))
-        assertEquals(PlayInfo.NONE, model.playInfo.value)
+        assertEquals(PlayInfo.NONE.copy(isLiveStream = true), model.playInfo.value)
+    }
+
+    @Test fun livePlayerLinesUseTheCurrentSongFeedAfterA200Answer() = runTest {
+        val requests = mutableListOf<String>()
+        val first = CompletableDeferred<HttpResult>()
+        val next = CompletableDeferred<HttpResult>()
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            fetchPlayFeed = { url ->
+                requests += url
+                when {
+                    "/feeds/feed?" in url -> first.await()
+                    "/feeds/next?" in url -> next.await()
+                    else -> feedAnswer(status = 404)
+                }
+            })
+        playStation(model)
+        fun select(payload: RelayValuePayload, track: RelayTrackDisplay, time: Double) {
+            model.payload(payload, time, 100.0)
+            model.hearPayloads(time)
+            model.selectedTrack(track, false)
+            testScheduler.runCurrent()
+        }
+        val noRoutes = PlayerLines(null, false, null, false)
+        select(payload(), track(), 20.0)
+        assertEquals(noRoutes, model.playInfo.value.lines("Song", "Artist"))
+        select(payload(), track(), 21.0)
+        assertEquals(1, requests.size)
+        val nextPayload = payload("next").copy(feedGuid = "next")
+        val nextTrack = track("next").copy(title = "Next song")
+        select(nextPayload, nextTrack, 22.0)
+        first.complete(playerLineFeed("feed", "Album", "Artist"))
+        testScheduler.runCurrent()
+        assertEquals(noRoutes, model.playInfo.value.lines("Next song", "Artist"))
+        next.complete(playerLineFeed("next", "Next album", "Artist"))
+        testScheduler.runCurrent()
+        val artist = LibraryArtistRoute.Name("artist", "Artist")
+        assertEquals(PlayerLines(artist, true, PlayerReleaseRoute("next", "Next song", MediumGroup.MUSIC), true),
+            model.playInfo.value.lines("Next song", "Artist"))
+        select(nextPayload, nextTrack, 23.0)
+        assertEquals(2, requests.size)
+        val missing = payload("missing").copy(feedGuid = "missing")
+        select(missing, track("missing"), 24.0)
+        assertEquals(noRoutes, model.playInfo.value.lines("Song", "Artist"))
+        select(missing, track("missing"), 25.0)
+        assertEquals(4, requests.size)
+    }
+
+    @Test fun queuePlayerLinesHaveTheReleaseBeforeTheReadAndTheArtistAfterIt() = runTest {
+        val answer = CompletableDeferred<HttpResult>()
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrack = { _, id -> TrackRead(trackValue(id)) }, fetchPlayFeed = { answer.await() })
+        val item = queueTrack()
+        // The service uses this sequence.
+        model.currentPlay(play(item))
+        model.startOnDemandPlay("play", item)
+        fun lines() = model.playInfo.value.lines(item.title, item.artist)
+        val route = PlayerReleaseRoute(item.feedGuid, item.title, item.group)
+        assertEquals(PlayerLines(null, false, route, false), lines())
+        assertNull(model.playInfo.value.albumText("Stream album"))
+        answer.complete(playerLineFeed(item.feedGuid, "Queue album", "Queue artist"))
+        testScheduler.runCurrent()
+        assertEquals(PlayerLines(LibraryArtistRoute.Name("queue artist", "Queue artist"), false, route, false), lines())
+        assertEquals("Queue album", model.playInfo.value.albumText("Stream album"))
+    }
+
+    private fun playerLineFeed(guid: String, title: String, artist: String) =
+        feedAnswer("""{"data":{"feed_guid":"$guid","title":"$title","release_artist":"$artist"}}""")
+
+    @Test fun theAlbumTextUsesOnlyTheAlbumOfTheCurrentSource() {
+        val song = PlayerSongFeed("album", MediumGroup.MUSIC)
+        val answer = PlayFeed("Album", null, null, null, song.feedGuid)
+        val queue = PlayInfo.NONE.copy(songFeed = song, songFeedAnswer = answer)
+        val live = queue.copy(isLiveStream = true)
+        assertEquals("Stream album", live.albumText("Stream album"))
+        assertNull(live.albumText(null))
+        assertNull(live.albumText(""))
+        assertNull(live.albumText("   "))
+        assertEquals("Album", queue.albumText("Stream album"))
+        assertNull(queue.copy(songFeedAnswer = null).albumText(null))
+        assertNull(queue.copy(songFeedAnswer = answer.copy(feedGuid = "other")).albumText(null))
+        assertNull(queue.copy(songFeedAnswer = answer.copy(title = "")).albumText(null))
+        assertNull(queue.copy(songFeed = song.copy(group = MediumGroup.PODCAST)).albumText("Episode album"))
+        assertNull(queue.copy(songFeed = song.copy(feedGuid = "private:1"),
+            songFeedAnswer = answer.copy(feedGuid = "private:1")).albumText("Private album"))
     }
 
     @Test fun libraryStateControlUsesTheSongOfTheMenu() = runTest {
@@ -962,6 +1047,31 @@ class AutoBoostModelTest {
         feeds.keep("public", answer)
         assertNull(feeds.feed("private:1"))
         assertEquals(BoostFeed("public", "https://example.org/secret.xml"), feeds.feed("public"))
+    }
+
+    @Test fun aDifferentIndexReadsTheFeedOfALiveSongAgain() = runTest {
+        var index = "first"
+        val answers = mutableListOf<CompletableDeferred<PlayFeed?>>()
+        var changes = 0
+        val feeds = BoostFeeds({ _, _ -> CompletableDeferred<PlayFeed?>().also(answers::add).await() }, this,
+            { index }) { changes++ }
+        val answer = PlayFeed("Album", null, null, null, "feed")
+        feeds.payload(payload())
+        testScheduler.runCurrent()
+        index = "second"
+        feeds.payload(payload())
+        testScheduler.runCurrent()
+        assertEquals(2, answers.size)
+        answers[0].complete(answer)
+        testScheduler.runCurrent()
+        assertNull("The answer of the first index is not correct for the second index.", feeds.answer("feed"))
+        assertEquals(0, changes)
+        answers[1].complete(answer)
+        testScheduler.runCurrent()
+        assertEquals(answer, feeds.answer("feed"))
+        assertEquals(1, changes)
+        index = "third"
+        assertNull(feeds.answer("feed"))
     }
 
     @Test fun aFailedSongFeedReadGivesOneRequestInOneVisit() = runTest {

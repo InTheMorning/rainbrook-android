@@ -34,16 +34,38 @@ data class PlayingShowSource(
  * item 5).
  * The model calls this on the main thread.
  */
-class BoostFeeds(private val read: suspend (String, MediumGroup) -> PlayFeed?, private val scope: CoroutineScope) {
+class BoostFeeds(
+    private val read: suspend (String, MediumGroup) -> PlayFeed?,
+    private val scope: CoroutineScope,
+    private val index: () -> String = { "" },
+    private val onPayloadFeed: () -> Unit = {},
+) {
     private val feeds = mutableMapOf<String, PlayFeed>()
     private val reading = mutableSetOf<String>()
+    private var feedsIndex = index()
 
-    fun title(feedGuid: String?): String? = feedGuid?.let(feeds::get)?.title?.takeIf { it.isNotBlank() }
+    /** An answer is correct only for its index, because a different index can have no page of the feed. */
+    private fun useCurrentIndex(): String {
+        val current = index()
+        if (current != feedsIndex) {
+            feeds.clear()
+            reading.clear()
+            feedsIndex = current
+        }
+        return current
+    }
+
+    fun answer(feedGuid: String?): PlayFeed? {
+        useCurrentIndex()
+        return feedGuid?.let(feeds::get)
+    }
+
+    fun title(feedGuid: String?): String? = answer(feedGuid)?.title?.takeIf { it.isNotBlank() }
 
     /** Gives no feed for a private key, because its URL is a secret (musicindex ADR 0124 R-PRIVATE-3 item 2). */
     fun feed(feedGuid: String?): BoostFeed? {
         val guid = feedGuid?.takeUnless(::isPrivateKey) ?: return null
-        return feeds[guid]?.feedUrl?.takeIf { it.isNotBlank() }?.let { BoostFeed(guid, it) }
+        return answer(guid)?.feedUrl?.takeIf { it.isNotBlank() }?.let { BoostFeed(guid, it) }
     }
 
     /** Keeps a feed that the model read for a different purpose. */
@@ -53,13 +75,24 @@ class BoostFeeds(private val read: suspend (String, MediumGroup) -> PlayFeed?, p
 
     fun payload(payload: RelayValuePayload) {
         val guid = payload.feedGuid?.takeIf { it.isNotEmpty() } ?: return
+        val start = useCurrentIndex()
         if (guid in feeds || !reading.add(guid)) return
         val group = relayPayloadGroup(payload)
         scope.launch {
             try {
-                keep(guid, try { read(guid, group) } catch (e: CancellationException) { throw e } catch (_: Exception) { null })
+                val feed = try {
+                    read(guid, group)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (feed != null && useCurrentIndex() == start) {
+                    keep(guid, feed)
+                    onPayloadFeed()
+                }
             } finally {
-                reading.remove(guid)
+                if (feedsIndex == start) reading.remove(guid)
             }
         }
     }

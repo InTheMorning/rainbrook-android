@@ -558,7 +558,7 @@ private fun openFollow(row: LibraryFollowRow, onPage: (Page) -> Unit) =
     onPage(if (row.route.kind == FollowKind.CURATOR) Page.Curator(row.route.key, row.route.name)
         else Page.Playlist(row.route.key, row.route.name))
 
-private fun openArtist(route: LibraryArtistRoute?, onPage: (Page) -> Unit) = when (route) {
+internal fun openArtist(route: LibraryArtistRoute?, onPage: (Page) -> Unit) = when (route) {
     is LibraryArtistRoute.Publisher -> onPage(Page.ArtistPublisher(route.feedGuid, route.name))
     is LibraryArtistRoute.Name -> onPage(Page.ArtistName(route.key, route.name))
     null -> Unit

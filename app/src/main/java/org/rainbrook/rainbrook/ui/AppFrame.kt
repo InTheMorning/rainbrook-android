@@ -472,6 +472,9 @@ fun AppFrame(
                         val infoMenu = remember(playInfo, playingStation, menuTitle, language) {
                             playInfo.menu(menuTitle, playingStation?.let(::infoMenuStation), language)
                         }
+                        val lines = remember(playInfo, menuTitle, track?.artist) {
+                            playInfo.lines(menuTitle, track?.artist)
+                        }
                         val uriHandler = LocalUriHandler.current
                         val clipboard = LocalClipboard.current
                         val scope = rememberCoroutineScope()
@@ -494,7 +497,11 @@ fun AppFrame(
                             showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset),
                             video = video, videoController = videoController, itemTitle = itemTitle, playingSource = playingSource,
                             onSelectSource = PlaybackCenter::selectSource, onSelectQuality = PlaybackCenter::selectQuality,
-                            songs = songs)
+                            songs = songs, lines = lines, album = playInfo.albumText(track?.album),
+                            onArtist = { route -> openArtist(route) { nav = nav.closePlayer().push(it) } },
+                            onRelease = { route ->
+                                onInfoAction(InfoMenuAction.OpenRelease(route.feedGuid, route.title, route.group))
+                            })
                         undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }

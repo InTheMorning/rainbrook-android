@@ -1527,7 +1527,8 @@ class PlaybackService : MediaLibraryService() {
             track, view?.valueEnded == true, identity, sourceEvent, extras, language,
         )
         if (metadata == current && extras.getBoolean(EXTRA_SHOWN_TRACK) &&
-            metadata.displayArtist() == current.displayArtist() && metadata.coverSource() == current.coverSource()) return
+            metadata.displayAlbum() == current.displayAlbum() && metadata.displayArtist() == current.displayArtist() &&
+            metadata.coverSource() == current.coverSource()) return
         Log.i(TAG, "Show: ${metadata.displayArtist()} - ${metadata.title}")
         player.replaceMediaItem(
             player.currentMediaItemIndex,

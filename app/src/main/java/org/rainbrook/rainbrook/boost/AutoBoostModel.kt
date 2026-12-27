@@ -97,9 +97,22 @@ data class PlayInfo(
     val feed: PlayFeed?,
     val supportLinks: List<RelaySupportLink>,
     val group: MediumGroup = song?.group ?: MediumGroup.MUSIC,
+    val songFeed: PlayerSongFeed? = null,
+    val songFeedAnswer: PlayFeed? = null,
+    val isLiveStream: Boolean = false,
 ) {
     fun menu(trackTitle: String, station: InfoMenuStation?, language: String): InfoMenuState =
         infoMenuState(InfoMenuInput(group, song, trackTitle, feedGuid, feed, supportLinks, station), language)
+
+    fun lines(title: String, artist: String?): PlayerLines =
+        playerLines(PlayerLinesInput(songFeed, title, artist.orEmpty(), isLiveStream, songFeedAnswer))
+
+    fun albumText(streamAlbum: String?): String? {
+        val text = if (isLiveStream) streamAlbum else songFeed
+            ?.takeIf { it.group == MediumGroup.MUSIC && !isPrivateKey(it.feedGuid) }
+            ?.let { song -> songFeedAnswer?.takeIf { it.feedGuid == song.feedGuid }?.title }
+        return text?.takeIf { it.isNotBlank() }
+    }
 
     /** The Library item of the player Library state control: the same song as the menu (ADR 0048 item 51). */
     val libraryItem: LibraryItem.Track?
@@ -204,7 +217,7 @@ class AutoBoostModel(
     private var liveFeed: PlayFeed? = null
     private var liveFeedRead: Job? = null
     private var keptShowTitle: String? = null
-    private val boostFeeds = BoostFeeds(::playFeed, scope)
+    private val boostFeeds = BoostFeeds(::playFeed, scope, { indexBase() }) { mutablePlayInfo.value = playInfo(currentPlay) }
     /** The visit to a song that got its feed read. */
     private var songFeedVisit: String? = null
     private val heartMark = AutoBoostHeartMark()
@@ -470,10 +483,14 @@ class AutoBoostModel(
      * the kept show payload title (musicindex ADR 0146 R-BOOSTSONG-2 item 4).
      */
     fun playingSource(source: PlayingShowSource) {
-        if (source != playing) keptShowTitle = null
+        val sourceChanged = source != playing
+        if (sourceChanged) keptShowTitle = null
         val liveChanged = source.liveFeedGuid != playing.liveFeedGuid || source.liveGroup != playing.liveGroup
         playing = source
-        if (!liveChanged) return
+        if (!liveChanged) {
+            if (sourceChanged) mutablePlayInfo.value = playInfo(currentPlay)
+            return
+        }
         liveFeedRead?.cancel()
         liveFeed = null
         val guid = source.liveFeedGuid
@@ -552,9 +569,17 @@ class AutoBoostModel(
             refresh()
             return
         }
+        // The service gives `currentPlay` before this start, so the info of the play is ready only now.
+        refresh()
         val index = indexBase()
         record.read = scope.launch {
-            val feed = async { playFeed(item.feedGuid, item.group).also { boostFeeds.keep(item.feedGuid, it) } }
+            val feed = async {
+                playFeed(item.feedGuid, item.group).also {
+                    source.feed = it
+                    boostFeeds.keep(item.feedGuid, it)
+                    mutablePlayInfo.value = playInfo(currentPlay)
+                }
+            }
             val value = boostTrackValueUrl(index, item.feedGuid, item.trackGuid, item.group)
                 ?.let { readTrack(it, playId) }
                 ?.also { answer -> answer.media?.let { onTrackMedia(playId, it) } }
@@ -576,9 +601,7 @@ class AutoBoostModel(
                     }
                 }
             }
-            val read = feed.await()
-            source.feed = read
-            playValues.readFeed(playId, item.feedGuid, item.title, read, value?.payload)
+            playValues.readFeed(playId, item.feedGuid, item.title, feed.await(), value?.payload)
             refresh()
         }
     }
@@ -929,13 +952,17 @@ class AutoBoostModel(
         if (play != null) {
             val source = playSources[play.playId] ?: return PlayInfo.NONE
             return PlayInfo(trackSongSelect(source.item, source.item.title, null), source.item.feedGuid, source.feed,
-                links, source.item.group)
+                links, source.item.group, playerSongFeed(source.item, null), source.feed)
         }
         val liveGuid = playing.liveFeedGuid
         val liveGroup = playing.liveGroup ?: MediumGroup.MUSIC
         val track = currentTrack
-            ?: return if (liveGuid == null) PlayInfo.NONE else PlayInfo(null, liveGuid, liveFeed, links, liveGroup)
-        val song = trackSongSelect(null, track.title, pairing.manualPayload(track, currentValueEnded))
-        return PlayInfo(song, liveGuid, liveFeed, links, song?.group ?: liveGroup)
+        val payload = track?.let { pairing.manualPayload(it, currentValueEnded) }
+        val song = track?.let { trackSongSelect(null, it.title, payload) }
+        val songFeed = playerSongFeed(null, payload)
+        val isLiveStream = track != null || playing != PlayingShowSource()
+        if (track == null && liveGuid == null && !isLiveStream) return PlayInfo.NONE
+        return PlayInfo(song, liveGuid, liveFeed, links, song?.group ?: liveGroup,
+            songFeed, boostFeeds.answer(songFeed?.feedGuid), isLiveStream)
     }
 }

@@ -24,7 +24,7 @@ class NodeSettingsModelTest {
     private val address = "https://node.example"
     private val listUrl = "$address/.well-known/musicindex.json"
     private val advertised = Services("https://index.example", "https://images.example", lyrics = null,
-        "https://relay.example")
+        "https://relay.example", push = null)
     private val list = HttpResult(200, """
         {"version":1,"index":"${advertised.index}/","image_cache":"${advertised.imageCache}","lyrics":"https://lyrics.example","relay":"${advertised.relay}"}
     """.trimIndent().toByteArray())
@@ -33,7 +33,7 @@ class NodeSettingsModelTest {
         NodeFields("https://old-node.example", index = "https://old-index.example",
             imageCache = "https://old-images.example"),
         Services("https://old-index.example", "https://old-images.example", lyrics = null,
-            "https://old-relay.example"),
+            "https://old-relay.example", push = null),
         now - 100,
     )
 
@@ -129,7 +129,7 @@ class NodeSettingsModelTest {
         f.model.save()
         runCurrent()
         assertEquals(listOf(listUrl, capabilities), f.http.urls)
-        assertEquals(Services(address, null, null, address), f.store.read().services)
+        assertEquals(Services(address, null, null, address, null), f.store.read().services)
         assertEquals(address, f.center.index)
     }
 
@@ -184,7 +184,7 @@ class NodeSettingsModelTest {
         assertEquals(listOf(url), f.http.urls)
         assertEquals(StoredNode(NodeFields()), f.store.read())
         assertEquals(NodeSettingsState(NodeFields(), result = NodeResult.Cause.Connection), f.model.state.value)
-        assertEquals(Services(default, null, null, default), f.center.services.value)
+        assertEquals(Services(default, null, null, default, null), f.center.services.value)
 
         f.http.failures.clear()
         f.http.replies[url] = list

@@ -4,14 +4,18 @@ package org.rainbrook.rainbrook.player
 
 import android.os.Bundle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import java.lang.reflect.Proxy
+import org.rainbrook.rainbrook.PlaybackService
 import org.rainbrook.rainbrook.SocketTrigger
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverSource
+import org.rainbrook.rainbrook.cover.shownTrack
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.*
@@ -144,6 +148,35 @@ class StationMediaItemTest {
         assertFalse(isHlsItem(player(icecast, seekable = false)))
         assertTrue(isHlsItem(player(icecast, seekable = true)))
         assertTrue(isHlsItem(player(hls, seekable = false)))
+    }
+
+    @Test fun aChangeOfOnlyTheAlbumPublishesNewMetadata() {
+        val station = stationMediaItem(StationPlay(id = "station", candidates = streams("https://stream.example/live"),
+            liveValues = emptyList(), trackInfo = null, versions = emptyList(), selectedBandwidth = null),
+            stationName, "en")
+        val player = StationPlayer(station)
+        val track = TrackLines("Song", "Artist", null, null, null)
+        val show = PlaybackService::class.java.getDeclaredMethod("showTrack", Player::class.java, DisplayView::class.java)
+            .apply { isAccessible = true }
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            for (album in listOf("First album", "Second album", null)) {
+                val view = DisplayView(null, false, null, track.copy(album = album), false)
+                show.invoke(service.get(), player.player, view)
+                val metadata = requireNotNull(player.item).mediaMetadata
+                assertEquals("Song", metadata.title)
+                assertEquals("Artist", metadata.displayArtist())
+                assertEquals(album, metadata.albumTitle)
+                assertEquals(album, metadata.shownTrack().album)
+                // Media3 merges the ID3 texts of the stream with the texts of the item in this way.
+                val merged = MediaMetadata.Builder().setAlbumTitle("ID3 album").build().buildUpon().populate(metadata).build()
+                assertEquals(album, merged.shownTrack().album)
+                show.invoke(service.get(), player.player, view)
+            }
+            assertEquals(List(3) { "replaceMediaItem" }, player.calls)
+        } finally {
+            service.destroy()
+        }
     }
 
     @Test fun theDefaultNowPlayingArtistDoesNotAppearInThePlayerLines() {

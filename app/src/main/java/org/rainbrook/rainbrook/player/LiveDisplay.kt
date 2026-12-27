@@ -40,6 +40,7 @@ internal class StationIdentityState {
 }
 
 private const val DISPLAY_ARTIST = "org.rainbrook.rainbrook.DISPLAY_ARTIST"
+private const val DISPLAY_ALBUM = "org.rainbrook.rainbrook.DISPLAY_ALBUM"
 
 internal fun MediaMetadata.displayArtist(): String? {
     val extras = extras
@@ -47,15 +48,20 @@ internal fun MediaMetadata.displayArtist(): String? {
         else artist?.toString()?.ifEmpty { null }
 }
 
+/** Media3 keeps the ID3 album of the stream when the item has no album, so the extras give the album of the lines. */
+internal fun MediaMetadata.displayAlbum(): String? = extras?.getString(DISPLAY_ALBUM)
+
 internal fun liveDisplayMetadata(
     lines: TrackLines, artworkUrl: String?, coverSource: CoverSource, extras: Bundle, language: String,
 ): MediaMetadata = MediaMetadata.Builder()
     .setTitle(lines.title)
     .setArtist(trackLinesNowPlayingArtist(lines, language))
+    .setAlbumTitle(lines.album)
     .setArtworkUri(artworkUrl?.toUri())
     .setExtras(Bundle(extras).apply {
         putAll(coverExtras(coverSource))
         putString(DISPLAY_ARTIST, lines.artist)
+        putString(DISPLAY_ALBUM, lines.album)
     })
     .build()
 

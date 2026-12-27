@@ -31,14 +31,16 @@ internal data class PlayerLayout(
     val sideBySide: Boolean,
 )
 
-internal fun playerLayout(width: Dp, height: Dp, titleLine: Dp, artistLine: Dp, seekSlot: Dp, itemButtons: Dp): PlayerLayout {
+internal fun playerLayout(
+    width: Dp, height: Dp, titleLine: Dp, artistLine: Dp, albumLine: Dp, seekSlot: Dp, itemButtons: Dp,
+): PlayerLayout {
     if (width > height && height < 480.dp) {
         val room = width - 3 * PLAYER_MARGIN - ONE_LINE_CONTROLS
         return PlayerLayout(min(height - 2 * PLAYER_GAP, room).coerceAtLeast(0.dp), 1, true)
     }
     val full = width - 2 * PLAYER_MARGIN
     // The line of the status and the source has the height of a button. Six gaps are around the five parts.
-    val others = artistLine + PLAYER_BUTTON + seekSlot + PLAYER_MAIN_BUTTON + itemButtons + 6 * PLAYER_GAP
+    val others = artistLine + albumLine + PLAYER_BUTTON + seekSlot + PLAYER_MAIN_BUTTON + itemButtons + 6 * PLAYER_GAP
     fun room(lines: Int) = height - others - lines * titleLine
     val lines = if (room(2) >= full) 2 else 1
     return PlayerLayout(min(full, room(lines).coerceAtLeast(MIN_COVER)).coerceAtLeast(0.dp), lines, false)

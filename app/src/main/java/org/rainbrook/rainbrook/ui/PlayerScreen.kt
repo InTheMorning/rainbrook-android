@@ -1,7 +1,11 @@
 package org.rainbrook.rainbrook.ui
 
 import android.content.res.Configuration
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.listSaver
@@ -54,12 +58,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import uniffi.musicindex_ffi.*
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.media3.session.MediaController
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.EpisodeSongList
@@ -87,6 +93,10 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     itemTitle: String? = null,
     songs: EpisodeSongList = EpisodeSongList(),
     statusIsError: Boolean = false,
+    lines: PlayerLines = PlayerLines(null, false, null, false),
+    album: String? = null,
+    onArtist: (LibraryArtistRoute) -> Unit = {},
+    onRelease: (PlayerReleaseRoute) -> Unit = {},
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var savedFullScreen by rememberSaveable(stateSaver = listSaver({ it.saved() }, FullScreenState::restored)) {
@@ -147,8 +157,12 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val titleStyle = MaterialTheme.typography.titleLarge
                 val titleLine = textLineHeight(titleStyle)
-                val artistLine = textLineHeight(LocalTextStyle.current)
-                val layout = playerLayout(maxWidth, maxHeight, titleLine, artistLine, seekSlotHeight(), boostHeartHeight())
+                val artistStyle = LocalTextStyle.current
+                val albumStyle = MaterialTheme.typography.bodyMedium
+                val artistLine = textLineHeight(artistStyle)
+                val albumLine = textLineHeight(albumStyle)
+                val layout = playerLayout(maxWidth, maxHeight, titleLine, artistLine, albumLine,
+                    seekSlotHeight(), boostHeartHeight())
                 @Composable
                 fun Artwork() {
                     PlayerArtwork(track?.cover, layout.cover, video.takeUnless { fullScreen.open }, videoController) {
@@ -166,15 +180,20 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     val title = track?.title
                         ?: name.title.takeIf { showSourceLine || (stationSource && liveItem == null) }
                     // The block has the constant height, and its lines have no space between them (ADR 0012 R-LOOK-5 item 5).
-                    Column(Modifier.fillMaxWidth().heightIn(min = titleLine * layout.titleLines + artistLine + PLAYER_BUTTON),
+                    Column(Modifier.fillMaxWidth()
+                        .heightIn(min = titleLine * layout.titleLines + artistLine + PLAYER_BUTTON + albumLine),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         if (title != null) {
-                            Text(title, style = titleStyle, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                                maxLines = layout.titleLines, overflow = TextOverflow.Ellipsis)
+                            // Above a source control or an album, the touch area of the artist goes into the title. The title gets
+                            // the taps there, because it has no action (musicindex ADR 0173 Open Points item 1).
+                            val titleModifier = if (lines.artist == null) Modifier else Modifier.zIndex(1f)
+                                .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }
+                            Text(title, titleModifier, style = titleStyle, fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center, maxLines = layout.titleLines, overflow = TextOverflow.Ellipsis)
                             track?.artist?.let { artist ->
-                                Text(artist, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
+                                PlayerTextLine(artist, artistStyle, artistLine, lines.artistAccent,
+                                    if (showSourceLine || album != null) Alignment.Bottom else Alignment.Top,
+                                    lines.artist?.let { route -> { onArtist(route) } })
                             }
                         }
                         Row(Modifier, Arrangement.spacedBy(PLAYER_GAP),
@@ -193,6 +212,9 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                                 }
                             }
                         }
+                        if (album == null) Box(Modifier.height(albumLine))
+                        else PlayerTextLine(album, albumStyle, albumLine, lines.releaseAccent, Alignment.Top,
+                            lines.release?.let { route -> { onRelease(route) } })
                     }
                 }
                 @Composable
@@ -288,5 +310,28 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
         FullScreenVideo(video, videoController, state, source, duration, mediaId, onMainAction, onSeek, songs.marks) {
             savedFullScreen = fullScreen.closed()
         }
+    }
+}
+
+@Composable
+private fun PlayerTextLine(
+    text: String,
+    style: TextStyle,
+    height: Dp,
+    accent: Boolean,
+    touchAlignment: Alignment.Vertical,
+    onClick: (() -> Unit)?,
+) {
+    val color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val line = Modifier.height(height)
+    val target = if (onClick == null) line else line
+        .wrapContentHeight(touchAlignment, unbounded = true)
+        .heightIn(min = PLAYER_BUTTON)
+        .widthIn(min = PLAYER_BUTTON)
+        .clickable(role = Role.Button, onClick = onClick)
+    val textAlignment = if (touchAlignment == Alignment.Bottom) Alignment.BottomCenter else Alignment.TopCenter
+    Box(target, contentAlignment = textAlignment) {
+        Text(text, style = style, color = color, textAlign = TextAlign.Center,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

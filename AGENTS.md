@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `f12efeae45946850c72bbdfd2c27a3e76eb8793a`.
+  The binding is at musicindex-lib `aed4402844d3be3b96d7563de3f07a24a2fd9509`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has four groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7).
@@ -349,6 +349,15 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the song of the menu. Its tap opens a menu in each state (ADR 0006 R-STATE-2, musicindex ADR 0126 R-LIBRARY-6). The
   route control opens the output switcher of the system through AndroidX MediaRouter, and shows only on Android 11 and
   up.
+- A tap on the artist line of the player opens the artist page, and a tap on the album line opens the release page
+  (musicindex ADR 0173). `playerLines` of the binding gives the route and the accent flag of each line, and the app only
+  draws them. The title has no tap. `PlayInfo` gives the song and its feed to the lines and to the Info menu. `BoostFeeds`
+  keeps the feed of each live song, so one feed GUID gets one read.
+
+  A live stream shows the album of `TrackLines` only. A queue track shows the title of its feed after the read. An episode,
+  a song in an episode and a private track have no album line. This is a choice of the two app sessions, and it is open
+  for the operator (`docs/tasks/player-line-task-001.md`). The album line always keeps its height (musicindex ADR 0165
+  R-VIDEO-4).
 - The player shows the current source below the artist when the item has two or more entries. The binding gives the
   format and version groups, their labels and the current entry. A selection applies to the current play
   (musicindex ADR 0165 R-SELECT-1 to R-SELECT-5). `PlayingSources` holds the kept position of the main recording and

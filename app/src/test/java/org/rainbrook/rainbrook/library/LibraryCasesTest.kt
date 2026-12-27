@@ -215,6 +215,7 @@ private fun event(v: JSONObject, root: File): LibraryEvent = when (v.getString("
                 }
             }))
     })
+    "push_artists" -> LibraryEvent.PushArtists(v.getBoolean("on"), v.getLong("now_ms").toULong(), v.getLong("unix_secs"))
     "read_followed_feeds" -> LibraryEvent.ReadFollowedFeeds(v.getLong("now_ms").toULong(), v.getLong("unix_secs"), v.getBoolean("refresh"))
     "response" -> LibraryEvent.Response(v.getLong("request").toULong(), v.getInt("status").toUShort(), v.optional("retry_after") as? String, v.getJSONObject("body").toString().toByteArray(), v.getLong("now_ms").toULong())
     "network_failed" -> LibraryEvent.NetworkFailed(v.getLong("request").toULong())
@@ -321,6 +322,23 @@ class LibraryCasesTest {
                             .put("public_filter", filterState(v.publicFilter))
                     }
                     val expected = step.getJSONObject("view")
+                    if (expected.has("artist_push_feeds")) {
+                        actual.put("artist_push_feeds", JSONArray(v.artistPushFeeds.map {
+                            val group = when (it.group) {
+                                MediumGroup.MUSIC -> "music"
+                                MediumGroup.PODCAST -> "podcast"
+                            }
+                            JSONObject().put("feed_guid", it.feedGuid).put("group", group)
+                                .put("explicit", it.explicit ?: JSONObject.NULL)
+                        }))
+                    } else {
+                        effects.objects().filter { it.getString("type") == "save_follows" }.forEach { effect ->
+                            effect.getJSONObject("json").getJSONArray("follows").objects().forEach { it.remove("pushFeeds") }
+                        }
+                    }
+                    if (expected.has("artist_push_feeds_known")) {
+                        actual.put("artist_push_feeds_known", v.artistPushFeedsKnown)
+                    }
                     expected.optJSONObject("lists")?.let { lists ->
                         actual.put("lists", obj(v.lists))
                         lists.getJSONArray("artists").objects().forEach { row ->

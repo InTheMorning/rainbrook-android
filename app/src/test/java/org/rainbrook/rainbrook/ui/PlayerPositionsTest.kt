@@ -105,11 +105,11 @@ class PlayerPositionsTest {
 
     @Test fun nothingMovesOnALargePhone() = compare(379f)
 
-    @Test @Config(qualifiers = "w360dp-h640dp-mdpi") fun nothingMovesOnASmallPhone() = compare(212f)
+    @Test @Config(qualifiers = "w360dp-h640dp-mdpi") fun nothingMovesOnASmallPhone() = compare(192f)
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-mdpi") fun nothingMovesInLandscape() = compare(331f)
 
-    @Test @Config(fontScale = 2f) fun nothingMovesWithLargeText() = compare(379f)
+    @Test @Config(fontScale = 2f) fun nothingMovesWithLargeText() = compare(357f)
 
     @Test fun theStatusIsDirectlyBelowATitleWithNoArtist() {
         val controller = Robolectric.buildActivity(PositionsActivity::class.java).setup()
