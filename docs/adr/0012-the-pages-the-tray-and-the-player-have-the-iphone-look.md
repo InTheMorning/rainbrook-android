@@ -33,6 +33,7 @@
   iPhone look.
 - Revised: 2026-12-27, R-LOOK-8 item 1. ⋯ of a track row has the text color, as on the iPhone. The orchestrator session
   selected this color. The selection is open for the operator.
+- Revised: 2026-12-28, R-LOOK-2 item 9. A row of **Podcasts** gets the form of musicindex ADR 0140 R-LIVETAB-5.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -128,7 +129,8 @@ look, with the Android behavior.
    - A station row shows the cover, the name, the address of the stream or **From a feed**, **Live now** or the failure,
      the play glyph, and ⋯. A station from a feed also has the bell of musicindex ADR 0172 R-PUSH-11. The selected
      station has a check mark in the accent color.
-   - A live row and a **Recently live** row have the same form. They have no Library state icon.
+   - A live row and a **Recently live** row have the same form. They have no Library state icon. A row of the segment
+     **Podcasts** has the form of musicindex ADR 0140 R-LIVETAB-5.
    - An empty station list, the station footer and a list with no followed artist show the texts of the iPhone.
 10. A text field on a page below **Settings** is a card row with no outline and no fill (`CardTextField`). The label is
     at the start and the value is at the end. The error is in the same row, below the value. From a font scale of 1.8,

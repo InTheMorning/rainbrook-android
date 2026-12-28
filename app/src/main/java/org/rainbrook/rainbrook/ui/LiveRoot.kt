@@ -244,7 +244,7 @@ private fun LiveItemLabel(row: LiveTabRow, cover: Cover?, modifier: Modifier, on
 }
 
 @Composable
-private fun UpcomingStart(start: Long) {
+internal fun UpcomingStart(start: Long) {
     val now by produceState(System.currentTimeMillis() / 1000) {
         while (isActive) {
             val millis = System.currentTimeMillis()
@@ -323,7 +323,7 @@ private fun StationRow.rowCover(): Cover? {
     return imageUrl?.let { Cover(it, keyCoverSource(feed.feedGuid)) }
 }
 
-private fun LiveTabRow.rowCover() = imageUrl?.let {
+internal fun LiveTabRow.rowCover() = imageUrl?.let {
     Cover(it, if (section == LiveTabSection.RECENTLY_LIVE) CoverSource.Index else keyCoverSource(feedGuid))
 }
 
@@ -344,15 +344,21 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
         var adding by remember(row.id) { mutableStateOf(false) }
         CardRow(first = index == 0, last = index == rows.lastIndex, separatorStart = COVER_SEPARATOR) {
             val feedTitle = row.feedTitle ?: row.title
-            LiveTabItemRow(row, showsAdd, adding, onPlay = { onPlay(row) },
-                onOpen = {
-                    onPage(if (row.group == MediumGroup.PODCAST) Page.Podcast(row.feedGuid, null, feedTitle)
-                        else Page.Release(row.feedGuid, feedTitle))
-                }, onAdd = {
-                    adding = true
-                    error = null
-                    live.add(row, stations, onError = { error = it }) { adding = false }
-                }, push, onNotifications, onBellOn)
+            val play = { onPlay(row) }
+            val open = {
+                onPage(if (row.group == MediumGroup.PODCAST) Page.Podcast(row.feedGuid, null, feedTitle)
+                    else Page.Release(row.feedGuid, feedTitle))
+            }
+            val add: () -> Unit = {
+                adding = true
+                error = null
+                live.add(row, stations, onError = { error = it }) { adding = false }
+            }
+            if (showsAdd && row.group == MediumGroup.PODCAST) {
+                LivePodcastRow(row, adding, play, open, add, push, onNotifications, onBellOn)
+            } else {
+                LiveTabItemRow(row, showsAdd, adding, play, open, add, push, onNotifications, onBellOn)
+            }
             error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)),
                 Modifier.padding(horizontal = CARD_INSET).padding(bottom = 12.dp).politeLiveRegion(),
                 color = MaterialTheme.colorScheme.error) }

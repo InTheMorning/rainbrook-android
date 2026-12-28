@@ -35,13 +35,13 @@ raise SystemExit(found)
 PY
 
 echo "==> Plain glyphs (musicindex ADR 0154 R-GLYPH-1)"
-python3 - <<'PY' || fail "musicindex ADR 0154 R-GLYPH-1: a slide button, the state icon, the selection bar, a round header button and the … button use a plain glyph. Use the plain Material Symbol, for example add in place of add_circle."
+python3 - <<'PY' || fail "musicindex ADR 0154 R-GLYPH-1 and ADR 0140 R-LIVETAB-5 item 7: a slide button, the state icon, the selection bar, a round header button, the … button and Add of a Live row use a plain glyph. Use the plain Material Symbol, for example add in place of add_circle."
 import re
 from pathlib import Path
 
 ui = Path("app/src/main/java/org/rainbrook/rainbrook/ui")
 surfaces = ["TrackRowSlide.kt", "LibraryStateIcon.kt", "LibrarySelectionBar.kt", "PageHeader.kt",
-            "FeedPageScreen.kt", "TrackRows.kt", "LiveRoot.kt"]
+            "FeedPageScreen.kt", "TrackRows.kt", "LiveRoot.kt", "LivePodcastRow.kt"]
 allowed_circles = {"LibrarySelectionBar.kt": "check_circle_fill1", "PageHeader.kt": "check_circle_default"}
 found = False
 for name in surfaces:

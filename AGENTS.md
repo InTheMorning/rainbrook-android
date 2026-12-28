@@ -193,6 +193,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   station list, then the followed sections, or a help text when the Library has no follow. It has no section **New from
   your artists** (musicindex ADR 0155 R-NEW-9). The rows are in cards (ADR 0012 R-LOOK-2 item 9, `CardRows.kt`). A row of **Music** or **Podcasts** has **Play** and **Add**. **Add** sends
   `AddFeed` to the station list, and the crate then gives **Added**.
+- `LivePodcastRow` draws a row of **Podcasts** (musicindex ADR 0140 R-LIVETAB-5). Its controls are icons: **Play**, the
+  bell, and a plain plus or a plain check. The show name is a link to the show page. A tap on the remaining part of a
+  row with **Play** starts the playback, and an upcoming row has no **Play** (`docs/tasks/live-task-004.md`). A row of
+  **Music** keeps its text buttons. That is open for the operator (ADR 0140 open point 1).
 - The crate gives the three Live segments from the first view. After a 404, **Podcasts** shows the `note` of the
   segment and no rows (musicindex ADR 0140 R-LIVETAB-1 items 3 and 4).
 - For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the
