@@ -311,7 +311,7 @@ class LibraryPageCorrectionsTest {
         val titles = compose.onAllNodesWithText(playlist.name, useUnmergedTree = true)
         assertEquals(1, titles.fetchSemanticsNodes().size)
         assertTwoLines(titles[0])
-        compose.runOnIdle { library.playlistSelection.value = listOf(privateTrack()) }
+        compose.runOnIdle { library.selectPlaylist(listOf(privateTrack())) }
         assertEquals(2, titles.fetchSemanticsNodes().size)
         assertTwoLines(titles[1])
     }

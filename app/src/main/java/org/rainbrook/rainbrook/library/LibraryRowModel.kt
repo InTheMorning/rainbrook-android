@@ -30,6 +30,7 @@ import uniffi.musicindex_ffi.libraryBatchTracks
 import uniffi.musicindex_ffi.libraryAddPageOpen
 import uniffi.musicindex_ffi.libraryAddTrackPageOpens
 import uniffi.musicindex_ffi.FeedPageEvent
+import uniffi.musicindex_ffi.LibraryBatchTracks
 import uniffi.musicindex_ffi.LibraryBindingException
 import uniffi.musicindex_ffi.QueueBatchAction
 import uniffi.musicindex_ffi.QueueItem
@@ -54,15 +55,34 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         if (library.tracks(item).isNotEmpty()) library.downloadStored(item) else add(item, download = true)
     }
 
-    /**
-     * Downloads a release page with hidden tracks. The shown page gives the tracks, because a second read of the page
-     * gives the hidden tracks also (musicindex ADR 0164).
-     */
-    fun downloadShown(item: LibraryItem.Release, source: FeedPageView?, shown: List<FeedPageItem>) {
+    fun downloadPage(release: LibraryItem.Release?, source: FeedPageView?, shown: List<FeedPageItem>,
+        selected: Int = shown.size) {
         clearFailure()
-        if (library.tracks(item).isNotEmpty()) library.downloadStored(item)
-        else if (source == null || !library.add(item.addTarget, source, download = true)) {
-            addTracks(shown, source, download = true)
+        if (release == null || library.tracks(release).isNotEmpty() || source == null ||
+            !library.add(release.addTarget, source, download = true, selected = selected)) {
+            downloadTracks(shown, source, selected)
+        }
+    }
+
+    /**
+     * Downloads the tracks of a page in one batch. A page read that fails does not stop the other tracks, and the row of
+     * the first track that failed shows the failure. [selected] also counts the tracks that failed.
+     */
+    fun downloadTracks(items: List<FeedPageItem>, source: FeedPageView?, selected: Int = items.size) {
+        clearFailure()
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            playlistLoading.value = true
+            val failed = try {
+                val batch = batchTracks(items, source)
+                if (batch.tracks.isNotEmpty()) {
+                    library.add(listOf(LibraryAddTarget.Tracks(batch.tracks)), download = true, selected = selected)
+                }
+                batch.unused.firstOrNull()
+            } catch (_: LibraryBindingException) {
+                items.first()
+            } finally { playlistLoading.value = false }
+            failed?.let { mutableFailure.value = RowFailure(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group), null) }
         }
     }
     val views = library.views
@@ -73,7 +93,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     val playlistFailure = MutableStateFlow(false)
     val playlistLoading = MutableStateFlow(false)
     fun playlist(items: List<FeedPageItem>, source: FeedPageView?) {
-        if (items.isNotEmpty()) openPlaylist { libraryTracks(items, source, trackPage = false) }
+        if (items.isNotEmpty()) openPlaylist(items.size) { libraryTracks(items, source, trackPage = false) }
     }
 
     /**
@@ -84,15 +104,16 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         if (items.isEmpty()) return
         viewModelScope.launch {
             val tracks = try {
-                batchTracks(items.map(QueueItem::pageItem))
+                batchTracks(items.map(QueueItem::pageItem), null).tracks
             } catch (_: LibraryBindingException) {
                 return@launch
             }
             if (tracks.isEmpty()) return@launch
             when (action) {
-                QueueBatchAction.ADD_TO_PLAYLIST -> library.playlistSelection.value = tracks
+                QueueBatchAction.ADD_TO_PLAYLIST -> library.selectPlaylist(tracks, items.size)
                 QueueBatchAction.ADD_TO_LIBRARY, QueueBatchAction.DOWNLOAD ->
-                    library.add(listOf(LibraryAddTarget.Tracks(tracks)), download = action == QueueBatchAction.DOWNLOAD)
+                    library.add(listOf(LibraryAddTarget.Tracks(tracks)), download = action == QueueBatchAction.DOWNLOAD,
+                        selected = items.size)
                 QueueBatchAction.REMOVE, QueueBatchAction.PLAY_NEXT, QueueBatchAction.ADD_TO_QUEUE -> Unit
             }
         }
@@ -116,13 +137,13 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
         }
     }
 
-    private fun openPlaylist(onFailure: () -> Unit = {}, read: suspend () -> List<LibraryTrack>) {
+    private fun openPlaylist(selected: Int = 1, onFailure: () -> Unit = {}, read: suspend () -> List<LibraryTrack>) {
         if (playlistLoading.value) return
         playlistFailure.value = false
         playlistLoading.value = true
         viewModelScope.launch {
             try {
-                library.playlistSelection.value = read()
+                library.selectPlaylist(read(), selected)
             } catch (_: LibraryAddException) {
                 playlistFailure.value = true
                 onFailure()
@@ -141,12 +162,12 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
             source?.takeIf { it.opens(open) } ?: pages.read(open, ready = ::loaded)
         }
 
-    /** A track that the batch cannot use is not in the result, also after a page read that fails. */
-    private suspend fun batchTracks(items: List<FeedPageItem>): List<LibraryTrack> {
+    /** The result names each track that the batch cannot use, also after a page read that fails. */
+    private suspend fun batchTracks(items: List<FeedPageItem>, source: FeedPageView?): LibraryBatchTracks {
         val batch = items.map { LibraryBatchItem(it, storedTrack(it)) }
         val read = libraryBatchPageOpens(batch).filterIsInstance<FeedPageEvent.Open>()
-            .map { pages.read(it, ready = ::loaded) }
-        return libraryBatchTracks(batch, read).tracks
+            .map { open -> source?.takeIf { it.opens(open) } ?: pages.read(open, ready = ::loaded) }
+        return libraryBatchTracks(batch, read)
     }
 
     private fun storedTrack(item: FeedPageItem) =
@@ -179,13 +200,14 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     }
 
     /** Adds the selected page tracks in one Library update, also for a public playlist. */
-    fun addTracks(items: List<FeedPageItem>, source: FeedPageView?, download: Boolean) {
+    fun addTracks(items: List<FeedPageItem>, source: FeedPageView?, download: Boolean, selected: Int = items.size) {
         if (items.isEmpty()) return
         viewModelScope.launch {
             playlistFailure.value = false
             playlistLoading.value = true
             try {
-                library.add(listOf(LibraryAddTarget.Tracks(libraryTracks(items, source, trackPage = true))), download = download)
+                library.add(listOf(LibraryAddTarget.Tracks(libraryTracks(items, source, trackPage = true))), download = download,
+                    selected = selected)
             } catch (_: LibraryAddException) { playlistFailure.value = true }
             catch (_: LibraryBindingException) { playlistFailure.value = true }
             finally { playlistLoading.value = false }

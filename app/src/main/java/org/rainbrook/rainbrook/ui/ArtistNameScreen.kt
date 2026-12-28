@@ -76,7 +76,7 @@ fun ArtistNameScreen(
                 onDownload = rowModel?.let { rows ->
                     {
                         withItems { items ->
-                            items.forEach { rows.download(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
+                            rows.downloadTracks(items, null)
                         }
                     }
                 },

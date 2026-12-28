@@ -11,7 +11,7 @@
   agent can also make the opposite choice by mistake: the Media3 `DownloadService` has its own queue, its own retry
   rule and its own requirements, thus a Kotlin copy of the lib queue.
 - Uses: musicindex ADR 0117 R-CORE-1 and R-CORE-4, ADR 0121 R-IO-1 and R-IO-2, and ADR 0125 R-VIEW-1. Also
-  musicindex ADR 0126 R-LIBRARY-2 and R-LIBRARY-3, and ADR 0139 R-NOTICE-2 item 7. In this app,
+  musicindex ADR 0126 R-LIBRARY-2 and R-LIBRARY-3, and ADR 0174 R-NOTICE-2 item 7. In this app,
   [ADR 0006](0006-the-state-icons-come-from-material-symbols.md) and
   [ADR 0007](0007-a-removal-shows-the-undo-pill.md). The lib work is musicindex-lib `0158b91` (api task
   030). The Rainbrook iPhone file `Rainbrook/DownloadModel.swift` at `9336a97` is the example.

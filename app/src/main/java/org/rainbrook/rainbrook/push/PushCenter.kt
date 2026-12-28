@@ -217,9 +217,6 @@ internal class PushCenter(
     /** Clears the stored choice. The two switches then control the show again (musicindex ADR 0172 R-PUSH-11 item 8). */
     suspend fun removeBell(feedGuid: String): Boolean = set(false, PushEvent.RemoveBell(feedGuid))
 
-    /** Puts back the choice from before the tap after **Undo** in the pill. The crate keeps that choice. */
-    suspend fun undoBell(feedGuid: String): Boolean = set(false, PushEvent.UndoBell(feedGuid))
-
     suspend fun setStations(on: Boolean): Boolean = set(on, PushEvent.SetStations(on))
     suspend fun setArtists(on: Boolean): Boolean = set(on, PushEvent.SetArtists(on))
 

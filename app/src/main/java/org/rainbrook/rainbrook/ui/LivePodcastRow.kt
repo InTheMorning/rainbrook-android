@@ -58,7 +58,6 @@ internal fun LivePodcastRow(
     onAdd: () -> Unit,
     push: PushCenter?,
     onNotifications: () -> Unit,
-    onBellChange: (String, String, (suspend () -> Unit)?) -> Unit,
 ) {
     val showName = row.showTitle
     val canPlay = row.canPlay
@@ -87,7 +86,7 @@ internal fun LivePodcastRow(
                 val controls: @Composable () -> Unit = {
                     if (canPlay) PodcastPlayButton(row.title, onPlay)
                     if (push != null) {
-                        LiveFeedBell(push, row.feedGuid, row.group, showName, onNotifications, onBellChange)
+                        LiveFeedBell(push, row.feedGuid, row.group, showName, onNotifications)
                     }
                     PodcastAddControl(showName, row.added, adding, onAdd)
                 }

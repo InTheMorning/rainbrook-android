@@ -304,11 +304,7 @@ fun AppFrame(
         PageModels.create(searchModel.options, savedFilter, index, app.labelLanguage.tag, libraryContent, searchModel::singlesPage)
     } })
     val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
-        val items = PlaybackCenter.newItems(tracks)
-        if (items.isNotEmpty()) {
-            PlaybackCenter.queue(if (place == UpNextPlace.NEXT) QueueEvent.PlayNext(items) else QueueEvent.AddToQueue(items))
-            libraryContent.addedToUpNext(place, items.size)
-        }
+        libraryContent.addedToUpNext(place, PlaybackCenter.addToUpNext(tracks, place))
     }
     val playArtistQueue: (PageQueue) -> Unit = { queue ->
         val items = queue.items.filter(FeedPageItem::isPlayable)
@@ -449,7 +445,7 @@ fun AppFrame(
                                 ?.text(stringResource(R.string.language_tag)))
                         Page.BoostHistory -> BoostHistoryScreen(PlaybackCenter.autoBoost, onBack)
                         Page.AutoBoost -> AutoBoostScreen(boosts, walletState.summary != null, onBack)
-                        Page.Notifications -> NotificationsScreen(app.push, pushPermission, onBack, libraryContent::bellOff) {
+                        Page.Notifications -> NotificationsScreen(app.push, pushPermission, onBack) {
                             activity?.let {
                                 app.pushServices.pick(it) { picked -> if (picked) app.push.servicePicked() }
                             }
@@ -608,7 +604,7 @@ fun AppFrame(
                         onPlayQueueItem(result.item)
                     }
                     is QueueResult.Removed -> libraryContent.removedFromUpNext(result.items)
-                    is QueueResult.Copied -> libraryContent.addedToUpNext(result.place, result.tracks.toInt())
+                    is QueueResult.Copied -> libraryContent.addedToUpNext(result.place, result.ids, result.tracks.toInt())
                     is QueueResult.RunBatch -> rowModel.runBatch(result.action, result.items)
                     else -> Unit
                 }

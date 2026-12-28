@@ -99,7 +99,6 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
     val language = stringResource(R.string.language_tag)
     val view by library.views.collectAsState()
-    val rowModel = LocalLibraryRows.current
     val newTracks = view.lists.new.trackGuids()
     val release = view.releases.find { it.feedGuid == page.feedGuid }
     val locale = labelLocale()
@@ -124,11 +123,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             listOf(LibraryAddTarget.Tracks(selected)), false, showsAdd = false) } } else null,
         menu = if (menu.isEmpty()) null else { close ->
-            PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
-                onDownload = {
-                    if (release == null) library.downloadTracks(tracks)
-                    else rowModel?.download(LibraryItem.Release(page.feedGuid, release.group))
-                },
+            PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.selectPlaylist(tracks) },
+                onDownload = { library.downloadTracks(tracks) },
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
                 onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
                 onSelect = { selection.value = selection.value.start() },
@@ -159,7 +155,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
             PageSelectionRow(selection, selectable, track.trackGuid, track.title.withExplicitLabel(track.isExplicit).withNewTrackLabel(isNew)) {
                 val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(), title = track.title,
                     upNext = { onUpNext(listOf(items[index]), it) },
-                    playlist = { library.playlistSelection.value = listOf(track) })
+                    playlist = { library.selectPlaylist(listOf(track)) })
                 TrackRowSlide(controls.actions, controls.run) { modifier ->
                     ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit), columnText,
                         playsNow(track.feedGuid, track.trackGuid),
@@ -221,7 +217,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             listOf(LibraryAddTarget.Tracks(selected)), false, showsAdd = false) } } else null,
         menu = if (menu.isEmpty()) null else { close ->
-            PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.playlistSelection.value = tracks },
+            PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.selectPlaylist(tracks) },
                 onDownload = if (tracks.isNotEmpty()) { { library.downloadTracks(tracks) } } else null,
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
                 onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
@@ -248,7 +244,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
             PageSelectionRow(selection, selectable, track.trackGuid, track.title.withExplicitLabel(track.isExplicit)) {
                 val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(), title = track.title,
                     upNext = { onUpNext(listOf(items[index]), it) },
-                    playlist = { library.playlistSelection.value = listOf(track) })
+                    playlist = { library.selectPlaylist(listOf(track)) })
                 TrackRowSlide(controls.actions, controls.run) { modifier ->
                     ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit), columnText,
                         playsNow(track.feedGuid, track.trackGuid),
@@ -330,7 +326,7 @@ fun PublisherPageScreen(
                 onDownload = if (downloads != null && rowModel != null) {
                     {
                         withItems { items ->
-                            items.forEach { rowModel.download(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
+                            rowModel.downloadTracks(items, null)
                         }
                     }
                 } else null,

@@ -22,7 +22,6 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
-import org.rainbrook.rainbrook.library.pageDownloadItems
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
@@ -77,13 +76,10 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
         (state.source?.release?.trackCount ?: trackCount.toULong()) == trackCount.toULong() + hiddenCount.toULong()
     val download: (() -> Unit)? = if (rowModel == null) null else {
         {
-            if (header?.kind != PageKind.RELEASE || feedGuid == null) {
-                state.queue().forEach { rowModel.download(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
-            } else if (hiddenCount > 0u && !episode) {
-                rowModel.downloadShown(LibraryItem.Release(feedGuid, rowGroup), state.source, state.queue())
-            } else {
-                pageDownloadItems(feedGuid, rowGroup, episode, state.queue()).forEach(rowModel::download)
-            }
+            val release = if (feedGuid != null && !episode && header?.kind == PageKind.RELEASE) {
+                LibraryItem.Release(feedGuid, rowGroup)
+            } else null
+            rowModel.downloadPage(release, state.source, state.queue(), selected = tracks.size)
         }
     }
     val actions = header?.let {
@@ -115,7 +111,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
             header != null && state.source?.hasLiveItem == true) {
             {
                 LiveFeedBell(push, feedGuid, if (podcast) MediumGroup.PODCAST else MediumGroup.MUSIC,
-                    header.title, onNotifications, library::bellChanged,
+                    header.title, onNotifications,
                     offColor = MaterialTheme.colorScheme.primary)
             }
         } else null

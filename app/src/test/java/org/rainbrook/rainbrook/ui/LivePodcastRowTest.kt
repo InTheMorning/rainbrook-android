@@ -55,7 +55,7 @@ class LivePodcastRowTest {
     private val addedName = "Added, Feed title"
 
     @Test fun liveControlsShareALineAtTheEndOfTheRow() = withLiveRowPush { center ->
-        withContent({ RowFrame { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _, _ -> } } }) { nodes ->
+        withContent({ RowFrame { LivePodcastRow(live, false, {}, {}, {}, center, {}) } }) { nodes ->
             val all = nodes()
             val title = all.text("Live item title")
             val show = all.text("Feed title")
@@ -90,7 +90,7 @@ class LivePodcastRowTest {
                 view = LocalView.current
                 CompositionLocalProvider(LocalPushPermission provides permission) {
                     RowFrame(scale = scale) {
-                        LivePodcastRow(row, false, { plays++ }, { opens++ }, { adds++ }, center, {}) { _, _, _ -> }
+                        LivePodcastRow(row, false, { plays++ }, { opens++ }, { adds++ }, center, {})
                     }
                 }
             }, beforeCreate = { permission = PushPermission(it) }) { nodes ->
@@ -140,7 +140,7 @@ class LivePodcastRowTest {
             val name = title ?: live.title
             withContent({
                 view = LocalView.current
-                RowFrame { LivePodcastRow(live.copy(feedTitle = title), false, {}, { opens++ }, {}, null, {}) { _, _, _ -> } }
+                RowFrame { LivePodcastRow(live.copy(feedTitle = title), false, {}, { opens++ }, {}, null, {}) }
             }) { nodes ->
                 val show = nodes().single { it.hasText(name) && SemanticsActions.OnClick in it.config }
                 assertFalse(SemanticsProperties.Role in show.config)
@@ -164,7 +164,7 @@ class LivePodcastRowTest {
             showsLiveDot = false, feedTitle = null, canPlay = false)
         withContent({
             view = LocalView.current
-            RowFrame { LivePodcastRow(upcoming, false, { plays++ }, { opens++ }, {}, null, {}) { _, _, _ -> } }
+            RowFrame { LivePodcastRow(upcoming, false, { plays++ }, { opens++ }, {}, null, {}) }
         }) { nodes ->
             val all = nodes()
             val (show, title) = all.filter { it.hasText("Live item title") }
@@ -185,7 +185,7 @@ class LivePodcastRowTest {
         withContent({
             view = LocalView.current
             RowFrame { LivePodcastRow(live.copy(added = true), false, { plays++ }, { opens++ },
-                {}, null, {}) { _, _, _ -> } }
+                {}, null, {}) }
         }) { nodes ->
             val all = nodes()
             val play = all.named(playName)
@@ -212,7 +212,7 @@ class LivePodcastRowTest {
             lateinit var view: View
             withContent({
                 view = LocalView.current
-                RowFrame { LivePodcastRow(live, adding, { plays++ }, {}, { adds++ }, null, {}) { _, _, _ -> } }
+                RowFrame { LivePodcastRow(live, adding, { plays++ }, {}, { adds++ }, null, {}) }
             }) { nodes ->
                 val add = nodes().named(addName)
                 assertEquals(adding, SemanticsProperties.Disabled in add.config)
@@ -226,7 +226,7 @@ class LivePodcastRowTest {
     @Test fun controlsStackWithLargeTextOrANarrowRow() = withLiveRowPush { center ->
         for ((width, scale) in listOf(328 to 2f, 309 to 1f)) {
             withContent({
-                RowFrame(width, scale) { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _, _ -> } }
+                RowFrame(width, scale) { LivePodcastRow(live, false, {}, {}, {}, center, {}) }
             }) { nodes ->
                 val all = nodes()
                 val status = all.text("Live now").boundsInRoot
@@ -241,7 +241,7 @@ class LivePodcastRowTest {
     }
 
     @Test fun anUnknownBellStateOmitsTheBell() = withLiveRowPush(open = false) { center ->
-        withContent({ RowFrame { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _, _ -> } } }) { nodes ->
+        withContent({ RowFrame { LivePodcastRow(live, false, {}, {}, {}, center, {}) } }) { nodes ->
             assertFalse(nodes().any { it.hasDescription(bellName) })
         }
     }

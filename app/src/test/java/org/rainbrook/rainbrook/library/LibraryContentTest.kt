@@ -23,90 +23,6 @@ class LibraryContentTest {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
     }
 
-    @Test fun anotherBellRemovalOrUpNextEndsTheBellUndo() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        Dispatchers.setMain(dispatcher)
-        val files = LibraryFiles(temporary.root)
-        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
-        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
-        val model = LibraryContent(files, { _, _, _ -> error("No request was expected") },
-            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
-            owner.lifecycle, MutableStateFlow(""), language = MutableStateFlow("en"))
-        val store = ViewModelStore().apply { put("library", model) }
-        try {
-            runCurrent()
-            val release = model.views.value.releases.first()
-            val replace: List<() -> Unit> = listOf(
-                { model.bellChanged("second", "Second show") {} },
-                { model.removeRelease(release.feedGuid) },
-                { model.addedToUpNext(UpNextPlace.NEXT, 1) },
-            )
-            for (showAnotherPill in replace) {
-                var restored = false
-                model.bellChanged("feed", "Show") { restored = true }
-                runCurrent()
-                val undo = requireNotNull(model.pill.value?.undo)
-                showAnotherPill()
-                runCurrent()
-                assertNotEquals(undo, model.pill.value?.undo)
-                model.undo(undo)
-                runCurrent()
-                assertFalse(restored)
-            }
-        } finally {
-            store.clear()
-            runCurrent()
-            Dispatchers.resetMain()
-        }
-    }
-
-    @Test fun bellOffEndsOnlyThePillForTheSameFeed() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        Dispatchers.setMain(dispatcher)
-        val files = LibraryFiles(temporary.root)
-        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
-        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
-        val model = LibraryContent(files, { _, _, _ -> error("No request was expected") },
-            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
-            owner.lifecycle, MutableStateFlow(""), language = MutableStateFlow("en"))
-        val store = ViewModelStore().apply { put("library", model) }
-        try {
-            runCurrent()
-            var restored = false
-            model.bellChanged("feed", "Show") { restored = true }
-            runCurrent()
-            assertNotNull(model.pill.value)
-            model.bellOff("feed")
-            runCurrent()
-            assertNull(model.pill.value)
-            assertFalse(restored)
-
-            val release = model.views.value.releases.first()
-            model.removeRelease(release.feedGuid)
-            runCurrent()
-            val removal = requireNotNull(model.pill.value?.undo)
-            model.bellChanged("feed", "Show") { restored = true }
-            runCurrent()
-            val bell = requireNotNull(model.pill.value?.undo)
-            assertNotEquals(removal, bell)
-            model.bellOff("other")
-            runCurrent()
-            assertEquals(bell, model.pill.value?.undo)
-            model.bellChanged("feed", "Show", null)
-            runCurrent()
-            assertEquals(removal, model.pill.value?.undo)
-            assertFalse(restored)
-            assertTrue(model.views.value.releases.none { it.feedGuid == release.feedGuid })
-            model.undo(removal)
-            runCurrent()
-            assertTrue(model.views.value.releases.any { it.feedGuid == release.feedGuid })
-        } finally {
-            store.clear()
-            runCurrent()
-            Dispatchers.resetMain()
-        }
-    }
-
     @Test fun loadsSearchesSortsAndPersistsEditsThroughOneOwner() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -231,7 +147,7 @@ class LibraryContentTest {
             val before = model.views.value
             val follow = Follow(FollowKind.CURATOR, "curator", "Curator")
             model.follow(follow)
-            model.playlistDraft = before.allTracks.take(1)
+            model.playlistDraft = PlaylistSelection(before.allTracks.take(1))
             assertTrue(model.createPlaylist("Favorites"))
             runCurrent()
             val playlists = model.playlists.value
@@ -249,13 +165,23 @@ class LibraryContentTest {
             filter.setPublicPlaylists(false)
             runCurrent()
             assertEquals(FilterState.Off, model.views.value.publicFilter)
+            val added = before.allTracks.take(2).mapIndexed { index, track -> track.copy(trackGuid = "batch-$index") }
+            assertTrue(model.add(LibraryAddTarget.Tracks(added)))
+            runCurrent()
+            val undo = requireNotNull(model.pill.value?.undo)
+            val keptTracks = model.views.value.allTracks
+            assertTrue(keptTracks.map { it.trackGuid }.containsAll((before.allTracks + added).map { it.trackGuid }))
+
             urls.clear()
             catalog.value = replacement to options
             runCurrent()
             model.shown(LibrarySegment.Playlists)
             runCurrent()
             assertEquals(before.releases, model.views.value.releases)
-            assertEquals(before.allTracks, model.views.value.allTracks)
+            assertNull(model.pill.value)
+            model.undo(undo)
+            runCurrent()
+            assertEquals(keptTracks, model.views.value.allTracks)
             assertTrue(follow in model.views.value.follows)
             assertEquals(playlists, model.playlists.value)
             assertTrue(urls.isNotEmpty())
@@ -400,7 +326,7 @@ class LibraryContentTest {
             assertTrue(model.add(tracks.map { LibraryAddTarget.Tracks(listOf(it)) }))
             runCurrent()
             assertEquals(tracks.map { it.trackGuid }.toSet(), model.views.value.allTracks.map { it.trackGuid }.toSet())
-            model.playlistDraft = tracks
+            model.playlistDraft = PlaylistSelection(tracks)
             assertTrue(model.createPlaylist("Two tracks"))
             runCurrent()
             val playlist = model.playlists.value.playlists.single()
@@ -417,6 +343,94 @@ class LibraryContentTest {
             store.clear()
             runCurrent()
             Dispatchers.resetMain()
+        }
+    }
+
+    private suspend fun TestScope.withAdditionLibrary(removeFromQueue: (List<String>) -> Unit = {},
+        check: suspend (LibraryContent, Owner, List<LibraryTrack>) -> Unit) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val files = LibraryFiles(temporary.root)
+        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
+        val library = LibraryContent(files, { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), removeAddedFromUpNext = removeFromQueue, language = MutableStateFlow("en"))
+        val store = ViewModelStore().apply { put("library", library) }
+        try {
+            runCurrent()
+            check(library, owner, library.views.value.allTracks.take(2))
+        } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun undoOfPlaylistAdditionKeepsTheOldEntryAndTheNewPlaylist() = runTest {
+        withAdditionLibrary { library, _, tracks ->
+            assertTrue(library.createPlaylist("Existing"))
+            val existing = library.playlists.value.playlists.single().id
+            assertTrue(library.addToPlaylist(existing, tracks.take(1)))
+            val original = library.playlists.value.playlists.single().entries.single()
+            assertTrue(library.addToPlaylist(existing, tracks))
+            assertEquals(3, library.playlists.value.playlists.single().entries.size)
+            library.undo(requireNotNull(library.pill.value?.undo))
+            runCurrent()
+            assertEquals(listOf(original), library.playlists.value.playlists.single().entries)
+            assertNull(library.pill.value)
+
+            library.playlistDraft = PlaylistSelection(tracks)
+            assertTrue(library.createPlaylist("New"))
+            val created = library.playlists.value.playlists.single { it.name == "New" }
+            assertEquals(2, created.entries.size)
+            library.undo(requireNotNull(library.pill.value?.undo))
+            runCurrent()
+            assertTrue(library.playlists.value.playlists.single { it.id == created.id }.entries.isEmpty())
+            assertNull(library.pill.value)
+        }
+    }
+
+    @Test fun queueUndoRemovesOnlyTheAddedIdsAndOneTrackHasNoUndo() = runTest {
+        PlaybackQueue().use { queue ->
+            withAdditionLibrary(removeFromQueue = { queue.update(QueueEvent.RemoveAdded(it)) }) { library, _, tracks ->
+                val item = tracks.first().let { track ->
+                    QueueItem(group = MediumGroup.MUSIC, id = "original", feedGuid = track.feedGuid,
+                        trackGuid = track.trackGuid, title = track.title, artist = track.artist,
+                        imageUrl = null, audioUrl = "https://example.org/track.mp3", candidates = emptyList(),
+                        durationSeconds = 60.0, isExplicit = false, versions = emptyList())
+                }
+                queue.update(QueueEvent.AddToQueue(listOf(item)))
+                val added = listOf(item.copy(id = "copy-1"), item.copy(id = "copy-2"))
+                queue.update(QueueEvent.AddToQueue(added))
+                library.addedToUpNext(UpNextPlace.END, added.map { it.id })
+                runCurrent()
+                library.undo(requireNotNull(library.pill.value?.undo))
+                runCurrent()
+                assertEquals(listOf(item), queue.view().upNext)
+                assertNull(library.pill.value)
+
+                queue.update(QueueEvent.PlayNext(added.take(1)))
+                library.addedToUpNext(UpNextPlace.NEXT, added.take(1).map { it.id })
+                runCurrent()
+                assertEquals("Plays next", library.pill.value?.text)
+                assertNull(library.pill.value?.undo)
+                advanceTimeBy(3000)
+                runCurrent()
+                assertNull(library.pill.value)
+                assertEquals(listOf(added.first(), item), queue.view().upNext)
+            }
+        }
+    }
+
+    @Test fun backgroundKeepsTheAddedTracksAndEndsUndo() = runTest {
+        withAdditionLibrary { library, owner, tracks ->
+            val added = tracks.mapIndexed { index, track -> track.copy(trackGuid = "new-$index") }
+            assertTrue(library.add(LibraryAddTarget.Tracks(added)))
+            runCurrent()
+            val undo = requireNotNull(library.pill.value?.undo)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            runCurrent()
+            assertNull(library.pill.value)
+            library.undo(undo)
+            runCurrent()
+            assertTrue(library.views.value.allTracks.map { it.trackGuid }.containsAll(added.map { it.trackGuid }))
         }
     }
 

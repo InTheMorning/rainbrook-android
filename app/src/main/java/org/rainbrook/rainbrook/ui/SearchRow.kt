@@ -159,7 +159,7 @@ internal fun LibraryItemActions(item: LibraryItem, onPlay: (() -> Unit)?, close:
             is LibraryItem.Release -> contents?.releases?.find { it.feedGuid == item.feedGuid }?.tracks.orEmpty()
             is LibraryItem.Track -> contents?.allTracks?.filter { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }.orEmpty()
         }
-        if (tracks.isNotEmpty()) playlists?.playlistSelection?.value = tracks
+        if (tracks.isNotEmpty()) playlists?.selectPlaylist(tracks)
     })
 }
 
@@ -363,7 +363,7 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ((
     val title = text?.title ?: row.title
     val playlists = LocalPlaylistContent.current
     val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), title = title,
-        playlist = { playlists?.playlistSelection?.value = listOf(row) })
+        playlist = { playlists?.selectPlaylist(listOf(row)) })
     TrackRowSlide(controls.actions, controls.run) { modifier ->
         PlaylistTrackRow(TrackRowText.playlist(title, artist, row.durationSeconds, row.isExplicit), row.artworkUrl,
             keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),

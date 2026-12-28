@@ -59,6 +59,8 @@ internal fun noticeDurationMillis(context: Context): Long? {
     }
 }
 
+data class PlaylistSelection(val tracks: List<LibraryTrack>, val selected: Int = tracks.size)
+
 class LibraryContent(
     private val files: LibraryFiles,
     http: ListHttp,
@@ -72,6 +74,7 @@ class LibraryContent(
     options: Flow<NodeOptions?> = flowOf(null),
     private val undoTime: () -> UndoPillTime = { UndoPillTime.Usual },
     private val restoreUpNext: (List<IndexedQueueItem>) -> Unit = {},
+    private val removeAddedFromUpNext: (List<String>) -> Unit = {},
     private val restoreStation: (StationDeletion) -> Unit = {},
     private val privateHttp: suspend (PrivateFeedRequest) -> PrivateFeedResponse = PrivateFeedHttp()::fetch,
     val downloads: DownloadCenter? = null,
@@ -86,6 +89,7 @@ class LibraryContent(
         fun create(context: Context, savedFilter: SavedFilterStore, node: NodeCenter,
             options: StateFlow<Pair<String, NodeOptions>?>, language: StateFlow<String>,
             restoreUpNext: (List<IndexedQueueItem>) -> Unit,
+            removeAddedFromUpNext: (List<String>) -> Unit,
             restoreStation: (StationDeletion) -> Unit = {}): LibraryContent {
             val transport = HttpUrlConnectionTransport()
             return LibraryContent(LibraryFiles(context.filesDir),
@@ -95,7 +99,8 @@ class LibraryContent(
                 ProcessLifecycleOwner.get().lifecycle, savedFilter.text, undoTime = {
                     noticeDurationMillis(context)?.let { UndoPillTime.AtLeast(it.toULong()) }
                         ?: UndoPillTime.UntilNextAction
-                }, restoreUpNext = restoreUpNext, restoreStation = restoreStation, downloads = DownloadCenter.get(context),
+                }, restoreUpNext = restoreUpNext, removeAddedFromUpNext = removeAddedFromUpNext,
+                restoreStation = restoreStation, downloads = DownloadCenter.get(context),
                 automaticDownload = { QueueSettingsStore(context).downloadWhatYouAdd() },
                 initialIndex = node.index,
                 catalog = combine(node.services.map { it.index }.distinctUntilChanged(), options) { index, known ->
@@ -115,8 +120,12 @@ class LibraryContent(
     val playlistSnapshot = snapshotState.asStateFlow()
     private val playlistErrorState = MutableStateFlow(false)
     val playlistError = playlistErrorState.asStateFlow()
-    val playlistSelection = MutableStateFlow<List<LibraryTrack>?>(null)
-    var playlistDraft: List<LibraryTrack> = emptyList()
+    val playlistSelection = MutableStateFlow<PlaylistSelection?>(null)
+    var playlistDraft: PlaylistSelection? = null
+
+    fun selectPlaylist(tracks: List<LibraryTrack>, selected: Int = tracks.size) {
+        playlistSelection.value = PlaylistSelection(tracks, selected)
+    }
     private val pillModel = PillModel()
     private val pillState = MutableStateFlow<Pill?>(null)
     val pill: StateFlow<Pill?> = pillState.asStateFlow()
@@ -130,8 +139,14 @@ class LibraryContent(
     private var pendingDownloads: List<String> = emptyList()
     private var stoppedDownloads: List<LibraryTrack> = emptyList()
     private var kept: Kept? = null
-    private var keptBell: Pair<ULong, suspend () -> Unit>? = null
-    private var removalNumber = 0uL
+    private sealed interface KeptAddition {
+        data object Batch : KeptAddition
+        data class Playlist(val id: String, val entryIds: List<String>) : KeptAddition
+        data class UpNext(val ids: List<String>) : KeptAddition
+    }
+    private var keptAddition: Pair<ULong, KeptAddition>? = null
+    private var removalUndo: ULong? = null
+    private var undoNumber = 0uL
     private var pillTimer: Job? = null
     val views = runner.views
     internal suspend fun awaitLoaded() = loaded.await()
@@ -192,6 +207,13 @@ class LibraryContent(
                             val follows = files.readFollows()
                             // The new binding has no in-memory record for Undo Mark as Heard.
                             if (kept is Kept.Heard) updatePill(PillEvent.Action, previous)
+                            val batch = keptAddition?.takeIf { it.second == KeptAddition.Batch }
+                            if (batch != null && model.batchCount(batch.first) > 0u) {
+                                // The new model has no record of the Library batch.
+                                // Close its pill and keep its items.
+                                keptAddition = null
+                                updatePill(PillEvent.Undo(batch.first, clock().toULong()), previous)
+                            }
                             model = LibraryModel.withBaseUrl(base)
                             binding = LibraryBinding(model, files, unixSeconds)
                             binding to buildList {
@@ -268,7 +290,7 @@ class LibraryContent(
         val before = playlistsModel.snapshot()
         if (savePlaylistChange { playlistsModel.update(event) }) {
             if (removal != null) {
-                updatePill(PillEvent.Removed(++removalNumber, removal, undoTime(), clock().toULong()), views.value)
+                removed(removal, views.value)
                 kept = Kept.Playlists(before)
             } else updatePill(PillEvent.Action, views.value)
             true
@@ -276,10 +298,30 @@ class LibraryContent(
     }
 
     private fun entries(tracks: List<LibraryTrack>) = tracks.map { PersonalPlaylistEntry(UUID.randomUUID().toString(), it) }
-    suspend fun createPlaylist(name: String): Boolean = changePlaylist(PlaylistsEvent.Create(
-        UUID.randomUUID().toString(), name, entries(playlistDraft), System.currentTimeMillis().toULong()))
-    suspend fun addToPlaylist(id: String, tracks: List<LibraryTrack>): Boolean =
-        changePlaylist(PlaylistsEvent.Add(id, entries(tracks)))
+    suspend fun createPlaylist(name: String): Boolean {
+        val id = UUID.randomUUID().toString()
+        val draft = playlistDraft
+        val entries = entries(draft?.tracks.orEmpty())
+        return addPlaylistEntries(id, entries, draft?.selected ?: 0,
+            PlaylistsEvent.Create(id, name, entries, System.currentTimeMillis().toULong()))
+    }
+
+    suspend fun addToPlaylist(id: String, tracks: List<LibraryTrack>, selected: Int = tracks.size): Boolean {
+        val entries = entries(tracks)
+        return addPlaylistEntries(id, entries, selected, PlaylistsEvent.Add(id, entries))
+    }
+
+    private suspend fun addPlaylistEntries(id: String, entries: List<PersonalPlaylistEntry>,
+        selected: Int, event: PlaylistsEvent): Boolean = withContext(events) {
+        loaded.await()
+        if (!savePlaylistChange { playlistsModel.update(event) }) return@withContext false
+        if (selected > 1 && entries.isNotEmpty()) {
+            val playlist = playlistState.value.playlists.first { it.id == id }
+            added(++undoNumber, Addition(AddedTo.Playlist(playlist.name), selected.toUInt(), entries.size.toUInt()),
+                KeptAddition.Playlist(id, entries.map { it.id }))
+        } else updatePill(PillEvent.Action, views.value)
+        true
+    }
     fun movePlaylist(id: String, from: Int, to: Int) {
         viewModelScope.launch { changePlaylist(PlaylistsEvent.Move(id, listOf(from.toUInt()), to.toUInt())) }
     }
@@ -365,8 +407,7 @@ class LibraryContent(
                 else emptyList()
             }) { before, after ->
                 if (before.lists.new != after.lists.new) {
-                    updatePill(PillEvent.Removed(++removalNumber, Removal(RemovedItem.HEARD, "", 1u),
-                        undoTime(), clock().toULong()), after)
+                    removed(Removal(RemovedItem.HEARD, "", 1u), after)
                     kept = Kept.Heard(rowId)
                 }
             }
@@ -410,7 +451,7 @@ class LibraryContent(
             runner.send(events) { before, after ->
                 if (before.releases != after.releases || before.singleTracks != after.singleTracks) {
                     removal(before)?.let {
-                        updatePill(PillEvent.Removed(++removalNumber, it, undoTime(), clock().toULong()), after)
+                        removed(it, after)
                         val remaining = after.allTracks.map { it.trackGuid }.toSet()
                         markDownloads(before.allTracks.filterNot { it.trackGuid in remaining }.map { it.trackGuid }, before)
                         kept = Kept.Library(LibraryBeforeRemoval(before))
@@ -420,41 +461,75 @@ class LibraryContent(
         }
     }
 
+    private fun removed(removal: Removal, view: LibraryView) {
+        val undo = ++undoNumber
+        updatePill(PillEvent.Removed(undo, removal, undoTime(), clock().toULong()), view)
+        removalUndo = undo
+    }
+
+    private fun added(undo: ULong, addition: Addition, value: KeptAddition) {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        updatePill(PillEvent.Added(undo, addition, undoTime(), clock().toULong()), views.value)
+        if (pillState.value?.undo == undo) keptAddition = undo to value
+    }
+
+    private fun undoAddition(undo: ULong, value: KeptAddition) {
+        when (value) {
+            KeptAddition.Batch -> {
+                val laterDownloads = downloads?.laterDownloads(undo).orEmpty()
+                val keep = model.batchKept(undo, laterDownloads)
+                runner.sendNow(LibraryEvent.UndoAddBatch(undo, laterDownloads))
+                downloads?.let { it.send(DownloadEvent.UndoEnqueueBatch(undo, keep, it.now())) }
+            }
+            is KeptAddition.Playlist -> savePlaylistChange {
+                playlistsModel.update(PlaylistsEvent.Remove(value.id, value.entryIds))
+            }
+            is KeptAddition.UpNext -> viewModelScope.launch(Dispatchers.Main.immediate) {
+                removeAddedFromUpNext(value.ids)
+            }
+        }
+    }
+
     private fun updatePill(event: PillEvent, now: LibraryView): List<LibraryEvent> {
-        val end = pillModel.update(event)
-        val bell = keptBell
-        val undoBell = end is UndoEnd.PutBack && bell?.first == end.undo
-        if (undoBell) viewModelScope.launch { requireNotNull(bell).second() }
-        val restore = if (end is UndoEnd.PutBack && !undoBell) when (val value = kept) {
-            is Kept.Library -> restoreEvents(value.items, now)
-            is Kept.Heard -> listOf(LibraryEvent.UndoMarkHeard(value.rowId))
-            is Kept.Playlists -> {
-                savePlaylistChange { playlistsModel.restore(value.snapshot) }
-                emptyList()
+        val restore = mutableListOf<LibraryEvent>()
+        for (end in pillModel.update(event)) {
+            val undo = when (end) {
+                is UndoEnd.PutBack -> end.undo
+                is UndoEnd.Discard -> end.undo
+                is UndoEnd.KeepAddition -> end.undo
             }
-            is Kept.Station -> {
-                viewModelScope.launch(Dispatchers.Main.immediate) { restoreStation(value.deletion) }
-                emptyList()
-            }
-            is Kept.UpNext -> {
-                viewModelScope.launch(Dispatchers.Main.immediate) { restoreUpNext(value.items) }
-                emptyList()
-            }
-            null -> emptyList()
-        } else emptyList()
-        if (end != null && !undoBell) {
-            downloads?.let { center ->
+            val addition = keptAddition?.takeIf { it.first == undo }
+            if (addition != null) {
+                keptAddition = null
+                if (end is UndoEnd.PutBack) undoAddition(undo, addition.second)
+            } else if (undo == removalUndo) {
                 if (end is UndoEnd.PutBack) {
-                    center.send(DownloadEvent.Keep(pendingDownloads))
-                    if (stoppedDownloads.isNotEmpty()) center.enqueue(stoppedDownloads)
-                } else center.send(DownloadEvent.Commit(pendingDownloads, center.now()))
+                    when (val value = kept) {
+                        is Kept.Library -> restore += restoreEvents(value.items, now)
+                        is Kept.Heard -> restore += LibraryEvent.UndoMarkHeard(value.rowId)
+                        is Kept.Playlists -> savePlaylistChange { playlistsModel.restore(value.snapshot) }
+                        is Kept.Station -> viewModelScope.launch(Dispatchers.Main.immediate) {
+                            restoreStation(value.deletion)
+                        }
+                        is Kept.UpNext -> viewModelScope.launch(Dispatchers.Main.immediate) {
+                            restoreUpNext(value.items)
+                        }
+                        null -> Unit
+                    }
+                }
+                downloads?.let { center ->
+                    if (end is UndoEnd.PutBack) {
+                        center.send(DownloadEvent.Keep(pendingDownloads))
+                        if (stoppedDownloads.isNotEmpty()) center.enqueue(stoppedDownloads)
+                    } else center.send(DownloadEvent.Commit(pendingDownloads, center.now()))
+                }
+                pendingDownloads = emptyList()
+                stoppedDownloads = emptyList()
+                kept = null
+                removalUndo = null
             }
-            pendingDownloads = emptyList()
-            stoppedDownloads = emptyList()
-            kept = null
         }
         pillState.value = pillModel.view(language.value).pill
-        if (keptBell?.first != pillState.value?.undo) keptBell = null
         pillTimer?.cancel()
         pillTimer = pillState.value?.endsAtMs?.let { at ->
             viewModelScope.launch(events) {
@@ -473,33 +548,12 @@ class LibraryContent(
         }
     }
 
-    internal fun bellChanged(feedGuid: String, title: String, putBack: (suspend () -> Unit)?) {
-        if (putBack == null) {
-            bellOff(feedGuid)
-            return
-        }
-        viewModelScope.launch {
-            loaded.await()
-            runner.send({ view ->
-                val number = ++removalNumber
-                keptBell = number to putBack
-                updatePill(PillEvent.BellOn(number, feedGuid, title, undoTime(), clock().toULong()), view)
-            })
-        }
-    }
-
-    internal fun bellOff(feedGuid: String) {
-        pillEvent(PillEvent.BellOff(feedGuid, clock().toULong()))
-    }
-
     fun removedFromUpNext(items: List<IndexedQueueItem>) {
         if (items.isEmpty()) return
         viewModelScope.launch {
             loaded.await()
             runner.send({ emptyList() }) { _, after ->
-                updatePill(PillEvent.Removed(++removalNumber,
-                    Removal(RemovedItem.TRACK, items.first().item.title, items.size.toUInt()),
-                    undoTime(), clock().toULong()), after)
+                removed(Removal(RemovedItem.TRACK, items.first().item.title, items.size.toUInt()), after)
                 kept = Kept.UpNext(items)
             }
         }
@@ -513,15 +567,22 @@ class LibraryContent(
         viewModelScope.launch {
             loaded.await()
             runner.send({ emptyList() }) { _, after ->
-                updatePill(PillEvent.Removed(++removalNumber,
-                    Removal(RemovedItem.STATION, name, 1u), undoTime(), clock().toULong()), after)
+                removed(Removal(RemovedItem.STATION, name, 1u), after)
                 kept = Kept.Station(deletion)
             }
         }
     }
 
-    fun addedToUpNext(place: UpNextPlace, tracks: Int) =
-        pillEvent(PillEvent.AddedToUpNext(place, tracks.toUInt(), clock().toULong()))
+    fun addedToUpNext(place: UpNextPlace, ids: List<String>, selected: Int = ids.size) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            loaded.await()
+            runner.send({ emptyList() }) { _, _ ->
+                added(++undoNumber, Addition(AddedTo.UpNext(place), selected.toUInt(), ids.size.toUInt()),
+                    KeptAddition.UpNext(ids))
+            }
+        }
+    }
 
     private var shown = 0uL
     /** Returns true one time for each pill. A new activity does not announce the same pill again (ADR 0007 R-UNDO-3). */
@@ -554,7 +615,7 @@ class LibraryContent(
         return PageDownloads(complete, tracks.map { if (ready && it != null) itemState(it) else null })
     }
     fun stopDownload(item: LibraryItem) { downloads?.send(DownloadEvent.Stop(tracks(item).map { it.trackGuid }, downloads.now())) }
-    fun downloadStored(item: LibraryItem) { downloads?.enqueue(tracks(item)) }
+    fun downloadStored(item: LibraryItem) = downloadTracks(tracks(item))
     fun removeDownload(item: LibraryItem) {
         viewModelScope.launch {
             loaded.await()
@@ -586,8 +647,7 @@ class LibraryContent(
             val removed = if (onlyAvailable) guids.filter { downloads?.hasDownload(it) == true } else guids
             if (onlyAvailable && removed.isEmpty()) return@send
             val removedCount = if (onlyAvailable) removed.size else count
-            updatePill(PillEvent.Removed(++removalNumber, Removal(item, title, removedCount.toUInt()),
-                undoTime(), clock().toULong()), after)
+            removed(Removal(item, title, removedCount.toUInt()), after)
             markDownloads(removed, after)
         }
     }
@@ -603,25 +663,56 @@ class LibraryContent(
         center.send(DownloadEvent.MarkForDeletion(guids))
         if (transfers.isNotEmpty()) center.send(DownloadEvent.Stop(transfers, center.now()))
     }
-    fun downloadTracks(tracks: List<LibraryTrack>) { downloads?.enqueue(tracks) }
-    fun add(target: LibraryAddTarget, page: FeedPageView? = null, download: Boolean = false): Boolean =
-        add(listOf(target), page, download)
-    fun add(targets: List<LibraryAddTarget>, page: FeedPageView? = null, download: Boolean = false): Boolean {
+    fun downloadTracks(tracks: List<LibraryTrack>) =
+        addResolved(listOf(LibraryAddItems.Tracks(tracks)), tracks, tracks.size, download = true)
+
+    fun add(target: LibraryAddTarget, page: FeedPageView? = null, download: Boolean = false,
+        selected: Int? = null): Boolean = add(listOf(target), page, download, selected)
+
+    fun add(targets: List<LibraryAddTarget>, page: FeedPageView? = null, download: Boolean = false,
+        selected: Int? = null): Boolean {
         return try {
             val items = targets.map { libraryAddItems(it, page) }
-            viewModelScope.launch {
-                loaded.await()
-                downloads?.ready?.await()
-                runner.send({ updatePill(PillEvent.Action, it) + items.map { item -> LibraryEvent.Add(item) } }) { _, _ ->
-                    if (download || automaticDownload()) downloads?.enqueue(items.flatMap { item -> when (item) {
-                        is LibraryAddItems.Release -> item.release.tracks
-                        is LibraryAddItems.Tracks -> item.tracks
-                    } })
-                }
-            }
+            val tracks = items.flatMap { item -> when (item) {
+                is LibraryAddItems.Release -> item.release.tracks
+                is LibraryAddItems.Tracks -> item.tracks
+            } }
+            val count = selected ?: if (download) tracks.size else items.sumOf { item -> when (item) {
+                is LibraryAddItems.Release -> 1
+                is LibraryAddItems.Tracks -> item.tracks.size
+            } }
+            addResolved(items, tracks, count, download)
             true
         } catch (_: LibraryAddException) { false }
     }
+
+    private fun addResolved(items: List<LibraryAddItems>, tracks: List<LibraryTrack>, selected: Int, download: Boolean) {
+        if (selected == 0 || tracks.isEmpty() && items.none { it is LibraryAddItems.Release }) return
+        viewModelScope.launch {
+            loaded.await()
+            downloads?.ready?.await()
+            var undo = 0uL
+            runner.send({ view ->
+                if (selected > 1) {
+                    undo = ++undoNumber
+                    listOf(LibraryEvent.AddBatch(undo, items))
+                } else updatePill(PillEvent.Action, view) + items.map { LibraryEvent.Add(it) }
+            }) { _, _ ->
+                val jobs = if (download || automaticDownload()) tracks else emptyList()
+                if (selected > 1) {
+                    downloads?.enqueueBatch(undo, jobs)
+                    val to = when {
+                        download -> AddedTo.Downloads
+                        items.all { it is LibraryAddItems.Release } -> AddedTo.LibraryReleases
+                        else -> AddedTo.LibraryTracks
+                    }
+                    val count = if (download) downloads?.batchCount(undo) ?: 0u else model.batchCount(undo)
+                    added(undo, Addition(to, selected.toUInt(), count), KeptAddition.Batch)
+                } else if (jobs.isNotEmpty()) downloads?.enqueue(jobs)
+            }
+        }
+    }
+
     fun shown(segment: LibrarySegment) {
         viewModelScope.launch {
             loaded.await()
@@ -645,7 +736,7 @@ class LibraryContent(
         lifecycle.removeObserver(observer)
         runner.close {
             pillTimer?.cancel()
-            keptBell = null
+            keptAddition = null
             kept = null
             pillModel.close()
             playlistsModel.close()

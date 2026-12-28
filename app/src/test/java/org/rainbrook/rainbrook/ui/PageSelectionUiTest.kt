@@ -52,6 +52,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.library.PlaylistSelection
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibraryRowModel
@@ -115,7 +116,7 @@ class PageSelectionUiTest {
         val library = library()
         await { library.views.value.releases.size == 3 }
         val tracks = library.views.value.releases.first { it.title == "Example Album" }.tracks.take(2)
-        library.playlistDraft = tracks
+        library.playlistDraft = PlaylistSelection(tracks)
         CoroutineScope(Dispatchers.Main).launch { library.createPlaylist("Selected playlist") }
         await { library.playlists.value.playlists.isNotEmpty() }
         val playlist = library.playlists.value.playlists.single()
@@ -135,7 +136,7 @@ class PageSelectionUiTest {
             compose.onNodeWithContentDescription("Download").assertIsNotEnabled()
             compose.onNodeWithContentDescription("Remove Download").assertIsNotEnabled()
             compose.onNodeWithContentDescription("Remove from Playlist").assertIsEnabled().performClick()
-            await { library.pill.value != null }
+            await { library.pill.value?.text == "Removed \"${tracks.first().title}\"" }
             assertEquals(1, library.playlists.value.playlists.single().entries.size)
             assertEquals("Removed \"${tracks.first().title}\"", library.pill.value?.text)
             compose.onNodeWithTag("library-selection-bar").assertDoesNotExist()
@@ -355,11 +356,12 @@ class PageSelectionUiTest {
             compose.onNodeWithText("Remove All Downloads").assertExists()
             compose.onNodeWithText("Download All").performClick()
             await { downloads.jobs.any { it.trackGuid == second.trackGuid } }
+            await { library.pill.value?.text == "Added 1 track to downloads" }
             downloads.finish(second)
             openMenu()
             compose.onNodeWithText("Download All").assertDoesNotExist()
             compose.onNodeWithText("Remove All Downloads").performClick()
-            await { library.pill.value != null }
+            await { library.pill.value?.undoWord == "Undo remove all" }
             val pill = requireNotNull(library.pill.value)
             assertEquals("", pill.text)
             assertEquals("Undo remove all", pill.undoWord)
@@ -414,7 +416,7 @@ class PageSelectionUiTest {
             compose.onNodeWithText("Download All").assertDoesNotExist()
             compose.onNodeWithText("Remove All Downloads").assertExists()
             compose.onNodeWithText("Remove All Downloads").performClick()
-            await { library.pill.value != null }
+            await { library.pill.value?.undoWord == "Undo remove all" }
             assertEquals("Undo remove all", library.pill.value?.undoWord)
             assertTrue(releases.flatMap { it.tracks }.none { downloads.center.hasDownload(it.trackGuid) })
         }
@@ -487,7 +489,7 @@ class PageSelectionUiTest {
         await { library.views.value.releases.size == 3 }
         val tracks = library.views.value.releases.first { it.title == "Example Album" }.tracks
         downloads.finish(tracks.first())
-        library.playlistDraft = tracks
+        library.playlistDraft = PlaylistSelection(tracks)
         CoroutineScope(Dispatchers.Main).launch { library.createPlaylist("Personal mix") }
         await { library.playlists.value.playlists.isNotEmpty() }
         val playlist = library.playlists.value.playlists.single()

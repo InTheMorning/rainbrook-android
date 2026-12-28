@@ -253,7 +253,7 @@ class AccessibilityAuditTest {
         compose.runOnUiThread {
             val app = context.applicationContext as RainbrookApplication
             library = LibraryContent.create(context, app.savedFilter, app.node, MutableStateFlow(null), MutableStateFlow("en"),
-                restoreUpNext = {})
+                restoreUpNext = {}, removeAddedFromUpNext = {})
         }
         var state by mutableStateOf(LibraryState())
         content { LibraryRoot(state, library, rememberLazyListState(), { state = it }, {}) }

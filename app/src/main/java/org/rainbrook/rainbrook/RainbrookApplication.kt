@@ -65,6 +65,7 @@ open class RainbrookApplication : Application() {
     val libraryContent by lazy {
         LibraryContent.create(this, savedFilter, node, libraryOptions, labelLanguage.tag,
             restoreUpNext = { PlaybackCenter.queue(QueueEvent.RestoreUpNext(it)) },
+            removeAddedFromUpNext = { PlaybackCenter.queue(QueueEvent.RemoveAdded(it)) },
             restoreStation = { StationsModel.shared.send(StationEvent.Restore(it)) })
     }
 

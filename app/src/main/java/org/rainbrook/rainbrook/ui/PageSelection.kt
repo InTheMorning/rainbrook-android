@@ -73,8 +73,9 @@ internal fun PageSelectionBar(selection: MutableState<LibrarySelection>, library
         if (view.allTracks.none { it.trackGuid == guid }) canAdd else library.downloads?.canDownload(guid) == true
     }
     fun add(download: Boolean) {
-        if (items.isNotEmpty() && rows != null) rows.addTracks(items, source, download)
-        else library.add(targets, source, download)
+        val selected = selection.value.selected.size
+        if (items.isNotEmpty() && rows != null) rows.addTracks(items, source, download, selected)
+        else library.add(targets, source, download, selected)
     }
     fun finish(action: () -> Unit) { action(); selection.value = selection.value.end() }
     val count = boostCountText(selection.value.selected.size.toLong(), CountUnit.TRACK, stringResource(R.string.language_tag))

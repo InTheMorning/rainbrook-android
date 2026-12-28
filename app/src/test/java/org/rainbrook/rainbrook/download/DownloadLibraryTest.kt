@@ -27,6 +27,145 @@ class DownloadLibraryTest {
         override fun cancel(id: String) { canceled += id }
         override fun recovered() = emptyList<ExistingTask>()
     }
+    private fun tracks(count: Int): List<LibraryTrack> = LibraryModel().use { seed ->
+        val fixture = File(requireNotNull(System.getProperty("musicindex.iphoneLibrary")))
+        seed.update(LibraryEvent.Load(fixture.readBytes(), null))
+        val track = seed.view("en").allTracks.first()
+        List(count) { index -> track.copy(trackGuid = "track-$index") }
+    }
+
+    private suspend fun TestScope.withDownloads(
+        saved: List<LibraryTrack> = emptyList(),
+        downloaded: List<LibraryTrack> = emptyList(),
+        autoDownload: Boolean = false,
+        check: suspend (LibraryContent, DownloadCenter, Tasks, Owner) -> Unit,
+    ) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val files = LibraryFiles(temporary.newFolder())
+        LibraryModel().use { model ->
+            LibraryBinding(model, files).update(saved.map { LibraryEvent.AddTrack(it) })
+        }
+        val downloadFiles = DownloadFiles(temporary.newFolder())
+        downloaded.forEach { track ->
+            downloadFiles.store(downloadFiles.temporary().apply { writeText("audio") }, downloadJob(track))
+        }
+        val tasks = Tasks()
+        val center = DownloadCenter(downloadFiles, tasks, backgroundScope) { testScheduler.currentTime }
+        val library = LibraryContent(files, { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), downloads = center, automaticDownload = { autoDownload }, language = MutableStateFlow("en"))
+        val store = ViewModelStore().apply { put("library", library) }
+        try {
+            center.start()
+            runCurrent()
+            check(library, center, tasks, owner)
+        } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun aDownloadBatchRequestsAllTwelveTracksAndShowsOneNewDownload() = runTest {
+        val tracks = tracks(12)
+        withDownloads(saved = tracks, downloaded = tracks.dropLast(1)) { library, center, tasks, _ ->
+            val before = 100uL
+            center.enqueueBatch(before, emptyList())
+            library.downloadTracks(tracks)
+            runCurrent()
+            val pill = requireNotNull(library.pill.value)
+            assertEquals("Added 1 track to downloads", pill.text)
+            assertEquals(1u, center.batchCount(requireNotNull(pill.undo)))
+            assertEquals(tracks.map { it.trackGuid }.toSet(), center.laterDownloads(before).toSet())
+            assertEquals(tracks.last().trackGuid, tasks.jobs.values.single().trackGuid)
+        }
+    }
+
+    @Test fun undoKeepsTheTrackThatALaterBatchRequests() = runTest {
+        val (retained, removed, saved) = tracks(3)
+        withDownloads(saved = listOf(saved), downloaded = listOf(saved)) { library, center, tasks, _ ->
+            library.downloadTracks(listOf(retained, removed))
+            runCurrent()
+            val undo = requireNotNull(library.pill.value?.undo)
+            library.downloadTracks(listOf(retained, saved))
+            runCurrent()
+            assertEquals(undo, library.pill.value?.undo)
+            assertEquals(listOf(retained.trackGuid, saved.trackGuid).sorted(), center.laterDownloads(undo))
+            library.undo(undo)
+            runCurrent()
+            assertEquals(setOf(retained.trackGuid, saved.trackGuid), library.views.value.allTracks.map { it.trackGuid }.toSet())
+            assertEquals(retained.trackGuid, tasks.jobs.values.single().trackGuid)
+            assertTrue(tasks.canceled.isEmpty())
+            assertTrue(center.trackState(retained.trackGuid, true) is LibraryItemState.Downloading)
+            assertFalse(center.hasDownload(removed.trackGuid))
+            assertNull(library.pill.value)
+        }
+    }
+
+    @Test fun downloadKeepsAFileAfterTheRemovalUndoEnds() = runTest {
+        val tracks = tracks(3)
+        val pending = tracks.first()
+        withDownloads(saved = tracks, downloaded = tracks) { library, center, tasks, owner ->
+            library.removeDownload(LibraryItem.Track(pending.feedGuid, pending.trackGuid))
+            runCurrent()
+            assertNotNull(center.files.file(pending.trackGuid))
+            assertFalse(center.hasDownload(pending.trackGuid))
+            library.downloadTracks(tracks)
+            runCurrent()
+            assertEquals("Added 1 track to downloads", library.pill.value?.text)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            runCurrent()
+            assertNotNull(center.files.file(pending.trackGuid))
+            assertTrue(center.hasDownload(pending.trackGuid))
+            assertTrue(tasks.jobs.isEmpty())
+            assertNull(library.pill.value)
+        }
+    }
+
+    @Test fun undoOfLibraryBatchStopsItsAutomaticDownloadsAndKeepsEarlierTracks() = runTest {
+        val tracks = tracks(3)
+        val saved = tracks.first()
+        withDownloads(saved = listOf(saved), downloaded = listOf(saved), autoDownload = true) { library, center, tasks, _ ->
+            library.add(LibraryAddTarget.Tracks(tracks))
+            runCurrent()
+            val pill = requireNotNull(library.pill.value)
+            assertEquals("Added 2 tracks to Library", pill.text)
+            assertEquals(tracks[1].trackGuid, tasks.jobs.values.single().trackGuid)
+            library.undo(requireNotNull(pill.undo))
+            runCurrent()
+            assertEquals(listOf(saved.trackGuid), library.views.value.allTracks.map { it.trackGuid })
+            assertTrue(center.hasDownload(saved.trackGuid))
+            assertEquals(tasks.jobs.keys.toList(), tasks.canceled)
+            assertFalse(center.hasDownload(tracks[1].trackGuid))
+            assertFalse(center.hasDownload(tracks[2].trackGuid))
+            assertNull(library.pill.value)
+        }
+    }
+
+    @Test fun aBatchOfAlreadyDownloadedTracksShowsNoPill() = runTest {
+        val tracks = tracks(2)
+        withDownloads(saved = tracks, downloaded = tracks) { library, _, tasks, _ ->
+            library.downloadTracks(tracks)
+            runCurrent()
+            assertNull(library.pill.value)
+            assertTrue(tasks.jobs.isEmpty())
+        }
+    }
+
+    @Test fun aBatchUsesOnlyPlayableCandidates() = runTest {
+        val tracks = tracks(2)
+        val unsupported = MediaCandidate(MediaCandidateKind.DEFAULT_ALTERNATE, "audio/x-unknown",
+            listOf("https://example.com/unknown"), null, null, null, null, null, null)
+        val playable = unsupported.copy(kind = MediaCandidateKind.ENCLOSURE, mimeType = "audio/mpeg",
+            sources = listOf("https://example.com/track.mp3"))
+        withDownloads(saved = tracks) { library, _, tasks, _ ->
+            library.downloadTracks(tracks.map { it.copy(candidates = listOf(unsupported, playable)) })
+            runCurrent()
+            val job = tasks.jobs.values.single()
+            assertEquals(listOf(playable), job.candidates)
+            assertEquals(playable.sources.single(), job.audioUrl)
+            assertNotNull(library.pill.value?.undo)
+        }
+    }
+
     @Test fun removePageDownloadsStopsRunningAndQueuedTransfersAndUndoRestartsThem() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -104,14 +243,16 @@ class DownloadLibraryTest {
             assertNotNull(downloadFiles.file(track.trackGuid))
             assertEquals(listOf(track.trackGuid), readPendingDeletions(downloadFiles.read("pending-deletions.json")!!))
             val removal = requireNotNull(library.pill.value?.undo)
-            var bellOn = true
-            library.bellChanged("feed", "Show") { bellOn = false }
+            val added = listOf(track.copy(trackGuid = "new-first"), track.copy(trackGuid = "new-second"))
+            library.add(LibraryAddTarget.Tracks(added))
             runCurrent()
-            val bell = requireNotNull(library.pill.value?.undo)
-            assertNotEquals(removal, bell)
-            library.undo(bell); runCurrent()
-            assertFalse(bellOn)
+            val addition = requireNotNull(library.pill.value?.undo)
+            assertNotEquals(removal, addition)
+            assertEquals("Added 2 tracks to Library", library.pill.value?.text)
+            library.undo(addition); runCurrent()
             assertEquals(removal, library.pill.value?.undo)
+            assertTrue(library.views.value.allTracks.none { item -> added.any { it.trackGuid == item.trackGuid } })
+            assertNotNull(downloadFiles.file(track.trackGuid))
             assertFalse(library.views.value.allTracks.any { it.trackGuid == track.trackGuid })
             assertEquals(listOf(track.trackGuid), readPendingDeletions(downloadFiles.read("pending-deletions.json")!!))
             library.undo(removal); runCurrent()

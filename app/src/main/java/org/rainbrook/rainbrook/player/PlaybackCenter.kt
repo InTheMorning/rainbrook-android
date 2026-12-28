@@ -118,6 +118,13 @@ object PlaybackCenter {
         return result
     }
 
+    fun addToUpNext(tracks: List<FeedPageItem>, place: UpNextPlace): List<String> {
+        if (tracks.isEmpty()) return emptyList()
+        val items = newItems(tracks)
+        queue(if (place == UpNextPlace.NEXT) QueueEvent.PlayNext(items) else QueueEvent.AddToQueue(items))
+        return items.map { it.id }
+    }
+
     fun queueRows(): List<QueueRow> {
         checkMainThread()
         return model.rows()

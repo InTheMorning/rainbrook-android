@@ -6,6 +6,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.*
 import org.json.JSONObject
+import org.rainbrook.rainbrook.page.pageItem
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -74,7 +75,7 @@ class LibraryRowModelTest {
             runCurrent()
             assertFalse(row.playlistFailure.value)
             assertEquals(listOf(stored.trackGuid, "a", stored.trackGuid),
-                library.playlistSelection.value?.map { it.trackGuid })
+                library.playlistSelection.value?.tracks?.map { it.trackGuid })
             assertTrue(requests.toString(), requests.isNotEmpty())
             assertTrue("A stored private track must not cause a page read: $requests",
                 requests.none { request -> privateParts.any { it in request } })
@@ -84,10 +85,10 @@ class LibraryRowModelTest {
             runCurrent()
             row.runBatch(QueueBatchAction.ADD_TO_PLAYLIST, listOf(private, other))
             runCurrent()
-            assertEquals(listOf("a"), library.playlistSelection.value?.map { it.trackGuid })
+            assertEquals(listOf("a"), library.playlistSelection.value?.tracks?.map { it.trackGuid })
             row.runBatch(QueueBatchAction.ADD_TO_PLAYLIST, listOf(private))
             runCurrent()
-            assertEquals(listOf("a"), library.playlistSelection.value?.map { it.trackGuid })
+            assertEquals(listOf("a"), library.playlistSelection.value?.tracks?.map { it.trackGuid })
             assertFalse("The pages show playlistFailure, so a batch of the queue must not change it.",
                 row.playlistFailure.value)
             row.playlist(LibraryItem.Track(private.feedGuid, private.trackGuid))
@@ -124,11 +125,21 @@ class LibraryRowModelTest {
         }
     }
 
-    private class Batch(val selection: List<Pair<String, String>>?, val stored: List<Pair<String, String>>,
-        val playlistFailure: Boolean)
+    @Test fun pageDownloadContinuesAfterAFeedThatGivesAnError() = runTest {
+        val batch = runBatch(failing = setOf("g")) { row, queued -> row.downloadTracks(queued.map { it.pageItem() }, null) }
+        assertEquals(listOf("f" to "a", "h" to "b"), batch.stored)
+        assertEquals(LibraryItem.Track("g", "a", MediumGroup.MUSIC), batch.failure?.item)
+        assertFalse(batch.playlistFailure)
+    }
 
-    /** Runs a queue batch of three feeds. A read of a feed in [failing] gets an HTTP error. */
-    private fun TestScope.runQueueBatch(action: QueueBatchAction, failing: Set<String>): Batch {
+    private class Batch(val selection: List<Pair<String, String>>?, val stored: List<Pair<String, String>>,
+        val playlistFailure: Boolean, val failure: RowFailure?)
+
+    private fun TestScope.runQueueBatch(action: QueueBatchAction, failing: Set<String>) =
+        runBatch(failing) { row, queued -> row.runBatch(action, queued) }
+
+    /** Runs an action on tracks of three feeds. A read of a feed in [failing] gets an HTTP error. */
+    private fun TestScope.runBatch(failing: Set<String>, run: (LibraryRowModel, List<QueueItem>) -> Unit): Batch {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val owner = Owner()
@@ -154,10 +165,10 @@ class LibraryRowModelTest {
                     imageUrl = null, audioUrl = "https://audio.example/$track", candidates = emptyList(), durationSeconds = null,
                     isExplicit = false, versions = emptyList())
             }
-            row.runBatch(action, queued)
+            run(row, queued)
             runCurrent()
-            return Batch(library.playlistSelection.value?.map { it.feedGuid to it.trackGuid },
-                library.views.value.allTracks.map { it.feedGuid to it.trackGuid }, row.playlistFailure.value)
+            return Batch(library.playlistSelection.value?.tracks?.map { it.feedGuid to it.trackGuid },
+                library.views.value.allTracks.map { it.feedGuid to it.trackGuid }, row.playlistFailure.value, row.failure.value)
         } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
     }
 
@@ -225,6 +236,7 @@ class LibraryRowModelTest {
                 runCurrent()
                 assertEquals(2, requests.size)
                 assertNull(row.failure.value)
+                assertNull(library.pill.value)
                 assertEquals(LibraryItemState.InLibrary, row.saved.value.state(item))
                 if (item is LibraryItem.Release) {
                     assertEquals(LibraryItemState.InLibrary, row.saved.value.state(LibraryItem.Track("f", "a")))
@@ -561,13 +573,8 @@ class LibraryRowModelTest {
                 assertEquals(PageKind.RELEASE, view.header?.kind)
                 val menu = org.rainbrook.rainbrook.page.PageMenu.shown(view.header?.actions?.menu.orEmpty())
                 assertTrue(menu.toString(), PageMenuItem.DOWNLOAD in menu && PageMenuItem.AUTO_BOOST in menu)
-                val items = pageDownloadItems("s", MediumGroup.PODCAST, trackGuid != null,
-                    view.rows.mapNotNull { it.item })
-                assertEquals(if (trackGuid == null) listOf(LibraryItem.Release("s", MediumGroup.PODCAST))
-                    else listOf(LibraryItem.Track("s", "e", MediumGroup.PODCAST)), items)
-                requests.clear()
-                // The call of the header Download in FeedPageScreen.
-                items.forEach(row::download)
+                val release = if (trackGuid == null) LibraryItem.Release("s", MediumGroup.PODCAST) else null
+                row.downloadPage(release, view, view.rows.mapNotNull { it.item })
                 runCurrent()
                 assertNull(row.failure.value)
                 assertTrue(requests.toString(), requests.isNotEmpty() &&
@@ -655,7 +662,7 @@ class LibraryRowModelTest {
             runCurrent()
             val view = page.views.value
             assertEquals(1u, view.hiddenCount)
-            row.downloadShown(LibraryItem.Release("f"), view, view.rows.mapNotNull { it.item })
+            row.downloadPage(LibraryItem.Release("f"), view, view.rows.mapNotNull { it.item })
             runCurrent()
             assertNull(row.failure.value)
             assertEquals(listOf("f"), library.views.value.releases.map { it.feedGuid })

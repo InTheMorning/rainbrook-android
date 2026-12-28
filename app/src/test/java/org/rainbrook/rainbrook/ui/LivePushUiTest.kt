@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
+import android.Manifest
+import android.app.NotificationManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
@@ -12,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -25,8 +26,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.push.*
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.unifiedpush.android.connector.FailedReason
 import uniffi.musicindex_ffi.*
 
@@ -46,31 +47,6 @@ class LivePushUiTest {
     private fun SemanticsNode.descriptions() = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
     private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
     private fun SemanticsNode.isSwitch() = config.getOrNull(SemanticsProperties.Role) == Role.Switch
-
-    /** At 360 dp, the pill of a bell shows the full show name, and **Undo** stays in view (ADR 0139 R-NOTICE-2 item 9). */
-    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun theBellPillDoesNotCutTheShowName() {
-        val texts = mapOf(
-            "Notifications on for Homegrown Hits Radio" to 2,
-            "Notifications on for The Long Saturday Night Homegrown Hits Radio Show" to 3,
-        )
-        texts.forEach { (text, lines) ->
-            withContent({ Box(Modifier.width(328.dp)) { UndoPill(Pill(1u, text, 1u, "Undo", null)) {} } }) { nodes ->
-                val layouts = mutableListOf<TextLayoutResult>()
-                nodes().single { text in it.texts() }.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-                val layout = layouts.single()
-                assertEquals(lines, layout.lineCount)
-                assertFalse(layout.hasVisualOverflow)
-                assertFalse(layout.isLineEllipsized(lines - 1))
-                val undo = nodes().single { "Undo" in it.texts() && SemanticsActions.OnClick in it.config }
-                val density = undo.layoutInfo.density.density
-                val bounds = undo.boundsInRoot
-                assertTrue("$bounds", bounds.width >= 48 * density && bounds.height >= 48 * density)
-                assertTrue("$bounds", bounds.left >= 0 && bounds.right <= 328 * density)
-                // The bounds are cut at the parent, so the full size proves that no part is out of view.
-                assertEquals(undo.size.width.toFloat(), bounds.width, 1f)
-            }
-        }
-    }
 
     @Test fun onlyAnEligibleRowHasABellBetweenTheLabelAndAdd() {
         val scope = CoroutineScope(Dispatchers.Unconfined)
@@ -100,11 +76,11 @@ class LivePushUiTest {
                     CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                         Box(Modifier.width(360.dp)) {
                             Column {
-                                LiveTabItemRow(live, true, false, {}, {}, {}, center, {}) { _, _, _ -> }
+                                LiveTabItemRow(live, true, false, {}, {}, {}, center, {})
                                 LiveTabItemRow(live.copy(feedGuid = "private:feed", title = "Private item"),
-                                    true, false, {}, {}, {}, center, {}) { _, _, _ -> }
+                                    true, false, {}, {}, {}, center, {})
                                 LiveTabItemRow(live.copy(feedTitle = "Followed feed", title = "Followed item"),
-                                    false, false, {}, {}, {}, center, {}) { _, _, _ -> }
+                                    false, false, {}, {}, {}, center, {})
                                 StationListRow(station, false, {}, {}, {}, {})
                             }
                         }
@@ -141,8 +117,8 @@ class LivePushUiTest {
         val upcoming = live.copy(section = LiveTabSection.STARTING_SOON, canPlay = false, showsLiveDot = false)
         withContent({
             Column {
-                LiveTabItemRow(upcoming, false, false, { plays++ }, { opens++ }, {}, null, {}) { _, _, _ -> }
-                LiveTabItemRow(live, false, false, { plays++ }, { opens++ }, {}, null, {}) { _, _, _ -> }
+                LiveTabItemRow(upcoming, false, false, { plays++ }, { opens++ }, {}, null, {})
+                LiveTabItemRow(live, false, false, { plays++ }, { opens++ }, {}, null, {})
             }
         }) { nodes ->
             val labels = nodes().filter { "Live item title" in it.texts() && SemanticsActions.OnClick in it.config }
@@ -233,15 +209,35 @@ class LivePushUiTest {
         }
     }
 
-    @Test fun removingANotificationSendsItsFeedGuidToBellOff() = withPushCenter { center ->
+    @Test fun removingANotificationClearsTheBell() = withPushCenter { center ->
         var permission: PushPermission? = null
-        val bellOff = mutableListOf<String>()
         runBlocking { assertTrue(center.setBell("feed", true, MediumGroup.PODCAST, "Feed title")) }
-        withContent(content = { NotificationsScreen(center, permission, {}, bellOff::add, {}) },
+        withContent(content = { NotificationsScreen(center, permission, {}, {}) },
             beforeCreate = { permission = PushPermission(it) }) { nodes ->
             val remove = nodes().single { "Remove notifications for Feed title" in it.descriptions() }
             assertTrue(remove.config[SemanticsActions.OnClick].action!!.invoke())
-            assertEquals(listOf("feed"), bellOff)
+            assertTrue(center.state.value.view.bells.isEmpty())
+        }
+    }
+
+    @Test fun eachBellChangeShowsNoUndo() = withPushCenter { center ->
+        var permission: PushPermission? = null
+        withContent(content = {
+            CompositionLocalProvider(LocalPushPermission provides permission) {
+                LiveFeedBell(center, "feed", MediumGroup.MUSIC, "Feed title", {})
+            }
+        }, beforeCreate = {
+            shadowOf(it).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            shadowOf(it.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(true)
+            permission = PushPermission(it)
+        }) { nodes ->
+            for (expected in listOf(ToggleableState.On, ToggleableState.Off)) {
+                val bell = nodes().single { it.isSwitch() }
+                assertTrue(bell.config[SemanticsActions.OnClick].action!!.invoke())
+                val changed = nodes()
+                assertEquals(expected, changed.single { it.isSwitch() }.config[SemanticsProperties.ToggleableState])
+                assertTrue(changed.none { "Undo" in it.texts() || SemanticsProperties.LiveRegion in it.config })
+            }
         }
     }
 
@@ -253,9 +249,7 @@ class LivePushUiTest {
         var notices = 0
         withContent(content = {
             CompositionLocalProvider(LocalPushPermission provides permission, LocalPushNotReady provides { notices++ }) {
-                LiveFeedBell(center, "feed", MediumGroup.MUSIC, "Feed title", {}, { _, _, _ ->
-                    error("Unexpected bell change.")
-                })
+                LiveFeedBell(center, "feed", MediumGroup.MUSIC, "Feed title", {})
             }
         }, beforeCreate = { permission = PushPermission(it) }) { nodes ->
             fun bell() = nodes().single { it.isSwitch() }

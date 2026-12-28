@@ -61,7 +61,7 @@ fun NewPlaylistScreen(library: LibraryContent, onBack: () -> Unit) {
         Button(enabled = name.trim().isNotEmpty() && !saving, modifier = Modifier.padding(horizontal = 16.dp), onClick = {
             saving = true
             scope.launch {
-                if (library.createPlaylist(name)) { library.playlistDraft = emptyList(); onBack() }
+                if (library.createPlaylist(name)) { library.playlistDraft = null; onBack() }
                 saving = false
             }
         }) { Text(stringResource(R.string.playlist_create)) }
@@ -71,8 +71,8 @@ fun NewPlaylistScreen(library: LibraryContent, onBack: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistPicker(library: LibraryContent, onPage: (Page) -> Unit) {
-    val selection by library.playlistSelection.collectAsState()
-    val tracks = selection ?: return
+    val picked by library.playlistSelection.collectAsState()
+    val selection = picked ?: return
     val view by library.playlists.collectAsState()
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
@@ -82,7 +82,7 @@ fun PlaylistPicker(library: LibraryContent, onPage: (Page) -> Unit) {
         PlaylistError(library)
         LazyColumn {
             item { ListItem(modifier = Modifier.clickable(enabled = !saving) {
-                library.playlistDraft = tracks
+                library.playlistDraft = selection
                 library.playlistSelection.value = null
                 onPage(Page.NewPlaylist)
             }) { Text(stringResource(R.string.new_playlist)) } }
@@ -90,7 +90,7 @@ fun PlaylistPicker(library: LibraryContent, onPage: (Page) -> Unit) {
                 ListItem(modifier = Modifier.clickable(enabled = !saving) {
                     saving = true
                     scope.launch {
-                        if (library.addToPlaylist(playlist.id, tracks)) library.playlistSelection.value = null
+                        if (library.addToPlaylist(playlist.id, selection.tracks, selection.selected)) library.playlistSelection.value = null
                         saving = false
                     }
                 }) { PlaylistName(playlist.name) }
@@ -200,7 +200,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
             playlistEntries = selected, playlistId = page.id) } } else null,
         menu = if (playlist == null) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(items, place) },
-                { library.playlistSelection.value = tracks },
+                { library.selectPlaylist(tracks) },
                 onDownload = { library.add(LibraryAddTarget.Tracks(tracks), download = true) },
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
                 onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
@@ -238,7 +238,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                         val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
                             place = TrackRowPlace.PLAYLIST, title = track.title,
                             upNext = { onUpNext(listOf(items[index]), it) },
-                            playlist = { library.playlistSelection.value = listOf(track) },
+                            playlist = { library.selectPlaylist(listOf(track)) },
                             download = {
                                 if (library.tracks(item).isEmpty()) {
                                     library.add(LibraryAddTarget.Tracks(listOf(track)), download = true)

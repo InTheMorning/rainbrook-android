@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `b6af870152aed71b0d8de78477308f811130a1d2`.
+  The binding is at musicindex-lib `71b2a3946e2c87dba4acc56bde505560e95efbe2`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -345,8 +345,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   bar of a show page and of a release page has the bell when `FeedPageView.hasLiveItem` is true (R-PUSH-11 item 11).
   A node with no push address shows no bell (R-PUSH-2 item 3). `PushChanges` does
   each change to on, for a bell and for a switch, and it asks for the system permission first. A change to off asks
-  nothing. `LibraryContent.bellChanged` shows the pill with **Undo** when a bell changes to on, and removes that pill when
-  the bell changes to off. With no push service, a tap on a bell opens the page **Notifications** (session choice in `docs/tasks/live-push-task-004.md`).
+  nothing. A change of a bell shows no pill (R-PUSH-11 item 4). With no push service, a tap on a bell opens the page **Notifications** (session choice in `docs/tasks/live-push-task-004.md`).
 
   The Settings row **Notifications** opens `NotificationsScreen` with the two switches and the list of the shows with the
   bell on. **Remove** sends `PushEvent.RemoveBell`, and the show follows the two switches again. With no push, one line
@@ -399,10 +398,16 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the binding through `ListRunner` and reads the track only when the sheet opens. `BoostRoutes` gives the payment bar and
   the payment rows of this sheet and of the boost sheet.
 - A removal of a release or a track shows the undo pill above the mini player and on the player screen (ADR 0007,
-  musicindex ADR 0139 R-NOTICE-2). `PillModel` of the binding keeps the one undo and the texts. `LibraryContent` keeps
+  musicindex ADR 0174 R-NOTICE-2). `PillModel` of the binding keeps the undos and the texts. `LibraryContent` keeps
   the timer and the view before the removal, and `restoreEvents` gives the events that put it back. A removal from
   **Queue** also shows the undo pill, and `RestoreUpNext` of the queue puts the items back. **Play Next** and **Add
-  to Queue** show the short pill (musicindex ADR 0139 R-NOTICE-4).
+  to Queue** show the short pill for one track (musicindex ADR 0174 R-NOTICE-4).
+
+  An addition of more than one item shows the addition pill with **Undo** (musicindex ADR 0174 R-NOTICE-6). For the
+  Library and the downloads, the action sends one batch to each of the two models, with the same undo number. The lib
+  counts the added items and selects the items that **Undo** takes back. The app gives all the tracks of the action to the
+  download model, also a track that has a download (ADR 0007 R-UNDO-4). `LibraryContent` keeps the addition apart from
+  a pending removal.
 - The player row has route, **Info**, Library state and Boost heart, in that sequence (Rainbrook ADR 0048 item 39).
   The lib call `infoMenuState` gives the groups and entries of the menu, and the app only draws them and does the
   actions (ADR 0048 items 49 to 51, musicindex ADR 0117 R-CORE-1). A queue play and a live item give the menu the
@@ -443,8 +448,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   actions (`PlaybackQueue.rows` and `selection`). `QueueEvent.Batch` does the action with a new UUID as the copy ID.
   `LibraryRowModel.runBatch` does Add to Playlist, Add to Library and Download. `libraryBatchPageOpens` and
   `libraryBatchTracks` of the binding select the pages and the tracks. A track that the batch cannot use does not stop
-  the other tracks (musicindex ADR 0171 R-QUEUESELECT-2 item 11). These three actions show no message, also after a
-  failure (musicindex ADR 0171 open point 2).
+  the other tracks (musicindex ADR 0171 R-QUEUESELECT-2 item 11). These three actions show the addition pill for
+  more than one track, and no message after a failure (musicindex ADR 0174 R-NOTICE-6).
 - `MainActivity` reads the picture track, picture size and first picture from the Media3 controller.
   `PlayerScreen` shows the cover until the first picture. A blurred copy of the cover (`BlurredCover`) fills the
   square behind the picture. Audio continues in the background.

@@ -11,7 +11,7 @@
   by mistake.
   Without this record, an agent can write a Kotlin copy of the playlist sections or of the fetch decision.
 - Uses: musicindex ADR 0117 R-CORE-1 and R-CORE-4, musicindex ADR 0121 R-IO-1 and R-IO-2, musicindex ADR 0125
-  R-VIEW-1, musicindex ADR 0139 R-NOTICE-2, [ADR 0013](0013-the-tabs-the-library-the-player-and-the-back-behavior.md)
+  R-VIEW-1, musicindex ADR 0174 R-NOTICE-2, [ADR 0013](0013-the-tabs-the-library-the-player-and-the-back-behavior.md)
   R-NAV-13 items 6 and 7, and [ADR 0007](0007-a-removal-shows-the-undo-pill.md) of this app. The Rainbrook iPhone
   screens `PlaylistsView.swift`, `PersonalPlaylistPage.swift`, `PlaylistSheets.swift` and `PrivateFeedSheet.swift`
   are the example.
@@ -55,7 +55,7 @@ events `AddPrivateFeed` and `ApplyPrivateFeed`, and the private row texts.
 
 1. **New Playlist**, **Add to Playlist…**, a reorder, **Remove from Playlist** and **Delete Playlist** send the
    events of `PlaylistsModel`. A removal and a deletion show the undo pill. **Undo** gives the snapshot from before
-   the change to `restore` (musicindex ADR 0139 R-NOTICE-2, ADR 0007 of this app).
+   the change to `restore` (musicindex ADR 0174 R-NOTICE-2, ADR 0007 of this app).
 2. The app has no rename of a playlist. The crate and the iPhone app have no rename at this time.
 3. **Add to Playlist…** follows **Add to Queue** in each menu of a track, a release and a playlist page (Rainbrook ADR
    0044 item 45). It opens a bottom sheet with the personal playlists and **New Playlist**.

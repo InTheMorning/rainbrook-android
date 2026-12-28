@@ -17,7 +17,7 @@
 - Changes: [ADR 0004](archive/0004-design-b-the-tabs-the-library-and-the-back-behavior.md) R-NAV-10. The Live root has three
   segments, and the station list is in **My Stations**.
 - Uses: musicindex ADR 0117 R-CORE-1 and R-CORE-4, musicindex ADR 0121 R-IO-1 and R-IO-2, musicindex ADR 0125 R-VIEW-1,
-  musicindex ADR 0139 R-NOTICE-2, and [ADR 0007](0007-a-removal-shows-the-undo-pill.md) of this app. Rainbrook ADR
+  musicindex ADR 0174 R-NOTICE-2, and [ADR 0007](0007-a-removal-shows-the-undo-pill.md) of this app. Rainbrook ADR
   0051 is the example.
 - App session choices, open for the operator, 2026-12-11: R-LIVE-4 item 3, and R-LIVE-5 item 1.
 - Operator choice, 2026-12-19: R-LIVE-5 item 2. The app adds no default station. A new install showed the two

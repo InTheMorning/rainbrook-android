@@ -63,12 +63,3 @@ fun performLibraryItemTap(tap: uniffi.musicindex_ffi.DownloadTap, add: () -> Uni
         uniffi.musicindex_ffi.DownloadTap.RETRY_DOWNLOAD -> retry()
     }
 }
-
-/**
- * The items of **Download** in the page header ⋯. A release page and a show page download the feed in the group of the
- * page. An episode page downloads its rows, as the iPhone does after `df4a84b`.
- */
-fun pageDownloadItems(feedGuid: String, group: MediumGroup?, episode: Boolean,
-    rows: List<uniffi.musicindex_ffi.FeedPageItem>): List<LibraryItem> =
-    if (episode) rows.map { LibraryItem.Track(it.feedGuid, it.trackGuid, group) }
-    else listOf(LibraryItem.Release(feedGuid, group))

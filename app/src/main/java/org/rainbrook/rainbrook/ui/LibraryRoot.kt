@@ -420,7 +420,7 @@ fun LibraryRoot(
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(playlistsSectionTitle(section, stringResource(R.string.language_tag)), Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.titleMedium)
-                            if (section == PlaylistsSection.YOURS) TextButton(onClick = { content.playlistDraft = emptyList(); onPage(Page.NewPlaylist) }) {
+                            if (section == PlaylistsSection.YOURS) TextButton(onClick = { content.playlistDraft = null; onPage(Page.NewPlaylist) }) {
                                 Icon(painterResource(R.drawable.add_default), null)
                                 Text(stringResource(R.string.new_action))
                             }
@@ -549,7 +549,7 @@ private fun LibrarySelectionFooter(segment: LibrarySegment, rows: uniffi.musicin
         canRemoveDownload = tracks.any { downloads?.hasDownload(it.trackGuid) == true },
         canRemove = chosen.isNotEmpty(),
         onDone = { content.action(); end() },
-        onDownload = { content.action(); end(); content.downloadTracks(tracks) },
+        onDownload = { end(); content.downloadTracks(tracks) },
         onRemoveDownload = { end(); content.removeSelectedDownloads(tracks, items.titles) },
         onRemove = { end(); content.removeSelection(items) })
 }
@@ -612,7 +612,7 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
         val playlists = LocalPlaylistContent.current
         trackRowControls(item, track?.let { it.audioUrl.isNotBlank() || it.candidates.isNotEmpty() } == true,
             place = TrackRowPlace.NEW, title = row.title,
-            playlist = { if (track != null) playlists?.playlistSelection?.value = listOf(track) },
+            playlist = { if (track != null) playlists?.selectPlaylist(listOf(track)) },
             markHeard = { onHeard(row.id) })
     } else {
         val report = LocalReportContent.current

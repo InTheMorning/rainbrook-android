@@ -211,7 +211,7 @@ class LibraryUndoTest {
             val removal = requireNotNull(library.pill.value)
             assertEquals("Removed 2 tracks", removal.text)
             val undo = requireNotNull(removal.undo)
-            library.addedToUpNext(UpNextPlace.NEXT, 1)
+            library.addedToUpNext(UpNextPlace.NEXT, listOf("added"))
             runCurrent()
             assertEquals("Plays next", library.pill.value?.text)
             assertNull(library.pill.value?.undo)
@@ -231,7 +231,7 @@ class LibraryUndoTest {
 
     @Test fun upNextAdditionShowsShortPillWithoutUndo() = runTest {
         withLibrary { library, _, _ ->
-            library.addedToUpNext(UpNextPlace.NEXT, 1)
+            library.addedToUpNext(UpNextPlace.NEXT, listOf("added"))
             runCurrent()
             assertEquals("Plays next", library.pill.value?.text)
             assertNull(library.pill.value?.undo)

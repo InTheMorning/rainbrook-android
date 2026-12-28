@@ -24,11 +24,21 @@ class PillCasesTest {
                     removal.getInt("count").toUInt()),
                 time(v.getJSONObject("time")), v.unsigned("now_ms"))
         }
-        "added_to_up_next" -> PillEvent.AddedToUpNext(UpNextPlace.valueOf(v.getString("place").uppercase()),
-            v.getInt("tracks").toUInt(), v.unsigned("now_ms"))
-        "bell_on" -> PillEvent.BellOn(v.unsigned("undo"), v.getString("feed_guid"), v.getString("title"),
-            time(v.getJSONObject("time")), v.unsigned("now_ms"))
-        "bell_off" -> PillEvent.BellOff(v.getString("feed_guid"), v.unsigned("now_ms"))
+        "added" -> {
+            val addition = v.getJSONObject("addition")
+            val to = addition.getJSONObject("to")
+            val destination = when (to.getString("type")) {
+                "library_tracks" -> AddedTo.LibraryTracks
+                "library_releases" -> AddedTo.LibraryReleases
+                "downloads" -> AddedTo.Downloads
+                "playlist" -> AddedTo.Playlist(to.getString("title"))
+                "up_next" -> AddedTo.UpNext(UpNextPlace.valueOf(to.getString("place").uppercase()))
+                else -> error("Unknown addition destination")
+            }
+            PillEvent.Added(v.unsigned("undo"),
+                Addition(destination, addition.getInt("selected").toUInt(), addition.getInt("added").toUInt()),
+                time(v.getJSONObject("time")), v.unsigned("now_ms"))
+        }
         "clock" -> PillEvent.Clock(v.unsigned("now_ms"))
         "action" -> PillEvent.Action
         "undo" -> PillEvent.Undo(v.unsigned("undo"), v.unsigned("now_ms"))
@@ -51,14 +61,19 @@ class PillCasesTest {
                 for (j in 0 until steps.length()) {
                     val step = steps.getJSONObject(j)
                     val end = model.update(event(step.getJSONObject("event")))
-                    val expected = step.optJSONObject("result")
-                    val label = "${case.getString("name")} step $j"
-                    if (expected == null) assertNull(label, end)
-                    else when (expected.getString("type")) {
-                        "put_back" -> assertEquals(label, UndoEnd.PutBack(expected.unsigned("undo")), end)
-                        "discard" -> assertEquals(label, UndoEnd.Discard(expected.unsigned("undo")), end)
-                        else -> error("Unknown undo result")
+                    val results = step.getJSONArray("result")
+                    val expected = List(results.length()) { index ->
+                        val result = results.getJSONObject(index)
+                        val undo = result.unsigned("undo")
+                        when (result.getString("type")) {
+                            "put_back" -> UndoEnd.PutBack(undo)
+                            "discard" -> UndoEnd.Discard(undo)
+                            "keep_addition" -> UndoEnd.KeepAddition(undo)
+                            else -> error("Unknown undo result")
+                        }
                     }
+                    val label = "${case.getString("name")} step $j"
+                    assertEquals(label, expected, end)
                     val view = step.getJSONObject("view")
                     val pill = view.optJSONObject("pill")
                     assertEquals(label, pill?.let { Pill(it.unsigned("number"), it.getString("text"),

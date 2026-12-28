@@ -57,15 +57,20 @@ class DownloadCenter(
     }
     fun now() = clock().toULong()
     fun send(event: DownloadEvent) = synchronized(lock) {
-        val input = if (event is DownloadEvent.Enqueue) event.copy(jobs = event.jobs.map { job ->
-            if (job.candidates.isEmpty()) job else {
-                val candidates = playableCandidates(job.candidates)
-                job.copy(audioUrl = firstSource(candidates).orEmpty(), candidates = candidates, source = 0u)
-            }
-        }) else event
+        val input = when (event) {
+            is DownloadEvent.Enqueue -> event.copy(jobs = event.jobs.map(::playableJob))
+            is DownloadEvent.EnqueueBatch -> event.copy(jobs = event.jobs.map(::playableJob))
+            else -> event
+        }
         run(model.update(input))
         mutableRevision.value++
     }
+    private fun playableJob(job: DownloadJob): DownloadJob {
+        if (job.candidates.isEmpty()) return job
+        val candidates = playableCandidates(job.candidates)
+        return job.copy(audioUrl = firstSource(candidates).orEmpty(), candidates = candidates, source = 0u)
+    }
+
     private fun run(effects: List<DownloadEffect>) {
         val started = mutableListOf<Pair<DownloadJob, String>>()
         val invalid = mutableListOf<Pair<DownloadJob, String>>()
@@ -97,6 +102,10 @@ class DownloadCenter(
             DownloadOutcome.Failed(null, null), now()))) }
     }
     fun enqueue(tracks: List<LibraryTrack>) = send(DownloadEvent.Enqueue(tracks.map(::downloadJob), now()))
+    fun enqueueBatch(undo: ULong, tracks: List<LibraryTrack>) =
+        send(DownloadEvent.EnqueueBatch(undo, tracks.map(::downloadJob), now()))
+    fun batchCount(undo: ULong) = synchronized(lock) { model.batchCount(undo) }
+    fun laterDownloads(undo: ULong) = synchronized(lock) { model.laterDownloads(undo) }
     fun trackState(guid: String, member: Boolean) = synchronized(lock) { model.trackState(guid, member) }
     fun releaseState(member: Boolean, tracks: List<DownloadTrack>) = synchronized(lock) { model.releaseState(member, tracks) }
     fun hasDownload(guid: String) = synchronized(lock) { model.hasDownload(guid) }
