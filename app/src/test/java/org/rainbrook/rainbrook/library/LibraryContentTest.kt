@@ -196,6 +196,107 @@ class LibraryContentTest {
         }
     }
 
+    private fun TestScope.withHeardNodeChange(
+        time: UndoPillTime = UndoPillTime.Usual,
+        restore: (List<IndexedQueueItem>) -> Unit = {},
+        removeAdded: (List<String>) -> Unit = {},
+        test: TestScope.(LibraryContent, MutableStateFlow<Pair<String, NodeOptions?>>) -> Unit,
+    ) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val files = LibraryFiles(temporary.newFolder())
+        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
+        files.saveFollows("""{"follows":[],"newItems":{"curators":[{"playlistGuid":"list","title":"List","curatorKey":"key","curatorName":"Name","foundAt":1}]}}""".toByteArray())
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val initial = "https://old-index.example"
+        val catalog = MutableStateFlow<Pair<String, NodeOptions?>>(initial to null)
+        val model = LibraryContent(files, { _, _, _ -> HttpResult(200, "{}".toByteArray()) },
+            { testScheduler.currentTime }, { 1_800_000_000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), undoTime = { time }, restoreUpNext = restore,
+            removeAddedFromUpNext = removeAdded, initialIndex = initial, catalog = catalog,
+            language = MutableStateFlow("en"))
+        val store = ViewModelStore().apply { put("library", model) }
+        try {
+            runCurrent()
+            assertTrue(model.views.value.lists.new.sections.any { section -> section.rows.any { it.id == "curator:list" } })
+            model.markHeard("curator:list")
+            runCurrent()
+            assertNotNull(model.pill.value?.undo)
+            assertTrue(model.views.value.lists.new.sections.none { section -> section.rows.any { it.id == "curator:list" } })
+            test(model, catalog)
+            assertTrue(model.views.value.lists.new.sections.none { section -> section.rows.any { it.id == "curator:list" } })
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun nodeChangeEndsVisibleHeardUndo() = runTest {
+        for (time in listOf(UndoPillTime.Usual, UndoPillTime.UntilNextAction)) {
+            withHeardNodeChange(time) { model, catalog ->
+                val undo = requireNotNull(model.pill.value?.undo)
+                catalog.value = "https://new-index.example" to null
+                runCurrent()
+                assertNull(model.pill.value)
+                model.undo(undo)
+                runCurrent()
+            }
+        }
+    }
+
+    @Test fun nodeChangeKeepsQueueAdditionAndEndsCoveredHeardUndo() = runTest {
+        val removed = mutableListOf<List<String>>()
+        withHeardNodeChange(removeAdded = { removed.add(it) }) { model, catalog ->
+            model.addedToUpNext(UpNextPlace.NEXT, listOf("one", "two"))
+            runCurrent()
+            val addition = requireNotNull(model.pill.value)
+            val undo = requireNotNull(addition.undo)
+            catalog.value = "https://new-index.example" to null
+            runCurrent()
+            assertEquals(addition, model.pill.value)
+            model.undo(undo)
+            runCurrent()
+            assertEquals(listOf(listOf("one", "two")), removed)
+            assertNull(model.pill.value)
+        }
+    }
+
+    @Test fun nodeChangeKeepsLibraryBatchAndEndsBothUndos() = runTest {
+        withHeardNodeChange { model, catalog ->
+            val tracks = model.views.value.allTracks.take(2).mapIndexed { index, track -> track.copy(trackGuid = "batch-heard-$index") }
+            assertEquals(2, tracks.size)
+            assertTrue(model.add(LibraryAddTarget.Tracks(tracks)))
+            runCurrent()
+            val undo = requireNotNull(model.pill.value?.undo)
+            catalog.value = "https://new-index.example" to null
+            runCurrent()
+            assertNull(model.pill.value)
+            model.undo(undo)
+            runCurrent()
+            assertTrue(model.views.value.allTracks.map { it.trackGuid }.containsAll(tracks.map { it.trackGuid }))
+        }
+    }
+
+    @Test fun nodeChangeKeepsQueueRemovalUndo() = runTest {
+        val restored = mutableListOf<List<IndexedQueueItem>>()
+        withHeardNodeChange(restore = { restored.add(it) }) { model, catalog ->
+            val items = listOf(IndexedQueueItem(1u, QueueItem(group = MediumGroup.MUSIC, id = "id", feedGuid = "feed",
+                trackGuid = "track", title = "Track", artist = "Artist", imageUrl = null,
+                audioUrl = "https://example.org/track.mp3", candidates = emptyList(), durationSeconds = 60.0,
+                isExplicit = false, versions = emptyList())))
+            model.removedFromUpNext(items)
+            runCurrent()
+            val pill = requireNotNull(model.pill.value)
+            catalog.value = "https://new-index.example" to null
+            runCurrent()
+            assertEquals(pill, model.pill.value)
+            model.undo(requireNotNull(pill.undo))
+            runCurrent()
+            assertEquals(listOf(items), restored)
+        }
+    }
+
     @Test fun replacementModelKeepsArtistPushReadsOn() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

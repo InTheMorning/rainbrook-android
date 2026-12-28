@@ -206,7 +206,9 @@ class LibraryContent(
                             val library = files.readLibrary()
                             val follows = files.readFollows()
                             // The new binding has no in-memory record for Undo Mark as Heard.
-                            if (kept is Kept.Heard) updatePill(PillEvent.Action, previous)
+                            if (kept is Kept.Heard) removalUndo?.let {
+                                updatePill(PillEvent.Undo(it, clock().toULong()), previous)
+                            }
                             val batch = keptAddition?.takeIf { it.second == KeptAddition.Batch }
                             if (batch != null && model.batchCount(batch.first) > 0u) {
                                 // The new model has no record of the Library batch.
