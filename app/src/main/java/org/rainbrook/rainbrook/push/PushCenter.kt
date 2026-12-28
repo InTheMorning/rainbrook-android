@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.unifiedpush.android.connector.FailedReason
 import uniffi.musicindex_ffi.*
 
 internal data class PushCatalog(
@@ -71,8 +72,11 @@ internal class PushCenter(
     private var isAllowed = false
     private var distributor: String? = null
     private var address: DeviceAddress.WebPush? = null
+    private var earlyEndpoint: DeviceAddress.WebPush? = null
     private var requestedKey: String? = null
-    private var acceptsEndpoint = false
+    private var registeredKey: String? = null
+    private var hasSetFirstTarget = false
+    private var awaitingEndpoint = false
     private var keyRead: ULong? = null
     private var wake: Job? = null
     private var wakeEffect: PushRegistrationEffect.WakeAt? = null
@@ -117,8 +121,7 @@ internal class PushCenter(
             scope.launch(events) { source.changes.collect { enqueue { reconcile() } } }
         }
         refreshServices()
-        address = null
-        requestedKey = null
+        clearRequest()
         val info = registration.view()
         val (current, view) = refreshChoices(info.nodeHasPush)
         target = targetFor(current, view, info)
@@ -138,23 +141,51 @@ internal class PushCenter(
         hasPushService = services.available()
         isAllowed = hasPushService && permission()
         val saved = if (hasPushService) services.savedDistributor() else null
-        if (distributor != saved || !isAllowed) {
-            address = null
-            requestedKey = null
-        }
+        if (distributor != null && distributor != saved) earlyEndpoint = null
+        if (distributor != saved || !isAllowed) clearRequest()
         distributor = saved
     }
 
+    private fun clearRequest() {
+        address = null
+        requestedKey = null
+        awaitingEndpoint = false
+    }
+
     fun endpoint(value: DeviceAddress.WebPush?) = enqueue {
-        if (catalog != null && (value == null || (acceptsEndpoint && requestedKey != null))) {
-            address = value
-            reconcile()
+        when {
+            value == null -> {
+                address = null
+                earlyEndpoint = null
+                awaitingEndpoint = false
+                if (catalog != null) reconcile()
+            }
+            catalog == null || requestedKey == null -> earlyEndpoint = value
+            requestedKey == registeredKey -> {
+                address = value
+                earlyEndpoint = null
+                awaitingEndpoint = false
+                reconcile()
+            }
+        }
+    }
+
+    fun registrationFailed(reason: FailedReason) = enqueue {
+        if (!awaitingEndpoint) return@enqueue
+        awaitingEndpoint = false
+        when (reason) {
+            FailedReason.NETWORK, FailedReason.INTERNAL_ERROR -> Unit
+            FailedReason.ACTION_REQUIRED, FailedReason.VAPID_REQUIRED -> {
+                address = null
+                earlyEndpoint = null
+                reconcile()
+            }
         }
     }
 
     fun unregistered() = enqueue {
-        address = null
-        requestedKey = null
+        clearRequest()
+        earlyEndpoint = null
         if (catalog != null) {
             refreshServices()
             reconcile()
@@ -251,13 +282,15 @@ internal class PushCenter(
     private suspend fun reconcile() {
         while (true) {
             val info = registration.view()
+            if (!hasSetFirstTarget && target != null) {
+                hasSetFirstTarget = true
+                registeredKey = info.vapidKey
+                if (registeredKey == null) earlyEndpoint = null
+            }
             val (current, view) = refreshChoices(info.nodeHasPush)
             val nextTarget = targetFor(current, view, info)
             if (nextTarget != null && target != nextTarget) {
-                if (target?.base != nextTarget.base) {
-                    address = null
-                    requestedKey = null
-                }
+                if (target?.base != nextTarget.base) clearRequest()
                 target = nextTarget
                 apply(PushRegistrationEvent.Target(nextTarget, time.elapsedMs(), time.unixSeconds()))
                 continue
@@ -266,9 +299,12 @@ internal class PushCenter(
             val key = info.vapidKey
             if (target != null && hasFeeds && distributor != null && key != null &&
                 keyRead == null && requestedKey != key) {
-                address = null
+                address = earlyEndpoint.takeIf { registeredKey == key }
+                earlyEndpoint = null
                 requestedKey = key
-                acceptsEndpoint = services.register(key)
+                awaitingEndpoint = services.register(key)
+                if (awaitingEndpoint) registeredKey = key
+                continue
             }
             shown.value = PushState(view, info.state, info.maxFeeds, info.leftOut, isAllowed, hasPushService, current.baseKnown)
             needsChoice.value = hasFeeds && distributor == null

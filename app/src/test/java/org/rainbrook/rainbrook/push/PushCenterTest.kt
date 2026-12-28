@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import org.unifiedpush.android.connector.FailedReason
 import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -23,6 +24,7 @@ class PushCenterTest {
     private val base = "https://one.example/push"
     private val second = "https://two.example/push"
     private val endpoint = DeviceAddress.WebPush("https://push.example/device", "key", "auth")
+    private val newEndpoint = endpoint.copy(endpoint = "https://push.example/new-device")
     private val code = PushMessage.Code("id", "code")
 
     private class Store(var text: String? = null, private val writes: MutableList<String>? = null) : PushTextStore {
@@ -65,6 +67,8 @@ class PushCenterTest {
         var allowed = true
         var available = true
         var distributor: String? = "distributor"
+        var acceptsRegistration = true
+        var vapidKey = "test-key"
         var limit = 1
         val registrations = mutableListOf<String>()
         var handler: ((PushRegistrationEffect.Send) -> PushReply?)? = null
@@ -75,7 +79,7 @@ class PushCenterTest {
             requests += request
             log += request.method.name
             handler?.invoke(request) ?: when {
-                request.method == PushMethod.GET -> reply(200, """{"vapid_key":"test-key","max_feeds":$limit}""")
+                request.method == PushMethod.GET -> reply(200, """{"vapid_key":"$vapidKey","max_feeds":$limit}""")
                 request.url.endsWith("/confirm") -> reply(204)
                 request.method == PushMethod.POST -> reply(201, """{"id":"id","secret":"test-secret"}""")
                 request.method == PushMethod.DELETE -> reply(204)
@@ -84,7 +88,10 @@ class PushCenterTest {
         }, choices, registration, object : PushServices {
             override fun available() = available
             override fun savedDistributor() = distributor
-            override fun register(vapidKey: String): Boolean = registrations.add(vapidKey)
+            override fun register(vapidKey: String): Boolean {
+                registrations += vapidKey
+                return acceptsRegistration
+            }
         }, { allowed }, {
             object : PushSources {
                 override suspend fun awaitLoaded() = loaded.await()
@@ -117,6 +124,17 @@ class PushCenterTest {
             open()
             bell()
             confirm()
+        }
+
+        fun restored(): Fixture {
+            register()
+            return Fixture(scope, choices.text, registration.text)
+        }
+
+        fun assertUpdatedEndpoint() {
+            assertEquals(listOf(PushMethod.PUT), requests.map { it.method })
+            val address = JSONObject(requests.single().body!!).getJSONObject("address")
+            assertEquals(newEndpoint.endpoint, address.getString("endpoint"))
         }
     }
 
@@ -227,6 +245,170 @@ class PushCenterTest {
         assertEquals(PushRegistrationState.ON, restored.center.state.value.registration)
         assertEquals(first.registrationId, restored.registrationId)
         assertFalse(restored.requests.any { it.method == PushMethod.DELETE })
+    }
+
+    @Test fun endpointBeforeFirstOpenUpdatesTheRestoredRegistration() = runTest {
+        val f = Fixture(this).restored()
+        f.center.endpoint(newEndpoint)
+        runCurrent()
+
+        f.open()
+
+        assertEquals(listOf("test-key"), f.registrations)
+        f.assertUpdatedEndpoint()
+    }
+
+    @Test fun earlyEndpointAppliesWhenRegisterReturnsFalse() = runTest {
+        val f = Fixture(this).restored()
+        f.acceptsRegistration = false
+        f.center.endpoint(newEndpoint)
+        runCurrent()
+
+        f.open()
+
+        assertEquals(listOf("test-key"), f.registrations)
+        f.assertUpdatedEndpoint()
+    }
+
+    @Test fun earlyEndpointDoesNotApplyAfterTheNodeChangesItsKey() = runTest {
+        val f = Fixture(this).restored()
+        advanceTimeBy(86_401_000)
+        f.vapidKey = "new-key"
+        f.center.endpoint(newEndpoint)
+        runCurrent()
+
+        f.open()
+
+        assertEquals(listOf("new-key"), f.registrations)
+        assertEquals(listOf(PushMethod.GET), f.requests.map { it.method })
+        assertEquals(PushRegistrationState.NEEDS_ADDRESS, f.center.state.value.registration)
+        f.requests.clear()
+        f.center.endpoint(newEndpoint)
+        runCurrent()
+        f.assertUpdatedEndpoint()
+    }
+
+    @Test fun endpointWhileTheNodeBaseIsUnknownAppliesWhenTheBaseIsKnown() = runTest {
+        val f = Fixture(this).restored()
+        val known = f.catalog.value
+        f.catalog.value = known.copy(base = null, baseKnown = false)
+        f.open()
+        f.center.endpoint(newEndpoint)
+        runCurrent()
+        assertTrue(f.requests.isEmpty())
+
+        f.catalog.value = known
+        runCurrent()
+
+        assertEquals(listOf("test-key"), f.registrations)
+        f.assertUpdatedEndpoint()
+    }
+
+    @Test fun unregisteredDropsAnEarlyEndpoint() = runTest {
+        val f = Fixture(this).restored()
+        f.center.endpoint(newEndpoint)
+        f.center.unregistered()
+        runCurrent()
+
+        f.open()
+
+        assertTrue(f.requests.isEmpty())
+        assertEquals(PushRegistrationState.NEEDS_ADDRESS, f.center.state.value.registration)
+    }
+
+    @Test fun changedDistributorDropsAnEarlyEndpoint() = runTest {
+        val f = Fixture(this).restored()
+        val known = f.catalog.value
+        f.catalog.value = known.copy(base = null, baseKnown = false)
+        f.open()
+        f.center.endpoint(newEndpoint)
+        f.distributor = "another-distributor"
+        f.center.servicesChanged()
+        runCurrent()
+
+        f.catalog.value = known
+        runCurrent()
+
+        assertEquals(listOf("test-key"), f.registrations)
+        assertTrue(f.requests.isEmpty())
+        assertEquals(PushRegistrationState.NEEDS_ADDRESS, f.center.state.value.registration)
+    }
+
+    @Test fun networkErrorKeepsTheEarlyEndpointUntilTheNextOpen() = runTest {
+        checkTemporaryRegistrationFailure(FailedReason.NETWORK)
+    }
+
+    @Test fun internalErrorKeepsTheEarlyEndpointUntilTheNextOpen() = runTest {
+        checkTemporaryRegistrationFailure(FailedReason.INTERNAL_ERROR)
+    }
+
+    private fun TestScope.checkTemporaryRegistrationFailure(reason: FailedReason) {
+        val f = Fixture(this).restored()
+        f.center.endpoint(newEndpoint)
+        f.open()
+
+        f.center.registrationFailed(reason)
+        advanceTimeBy(3_600_000)
+        runCurrent()
+
+        assertEquals(listOf("test-key"), f.registrations)
+        assertEquals(PushRegistrationState.ON, f.center.state.value.registration)
+        f.assertUpdatedEndpoint()
+        f.open()
+        assertEquals(listOf("test-key", "test-key"), f.registrations)
+    }
+
+    @Test fun actionRequiredClearsTheEarlyEndpoint() = runTest {
+        checkRequiredRegistrationFailure(FailedReason.ACTION_REQUIRED)
+    }
+
+    @Test fun vapidRequiredClearsTheEarlyEndpoint() = runTest {
+        checkRequiredRegistrationFailure(FailedReason.VAPID_REQUIRED)
+    }
+
+    private fun TestScope.checkRequiredRegistrationFailure(reason: FailedReason) {
+        val f = Fixture(this).restored()
+        f.center.endpoint(newEndpoint)
+        f.open()
+        f.assertUpdatedEndpoint()
+        assertEquals(PushRegistrationState.ON, f.center.state.value.registration)
+
+        f.center.registrationFailed(reason)
+        runCurrent()
+
+        assertEquals(listOf("test-key"), f.registrations)
+        assertEquals(PushRegistrationState.NEEDS_ADDRESS, f.center.state.value.registration)
+        f.open()
+        assertEquals(listOf("test-key", "test-key"), f.registrations)
+    }
+
+    @Test fun registrationErrorAfterAnEndpointChangesNothing() = runTest {
+        val f = Fixture(this).restored()
+        f.open()
+        f.center.endpoint(newEndpoint)
+        runCurrent()
+        f.assertUpdatedEndpoint()
+        val state = f.center.state.value
+        assertEquals(PushRegistrationState.ON, state.registration)
+
+        f.center.registrationFailed(FailedReason.ACTION_REQUIRED)
+        runCurrent()
+
+        assertEquals(state, f.center.state.value)
+        assertEquals(listOf("test-key"), f.registrations)
+        f.assertUpdatedEndpoint()
+    }
+
+    @Test fun registrationErrorWithoutAnOpenRequestKeepsTheEarlyEndpoint() = runTest {
+        val f = Fixture(this).restored()
+        f.acceptsRegistration = false
+        f.center.endpoint(newEndpoint)
+        f.open()
+        f.center.registrationFailed(FailedReason.ACTION_REQUIRED)
+        runCurrent()
+
+        assertEquals(PushRegistrationState.ON, f.center.state.value.registration)
+        f.assertUpdatedEndpoint()
     }
 
     @Test fun openWithAnUnknownBaseWaitsForTheStoredBase() = runTest {

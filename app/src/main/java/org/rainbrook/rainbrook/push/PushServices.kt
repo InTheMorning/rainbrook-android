@@ -63,7 +63,9 @@ class RainbrookPushService : PushService() {
         if (instance == INSTANCE_DEFAULT) app.push.unregistered()
     }
 
-    override fun onRegistrationFailed(reason: FailedReason, instance: String) = Unit
+    override fun onRegistrationFailed(reason: FailedReason, instance: String) {
+        if (instance == INSTANCE_DEFAULT) app.push.registrationFailed(reason)
+    }
 
     override fun onMessage(message: PushMessage, instance: String) {
         if (instance != INSTANCE_DEFAULT || !message.decrypted) return

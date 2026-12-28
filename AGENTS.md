@@ -331,11 +331,14 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `PushRegistrationStore` encrypts the registration with a Keystore key in `noBackupFilesDir/push`, through the text store
   that the wallet also uses. The device address stays in memory only.
 
-  UnifiedPush gives the device address. `RainbrookPushService` receives each message, and `pushMessage` of the binding
-  reads it. `PushNotifier` shows the notification in the channel **Live shows**. A tap opens the show in **Live** and
-  starts no playback. When that page is open and shows no **Live now** row, the app reads it again. `LivePushActivity` is not exported and gives the tap to the app in memory. While the app has no
-  service list of a new node, it sends no push request. A temporary Keystore error keeps the registration.
-  The two backup rule files exclude the token files of UnifiedPush.
+  UnifiedPush gives the device address. `PushCenter` keeps an address that arrives before the first open and uses it
+  at the next registration with the same VAPID key. Each open registers again, also after a registration error. After
+  `ACTION_REQUIRED`, the state is `NEEDS_ADDRESS`, and no screen shows it (`docs/tasks/live-push-task-005.md`).
+  `RainbrookPushService` receives each message, and `pushMessage` of the binding reads it. `PushNotifier` shows the
+  notification in the channel **Live shows**. A tap opens the show in **Live** and starts no playback. When that page
+  is open and shows no **Live now** row, the app reads it again. `LivePushActivity` is not exported and gives the tap
+  to the app in memory. While the app has no service list of a new node, it sends no push request. A temporary
+  Keystore error keeps the registration. The two backup rule files exclude the token files of UnifiedPush.
 
   A live row with **Add** has a bell (`LiveBell`, R-PUSH-7 and R-PUSH-11). A station row has none. The top
   bar of a show page and of a release page has the bell when `FeedPageView.hasLiveItem` is true (R-PUSH-11 item 11).
