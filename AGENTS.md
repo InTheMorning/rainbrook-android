@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `d0891fc03d17598898ffcdb7f1cc974df4c7a6cf`.
+  The binding is at musicindex-lib `d86e8b95a2cab764d53cb24a26f30c9e3515bb7b`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -180,7 +180,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `docs/tasks/live-task-005.md`). **Playing** shows only while the station gives sound. ⋯ of a typed station opens the
   editor, which has **Delete Station**. ⋯ of a station from a feed has **Go to Show**, **Delete Station** and the report.
   For a station of the group `music`, **Go to Show** opens the release page. The word is open for the operator.
-  The texts "Next:" and "Stream" and the bell of the show page wait for musicindex-lib (part 2).
+  `rowState` of the crate gives the other states: **Live now**, "Next:" with the start time, **Stream** and **Off air**.
+  While the station list shows, the crate reads the feeds again each 60 s. During a read, the row keeps its earlier values
+  (`docs/tasks/live-task-006.md`).
 - A station, a live row and a queue item keep the media candidates of their lib record. `filterCandidates` keeps the
   candidates that the `PLAYABLE_TYPES` of Media3 can play, and the item plays the first source of the crate sequence.
   `SourceOrder` gives each error before the first audio to the crate `SourceTrial`, and `PlaybackService` then plays
@@ -327,7 +329,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   service list of a new node, it sends no push request. A temporary Keystore error keeps the registration.
   The two backup rule files exclude the token files of UnifiedPush.
 
-  A live row with **Add** has a bell (`LiveBell`, R-PUSH-7 and R-PUSH-11). A station row has none. `PushChanges` does
+  A live row with **Add** has a bell (`LiveBell`, R-PUSH-7 and R-PUSH-11). A station row has none. The top
+  bar of a show page has the bell when `FeedPageView.hasLiveItem` is true (R-PUSH-11 item 11). `PushChanges` does
   each change to on, for a bell and for a switch, and it asks for the system permission first. A change to off asks
   nothing. A bell that changes to on shows the pill with **Undo** through `LibraryContent.bellOn`. With no push service,
   a tap on a bell opens the page **Notifications** (session choice in `docs/tasks/live-push-task-004.md`).

@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
@@ -126,6 +127,49 @@ class PageSelectionUiTest {
             assertEquals("Removed \"${tracks.first().title}\"", library.pill.value?.text)
             compose.onNodeWithTag("library-selection-bar").assertDoesNotExist()
             compose.onAllNodesWithTag("library-select-item").assertCountEquals(0)
+        } finally { controller.closeComposeActivity() }
+    }
+
+    @Test fun theShowBellAppearsBeforeInformationOutsideSelection() = withLiveRowPush { push ->
+        val library = library(asPodcast = true)
+        val boosts = boosts()
+        await { library.views.value.releases.size == 3 }
+        val page = feedState(PageKind.RELEASE, library.views.value.releases.first { it.title == "Example Album" }.tracks)
+        val header = requireNotNull(page.header).copy(information = InformationSheet("Information", "Feed page", null, null, null))
+        val source = FeedPageView(hasLiveItem = true, isWithheld = false, explicitNote = null, hiddenCount = 0u,
+            explicitUnknown = false, group = MediumGroup.PODCAST, kind = FeedPageKind.RELEASE, state = ListState.Idle,
+            header = header, footer = null, release = null, rows = page.rows, canPlay = true)
+        var view by mutableStateOf(source)
+        var podcast by mutableStateOf(true)
+        var episode by mutableStateOf(false)
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            controller.get().setContent { MaterialTheme {
+                FeedPageScreen(view.screenState(CoverSource.Index), {}, {}, {}, {}, library, "feed",
+                    { _, _ -> }, { _, _ -> }, onSearch = {}, boosts = boosts, podcast = podcast, episode = episode, push = push)
+            } }
+            val switch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+            val name = pushBellLabel(header.title, "en")
+            compose.onAllNodes(switch).assertCountEquals(1)
+            val bell = compose.onNode(switch and hasContentDescription(name))
+            val information = compose.onNodeWithContentDescription("Information")
+            val bellBounds = bell.fetchSemanticsNode().boundsInRoot
+            val infoBounds = information.fetchSemanticsNode().boundsInRoot
+            assertTrue(bellBounds.right <= infoBounds.left)
+            assertEquals(infoBounds.center.y, bellBounds.center.y, 1f)
+
+            compose.runOnIdle { view = source.copy(hasLiveItem = false) }
+            compose.onAllNodes(switch).assertCountEquals(0)
+            compose.runOnIdle { view = source; episode = true }
+            compose.onAllNodes(switch).assertCountEquals(0)
+            compose.runOnIdle { episode = false; podcast = false; view = source.copy(group = MediumGroup.MUSIC) }
+            compose.onAllNodes(switch).assertCountEquals(0)
+
+            compose.runOnIdle { podcast = true; view = source }
+            openMenu()
+            compose.onNodeWithText("Select").performClick()
+            compose.onAllNodes(switch).assertCountEquals(0)
+            information.assertDoesNotExist()
         } finally { controller.closeComposeActivity() }
     }
 

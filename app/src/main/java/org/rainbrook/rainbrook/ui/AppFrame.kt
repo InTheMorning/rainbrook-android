@@ -371,7 +371,9 @@ fun AppFrame(
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
                                 { nav = nav.push(it) }, playQueue, libraryContent, page.feedGuid, upNext, rowModel::playlist,
-                                null, search, boosts, podcast = true, episode = page.trackGuid != null, episodeGuid = page.trackGuid, episodeTitle = page.title)
+                                null, search, boosts, podcast = true, episode = page.trackGuid != null,
+                                episodeGuid = page.trackGuid, episodeTitle = page.title, push = app.push,
+                                onNotifications = { nav = nav.openNotifications() })
                         }
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
                             onBack, { nav = nav.push(it) }, search, libraryContent, playArtistQueue, artistUpNext,

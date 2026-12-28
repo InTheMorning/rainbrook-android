@@ -82,6 +82,7 @@ internal fun PageScaffold(
     bottomBar: (@Composable () -> Unit)? = null,
     earlyRows: List<EarlyRow> = emptyList(),
     information: InformationSheet? = null,
+    beforeInformation: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     var informationOpen by rememberSaveable { mutableStateOf(false) }
@@ -120,6 +121,7 @@ internal fun PageScaffold(
         PageBar(barTitle, onBack, Modifier.onGloballyPositioned { barHeight = it.size.height },
             containerColor = if (scrolled) background else Color.Transparent, actions = {
                 if (selectionAction != null) selectionAction() else {
+                    beforeInformation?.invoke()
                     information?.let {
                         AccentIconButton(onClick = { informationOpen = true }) {
                             Icon(painterResource(R.drawable.info_default), it.title)

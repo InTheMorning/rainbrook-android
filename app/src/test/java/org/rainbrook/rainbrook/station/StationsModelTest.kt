@@ -129,6 +129,56 @@ class StationsModelTest {
         runCurrent()
     }
 
+    @Test fun visibleFeedRefreshesEveryMinuteUntilLeave() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = StationStore(MemoryStationValues())
+        val requests = mutableListOf<Long>()
+        val model = StationsModel(store.load("https://node.example", "en"), store, { _, _, _ ->
+            requests += testScheduler.currentTime
+            HttpResult(200, feed)
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
+        model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
+        model.open()
+        runCurrent()
+        advanceTimeBy(59_999)
+        runCurrent()
+        assertEquals(listOf(0L), requests)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf(0L, 60_000L), requests)
+        model.leave()
+        runCurrent()
+        advanceTimeBy(300_000)
+        runCurrent()
+        assertEquals(listOf(0L, 60_000L), requests)
+        model.close()
+        runCurrent()
+    }
+
+    @Test fun theClockUpdatesTheStateAfterTheStartTime() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = StationStore(MemoryStationValues())
+        val start = 1_800_000_030L
+        val upcoming = feed.decodeToString()
+            .replace("\"status\":\"live\"", "\"status\":\"pending\",\"scheduled_start\":$start")
+            .replace("\"enclosure_url\":\"https://stream.example/live\"", "\"enclosure_url\":null")
+            .replace("\"in_now_view\":true", "\"in_now_view\":false")
+            .replace("\"in_upcoming_view\":false", "\"in_upcoming_view\":true")
+            .toByteArray()
+        val model = StationsModel(store.load("https://node.example", "en"), store, { _, _, _ -> HttpResult(200, upcoming) },
+            { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"),
+            unixSeconds = { 1_800_000_000L + testScheduler.currentTime / 1000 })
+        model.send(StationEvent.AddFeed("feed", "f", MediumGroup.PODCAST, "live", "Feed", null))
+        model.open()
+        runCurrent()
+        assertEquals(StationRowState.Next(start), model.views.value.rows.single().rowState)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(StationRowState.OffAir, model.views.value.rows.single().rowState)
+        model.close()
+        runCurrent()
+    }
+
     @Test fun leavingTheStationListAbortsAnActiveHttpRequest() = runTest {
         val events = StandardTestDispatcher(testScheduler)
         val store = StationStore(MemoryStationValues())
@@ -166,6 +216,7 @@ class StationsModelTest {
         }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
         model.send(StationEvent.AddFeed("feed", "f", MediumGroup.MUSIC, "live", "Feed", null))
         var played: StationPlay? = null
+        model.open()
         model.play("feed", { played = it })
         runCurrent()
         model.leave()
@@ -174,6 +225,10 @@ class StationsModelTest {
         advanceTimeBy(1100)
         runCurrent()
         assertEquals("feed", played?.id)
+        assertEquals(2, requests)
+        advanceTimeBy(300_000)
+        runCurrent()
+        assertEquals(2, requests)
         model.close()
         runCurrent()
     }

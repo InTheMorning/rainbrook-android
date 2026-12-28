@@ -12,18 +12,26 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.StartTime
 import uniffi.musicindex_ffi.startTimeText
+import uniffi.musicindex_ffi.stationNextText
+import uniffi.musicindex_ffi.stationStreamText
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class StartTimeTest {
     @Test fun bindingCases() {
         for (case in readPushCases("musicindex.startTimeCases").getJSONArray("cases").objects()) {
-            val start = case.getJSONObject("start")
-            val input = StartTime(start.getLong("start_unix"), start.getLong("now_unix"),
-                start.getInt("start_offset_seconds"), start.getInt("now_offset_seconds"),
-                start.getString("clock"), start.getString("date"))
-            assertEquals(case.getString("name"), case.getString("expected"),
-                startTimeText(input, case.getString("language")))
+            val language = case.getString("language")
+            val start = case.optJSONObject("start")?.let {
+                StartTime(it.getLong("start_unix"), it.getLong("now_unix"), it.getInt("start_offset_seconds"),
+                    it.getInt("now_offset_seconds"), it.getString("clock"), it.getString("date"))
+            }
+            val actual = when (val text = case.optString("text")) {
+                "" -> startTimeText(requireNotNull(start), language)
+                "next" -> stationNextText(requireNotNull(start), language)
+                "stream" -> stationStreamText(language)
+                else -> error("Unknown text $text")
+            }
+            assertEquals(case.getString("name"), case.getString("expected"), actual)
         }
     }
 

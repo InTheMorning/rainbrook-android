@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -25,24 +26,25 @@ import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.pushBellLabel
 
 @Composable
-internal fun LiveBell(title: String, on: Boolean, change: (Boolean) -> Unit) {
+internal fun LiveBell(title: String, on: Boolean, offColor: Color, change: (Boolean) -> Unit) {
     val name = pushBellLabel(title, stringResource(R.string.language_tag))
     Box(Modifier.size(48.dp).toggleable(on, role = Role.Switch, onValueChange = change)
         .semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
         Icon(painterResource(if (on) R.drawable.notifications_fill1 else R.drawable.notifications_default),
             contentDescription = null,
-            tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            tint = if (on) MaterialTheme.colorScheme.primary else offColor)
     }
 }
 
 @Composable
 internal fun LiveFeedBell(center: PushCenter, feedGuid: String, group: MediumGroup, title: String,
-    onNoService: () -> Unit, onBellOn: (String, suspend () -> Unit) -> Unit) {
+    onNoService: () -> Unit, onBellOn: (String, suspend () -> Unit) -> Unit,
+    offColor: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     val permission = LocalPushPermission.current
     val bell = remember(center, feedGuid) { center.state.map { center.bell(feedGuid) } }
     val on by bell.collectAsState(initial = null)
     on?.let { checked ->
-        LiveBell(title, checked) { next ->
+        LiveBell(title, checked, offColor) { next ->
             permission?.change(next, center.state.value.hasPushService, onNoService) {
                 if (center.setBell(feedGuid, next, group, title) && next) {
                     onBellOn(title) { center.undoBell(feedGuid) }

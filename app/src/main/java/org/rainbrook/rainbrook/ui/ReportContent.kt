@@ -27,7 +27,6 @@ import uniffi.musicindex_ffi.ReportMessage
 import uniffi.musicindex_ffi.ReportSubject
 import uniffi.musicindex_ffi.StationKind
 import uniffi.musicindex_ffi.StationRow
-import uniffi.musicindex_ffi.StationState
 import uniffi.musicindex_ffi.contentConcernLabel
 import uniffi.musicindex_ffi.reportLabel
 import uniffi.musicindex_ffi.reportMessage
@@ -55,7 +54,7 @@ internal fun LibraryItem.Track.reportSubject(title: String) =
 
 /** Gives the live item of a station from a feed. A typed station is not in the index, so it gives null. */
 internal fun StationRow.reportSubject(): ReportSubject? = (kind as? StationKind.Feed)?.let { feed ->
-    ReportSubject(ReportKind.LIVE_ITEM, name, feed.feedGuid, (state as? StationState.Ready)?.liveItemGuid)
+    ReportSubject(ReportKind.LIVE_ITEM, name, feed.feedGuid, liveItemGuid)
 }
 
 @Composable

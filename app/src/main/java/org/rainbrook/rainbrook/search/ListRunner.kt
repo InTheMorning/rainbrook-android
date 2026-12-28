@@ -363,14 +363,15 @@ class StationListBinding(
     private val list: StationList,
     private val store: org.rainbrook.rainbrook.station.StationStore,
     private val now: () -> Long,
+    private val unixSeconds: () -> Long,
     private val language: StateFlow<String>,
     private val result: (StationEvent, StationResult) -> Unit,
 ) : ListBinding<StationEvent, StationListView> {
     override fun update(event: StationEvent): List<ListEffect> {
         val timed = when (event) {
-            is StationEvent.Open -> StationEvent.Open(now().toULong())
-            is StationEvent.Play -> StationEvent.Play(event.id, now().toULong())
-            is StationEvent.Clock -> StationEvent.Clock(now().toULong())
+            is StationEvent.Open -> StationEvent.Open(now().toULong(), unixSeconds())
+            is StationEvent.Play -> StationEvent.Play(event.id, now().toULong(), unixSeconds())
+            is StationEvent.Clock -> StationEvent.Clock(now().toULong(), unixSeconds())
             else -> event
         }
         val value = list.update(timed)
@@ -383,9 +384,9 @@ class StationListBinding(
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
         StationEvent.Response(request, status, retryAfter, body, nowMs)
     override fun networkFailed(request: ULong) = StationEvent.NetworkFailed(request)
-    override fun clock(nowMs: ULong) = StationEvent.Clock(nowMs)
+    override fun clock(nowMs: ULong) = StationEvent.Clock(nowMs, unixSeconds())
     override fun paused() = StationEvent.Close
-    override fun resumed(nowMs: ULong) = StationEvent.Open(nowMs)
+    override fun resumed(nowMs: ULong) = StationEvent.Open(nowMs, unixSeconds())
     override fun isClosed(event: StationEvent) = event == StationEvent.Close
 }
 

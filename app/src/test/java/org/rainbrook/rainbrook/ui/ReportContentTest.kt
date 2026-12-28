@@ -98,8 +98,10 @@ class ReportContentTest {
         trackInfo = null, canPlay = true, showsLiveDot = false)
 
     @Test fun onlyAStationOfAFeedHasTheReport() {
-        val feed = station(StationKind.Feed(MediumGroup.PODCAST, "feed"), StationState.Ready("live", "live"))
-        val offAir = feed.copy(state = StationState.OffAir)
+        val feed = station(StationKind.Feed(MediumGroup.PODCAST, "feed"), StationState.Loading)
+            .copy(liveItemGuid = "live")
+        val failed = feed.copy(state = StationState.Failed("Read failed"))
+        val offAir = feed.copy(state = StationState.OffAir, liveItemGuid = null)
         var shown by mutableStateOf(feed)
         val reports = mutableListOf<ReportSubject>()
         compose.setContent {
@@ -108,10 +110,13 @@ class ReportContentTest {
             }
         }
         compose.onNodeWithText("Report This Content").performClick()
+        compose.runOnIdle { shown = failed }
+        compose.onNodeWithText("Report This Content").performClick()
         compose.runOnIdle { shown = offAir }
         compose.onNodeWithText("Report This Content").performClick()
         compose.runOnIdle {
-            assertEquals(listOf(ReportSubject(ReportKind.LIVE_ITEM, "Show", "feed", "live"),
+            val live = ReportSubject(ReportKind.LIVE_ITEM, "Show", "feed", "live")
+            assertEquals(listOf(live, live,
                 ReportSubject(ReportKind.LIVE_ITEM, "Show", "feed", null)), reports)
             shown = station(StationKind.Typed, StationState.Ready(null, ""))
         }

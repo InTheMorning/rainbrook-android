@@ -26,11 +26,12 @@ class StationsModel(
     events: CoroutineDispatcher,
     io: CoroutineDispatcher,
     private val language: StateFlow<String>,
+    private val unixSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
     private var completion: ((StationResult) -> Unit)? = null
     private var pendingPlay: Pair<String, (StationPlay) -> Unit>? = null
     private var shown = false
-    private fun binding() = StationListBinding(list, store, clock, language) { event, result ->
+    private fun binding() = StationListBinding(list, store, clock, unixSeconds, language) { event, result ->
         result.play?.let { play ->
             pendingPlay?.takeIf { it.first == play.id }?.let { pending ->
                 pendingPlay = null
@@ -64,7 +65,7 @@ class StationsModel(
     }
 
     /** The station list shows. Open starts the feed reads again after a Close. */
-    fun open(): Unit = runner.send({ shown = true; listOf(StationEvent.Open(clock().toULong())) })
+    fun open(): Unit = runner.send({ shown = true; listOf(StationEvent.Open(clock().toULong(), unixSeconds())) })
 
     /** The station list leaves the screen. A play that waits keeps its read until it ends. */
     fun leave(): Unit = runner.send({ shown = false; closeEvents() })
@@ -80,7 +81,7 @@ class StationsModel(
             pendingPlay = id to onPlay
             buildList {
                 if (select) add(StationEvent.Select(id))
-                add(StationEvent.Play(id, clock().toULong()))
+                add(StationEvent.Play(id, clock().toULong(), unixSeconds()))
             }
         })
     }
@@ -94,8 +95,8 @@ class StationsModel(
         store.save(list, language.value)
         list = store.load(index, language.value)
         binding() to buildList {
-            if (shown) add(StationEvent.Open(clock().toULong()))
-            pendingPlay?.let { add(StationEvent.Play(it.first, clock().toULong())) }
+            if (shown) add(StationEvent.Open(clock().toULong(), unixSeconds()))
+            pendingPlay?.let { add(StationEvent.Play(it.first, clock().toULong(), unixSeconds())) }
         }
     }
 

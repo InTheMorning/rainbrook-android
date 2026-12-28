@@ -191,18 +191,29 @@ internal fun StationListRow(item: StationRow, playing: Boolean, onStation: (Stat
                         Modifier.size(14.dp), tint = colors.primary)
                     val nameColor = when {
                         playing -> colors.primary
-                        item.state == StationState.OffAir -> colors.onSurfaceVariant
+                        item.rowState == StationRowState.OffAir -> colors.onSurfaceVariant
                         else -> colors.onSurface
                     }
                     Text(item.name, style = MaterialTheme.typography.bodyLarge, color = nameColor,
                         fontWeight = FontWeight.SemiBold)
                 }
-                when {
-                    playing -> Text(stringResource(R.string.station_playing), style = stateStyle, color = colors.onSurfaceVariant)
-                    item.showsLiveDot -> LiveNowLabel(style = stateStyle, color = colors.onSurfaceVariant,
-                        mergeDescendants = false)
-                    item.state == StationState.OffAir ->
-                        Text(stringResource(R.string.off_air), style = stateStyle, color = colors.onSurfaceVariant)
+                if (playing) {
+                    Text(stringResource(R.string.station_playing), style = stateStyle, color = colors.onSurfaceVariant)
+                } else {
+                    when (val state = item.rowState) {
+                        StationRowState.LiveNow -> LiveNowLabel(style = stateStyle, color = colors.onSurfaceVariant,
+                            mergeDescendants = false)
+                        is StationRowState.Next -> {
+                            val start = PageDates.startTime(state.startUnix, minuteClock(), labelLocale())
+                            Text(stationNextText(start, stringResource(R.string.language_tag)),
+                                style = stateStyle, color = colors.onSurfaceVariant)
+                        }
+                        StationRowState.Stream -> Text(stationStreamText(stringResource(R.string.language_tag)),
+                            style = stateStyle, color = colors.onSurfaceVariant)
+                        StationRowState.OffAir -> Text(stringResource(R.string.off_air),
+                            style = stateStyle, color = colors.onSurfaceVariant)
+                        null -> Unit
+                    }
                 }
             }
         }
@@ -260,6 +271,13 @@ private fun LiveItemLabel(row: LiveTabRow, cover: Cover?, modifier: Modifier, on
 
 @Composable
 internal fun UpcomingStart(start: Long) {
+    val text = startTimeText(PageDates.startTime(start, minuteClock(), labelLocale()), stringResource(R.string.language_tag))
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
+        fontWeight = FontWeight.Medium)
+}
+
+@Composable
+private fun minuteClock(): Long {
     val now by produceState(System.currentTimeMillis() / 1000) {
         while (isActive) {
             val millis = System.currentTimeMillis()
@@ -267,9 +285,7 @@ internal fun UpcomingStart(start: Long) {
             delay(60_000 - millis % 60_000)
         }
     }
-    val text = startTimeText(PageDates.startTime(start, now, labelLocale()), stringResource(R.string.language_tag))
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
-        fontWeight = FontWeight.Medium)
+    return now
 }
 
 @Composable

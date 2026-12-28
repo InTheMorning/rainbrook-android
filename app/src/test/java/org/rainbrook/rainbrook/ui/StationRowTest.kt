@@ -28,6 +28,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.page.PageDates
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -43,7 +47,10 @@ import uniffi.musicindex_ffi.LiveTabSection
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.StationKind
 import uniffi.musicindex_ffi.StationRow
+import uniffi.musicindex_ffi.StationRowState
 import uniffi.musicindex_ffi.StationState
+import uniffi.musicindex_ffi.stationNextText
+import uniffi.musicindex_ffi.stationStreamText
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w360dp-h800dp")
@@ -58,12 +65,20 @@ class StationRowTest {
     )
 
     @Test fun theRowShowsOnlyTheFirstApplicableState() {
-        val failed = feed.copy(state = StationState.Failed("Read failed"), showsLiveDot = false)
+        val now = System.currentTimeMillis() / 1000
+        val start = Instant.ofEpochSecond(now).atZone(ZoneId.systemDefault())
+            .toLocalDate().plusDays(1).atTime(18, 0).atZone(ZoneId.systemDefault()).toEpochSecond()
+        val nextText = stationNextText(PageDates.startTime(start, now, labelLocale("en", Locale.getDefault())), "en")
+        val offAir = feed.copy(rowState = StationRowState.OffAir)
+        val next = feed.copy(state = StationState.Loading, rowState = StationRowState.Next(start), canPlay = false)
+        val stream = feed.copy(state = StationState.Failed("Read failed"), rowState = StationRowState.Stream)
         val cases = listOf(
-            Triple(feed, true, "Playing"),
-            Triple(feed, false, "Live now"),
-            Triple(feed.copy(state = StationState.OffAir, showsLiveDot = false, canPlay = false), false, "Off air"),
-            Triple(failed, false, null),
+            Triple(offAir, true, "Playing"),
+            Triple(feed.copy(rowState = StationRowState.LiveNow, showsLiveDot = false), false, "Live now"),
+            Triple(offAir, false, "Off air"),
+            Triple(stream, false, stationStreamText("en")),
+            Triple(feed, false, null),
+            Triple(next, false, nextText),
         )
         val current = mutableStateOf(cases.first())
         val plays = mutableListOf<String>()
@@ -80,9 +95,9 @@ class StationRowTest {
             val height = row.fetchSemanticsNode().boundsInRoot.height
             assertTrue(height >= with(compose.density) { 56.dp.toPx() })
         }
-        compose.onNode(hasClickAction() and hasText(feed.name)).performClick()
-        compose.runOnIdle { current.value = cases[2] }
         compose.onNode(hasClickAction() and hasText(feed.name)).assertIsNotEnabled()
+        compose.runOnIdle { current.value = cases.first() }
+        compose.onNode(hasClickAction() and hasText(feed.name)).performClick()
         compose.runOnIdle { assertEquals(listOf(feed.id), plays) }
     }
 

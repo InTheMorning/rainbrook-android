@@ -407,6 +407,7 @@ class ListRunnerTest {
             JSONObject().put("feed_guid", it.feedGuid).put("kind", it.kind?.name?.lowercase() ?: JSONObject.NULL)
         })
         return JSONObject().put("state", stateText(view.state)).put("can_play", view.canPlay)
+            .put("has_live_item", view.hasLiveItem)
             .put("can_add_release", view.canAddRelease).put("header", header ?: JSONObject.NULL)
             .put("release", view.release?.let { JSONObject().put("track_count", it.trackCount.toLong()) } ?: JSONObject.NULL)
             .put("footer", view.footer?.let { JSONObject() } ?: JSONObject.NULL)

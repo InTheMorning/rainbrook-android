@@ -1,6 +1,6 @@
 # Live Task 005: The Look Of My Stations
 
-- Status: part 1 done on 2026-12-28. The visual criteria are open for a person. Part 2 waits for musicindex-lib.
+- Status: part 1 done on 2026-12-28. The visual criteria are open for a person. Part 2 is `docs/tasks/live-task-006.md`.
 - Date: 2026-12-28
 - Owner: musicindex ADR 0140 R-STATION-5 and R-STATION-1 items 4 and 6 (musicindex `d134cf1`)
 - Mockup: `../musicindex-research/research_notes/ui-design/mockups/my-stations/iphone-a.png`, the first two frames.

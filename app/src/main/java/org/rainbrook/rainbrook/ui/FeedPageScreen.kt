@@ -29,15 +29,17 @@ import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageScreenState
 import org.rainbrook.rainbrook.page.rowOrder
+import org.rainbrook.rainbrook.push.PushCenter
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
 
 @Composable
-fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Unit,
+internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Unit,
     onOpen: (Page) -> Unit, onPlay: (PageQueue) -> Unit, library: LibraryContent, feedGuid: String?,
     onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit,
     onPlaylist: (List<FeedPageItem>, FeedPageView?) -> Unit, follow: Follow? = null, onSearch: (String) -> Unit,
-    boosts: BoostSettingsModel, podcast: Boolean = false, episode: Boolean = false, episodeGuid: String? = null, episodeTitle: String? = null) {
+    boosts: BoostSettingsModel, podcast: Boolean = false, episode: Boolean = false, episodeGuid: String? = null,
+    episodeTitle: String? = null, push: PushCenter? = null, onNotifications: () -> Unit = {}) {
     // [podcast] marks a show page or an episode page. Its items read the page in the group podcast. The header of a
     // show page adds the show as a release (musicindex ADR 0149 open point 4). The header of an episode page has no
     // Library button.
@@ -107,9 +109,17 @@ fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry: () -> Un
             }
         }
     }
+    val bell: (@Composable () -> Unit)? =
+        if (podcast && !episode && push != null && feedGuid != null && header != null && state.source?.hasLiveItem == true) {
+            {
+                LiveFeedBell(push, feedGuid, MediumGroup.PODCAST, header.title, onNotifications, library::bellOn,
+                    offColor = MaterialTheme.colorScheme.primary)
+            }
+        } else null
     PageScaffold(header?.title, cover, pageSelectionBack(selection, onBack),
         earlyRows = early,
         information = header?.information.takeIf { actions?.information == true },
+        beforeInformation = bell,
         selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid, it.group) }, state.canAddTrack, state.source,

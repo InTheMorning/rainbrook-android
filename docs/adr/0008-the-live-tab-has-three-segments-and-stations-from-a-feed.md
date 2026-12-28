@@ -6,7 +6,7 @@
 - Date: 2026-12-11
 - Revised: 2026-12-11. R-LIVE-4 item 2 uses the live value event of musicindex-lib b9ca06b.
 - Revised: 2026-12-19. R-LIVE-5 item 2 and the mechanical criterion 1 give a new install an empty station list.
-- Revised: 2026-12-28. R-LIVE-3 items 2, 4 and 5 have the station row of musicindex ADR 0140 R-STATION-5.
+- Revised: 2026-12-28. R-LIVE-3 items 2 to 5 and 7 have the station row of musicindex ADR 0140 R-STATION-5.
 - Revised: 2026-12-27. R-LIVE-2 item 4 and R-LIVE-3 item 2 have the row parts of musicindex ADR 0172 R-PUSH-11.
 - Revised: 2026-12-24. R-LIVE-4 item 1 gives the selected stream of a typed station (musicindex ADR 0165 R-SELECT-6).
 - Owner: musicindex ADR 0140 owns each rule that this record restates. This record owns only the items that name
@@ -72,8 +72,8 @@ The crate has no rule at this time that changes the live values of a live item i
 2. The station list shows the rows of `StationListView` in its order. A row has the form of musicindex ADR 0140
    R-STATION-5. **Playing** comes from the player state `Playing`, so a pause and a wait for the connection do not
    show it (session choice, open for the operator, 2026-12-28).
-3. A tap on a row with `canPlay` sends `Select` and `Play`. A row with the state `OffAir` has no **Play**, and its tap
-   does nothing (R-STATION-2 item 5).
+3. A tap on a row with `canPlay` sends `Select` and `Play`. A row without `canPlay` has no tap. It can show **Next** or
+   **Off air** (R-STATION-5 item 6).
 4. The plus in the header of **Stations** opens an empty station editor page in the Live back stack. The editor has the
    fields of Rainbrook: **Station name**, the stream, the alternate stream and the live value address. The crate
    checks the fields, and `stationErrorText` with the app name "Rainbrook" gives the error text. The crate error
@@ -82,7 +82,9 @@ The crate has no rule at this time that changes the live values of a live item i
    Show**, **Delete Station** and **Report This Content** (R-STATION-5 item 7). For a station of the group `music`, **Go
    to Show** opens the release page. The word for that station is open for the operator.
 6. A delete shows the undo pill of ADR 0007. **Undo** sends `Restore` with the `StationDeletion` of the crate.
-7. When **My Stations** opens, the app sends `Open` to the crate station list.
+7. When **My Stations** opens, the app sends `Open` to the crate station list. The crate then reads the feeds again each
+   60 s (R-STATION-2 item 2). When the list leaves the screen, the app sends `Close`, which ends these reads. While a play
+   waits for its feed, `Close` waits until the play starts or fails.
 
 ### R-LIVE-4: Playback
 
