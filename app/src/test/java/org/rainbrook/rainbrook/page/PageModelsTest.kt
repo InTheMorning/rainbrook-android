@@ -96,6 +96,50 @@ class PageModelsTest {
         }
     }
 
+    @Test fun notificationRefreshesAnOpenPageWithoutALiveNowRow() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val cases = org.json.JSONObject(java.io.File(requireNotNull(System.getProperty("musicindex.feedPageCases"))).readText())
+            .getJSONArray("cases")
+        val steps = (0 until cases.length()).map { cases.getJSONObject(it) }
+            .single { it.getString("name") == "A live item gives a row with a stream." }.getJSONArray("steps")
+        val liveResponse = steps.getJSONObject(1).getJSONObject("event").getJSONObject("body").toString()
+        val urls = mutableListOf<String>()
+        val holder = PageModels({ url, _, _ ->
+            urls.add(url)
+            val response = org.json.JSONObject(liveResponse)
+            if (url.contains("/feeds/plain?")) response.getJSONObject("data").apply {
+                put("feed_guid", "plain")
+                remove("live_items")
+            }
+            HttpResult(200, response.toString().toByteArray())
+        }, MutableStateFlow(nodeOptions(200u, "{}".toByteArray())), MutableStateFlow(""), { false },
+            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
+        val store = ViewModelStore().apply { put("pages", holder) }
+        try {
+            val plainPage = Page.Release("plain", "Plain")
+            val livePage = Page.Release("f", "Live")
+            val plain = holder.model(plainPage)
+            val live = holder.model(livePage)
+            runCurrent()
+            assertNotNull(plain.views.value.header)
+            assertNull(plain.views.value.liveRow)
+            assertEquals(StationRowState.LiveNow, live.views.value.liveRow?.state)
+            urls.clear()
+            holder.refreshForLiveNotification(plainPage)
+            holder.refreshForLiveNotification(livePage)
+            holder.refreshForLiveNotification(Page.Release("missing", "Missing"))
+            runCurrent()
+            assertEquals(1, urls.size)
+            assertTrue(urls.single().contains("/feeds/plain?"))
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun holdsOpenPagesAndDefersNewBackgroundPages() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

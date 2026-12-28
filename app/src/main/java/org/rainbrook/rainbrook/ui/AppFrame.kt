@@ -164,6 +164,7 @@ fun AppFrame(
     onLiveRequestHandled: () -> Unit = {},
     livePushPage: Page? = null,
     onLivePushPageHandled: () -> Unit = {},
+    playingCandidates: List<MediaCandidate> = emptyList(),
 ) {
     val viewContext = LocalContext.current.applicationContext
     val libraryViews = remember(viewContext) { LibraryViewStore(viewContext) }
@@ -262,7 +263,7 @@ fun AppFrame(
     }
     fun liveRowPlays(feedGuid: String?, row: FeedLiveRow?): Boolean =
         feedGuid != null && row != null &&
-            playsLiveItem(feedGuid, row.liveItemGuid, playbackIsPlaying, mediaId, liveItem?.feedGuid, playingStation)
+            playsLiveItem(feedGuid, row, playbackIsPlaying, mediaId, liveItem?.feedGuid, playingStation, playingCandidates)
     val selectStation: (StationRow) -> Unit = {
         libraryContent.action()
         StationsModel.shared.play(it.id, onStation, select = true)
@@ -302,6 +303,8 @@ fun AppFrame(
         livePushPage?.let {
             val result = nav.openLiveShow(it)
             pageModels.close(result.closedPages)
+            val page = result.state.stacks.getValue(Destination.Live).last()
+            if (page in nav.stacks.getValue(Destination.Live)) pageModels.refreshForLiveNotification(page)
             nav = result.state
             onLivePushPageHandled()
         }
@@ -415,7 +418,7 @@ fun AppFrame(
                                 ?.text(stringResource(R.string.language_tag)))
                         Page.BoostHistory -> BoostHistoryScreen(PlaybackCenter.autoBoost, onBack)
                         Page.AutoBoost -> AutoBoostScreen(boosts, walletState.summary != null, onBack)
-                        Page.Notifications -> NotificationsScreen(app.push, pushPermission, onBack)
+                        Page.Notifications -> NotificationsScreen(app.push, pushPermission, onBack, libraryContent::bellOff)
                         Page.Wallet -> WalletScreen(wallet, onBack)
                         Page.LibrarySettings -> LibrarySettingsScreen(onBack)
                         Page.Playback -> PlaybackSettingsScreen(onBack)

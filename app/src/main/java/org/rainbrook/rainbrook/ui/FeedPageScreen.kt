@@ -115,7 +115,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
             header != null && state.source?.hasLiveItem == true) {
             {
                 LiveFeedBell(push, feedGuid, if (podcast) MediumGroup.PODCAST else MediumGroup.MUSIC,
-                    header.title, onNotifications, library::bellOn,
+                    header.title, onNotifications, library::bellChanged,
                     offColor = MaterialTheme.colorScheme.primary)
             }
         } else null

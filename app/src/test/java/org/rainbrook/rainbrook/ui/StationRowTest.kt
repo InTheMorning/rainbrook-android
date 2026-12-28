@@ -112,7 +112,7 @@ class StationRowTest {
         compose.setContent {
             Column {
                 Box(Modifier.testTag("station")) { StationListRow(feed, false, {}, {}, {}, {}) }
-                LivePodcastRow(live, false, {}, {}, {}, push, {}) { _, _ -> }
+                LivePodcastRow(live, false, {}, {}, {}, push, {}) { _, _, _ -> }
             }
         }
         val switch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)

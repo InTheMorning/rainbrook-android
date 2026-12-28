@@ -185,7 +185,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (`docs/tasks/live-task-006.md`).
 - A release page and a show page show one live row between the action row and the description (musicindex ADR 0140
   R-LIVEROW-1, `docs/tasks/live-task-007.md`). `FeedPageView.liveRow` gives the state, the title and the stream.
-  `playsLiveItem` gives **Playing**, also after a start in **My Stations**. During playback, the button is the main
+  `playsLiveItem` gives **Playing**, also after a start in **My Stations**. It compares the media candidates of the row
+  with those of the item that plays, because a new read can give the station a different live item
+  (`docs/tasks/live-task-010.md`). During playback, the button is the main
   control of the mini player: **Pause** for HLS and **Stop** for Icecast. **Next** has no button. A tap outside the button does nothing. The crate reads an open page again each 60 s.
 - A station, a live row and a queue item keep the media candidates of their lib record. `filterCandidates` keeps the
   candidates that the `PLAYABLE_TYPES` of Media3 can play, and the item plays the first source of the crate sequence.
@@ -330,7 +332,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   UnifiedPush gives the device address. `RainbrookPushService` receives each message, and `pushMessage` of the binding
   reads it. `PushNotifier` shows the notification in the channel **Live shows**. A tap opens the show in **Live** and
-  starts no playback. `LivePushActivity` is not exported and gives the tap to the app in memory. While the app has no
+  starts no playback. When that page is open and shows no **Live now** row, the app reads it again. `LivePushActivity` is not exported and gives the tap to the app in memory. While the app has no
   service list of a new node, it sends no push request. A temporary Keystore error keeps the registration.
   The two backup rule files exclude the token files of UnifiedPush.
 
@@ -338,8 +340,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   bar of a show page and of a release page has the bell when `FeedPageView.hasLiveItem` is true (R-PUSH-11 item 11).
   A node with no push address shows no bell (R-PUSH-2 item 3). `PushChanges` does
   each change to on, for a bell and for a switch, and it asks for the system permission first. A change to off asks
-  nothing. A bell that changes to on shows the pill with **Undo** through `LibraryContent.bellOn`. With no push service,
-  a tap on a bell opens the page **Notifications** (session choice in `docs/tasks/live-push-task-004.md`).
+  nothing. `LibraryContent.bellChanged` shows the pill with **Undo** when a bell changes to on, and removes that pill when
+  the bell changes to off. With no push service, a tap on a bell opens the page **Notifications** (session choice in `docs/tasks/live-push-task-004.md`).
 
   The Settings row **Notifications** opens `NotificationsScreen` with the two switches and the list of the shows with the
   bell on. **Remove** sends `PushEvent.RemoveBell`, and the show follows the two switches again. With no push, one line

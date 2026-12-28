@@ -32,6 +32,7 @@ import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.RecentFeedRow
 import uniffi.musicindex_ffi.SavedItems
 import uniffi.musicindex_ffi.SinglesPage
+import uniffi.musicindex_ffi.StationRowState
 import uniffi.musicindex_ffi.artistPlayItems
 import uniffi.musicindex_ffi.NodeOptions
 import uniffi.musicindex_ffi.TrackInformationEvent
@@ -101,6 +102,11 @@ class PageModels(
     fun closeTrackInformation() {
         information.value?.close()
         information.value = null
+    }
+
+    internal fun refreshForLiveNotification(page: Page) {
+        val model = models[page] as? FeedPageModel ?: return
+        if (model.views.value.liveRow?.state != StationRowState.LiveNow) model.retry(refresh = true)
     }
 
     fun model(page: Page): FeedPageModel = models.getOrPut(page) {

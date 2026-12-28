@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.live.showTitle
 import org.rainbrook.rainbrook.cover.*
 import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
@@ -133,7 +134,7 @@ internal fun LiveRoot(model: StationsModel, listState: LazyListState, onStation:
                     liveRows(R.string.live_recently_live, view.recentlyLive, false, live, model, onPlay, onPage)
                 }
             } else {
-                liveSegmentItems(segment, live, model, onPlay, onPage, push, onNotifications, library::bellOn)
+                liveSegmentItems(segment, live, model, onPlay, onPage, push, onNotifications, library::bellChanged)
             }
             error?.let { code -> item {
                 Text(stationErrorText(code, stringResource(R.string.language_tag)), Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -306,7 +307,7 @@ internal fun LiveDot(modifier: Modifier = Modifier) {
 
 private fun LazyListScope.liveSegmentItems(segment: LiveSegmentView, live: LiveModel, stations: StationsModel,
     onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit, push: PushCenter?,
-    onNotifications: () -> Unit, onBellOn: (String, suspend () -> Unit) -> Unit) {
+    onNotifications: () -> Unit, onBellChange: (String, String, (suspend () -> Unit)?) -> Unit) {
     var hasItem = false
     fun nextSpace(): Dp {
         val space = if (hasItem) CARD_SPACE else 0.dp
@@ -326,10 +327,10 @@ private fun LazyListScope.liveSegmentItems(segment: LiveSegmentView, live: LiveM
         item(key = "note") { CardText(note, Modifier.padding(top = space)) }
     }
     if (segment.liveNow.isNotEmpty()) {
-        liveRows(R.string.live_now, segment.liveNow, true, live, stations, onPlay, onPage, nextSpace(), push, onNotifications, onBellOn)
+        liveRows(R.string.live_now, segment.liveNow, true, live, stations, onPlay, onPage, nextSpace(), push, onNotifications, onBellChange)
     }
     if (segment.startingSoon.isNotEmpty()) {
-        liveRows(R.string.live_starting_soon, segment.startingSoon, true, live, stations, onPlay, onPage, nextSpace(), push, onNotifications, onBellOn)
+        liveRows(R.string.live_starting_soon, segment.startingSoon, true, live, stations, onPlay, onPage, nextSpace(), push, onNotifications, onBellChange)
     }
     if (segment.note == null && segment.liveNow.isEmpty() && segment.startingSoon.isEmpty() &&
         (segment.state == ListState.Idle || segment.state is ListState.Failed)) {
@@ -368,14 +369,14 @@ private fun liveEarlyRows(title: Int, rows: List<LiveTabRow>) = rows.map { row -
 private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd: Boolean,
     live: LiveModel, stations: StationsModel, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit,
     topSpace: Dp = CARD_SPACE, push: PushCenter? = null, onNotifications: () -> Unit = {},
-    onBellOn: (String, suspend () -> Unit) -> Unit = { _, _ -> }) {
+    onBellChange: (String, String, (suspend () -> Unit)?) -> Unit = { _, _, _ -> }) {
     if (rows.isEmpty()) return
     item(key = "heading:$title") { CardHeader(stringResource(title), Modifier.padding(top = topSpace)) }
     itemsIndexed(rows, key = { _, row -> liveRowKey(title, row) }) { index, row ->
         var error by remember(row.id) { mutableStateOf<StationError?>(null) }
         var adding by remember(row.id) { mutableStateOf(false) }
         CardRow(first = index == 0, last = index == rows.lastIndex, separatorStart = COVER_SEPARATOR) {
-            val feedTitle = row.feedTitle ?: row.title
+            val feedTitle = row.showTitle
             val play = { onPlay(row) }
             val open = {
                 onPage(if (row.group == MediumGroup.PODCAST) Page.Podcast(row.feedGuid, null, feedTitle)
@@ -387,9 +388,9 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
                 live.add(row, stations, onError = { error = it }) { adding = false }
             }
             if (showsAdd && row.group == MediumGroup.PODCAST) {
-                LivePodcastRow(row, adding, play, open, add, push, onNotifications, onBellOn)
+                LivePodcastRow(row, adding, play, open, add, push, onNotifications, onBellChange)
             } else {
-                LiveTabItemRow(row, showsAdd, adding, play, open, add, push, onNotifications, onBellOn)
+                LiveTabItemRow(row, showsAdd, adding, play, open, add, push, onNotifications, onBellChange)
             }
             error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)),
                 Modifier.padding(horizontal = CARD_INSET).padding(bottom = 12.dp).politeLiveRegion(),
@@ -401,13 +402,13 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
 @Composable
 internal fun LiveTabItemRow(row: LiveTabRow, showsAdd: Boolean, adding: Boolean, onPlay: () -> Unit,
     onOpen: () -> Unit, onAdd: () -> Unit, push: PushCenter?, onNotifications: () -> Unit,
-    onBellOn: (String, suspend () -> Unit) -> Unit) {
+    onBellChange: (String, String, (suspend () -> Unit)?) -> Unit) {
     LiveRowLayout(label = { modifier ->
         LiveItemLabel(row, row.rowCover(), modifier, if (row.canPlay) onPlay else onOpen)
     }) {
         if (showsAdd) {
             if (push != null) {
-                LiveFeedBell(push, row.feedGuid, row.group, row.feedTitle ?: row.title, onNotifications, onBellOn)
+                LiveFeedBell(push, row.feedGuid, row.group, row.showTitle, onNotifications, onBellChange)
             }
             val addName = stringResource(R.string.live_add_named, row.title)
             TextButton(enabled = !row.added && !adding, contentPadding = PaddingValues(horizontal = 8.dp),

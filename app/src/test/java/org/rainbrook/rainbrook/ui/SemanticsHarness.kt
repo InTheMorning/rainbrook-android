@@ -26,10 +26,13 @@ import org.robolectric.Shadows.shadowOf
 internal fun withContent(
     content: @Composable () -> Unit,
     useUnmergedTree: Boolean = false,
+    beforeCreate: (ComponentActivity) -> Unit = {},
     check: (() -> List<SemanticsNode>) -> Unit,
 ) {
-    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible().windowFocusChanged(true)
+    val controller = Robolectric.buildActivity(ComponentActivity::class.java)
     val activity = controller.get()
+    beforeCreate(activity)
+    controller.setup().visible().windowFocusChanged(true)
     val frameClock = BroadcastFrameClock()
     val scope = CoroutineScope(Dispatchers.Unconfined + frameClock + Job())
     val recomposer = Recomposer(scope.coroutineContext)

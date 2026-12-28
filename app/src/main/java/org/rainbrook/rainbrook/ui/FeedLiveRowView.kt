@@ -25,6 +25,7 @@ import uniffi.musicindex_ffi.FeedPageHeader
 import uniffi.musicindex_ffi.LiveTabRow
 import uniffi.musicindex_ffi.LiveTabSection
 import uniffi.musicindex_ffi.MainControl
+import uniffi.musicindex_ffi.MediaCandidate
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.StationKind
 import uniffi.musicindex_ffi.StationRow
@@ -35,16 +36,20 @@ import uniffi.musicindex_ffi.stationNextText
 
 internal fun playsLiveItem(
     feedGuid: String,
-    liveItemGuid: String,
+    row: FeedLiveRow,
     playbackIsPlaying: Boolean,
     mediaId: String?,
     liveFeedGuid: String?,
     station: StationRow?,
+    playingCandidates: List<MediaCandidate>,
 ): Boolean {
     if (!playbackIsPlaying || mediaId == null) return false
-    if (mediaId.startsWith("live:")) return mediaId == "live:$liveItemGuid" && liveFeedGuid == feedGuid
+    if (mediaId.startsWith("live:")) return mediaId == "live:${row.liveItemGuid}" && liveFeedGuid == feedGuid
     val kind = station?.kind as? StationKind.Feed ?: return false
-    return station.id == mediaId && kind.feedGuid == feedGuid && station.liveItemGuid == liveItemGuid
+    if (station.id != mediaId || kind.feedGuid != feedGuid) return false
+    val rowCandidates = row.stream?.let { playableCandidates(it.candidates) }.orEmpty()
+    return (rowCandidates.isNotEmpty() && playingCandidates == rowCandidates) ||
+        (station.liveItemGuid == row.liveItemGuid && playingCandidates == playableCandidates(station.candidates))
 }
 
 internal fun FeedLiveRow.playableLiveTabRow(

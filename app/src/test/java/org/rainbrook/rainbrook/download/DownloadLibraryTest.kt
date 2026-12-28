@@ -105,7 +105,7 @@ class DownloadLibraryTest {
             assertEquals(listOf(track.trackGuid), readPendingDeletions(downloadFiles.read("pending-deletions.json")!!))
             val removal = requireNotNull(library.pill.value?.undo)
             var bellOn = true
-            library.bellOn("Show") { bellOn = false }
+            library.bellChanged("feed", "Show") { bellOn = false }
             runCurrent()
             val bell = requireNotNull(library.pill.value?.undo)
             assertNotEquals(removal, bell)

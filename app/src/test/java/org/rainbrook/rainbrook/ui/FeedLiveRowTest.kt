@@ -51,16 +51,25 @@ class FeedLiveRowTest {
             versions = stream.versions, liveValues = stream.liveValues, stream = audio.sources.first(),
             alternateStream = null, trackInfo = null, canPlay = true, showsLiveDot = true,
         )
-        assertTrue(playsLiveItem("feed", "live", true, "live:live", "feed", null))
-        assertTrue(playsLiveItem("feed", "live", true, "station", null, station))
-        assertFalse(playsLiveItem("feed", "live", false, "live:live", "feed", null))
-        assertFalse(playsLiveItem("feed", "live", false, "station", null, station))
-        assertFalse(playsLiveItem("feed", "live", true, "live:other", "feed", null))
-        assertFalse(playsLiveItem("feed", "live", true, "live:live", "other", null))
-        assertFalse(playsLiveItem("other", "live", true, "station", null, station))
-        assertFalse(playsLiveItem("feed", "other", true, "station", null, station))
-        assertFalse(playsLiveItem("feed", "live", true, "other-station", null, station))
-        assertFalse(playsLiveItem("feed", "live", true, "station", null, station.copy(kind = StationKind.Typed)))
+        val nextAudio = audio.copy(sources = listOf("https://feed.example/next.mp3"))
+        val nextStream = stream.copy(candidates = listOf(nextAudio))
+        val rowB = live.copy(liveItemGuid = "other", stream = nextStream)
+        val stationB = station.copy(liveItemGuid = rowB.liveItemGuid, candidates = nextStream.candidates)
+        val playing = listOf(audio)
+        assertTrue(playsLiveItem("feed", live, true, "live:live", "feed", null, emptyList()))
+        assertFalse(playsLiveItem("feed", live, false, "live:live", "feed", null, emptyList()))
+        assertFalse(playsLiveItem("feed", live, true, "live:other", "feed", null, emptyList()))
+        assertFalse(playsLiveItem("feed", live, true, "live:live", "other", null, emptyList()))
+        for (selected in listOf(station, stationB)) {
+            assertTrue(playsLiveItem("feed", live, true, "station", null, selected, playing))
+            assertFalse(playsLiveItem("feed", rowB, true, "station", null, selected, playing))
+        }
+        assertTrue(playsLiveItem("feed", rowB.copy(stream = stream), true, "station", null, stationB, playing))
+        assertTrue(playsLiveItem("feed", live.copy(stream = null), true, "station", null, station, playing))
+        assertFalse(playsLiveItem("feed", live, false, "station", null, station, playing))
+        assertFalse(playsLiveItem("other", live, true, "station", null, station, playing))
+        assertFalse(playsLiveItem("feed", live, true, "other-station", null, station, playing))
+        assertFalse(playsLiveItem("feed", live, true, "station", null, station.copy(kind = StationKind.Typed), playing))
     }
 
     @Test fun playKeepsTheFeedAndStreamFields() {

@@ -293,15 +293,19 @@ internal fun MediaItem.withCandidates(candidates: List<MediaCandidate>): MediaIt
 internal fun refreshStationItem(item: MediaItem, row: StationRow): MediaItem {
     val metadata = item.mediaMetadata
     val old = metadata.extras
-    if (old?.getString(STATION_NAME) == row.name && old.getString(TRACK_INFO) == row.trackInfo &&
-        stationLiveValues(item) == row.liveValues) return item
+    val refreshValues = row.kind == StationKind.Typed || itemCandidates(item) == playableCandidates(row.candidates)
+    val valuesUnchanged = !refreshValues ||
+        (old?.getString(TRACK_INFO) == row.trackInfo && stationLiveValues(item) == row.liveValues)
+    if (old?.getString(STATION_NAME) == row.name && valuesUnchanged) return item
 
     val extras = Bundle(old).apply {
         putString(STATION_NAME, row.name)
-        putString(TRACK_INFO, row.trackInfo)
-        remove(LIVE_VALUE_URIS)
-        remove(LIVE_VALUE_PROTOCOLS)
-        putLiveValues(row.liveValues)
+        if (refreshValues) {
+            putString(TRACK_INFO, row.trackInfo)
+            remove(LIVE_VALUE_URIS)
+            remove(LIVE_VALUE_PROTOCOLS)
+            putLiveValues(row.liveValues)
+        }
     }
     val updated = metadata.buildUpon().setExtras(extras)
     if (metadata.title == old?.getString(STATION_NAME)) updated.setTitle(row.name)

@@ -32,9 +32,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.CoverUse
+import org.rainbrook.rainbrook.live.showTitle
 import org.rainbrook.rainbrook.push.PushCenter
 import uniffi.musicindex_ffi.LiveTabRow
 import uniffi.musicindex_ffi.LiveTabSection
@@ -53,9 +58,9 @@ internal fun LivePodcastRow(
     onAdd: () -> Unit,
     push: PushCenter?,
     onNotifications: () -> Unit,
-    onBellOn: (String, suspend () -> Unit) -> Unit,
+    onBellChange: (String, String, (suspend () -> Unit)?) -> Unit,
 ) {
-    val showName = row.feedTitle ?: row.title
+    val showName = row.showTitle
     val canPlay = row.section == LiveTabSection.LIVE_NOW && row.canPlay
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 310.dp || LocalDensity.current.fontScale >= 1.5f
@@ -82,7 +87,7 @@ internal fun LivePodcastRow(
                 val controls: @Composable () -> Unit = {
                     if (canPlay) PodcastPlayButton(row.title, onPlay)
                     if (push != null) {
-                        LiveFeedBell(push, row.feedGuid, row.group, showName, onNotifications, onBellOn)
+                        LiveFeedBell(push, row.feedGuid, row.group, showName, onNotifications, onBellChange)
                     }
                     PodcastAddControl(showName, row.added, adding, onAdd)
                 }
@@ -103,9 +108,13 @@ internal fun LivePodcastRow(
 @Composable
 private fun PodcastShowLink(name: String, onOpen: () -> Unit, modifier: Modifier) {
     val color = MaterialTheme.colorScheme.primary
+    val linkText = buildAnnotatedString {
+        withLink(LinkAnnotation.Clickable(name) { onOpen() }) { append(name) }
+    }
     Row(
         modifier.compactLinkTarget()
-            .clickable(role = Role.Button, onClick = onOpen)
+            .clickable(onClick = onOpen)
+            .semantics { text = linkText }
             .widthIn(min = TARGET_SIZE)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

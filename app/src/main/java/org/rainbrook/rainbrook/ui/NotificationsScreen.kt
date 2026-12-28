@@ -28,14 +28,17 @@ import uniffi.musicindex_ffi.PushBell
 import uniffi.musicindex_ffi.pushBellRemoveLabel
 
 @Composable
-internal fun NotificationsScreen(center: PushCenter, permission: PushPermission?, onBack: () -> Unit) {
+internal fun NotificationsScreen(center: PushCenter, permission: PushPermission?, onBack: () -> Unit,
+    onBellOff: (String) -> Unit) {
     val state by center.state.collectAsState()
     NotificationsScreen(state, onBack, onStations = { on ->
         permission?.change(on, state.hasPushService) { center.setStations(on) }
     }, onArtists = { on ->
         permission?.change(on, state.hasPushService) { center.setArtists(on) }
     }, onRemove = { bell ->
-        permission?.change(false, state.hasPushService) { center.removeBell(bell.feedGuid) }
+        permission?.change(false, state.hasPushService) {
+            if (center.removeBell(bell.feedGuid)) onBellOff(bell.feedGuid)
+        }
     })
 }
 

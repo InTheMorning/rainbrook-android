@@ -60,7 +60,14 @@ class FeedPageModel(
     }
 
     private fun explicitItems(show: Boolean) = FeedPageEvent.ExplicitItems(show, savedItems())
-    fun retry() = runner.send({ listOf(explicitItems(showExplicit.value), open) })
+    fun retry(refresh: Boolean = false) = runner.send({
+        buildList {
+            // The binding only retries a read after an error. Close the page to start a new read.
+            if (refresh) add(FeedPageEvent.Closed)
+            add(explicitItems(showExplicit.value))
+            add(open)
+        }
+    })
     override fun pause() = runner.pause()
     override fun resume() = runner.resume()
     override fun close() {

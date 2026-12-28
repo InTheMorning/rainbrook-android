@@ -99,11 +99,11 @@ class LivePushUiTest {
                     CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                         Box(Modifier.width(360.dp)) {
                             Column {
-                                LiveTabItemRow(live, true, false, {}, {}, {}, center, {}) { _, _ -> }
+                                LiveTabItemRow(live, true, false, {}, {}, {}, center, {}) { _, _, _ -> }
                                 LiveTabItemRow(live.copy(feedGuid = "private:feed", title = "Private item"),
-                                    true, false, {}, {}, {}, center, {}) { _, _ -> }
+                                    true, false, {}, {}, {}, center, {}) { _, _, _ -> }
                                 LiveTabItemRow(live.copy(feedTitle = "Followed feed", title = "Followed item"),
-                                    false, false, {}, {}, {}, center, {}) { _, _ -> }
+                                    false, false, {}, {}, {}, center, {}) { _, _, _ -> }
                                 StationListRow(station, false, {}, {}, {}, {})
                             }
                         }

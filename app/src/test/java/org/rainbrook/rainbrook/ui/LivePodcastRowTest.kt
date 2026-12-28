@@ -1,6 +1,8 @@
 package org.rainbrook.rainbrook.ui
 
 import android.os.SystemClock
+import android.text.Spanned
+import android.text.style.ClickableSpan
 import android.view.MotionEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
@@ -11,11 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -23,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,12 +55,12 @@ class LivePodcastRowTest {
     private val addedName = "Added, Feed title"
 
     @Test fun liveControlsShareALineAtTheEndOfTheRow() = withLiveRowPush { center ->
-        withContent({ RowFrame { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _ -> } } }) { nodes ->
+        withContent({ RowFrame { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _, _ -> } } }) { nodes ->
             val all = nodes()
             val title = all.text("Live item title")
             val show = all.text("Feed title")
             val controls = listOf(playName, bellName, addName).map { all.named(it) }
-            assertEquals(Role.Button, show.config[SemanticsProperties.Role])
+            assertFalse(SemanticsProperties.Role in show.config)
             assertTrue(show.boundsInRoot.bottom > title.boundsInRoot.bottom)
             val gap = controls.first().boundsInRoot.top - title.boundsInRoot.bottom
             val layouts = mutableListOf<TextLayoutResult>()
@@ -81,13 +84,16 @@ class LivePodcastRowTest {
             var adds = 0
             lateinit var view: View
             val feedTitle = if (scale == 1f) "The Weekend Podcast Show" else "A long show name that wraps across several lines"
-            val row = live.copy(feedTitle = feedTitle)
+            val row = live.copy(feedTitle = feedTitle, feedGuid = "feed-$scale")
+            lateinit var permission: PushPermission
             withContent({
                 view = LocalView.current
-                RowFrame(scale = scale) {
-                    LivePodcastRow(row, false, { plays++ }, { opens++ }, { adds++ }, center, {}) { _, _ -> }
+                CompositionLocalProvider(LocalPushPermission provides permission) {
+                    RowFrame(scale = scale) {
+                        LivePodcastRow(row, false, { plays++ }, { opens++ }, { adds++ }, center, {}) { _, _, _ -> }
+                    }
                 }
-            }) { nodes ->
+            }, beforeCreate = { permission = PushPermission(it) }) { nodes ->
                 val all = nodes()
                 val show = all.text(feedTitle)
                 val play = all.named(playName)
@@ -105,14 +111,47 @@ class LivePodcastRowTest {
                 view.tap(Offset(showTarget.left + 1f, showTarget.top + 1f))
                 view.tap(Offset(showTarget.left + 1f, showTarget.bottom - 1f))
                 assertEquals(2, opens)
-                for (target in listOf(play, bell, add)) {
+                for (target in listOf(play, add)) {
                     val bounds = target.boundsInRoot
                     view.tap(Offset(bounds.left + 1f, bounds.top + 1f))
                     view.tap(Offset(bounds.right - 1f, bounds.bottom - 1f))
                 }
+                fun bellState() = nodes().named(pushBellLabel(feedTitle, "en")).config[SemanticsProperties.ToggleableState]
+                val bounds = bell.boundsInRoot
+                assertEquals(ToggleableState.Off, bellState())
+                view.tap(Offset(bounds.left + 1f, bounds.top + 1f))
+                assertEquals(ToggleableState.On, bellState())
+                assertEquals(true, runBlocking { center.bell(row.feedGuid) })
+                assertTrue(center.state.value.view.bells.any { it.feedGuid == row.feedGuid })
+                view.tap(Offset(bounds.right - 1f, bounds.bottom - 1f))
+                assertEquals(ToggleableState.Off, bellState())
+                assertEquals(false, runBlocking { center.bell(row.feedGuid) })
                 assertEquals(2, plays)
                 assertEquals(2, adds)
                 assertEquals(2, opens)
+            }
+        }
+    }
+
+    @Test fun theShowNameHasOneAccessibilityLinkAcrossItsText() {
+        for (title in listOf("Feed title", "", "  ")) {
+            lateinit var view: View
+            var opens = 0
+            val name = title.ifBlank { live.title }
+            withContent({
+                view = LocalView.current
+                RowFrame { LivePodcastRow(live.copy(feedTitle = title), false, {}, { opens++ }, {}, null, {}) { _, _, _ -> } }
+            }) { nodes ->
+                val show = nodes().single { it.hasText(name) && SemanticsActions.OnClick in it.config }
+                assertFalse(SemanticsProperties.Role in show.config)
+                val node = requireNotNull(view.accessibilityNodeProvider.createAccessibilityNodeInfo(show.id))
+                val text = node.text as Spanned
+                assertEquals(name, text.toString())
+                val span = text.getSpans(0, text.length, ClickableSpan::class.java).single()
+                assertEquals(0, text.getSpanStart(span))
+                assertEquals(name.length, text.getSpanEnd(span))
+                span.onClick(view)
+                assertEquals(1, opens)
             }
         }
     }
@@ -125,7 +164,7 @@ class LivePodcastRowTest {
             showsLiveDot = false, feedTitle = null)
         withContent({
             view = LocalView.current
-            RowFrame { LivePodcastRow(upcoming, false, { plays++ }, { opens++ }, {}, null, {}) { _, _ -> } }
+            RowFrame { LivePodcastRow(upcoming, false, { plays++ }, { opens++ }, {}, null, {}) { _, _, _ -> } }
         }) { nodes ->
             val all = nodes()
             val (show, title) = all.filter { it.hasText("Live item title") }
@@ -146,7 +185,7 @@ class LivePodcastRowTest {
         withContent({
             view = LocalView.current
             RowFrame { LivePodcastRow(live.copy(added = true), false, { plays++ }, { opens++ },
-                {}, null, {}) { _, _ -> } }
+                {}, null, {}) { _, _, _ -> } }
         }) { nodes ->
             val all = nodes()
             val play = all.named(playName)
@@ -173,7 +212,7 @@ class LivePodcastRowTest {
             lateinit var view: View
             withContent({
                 view = LocalView.current
-                RowFrame { LivePodcastRow(live, adding, { plays++ }, {}, { adds++ }, null, {}) { _, _ -> } }
+                RowFrame { LivePodcastRow(live, adding, { plays++ }, {}, { adds++ }, null, {}) { _, _, _ -> } }
             }) { nodes ->
                 val add = nodes().named(addName)
                 assertEquals(adding, SemanticsProperties.Disabled in add.config)
@@ -187,7 +226,7 @@ class LivePodcastRowTest {
     @Test fun controlsStackWithLargeTextOrANarrowRow() = withLiveRowPush { center ->
         for ((width, scale) in listOf(328 to 2f, 309 to 1f)) {
             withContent({
-                RowFrame(width, scale) { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _ -> } }
+                RowFrame(width, scale) { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _, _ -> } }
             }) { nodes ->
                 val all = nodes()
                 val status = all.text("Live now").boundsInRoot
@@ -202,7 +241,7 @@ class LivePodcastRowTest {
     }
 
     @Test fun anUnknownBellStateOmitsTheBell() = withLiveRowPush(open = false) { center ->
-        withContent({ RowFrame { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _ -> } } }) { nodes ->
+        withContent({ RowFrame { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _, _ -> } } }) { nodes ->
             assertFalse(nodes().any { it.hasDescription(bellName) })
         }
     }

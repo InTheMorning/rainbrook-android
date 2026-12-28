@@ -13,6 +13,7 @@ import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.rainbrook.rainbrook.push.objects
 import org.rainbrook.rainbrook.push.readPushCases
@@ -27,11 +28,13 @@ import uniffi.musicindex_ffi.streamStartErrorMessage
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class PlaybackStateTest {
-    private fun player(state: Int, ready: Boolean, error: PlaybackException? = null): Player = Proxy.newProxyInstance(
+    private fun player(state: Int, ready: Boolean, error: PlaybackException? = null,
+        suppression: Int = Player.PLAYBACK_SUPPRESSION_REASON_NONE): Player = Proxy.newProxyInstance(
         Player::class.java.classLoader, arrayOf(Player::class.java),
     ) { _, method, _ -> when (method.name) {
         "getPlaybackState" -> state
         "getPlayWhenReady" -> ready
+        "getPlaybackSuppressionReason" -> suppression
         "getPlayerError" -> error
         else -> error(method.name)
     } } as Player
@@ -114,16 +117,28 @@ class PlaybackStateTest {
         assertNull(station(PlaybackState.Playing, "live:item"))
     }
 
+    @Test fun aSuppressedPlayerGivesNoSound() {
+        val suppressed = player(Player.STATE_READY, true, suppression = Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
+        assertEquals(PlaybackState.Playing, playbackState(suppressed))
+        assertFalse(playbackHasSound(suppressed))
+        assertTrue(playbackHasSound(player(Player.STATE_READY, true)))
+    }
+
     @Test fun onlyPlayingShowsThePlayingStation() {
-        val active = playbackState(player(Player.STATE_READY, true))
-        val states = listOf(active, PlaybackState.Connecting, PlaybackState.Paused, PlaybackState.Stopped,
-            PlaybackState.Failed(""), PlaybackState.FailedAtDropLimit, PlaybackState.FailedAtStallBudget, PlaybackState.Released)
-        for (state in states) {
-            val id = playingStationId("station", stationSource = true, sourcePlays = state == PlaybackState.Playing)
-            assertEquals(if (state == active) "station" else null, id)
-        }
-        assertNull(playingStationId("live:item", stationSource = true, sourcePlays = active == PlaybackState.Playing))
-        assertNull(playingStationId("track", stationSource = false, sourcePlays = active == PlaybackState.Playing))
+        fun station(player: Player, id: String = "station", stationSource: Boolean = true) =
+            playingStationId(id, stationSource, playbackHasSound(player))
+
+        val playing = player(Player.STATE_READY, true)
+        assertEquals("station", station(playing))
+        assertNull(station(playing, id = "live:item"))
+        assertNull(station(playing, id = "track", stationSource = false))
+        assertNull(station(player(Player.STATE_BUFFERING, true)))
+        assertNull(station(player(Player.STATE_READY, false)))
+        assertNull(station(player(Player.STATE_IDLE, true)))
+        val error = PlaybackException("No audio", null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+        assertNull(station(player(Player.STATE_READY, true, error)))
+        val extras = Bundle().apply { putString(PlaybackService.LIMIT_ACTION, LimitsAction.STOP_AT_DROP_LIMIT.name) }
+        assertFalse(playbackHasSound(playing, playbackState(playing, extras)))
     }
 
     @Test fun theMediaButtonsUseTheSlotsOfTheSource() {

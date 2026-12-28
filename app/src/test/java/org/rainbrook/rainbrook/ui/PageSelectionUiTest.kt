@@ -190,7 +190,8 @@ class PageSelectionUiTest {
             compose.runOnIdle { view = source; episode = true }
             compose.onAllNodes(switch).assertCountEquals(0)
 
-            compose.runOnIdle { podcast = true; view = source }
+            compose.runOnIdle { episode = false; podcast = true; view = source }
+            compose.onAllNodes(switch).assertCountEquals(1)
             openMenu()
             compose.onNodeWithText("Select").performClick()
             compose.onAllNodes(switch).assertCountEquals(0)

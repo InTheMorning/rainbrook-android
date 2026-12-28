@@ -29,6 +29,9 @@ fun playbackState(player: Player, extras: Bundle? = null): PlaybackState {
     }
 }
 
+internal fun playbackHasSound(player: Player, state: PlaybackState = playbackState(player)): Boolean =
+    state == PlaybackState.Playing && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+
 internal fun playbackErrorText(context: Context, code: String?, language: String): String? = when (code) {
     PLAYBACK_ERROR_COULD_NOT_PLAY -> streamStartErrorMessage(StreamStartError.CouldNotPlay, language)
     PlaybackService.LOAD_ERROR_UNPLAYABLE_ITEM -> context.getString(R.string.unplayable_queue_item)

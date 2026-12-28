@@ -263,6 +263,27 @@ class StationMediaItemTest {
         assertEquals(listOf("replaceMediaItem"), player.calls)
     }
 
+    @Test fun aStationRefreshUsesLiveValuesForTheStreamThatPlays() {
+        val oldValues = listOf(LiveValueTag("https://relay.example/old", "socket.io"))
+        val newValues = listOf(LiveValueTag("https://relay.example/new", "socket.io"))
+        val oldCandidates = streams("https://stream.example/live")
+        val newCandidates = streams("https://stream.example/next")
+        val original = stationRow(oldCandidates, "https://relay.example/event?event_id=old").copy(liveValues = oldValues)
+        val item = launchStationItem(original, "en")
+        val changed = original.copy(name = "New name", liveValues = newValues,
+            trackInfo = "https://relay.example/event?event_id=new")
+        val feed = StationKind.Feed(MediumGroup.PODCAST, "feed")
+        for (kind in listOf(StationKind.Typed, feed)) {
+            for (candidates in listOf(oldCandidates, newCandidates)) {
+                val updated = refreshStationItem(item, changed.copy(kind = kind, candidates = candidates))
+                val keepsValues = kind == feed && candidates == newCandidates
+                assertEquals("New name", updated.mediaMetadata.title)
+                assertEquals(if (keepsValues) oldValues else newValues, stationLiveValues(updated))
+                assertEquals(if (keepsValues) "old" else "new", stationRelayEvent(updated)?.eventId)
+            }
+        }
+    }
+
     // musicindex ADR 0165 R-SELECT-6 items 3 and 4.
     @Test fun playLoadsAStoppedTypedStationAgainWithItsSelectedStream() {
         val first = "https://stream.example/first"

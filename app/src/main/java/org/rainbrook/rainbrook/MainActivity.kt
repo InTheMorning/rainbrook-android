@@ -65,6 +65,9 @@ class MainActivity : ComponentActivity() {
     }
     private var track by mutableStateOf<ShownTrack?>(null)
     private var station by mutableStateOf("")
+    private var candidateItem: MediaItem? = null
+    private var playingCandidates by mutableStateOf(emptyList<MediaCandidate>())
+    private var playbackIsPlaying by mutableStateOf(false)
     private var mediaId by mutableStateOf<String?>(null)
     private var sourceLoaded by mutableStateOf(false)
     private var stationSource by mutableStateOf(true)
@@ -143,7 +146,8 @@ class MainActivity : ComponentActivity() {
                         state = screen,
                         statusIsError = remember(state) { playbackErrorMessage(state, tag) != null },
                         sourcePlays = remember(state) { playbackCanStop(state) },
-                        playbackIsPlaying = state == PlaybackState.Playing,
+                        playbackIsPlaying = playbackIsPlaying,
+                        playingCandidates = playingCandidates,
                         source = source,
                         duration = duration,
                         mediaId = mediaId,
@@ -262,12 +266,17 @@ class MainActivity : ComponentActivity() {
     private fun update(player: Player, extras: Bundle? = controller?.sessionExtras) {
         showStoredLive(player)
         val item = player.currentMediaItem
+        if (candidateItem !== item) {
+            candidateItem = item
+            playingCandidates = item?.let(::itemCandidates).orEmpty()
+        }
         mediaId = item?.mediaId
         liveItem = item?.liveDisplayRow()
         sourceLoaded = item != null
         stationSource = !sourceLoaded || isStationItem(item)
         item?.mediaMetadata?.extras?.getString(STATION_NAME)?.let { station = it }
         state = playbackState(player, extras)
+        playbackIsPlaying = playbackHasSound(player, state)
         video = videoFor(player)
         source = transportSource(player)
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
@@ -309,6 +318,7 @@ class MainActivity : ComponentActivity() {
 
     private fun onMainAction(control: MainControl) {
         val player = controller ?: return
+        StationsModel.shared.cancelPlay()
         when (control) {
             MainControl.STOP -> player.stop()
             MainControl.PAUSE -> player.pause()
@@ -373,6 +383,7 @@ class MainActivity : ComponentActivity() {
 
     private fun playQueueItem(item: QueueItem) {
         val player = controller ?: return
+        StationsModel.shared.cancelPlay()
         player.setMediaItem(queueMediaItem(item, org.rainbrook.rainbrook.download.DownloadCenter.get(this).source(item)), 0L)
         player.prepare()
         player.play()
@@ -380,6 +391,7 @@ class MainActivity : ComponentActivity() {
 
     private fun playLiveRow(row: LiveTabRow) {
         val player = controller ?: return
+        StationsModel.shared.cancelPlay()
         station = row.title
         player.setMediaItem(liveRowMediaItem(row, language))
         player.prepare()

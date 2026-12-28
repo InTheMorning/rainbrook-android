@@ -37,13 +37,13 @@ class LibraryContentTest {
             runCurrent()
             val release = model.views.value.releases.first()
             val replace: List<() -> Unit> = listOf(
-                { model.bellOn("Second show") {} },
+                { model.bellChanged("second", "Second show") {} },
                 { model.removeRelease(release.feedGuid) },
                 { model.addedToUpNext(UpNextPlace.NEXT, 1) },
             )
             for (showAnotherPill in replace) {
                 var restored = false
-                model.bellOn("Show") { restored = true }
+                model.bellChanged("feed", "Show") { restored = true }
                 runCurrent()
                 val undo = requireNotNull(model.pill.value?.undo)
                 showAnotherPill()
@@ -53,6 +53,53 @@ class LibraryContentTest {
                 runCurrent()
                 assertFalse(restored)
             }
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun bellOffEndsOnlyThePillForTheSameFeed() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val files = LibraryFiles(temporary.root)
+        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val model = LibraryContent(files, { _, _, _ -> error("No request was expected") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher,
+            owner.lifecycle, MutableStateFlow(""), language = MutableStateFlow("en"))
+        val store = ViewModelStore().apply { put("library", model) }
+        try {
+            runCurrent()
+            var restored = false
+            model.bellChanged("feed", "Show") { restored = true }
+            runCurrent()
+            assertNotNull(model.pill.value)
+            model.bellOff("feed")
+            runCurrent()
+            assertNull(model.pill.value)
+            assertFalse(restored)
+
+            val release = model.views.value.releases.first()
+            model.removeRelease(release.feedGuid)
+            runCurrent()
+            val removal = requireNotNull(model.pill.value?.undo)
+            model.bellChanged("feed", "Show") { restored = true }
+            runCurrent()
+            val bell = requireNotNull(model.pill.value?.undo)
+            assertNotEquals(removal, bell)
+            model.bellOff("other")
+            runCurrent()
+            assertEquals(bell, model.pill.value?.undo)
+            model.bellChanged("feed", "Show", null)
+            runCurrent()
+            assertEquals(removal, model.pill.value?.undo)
+            assertFalse(restored)
+            assertTrue(model.views.value.releases.none { it.feedGuid == release.feedGuid })
+            model.undo(removal)
+            runCurrent()
+            assertTrue(model.views.value.releases.any { it.feedGuid == release.feedGuid })
         } finally {
             store.clear()
             runCurrent()

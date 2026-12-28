@@ -38,7 +38,7 @@ internal fun LiveBell(title: String, on: Boolean, offColor: Color, change: (Bool
 
 @Composable
 internal fun LiveFeedBell(center: PushCenter, feedGuid: String, group: MediumGroup, title: String,
-    onNoService: () -> Unit, onBellOn: (String, suspend () -> Unit) -> Unit,
+    onNoService: () -> Unit, onBellChange: (String, String, (suspend () -> Unit)?) -> Unit,
     offColor: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     val permission = LocalPushPermission.current
     val bell = remember(center, feedGuid) { center.state.map { center.bell(feedGuid) } }
@@ -46,8 +46,11 @@ internal fun LiveFeedBell(center: PushCenter, feedGuid: String, group: MediumGro
     on?.let { checked ->
         LiveBell(title, checked, offColor) { next ->
             permission?.change(next, center.state.value.hasPushService, onNoService) {
-                if (center.setBell(feedGuid, next, group, title) && next) {
-                    onBellOn(title) { center.undoBell(feedGuid) }
+                if (center.setBell(feedGuid, next, group, title)) {
+                    val putBack: (suspend () -> Unit)? = if (next) {
+                        { center.undoBell(feedGuid) }
+                    } else null
+                    onBellChange(feedGuid, title, putBack)
                 }
             }
         }
