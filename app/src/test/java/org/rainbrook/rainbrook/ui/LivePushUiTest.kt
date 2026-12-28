@@ -161,12 +161,14 @@ class LivePushUiTest {
     @Test fun notificationsShowsThePushServiceAndLetsThePersonPick() {
         val ready = PushState(view = PushView(true, true, false, emptyList(), true, emptyList()),
             nodeKnown = true, hasPushService = true, serviceName = "ntfy")
-        val setup = ready.copy(needsSetup = true)
+        val setup = ready.copy(problem = PushProblem.SETUP)
+        val noAnswer = ready.copy(problem = PushProblem.NO_ANSWER)
         val unselected = ready.copy(serviceName = null)
         val absent = unselected.copy(hasPushService = false)
         for ((state, rowTexts) in listOf(
             ready to listOf("Push service", "ntfy"),
             setup to listOf("ntfy", "Needs a step in ntfy", "Change"),
+            noAnswer to listOf("ntfy", "Needs a step in ntfy", "Change"),
             unselected to listOf("Push service"),
             absent to emptyList(),
         )) {
@@ -186,7 +188,11 @@ class LivePushUiTest {
                     assertEquals(1, picks)
                 }
                 if (state.needsSetup) {
-                    val note = "ntfy cannot deliver notifications now. Open ntfy and complete its setup."
+                    val note = when (state.problem) {
+                        PushProblem.SETUP -> "ntfy cannot deliver notifications now. Open ntfy and complete its setup."
+                        PushProblem.NO_ANSWER -> "ntfy cannot deliver notifications now. Open ntfy one time."
+                        null -> error("Missing push problem")
+                    }
                     assertTrue(all.any { note in it.texts() && SemanticsProperties.LiveRegion in it.config })
                     assertTrue(all.any { it.texts() == listOf("Push service") })
                     val switches = all.filter { it.isSwitch() }

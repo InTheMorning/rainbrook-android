@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.push.PushCenter
 import org.rainbrook.rainbrook.push.PushPermission
+import org.rainbrook.rainbrook.push.PushProblem
 import org.rainbrook.rainbrook.push.PushState
 import uniffi.musicindex_ffi.PushBell
 import uniffi.musicindex_ffi.pushBellRemoveLabel
@@ -48,11 +49,16 @@ internal fun NotificationsScreen(state: PushState, onBack: () -> Unit, onStation
     onArtists: (Boolean) -> Unit, onRemove: (PushBell) -> Unit, onPick: () -> Unit) {
     val enabled = state.nodeKnown && state.view.nodeHasPush && state.hasPushService
     val setupService = state.serviceName?.takeIf { state.needsSetup }
+    val problemText = when (state.problem) {
+        PushProblem.SETUP -> R.string.notifications_service_setup
+        PushProblem.NO_ANSWER -> R.string.notifications_service_no_answer
+        null -> null
+    }
     val note = when {
         !state.nodeKnown -> null
         !state.view.nodeHasPush -> stringResource(R.string.notifications_no_node)
         !state.hasPushService -> stringResource(R.string.notifications_no_service)
-        setupService != null -> stringResource(R.string.notifications_service_setup, setupService)
+        setupService != null && problemText != null -> stringResource(problemText, setupService)
         else -> null
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

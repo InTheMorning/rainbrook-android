@@ -11,10 +11,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.unifiedpush.android.connector.FailedReason
 import uniffi.musicindex_ffi.*
+
+// Musicindex ADR 0172 R-PUSH-6 item 8 gives the time limit.
+private const val PUSH_ANSWER_TIMEOUT_MS = 30_000L
 
 internal data class PushCatalog(
     val base: String?,
@@ -38,6 +42,8 @@ internal interface PushTime {
     fun unixSeconds(): Long
 }
 
+internal enum class PushProblem { SETUP, NO_ANSWER }
+
 internal data class PushState(
     val view: PushView = PushView(false, false, false, emptyList(), false, emptyList()),
     val registration: PushRegistrationState = PushRegistrationState.OFF,
@@ -47,8 +53,10 @@ internal data class PushState(
     val hasPushService: Boolean = false,
     val nodeKnown: Boolean = false,
     val serviceName: String? = null,
-    val needsSetup: Boolean = false,
-)
+    val problem: PushProblem? = null,
+) {
+    val needsSetup: Boolean get() = problem != null
+}
 
 internal class PushCenter(
     private val scope: CoroutineScope,
@@ -73,13 +81,14 @@ internal class PushCenter(
     private var hasPushService = false
     private var isAllowed = false
     private var distributor: String? = null
-    private var needsSetup = false
+    private var problem: PushProblem? = null
     private var address: DeviceAddress.WebPush? = null
     private var earlyEndpoint: DeviceAddress.WebPush? = null
     private var requestedKey: String? = null
     private var registeredKey: String? = null
     private var hasSetFirstTarget = false
     private var awaitingEndpoint = false
+    private var answerWait: Job? = null
     private var keyRead: ULong? = null
     private var wake: Job? = null
     private var wakeEffect: PushRegistrationEffect.WakeAt? = null
@@ -149,21 +158,42 @@ internal class PushCenter(
         hasPushService = services.available()
         isAllowed = hasPushService && permission()
         val saved = if (hasPushService) services.savedDistributor() else null
-        if (saved == null || distributor != saved) needsSetup = false
+        if (saved == null || distributor != saved) problem = null
         if (distributor != null && distributor != saved) earlyEndpoint = null
         if (distributor != saved || !isAllowed) clearRequest()
         distributor = saved
     }
 
     private fun clearRequest() {
+        stopAnswerWait()
         address = null
         requestedKey = null
         awaitingEndpoint = false
     }
 
+    private fun stopAnswerWait() {
+        answerWait?.cancel()
+        answerWait = null
+    }
+
+    private fun startAnswerWait() {
+        answerWait = scope.launch(events) {
+            val wait = coroutineContext.job
+            delay(PUSH_ANSWER_TIMEOUT_MS)
+            enqueue {
+                if (answerWait === wait) {
+                    answerWait = null
+                    if (problem != PushProblem.SETUP) problem = PushProblem.NO_ANSWER
+                    reconcile()
+                }
+            }
+        }
+    }
+
     fun endpoint(value: DeviceAddress.WebPush?) = enqueue {
         when {
             value == null -> {
+                stopAnswerWait()
                 address = null
                 earlyEndpoint = null
                 awaitingEndpoint = false
@@ -171,8 +201,9 @@ internal class PushCenter(
             }
             catalog == null || requestedKey == null -> earlyEndpoint = value
             requestedKey == registeredKey -> {
+                stopAnswerWait()
                 address = value
-                needsSetup = false
+                problem = null
                 earlyEndpoint = null
                 awaitingEndpoint = false
                 reconcile()
@@ -182,21 +213,24 @@ internal class PushCenter(
 
     fun registrationFailed(reason: FailedReason) = enqueue {
         if (!awaitingEndpoint) return@enqueue
+        stopAnswerWait()
         awaitingEndpoint = false
         when (reason) {
-            FailedReason.NETWORK, FailedReason.INTERNAL_ERROR -> Unit
+            FailedReason.NETWORK, FailedReason.INTERNAL_ERROR -> {
+                if (problem == PushProblem.NO_ANSWER) problem = null
+            }
             FailedReason.ACTION_REQUIRED, FailedReason.VAPID_REQUIRED -> {
                 address = null
-                needsSetup = true
+                problem = PushProblem.SETUP
                 earlyEndpoint = null
-                reconcile()
             }
         }
+        reconcile()
     }
 
     fun unregistered() = enqueue {
         clearRequest()
-        needsSetup = false
+        problem = null
         earlyEndpoint = null
         if (catalog != null) {
             refreshServices()
@@ -306,23 +340,29 @@ internal class PushCenter(
             }
             val hasFeeds = view.notifiedFeeds.isNotEmpty()
             if (view.feedsKnown && !hasFeeds) {
-                needsSetup = false
+                stopAnswerWait()
+                problem = null
                 requestedKey = null
                 awaitingEndpoint = false
             }
             val key = info.vapidKey
-            if (target != null && hasFeeds && distributor != null && key != null &&
+            val service = distributor
+            if (target != null && hasFeeds && service != null && key != null &&
                 keyRead == null && requestedKey != key) {
+                stopAnswerWait()
                 address = earlyEndpoint.takeIf { registeredKey == key }
-                if (address != null) needsSetup = false
+                if (address != null) problem = null
                 earlyEndpoint = null
                 requestedKey = key
                 awaitingEndpoint = services.register(key)
-                if (awaitingEndpoint) registeredKey = key
+                if (awaitingEndpoint) {
+                    registeredKey = key
+                    if (address == null && !services.isEmbedded(service)) startAnswerWait()
+                }
                 continue
             }
             shown.value = PushState(view, info.state, info.maxFeeds, info.leftOut, isAllowed, hasPushService,
-                current.baseKnown, distributor?.let(services::distributorName), needsSetup)
+                current.baseKnown, service?.let(services::distributorName), problem)
             needsChoice.value = hasFeeds && distributor == null
             return
         }

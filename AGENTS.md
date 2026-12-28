@@ -353,6 +353,11 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   A tap opens the list of UnifiedPush, and the app then registers again (ADR 0172 R-PUSH-11 item 12). With no
   distributor, no row shows.
 
+  A distributor that gives no address and no error in 30 seconds is also not ready (musicindex ADR 0172 R-PUSH-6 item 8).
+  `PushState.problem` is then `NO_ANSWER`, and the page tells the person to open the distributor one time (R-PUSH-11
+  item 15). A late address or a late error ends this state. The embedded distributor does not get it (session choice in
+  `docs/tasks/live-push-task-007.md`).
+
   While `needsSetup` is true, the page gives the necessary step in the distributor, and the switches stay active
   (R-PUSH-11 item 13). A tap on a bell then changes nothing. It shows `MessagePill` with **Settings**, which opens the
   page (R-PUSH-11 item 14, musicindex ADR 0174 R-NOTICE-7). This message does not end a pending undo.

@@ -18,6 +18,7 @@ internal interface PushServices {
     fun available(): Boolean
     fun savedDistributor(): String?
     fun distributorName(id: String): String = id
+    fun isEmbedded(id: String): Boolean = false
     fun register(vapidKey: String): Boolean
 }
 
@@ -38,6 +39,8 @@ internal class UnifiedPushServices(
     } catch (_: Exception) {
         null
     }
+
+    override fun isEmbedded(id: String): Boolean = id == context.packageName
 
     override fun distributorName(id: String): String = try {
         val packages = context.packageManager

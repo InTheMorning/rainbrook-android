@@ -68,6 +68,7 @@ class PushCenterTest {
         var available = true
         var distributor: String? = "distributor"
         var acceptsRegistration = true
+        var embedded = false
         var vapidKey = "test-key"
         var limit = 1
         val registrations = mutableListOf<String>()
@@ -89,6 +90,7 @@ class PushCenterTest {
             override fun available() = available
             override fun savedDistributor() = distributor
             override fun distributorName(id: String) = "Name of $id"
+            override fun isEmbedded(id: String) = embedded
             override fun register(vapidKey: String): Boolean {
                 registrations += vapidKey
                 return acceptsRegistration
@@ -422,6 +424,168 @@ class PushCenterTest {
         assertFalse(f.center.state.value.needsSetup)
         f.bell()
         assertEquals(listOf("test-key", "test-key"), f.registrations)
+    }
+
+    @Test fun noAnswerAppearsAtThirtySeconds() = runTest {
+        val f = Fixture(this)
+        f.open()
+        f.bell()
+
+        advanceTimeBy(29_999)
+        runCurrent()
+        assertNull(f.center.state.value.problem)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(PushProblem.NO_ANSWER, f.center.state.value.problem)
+    }
+
+    @Test fun anEndpointClearsTheWaitAndTheProblem() = runTest {
+        val f = Fixture(this)
+        f.open()
+        f.bell()
+        advanceTimeBy(20_000)
+        f.center.endpoint(endpoint)
+        runCurrent()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertNull(f.center.state.value.problem)
+
+        f.open()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(PushProblem.NO_ANSWER, f.center.state.value.problem)
+        f.open()
+        assertEquals(PushProblem.NO_ANSWER, f.center.state.value.problem)
+        f.center.endpoint(endpoint)
+        runCurrent()
+        assertNull(f.center.state.value.problem)
+
+        f.open()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(PushProblem.NO_ANSWER, f.center.state.value.problem)
+        f.center.endpoint(endpoint)
+        runCurrent()
+        assertNull(f.center.state.value.problem)
+    }
+
+    @Test fun registrationErrorsStopTheWaitAndReplaceNoAnswer() = runTest {
+        for (reason in FailedReason.entries) {
+            val expected = when (reason) {
+                FailedReason.ACTION_REQUIRED, FailedReason.VAPID_REQUIRED -> PushProblem.SETUP
+                FailedReason.NETWORK, FailedReason.INTERNAL_ERROR -> null
+            }
+            for (beforeLimit in listOf(true, false)) {
+                val f = Fixture(this)
+                f.open()
+                f.bell()
+                advanceTimeBy(if (beforeLimit) 20_000 else 30_000)
+                runCurrent()
+                assertEquals(reason.name, if (beforeLimit) null else PushProblem.NO_ANSWER, f.center.state.value.problem)
+
+                f.center.registrationFailed(reason)
+                runCurrent()
+                assertEquals(reason.name, expected, f.center.state.value.problem)
+                advanceTimeBy(30_000)
+                runCurrent()
+                assertEquals(reason.name, expected, f.center.state.value.problem)
+            }
+        }
+    }
+
+    @Test fun pickingADistributorRestartsTheWait() = runTest {
+        val f = Fixture(this)
+        f.open()
+        f.bell()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(PushProblem.NO_ANSWER, f.center.state.value.problem)
+
+        f.center.servicePicked()
+        runCurrent()
+        assertEquals(PushProblem.NO_ANSWER, f.center.state.value.problem)
+        f.center.registrationFailed(FailedReason.NETWORK)
+        runCurrent()
+        assertNull(f.center.state.value.problem)
+
+        f.center.servicePicked()
+        runCurrent()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(PushProblem.NO_ANSWER, f.center.state.value.problem)
+        f.distributor = "other"
+        f.center.servicePicked()
+        runCurrent()
+        assertNull(f.center.state.value.problem)
+        assertEquals(List(4) { "test-key" }, f.registrations)
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(PushProblem.NO_ANSWER, f.center.state.value.problem)
+    }
+
+    @Test fun turningOffTheLastBellStopsTheWaitAndClearsNoAnswer() = runTest {
+        val f = Fixture(this)
+        f.open()
+        for (beforeLimit in listOf(true, false)) {
+            f.bell()
+            advanceTimeBy(if (beforeLimit) 20_000 else 30_000)
+            runCurrent()
+            assertEquals(if (beforeLimit) null else PushProblem.NO_ANSWER, f.center.state.value.problem)
+
+            assertTrue(f.center.setBell("show", false, MediumGroup.PODCAST, "show"))
+            assertNull(f.center.state.value.problem)
+            advanceTimeBy(30_000)
+            runCurrent()
+            assertNull(f.center.state.value.problem)
+        }
+    }
+
+    @Test fun reopeningRestartsTheWait() = runTest {
+        val f = Fixture(this)
+        f.open()
+        f.bell()
+        advanceTimeBy(20_000)
+        f.open()
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertNull(f.center.state.value.problem)
+        advanceTimeBy(20_000)
+        runCurrent()
+        assertEquals(PushProblem.NO_ANSWER, f.center.state.value.problem)
+    }
+
+    @Test fun noAnswerKeepsAnExistingSetupProblem() = runTest {
+        val f = Fixture(this)
+        f.open()
+        f.bell()
+        f.center.registrationFailed(FailedReason.ACTION_REQUIRED)
+        runCurrent()
+        f.open()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(PushProblem.SETUP, f.center.state.value.problem)
+    }
+
+    @Test fun theEmbeddedDistributorHasNoAnswerLimit() = runTest {
+        val f = Fixture(this)
+        f.embedded = true
+        f.open()
+        f.bell()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(listOf("test-key"), f.registrations)
+        assertNull(f.center.state.value.problem)
+    }
+
+    @Test fun aRegistrationThatReturnsFalseHasNoAnswerLimit() = runTest {
+        val f = Fixture(this)
+        f.acceptsRegistration = false
+        f.open()
+        f.bell()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(listOf("test-key"), f.registrations)
+        assertNull(f.center.state.value.problem)
     }
 
     @Test fun registrationErrorAfterAnEndpointChangesNothing() = runTest {

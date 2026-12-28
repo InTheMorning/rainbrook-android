@@ -338,6 +338,7 @@
     <string name="notifications_no_service">This phone has no push service. Install a UnifiedPush app, for example ntfy.</string>
     <string name="notifications_service">Push service</string>
     <string name="notifications_service_setup">%1$s cannot deliver notifications now. Open %1$s and complete its setup.</string>
+    <string name="notifications_service_no_answer">%1$s cannot deliver notifications now. Open %1$s one time.</string>
     <string name="notifications_service_step">Needs a step in %1$s</string>
     <string name="notifications_service_change">Change</string>
     <string name="notifications_not_ready">Notifications are not ready</string>
