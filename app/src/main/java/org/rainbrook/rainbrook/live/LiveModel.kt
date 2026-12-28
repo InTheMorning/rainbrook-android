@@ -186,4 +186,4 @@ class LiveModel(
 }
 
 internal val LiveTabRow.showTitle: String
-    get() = feedTitle?.takeUnless { it.isBlank() } ?: title
+    get() = feedTitle ?: title

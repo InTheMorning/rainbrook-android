@@ -26,8 +26,9 @@ class PillCasesTest {
         }
         "added_to_up_next" -> PillEvent.AddedToUpNext(UpNextPlace.valueOf(v.getString("place").uppercase()),
             v.getInt("tracks").toUInt(), v.unsigned("now_ms"))
-        "bell_on" -> PillEvent.BellOn(v.unsigned("undo"), v.getString("title"),
+        "bell_on" -> PillEvent.BellOn(v.unsigned("undo"), v.getString("feed_guid"), v.getString("title"),
             time(v.getJSONObject("time")), v.unsigned("now_ms"))
+        "bell_off" -> PillEvent.BellOff(v.getString("feed_guid"), v.unsigned("now_ms"))
         "clock" -> PillEvent.Clock(v.unsigned("now_ms"))
         "action" -> PillEvent.Action
         "undo" -> PillEvent.Undo(v.unsigned("undo"), v.unsigned("now_ms"))

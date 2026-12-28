@@ -123,8 +123,7 @@ class LibraryContent(
     private var pendingDownloads: List<String> = emptyList()
     private var stoppedDownloads: List<LibraryTrack> = emptyList()
     private var kept: Kept? = null
-    private data class KeptBell(val number: ULong, val feedGuid: String, val putBack: suspend () -> Unit)
-    private var keptBell: KeptBell? = null
+    private var keptBell: Pair<ULong, suspend () -> Unit>? = null
     private var removalNumber = 0uL
     private var pillTimer: Job? = null
     val views = runner.views
@@ -414,11 +413,11 @@ class LibraryContent(
         }
     }
 
-    private fun updatePill(event: PillEvent, now: LibraryView, restoreBell: Boolean = true): List<LibraryEvent> {
+    private fun updatePill(event: PillEvent, now: LibraryView): List<LibraryEvent> {
         val end = pillModel.update(event)
         val bell = keptBell
-        val undoBell = end is UndoEnd.PutBack && bell?.number == end.undo
-        if (undoBell && restoreBell) viewModelScope.launch { bell.putBack() }
+        val undoBell = end is UndoEnd.PutBack && bell?.first == end.undo
+        if (undoBell) viewModelScope.launch { requireNotNull(bell).second() }
         val restore = if (end is UndoEnd.PutBack && !undoBell) when (val value = kept) {
             is Kept.Library -> restoreEvents(value.items, now)
             is Kept.Heard -> listOf(LibraryEvent.UndoMarkHeard(value.rowId))
@@ -448,7 +447,7 @@ class LibraryContent(
             kept = null
         }
         pillState.value = pillModel.view(language.value).pill
-        if (keptBell?.number != pillState.value?.undo) keptBell = null
+        if (keptBell?.first != pillState.value?.undo) keptBell = null
         pillTimer?.cancel()
         pillTimer = pillState.value?.endsAtMs?.let { at ->
             viewModelScope.launch(events) {
@@ -466,6 +465,7 @@ class LibraryContent(
             runner.send({ updatePill(event, it) })
         }
     }
+
     internal fun bellChanged(feedGuid: String, title: String, putBack: (suspend () -> Unit)?) {
         if (putBack == null) {
             bellOff(feedGuid)
@@ -475,20 +475,14 @@ class LibraryContent(
             loaded.await()
             runner.send({ view ->
                 val number = ++removalNumber
-                keptBell = KeptBell(number, feedGuid, putBack)
-                updatePill(PillEvent.BellOn(number, title, undoTime(), clock().toULong()), view)
+                keptBell = number to putBack
+                updatePill(PillEvent.BellOn(number, feedGuid, title, undoTime(), clock().toULong()), view)
             })
         }
     }
 
     internal fun bellOff(feedGuid: String) {
-        viewModelScope.launch {
-            loaded.await()
-            runner.send({ view ->
-                val bell = keptBell?.takeIf { it.feedGuid == feedGuid } ?: return@send emptyList()
-                updatePill(PillEvent.Undo(bell.number, clock().toULong()), view, restoreBell = false)
-            })
-        }
+        pillEvent(PillEvent.BellOff(feedGuid, clock().toULong()))
     }
 
     fun removedFromUpNext(items: List<IndexedQueueItem>) {

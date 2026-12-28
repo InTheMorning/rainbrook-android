@@ -443,7 +443,7 @@ class ListRunnerTest {
             JSONObject().put("group", if (item.group == MediumGroup.MUSIC) "music" else "podcast")
                 .put("status", item.status).put("added", item.added).put("id", item.id)
                 .put("section", item.section.name.lowercase()).put("feed_guid", item.feedGuid)
-                .put("title", item.title).put("feed_title", item.feedTitle)
+                .put("title", item.title).put("feed_title", item.feedTitle ?: JSONObject.NULL)
                 .put("image_url", item.imageUrl ?: JSONObject.NULL)
                 .put("scheduled_start", item.scheduledStart ?: JSONObject.NULL)
                 .put("scheduled_end", item.scheduledEnd ?: JSONObject.NULL).put("stream_url", item.streamUrl)

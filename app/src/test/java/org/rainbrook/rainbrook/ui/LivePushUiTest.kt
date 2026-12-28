@@ -180,4 +180,41 @@ class LivePushUiTest {
             }
         }
     }
+
+    @Test fun removingANotificationSendsItsFeedGuidToBellOff() {
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val store = object : PushTextStore {
+            override fun read(): String? = null
+            override fun write(text: String?) = Unit
+        }
+        val center = PushCenter(scope, object : PushTime {
+            override fun elapsedMs() = 0uL
+            override fun unixSeconds() = 1800000000L
+        }, PushRequests { null }, store, store, object : PushServices {
+            override fun available() = true
+            override fun savedDistributor() = "distributor"
+            override fun register(vapidKey: String) = true
+        }, { true }, {
+            object : PushSources {
+                override suspend fun awaitLoaded() = Unit
+                override fun read() = PushCatalog("https://node.example/push", true, false, emptyList(), emptyList(), true)
+                override val changes = emptyFlow<Unit>()
+                override suspend fun pushArtists(on: Boolean) = Unit
+            }
+        }, Dispatchers.Unconfined, Dispatchers.Unconfined)
+        var permission: PushPermission? = null
+        val bellOff = mutableListOf<String>()
+        try {
+            center.opened()
+            runBlocking { assertTrue(center.setBell("feed", true, MediumGroup.PODCAST, "Feed title")) }
+            withContent(content = { NotificationsScreen(center, permission, {}, bellOff::add) },
+                beforeCreate = { permission = PushPermission(it) }) { nodes ->
+                val remove = nodes().single { "Remove notifications for Feed title" in it.descriptions() }
+                assertTrue(remove.config[SemanticsActions.OnClick].action!!.invoke())
+                assertEquals(listOf("feed"), bellOff)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
 }

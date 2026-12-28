@@ -134,10 +134,10 @@ class LivePodcastRowTest {
     }
 
     @Test fun theShowNameHasOneAccessibilityLinkAcrossItsText() {
-        for (title in listOf("Feed title", "", "  ")) {
+        for (title in listOf("Feed title", null)) {
             lateinit var view: View
             var opens = 0
-            val name = title.ifBlank { live.title }
+            val name = title ?: live.title
             withContent({
                 view = LocalView.current
                 RowFrame { LivePodcastRow(live.copy(feedTitle = title), false, {}, { opens++ }, {}, null, {}) { _, _, _ -> } }
