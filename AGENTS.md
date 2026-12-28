@@ -185,8 +185,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (`docs/tasks/live-task-006.md`).
 - A release page and a show page show one live row between the action row and the description (musicindex ADR 0140
   R-LIVEROW-1, `docs/tasks/live-task-007.md`). `FeedPageView.liveRow` gives the state, the title and the stream.
-  `playsLiveItem` gives **Playing**, also after a start in **My Stations**. The button is **Play** or **Stop**, and
-  **Next** has no button. A tap outside the button does nothing. The crate reads an open page again each 60 s.
+  `playsLiveItem` gives **Playing**, also after a start in **My Stations**. During playback, the button is the main
+  control of the mini player: **Pause** for HLS and **Stop** for Icecast. **Next** has no button. A tap outside the button does nothing. The crate reads an open page again each 60 s.
 - A station, a live row and a queue item keep the media candidates of their lib record. `filterCandidates` keeps the
   candidates that the `PLAYABLE_TYPES` of Media3 can play, and the item plays the first source of the crate sequence.
   `SourceOrder` gives each error before the first audio to the crate `SourceTrial`, and `PlaybackService` then plays

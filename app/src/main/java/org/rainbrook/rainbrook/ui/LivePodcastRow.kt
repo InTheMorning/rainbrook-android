@@ -38,6 +38,7 @@ import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.push.PushCenter
 import uniffi.musicindex_ffi.LiveTabRow
 import uniffi.musicindex_ffi.LiveTabSection
+import uniffi.musicindex_ffi.MainControl
 import uniffi.musicindex_ffi.RowDotColor
 
 private val TARGET_SIZE = 48.dp
@@ -118,7 +119,7 @@ private fun PodcastShowLink(name: String, onOpen: () -> Unit, modifier: Modifier
 }
 
 @Composable
-internal fun PodcastPlayButton(title: String, onClick: () -> Unit, playing: Boolean = false) {
+internal fun PodcastPlayButton(title: String, onClick: () -> Unit, control: MainControl = MainControl.PLAY) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier.size(TARGET_SIZE).clickable(role = Role.Button, onClick = onClick),
@@ -126,8 +127,12 @@ internal fun PodcastPlayButton(title: String, onClick: () -> Unit, playing: Bool
     ) {
         Box(Modifier.size(32.dp).background(colors.primary, CircleShape), Alignment.Center) {
             Icon(
-                painterResource(if (playing) R.drawable.stop_fill1 else R.drawable.play_arrow_fill1),
-                stringResource(if (playing) R.string.stop_named else R.string.play_named, title),
+                painterResource(controlIcon(control)),
+                stringResource(when (control) {
+                    MainControl.PLAY -> R.string.play_named
+                    MainControl.PAUSE -> R.string.pause_named
+                    MainControl.STOP -> R.string.stop_named
+                }, title),
                 tint = colors.onPrimary,
             )
         }

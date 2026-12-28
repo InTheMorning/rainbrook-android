@@ -95,7 +95,7 @@ Add the composable `FeedLiveRowView` and show it from `FeedPageScreen` in the sl
 
 ## Session Choices, Open For The Operator
 
-- The button shows the **stop** symbol, not the pause symbol of the mockup. This is the recommendation of ADR 0140.
+- The button shows the main control of the player. `docs/tasks/live-task-009.md` replaces the fixed **Stop** of this task.
 - **Playing** shows only while the player gives sound, as in **My Stations**.
 - The bell keeps its source `hasLiveItem`. `docs/tasks/live-task-008.md` adds it to the release page.
 - A page in the back stack stays open, so its read each 60 s continues while the app is in the foreground.

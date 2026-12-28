@@ -40,7 +40,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
     onPlaylist: (List<FeedPageItem>, FeedPageView?) -> Unit, follow: Follow? = null, onSearch: (String) -> Unit,
     boosts: BoostSettingsModel, podcast: Boolean = false, episode: Boolean = false, episodeGuid: String? = null,
     episodeTitle: String? = null, push: PushCenter? = null, onNotifications: () -> Unit = {},
-    liveRowPlaying: Boolean = false, onLivePlay: (LiveTabRow) -> Unit = {}, onLiveStop: () -> Unit = {}) {
+    playingControl: MainControl? = null, onLivePlay: (LiveTabRow) -> Unit = {}, onLiveMainAction: () -> Unit = {}) {
     // [podcast] marks a show page or an episode page. Its items read the page in the group podcast. The header of a
     // show page adds the show as a release (musicindex ADR 0149 open point 4). The header of an episode page has no
     // Library button.
@@ -171,7 +171,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 below = {
                     val row = state.source?.liveRow
                     if (row != null && feedGuid != null) {
-                        FeedLiveRowView(row, feedGuid, state.group, header, liveRowPlaying, onLivePlay, onLiveStop)
+                        FeedLiveRowView(row, feedGuid, state.group, header, playingControl, onLivePlay, onLiveMainAction)
                     }
                 })
         }) {

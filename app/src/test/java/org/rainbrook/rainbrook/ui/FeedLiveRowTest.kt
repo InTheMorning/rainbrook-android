@@ -65,7 +65,7 @@ class FeedLiveRowTest {
 
     @Test fun playKeepsTheFeedAndStreamFields() {
         var started: LiveTabRow? = null
-        withContent({ FeedLiveRowView(live, "feed", group, header, false, { started = it }, { error("Unexpected Stop") }) }) { nodes ->
+        withContent({ FeedLiveRowView(live, "feed", group, header, null, { started = it }, { error("Unexpected action") }) }) { nodes ->
             val button = nodes().single { it.hasDescription("Play, ${live.title}") }
             assertTrue(button.config[SemanticsActions.OnClick].action!!.invoke())
         }
@@ -82,22 +82,29 @@ class FeedLiveRowTest {
         assertEquals(stream.liveValues, item.liveValues)
     }
 
-    @Test fun onlyTheStopButtonStopsPlayback() {
-        var stops = 0
+    @Test fun hlsLiveRowUsesThePlayerPauseControl() = checkPlayingControl(TransportSource.HLS_STATION, "Pause")
+
+    @Test fun icecastLiveRowUsesThePlayerStopControl() = checkPlayingControl(TransportSource.ICECAST_STATION, "Stop")
+
+    private fun checkPlayingControl(source: TransportSource, label: String) {
+        var actions = 0
         lateinit var view: View
+        val control = playerScreen(PlayerScreenInput(
+            PlaybackState.Playing, true, false, source, null, null, null,
+        ), "en").control
         withContent({
             view = LocalView.current
-            FeedLiveRowView(live, "feed", group, header, true, { error("Unexpected Play") }, { stops++ })
+            FeedLiveRowView(live, "feed", group, header, control, { error("Unexpected Play") }, { actions++ })
         }) { nodes ->
             val all = nodes()
-            val button = all.single { it.hasDescription("Stop, ${live.title}") }
+            val button = all.single { it.hasDescription("$label, ${live.title}") }
             val bounds = button.boundsInRoot
             assertTrue(bounds.width >= 48f && bounds.height >= 48f)
             assertEquals(button.id, all.single { SemanticsActions.OnClick in it.config }.id)
             view.tap(all.single { it.hasText(live.title) }.boundsInRoot.center)
-            assertEquals(0, stops)
+            assertEquals(0, actions)
             view.tap(bounds.center)
-            assertEquals(1, stops)
+            assertEquals(1, actions)
         }
     }
 
@@ -110,7 +117,8 @@ class FeedLiveRowTest {
             live.copy(stream = null) to true,
         )
         for ((row, playing) in cases) {
-            withContent({ FeedLiveRowView(row, "feed", group, header, playing, {}, {}) }) { nodes ->
+            val control = if (playing) MainControl.STOP else null
+            withContent({ FeedLiveRowView(row, "feed", group, header, control, {}, {}) }) { nodes ->
                 val all = nodes()
                 assertTrue(all.any { it.hasText(live.title) })
                 assertEquals(playing, all.any { it.hasDescription("Stop, ${live.title}") })
@@ -118,7 +126,7 @@ class FeedLiveRowTest {
                 if (playing) assertTrue(all.any { it.hasText("Playing") })
             }
         }
-        withContent({ FeedLiveRowView(live.copy(state = StationRowState.OffAir), "feed", group, header, false, {}, {}) }) { nodes ->
+        withContent({ FeedLiveRowView(live.copy(state = StationRowState.OffAir), "feed", group, header, null, {}, {}) }) { nodes ->
             assertFalse(nodes().any { it.hasText(live.title) })
         }
     }
@@ -128,7 +136,7 @@ class FeedLiveRowTest {
         withContent({
             PageHeaderContent({}, artwork = null, title = header.title, play = PagePlay.AVAILABLE,
                 onPlay = { pagePlays++ }, onShuffle = null, description = header.description,
-                below = { FeedLiveRowView(live, "feed", group, header, false, {}, {}) })
+                below = { FeedLiveRowView(live, "feed", group, header, null, {}, {}) })
         }) { nodes ->
             val all = nodes()
             val play = all.single { it.hasText("Play") }
@@ -144,22 +152,22 @@ class FeedLiveRowTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun englishTextWraps() = checkText("en", "Playing", "Stop")
+    fun englishTextWraps() = checkText("en", "Playing", "Stop", "Pause")
 
     @Test @Config(qualifiers = "fr-w360dp-h800dp") @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun frenchTextWraps() = checkText("fr", "En lecture", "Arrêter")
+    fun frenchTextWraps() = checkText("fr", "En lecture", "Arrêter", "Pause")
 
     @Test @Config(qualifiers = "fr-rCA-w360dp-h800dp") @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun canadianFrenchTextWraps() = checkText("fr-CA", "En lecture", "Arrêter")
+    fun canadianFrenchTextWraps() = checkText("fr-CA", "En lecture", "Arrêter", "Pause")
 
-    private fun checkText(language: String, playingLabel: String, stopLabel: String) {
-        for ((row, playing) in listOf(live to false, live to true, next to false)) {
+    private fun checkText(language: String, playingLabel: String, stopLabel: String, pauseLabel: String) {
+        for ((row, control) in listOf<Pair<FeedLiveRow, MainControl?>>(live to null, live to MainControl.STOP, live to MainControl.PAUSE, next to null)) {
             lateinit var tag: String
             withContent({
                 tag = stringResource(R.string.language_tag)
                 CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
                     Box(Modifier.width(360.dp)) {
-                        FeedLiveRowView(row, "feed", group, header, playing, {}, {})
+                        FeedLiveRowView(row, "feed", group, header, control, {}, {})
                     }
                 }
             }) { nodes ->
@@ -169,7 +177,7 @@ class FeedLiveRowTest {
                 val label = all.single { node ->
                     val text = node.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text
                     when {
-                        playing -> text == playingLabel
+                        control != null -> text == playingLabel
                         row.state == StationRowState.LiveNow -> text == stationLiveNowText(language)
                         else -> text?.startsWith(if (language == "en") "Next:" else "Prochaine diffusion") == true
                     }
@@ -187,7 +195,8 @@ class FeedLiveRowTest {
                     }
                     assertTrue(text, bounds.left >= 0f && bounds.right <= 360f)
                 }
-                if (playing) assertTrue(all.any { it.hasDescription("$stopLabel, ${row.title}") })
+                if (control == MainControl.STOP) assertTrue(all.any { it.hasDescription("$stopLabel, ${row.title}") })
+                if (control == MainControl.PAUSE) assertTrue(all.any { it.hasDescription("$pauseLabel, ${row.title}") })
             }
         }
     }

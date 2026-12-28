@@ -24,6 +24,7 @@ import uniffi.musicindex_ffi.FeedLiveRow
 import uniffi.musicindex_ffi.FeedPageHeader
 import uniffi.musicindex_ffi.LiveTabRow
 import uniffi.musicindex_ffi.LiveTabSection
+import uniffi.musicindex_ffi.MainControl
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.StationKind
 import uniffi.musicindex_ffi.StationRow
@@ -69,9 +70,9 @@ internal fun FeedLiveRowView(
     feedGuid: String,
     group: MediumGroup,
     header: FeedPageHeader,
-    playing: Boolean,
+    playingControl: MainControl?,
     onPlay: (LiveTabRow) -> Unit,
-    onStop: () -> Unit,
+    onMainAction: () -> Unit,
 ) {
     val state = row.state
     if (state != StationRowState.LiveNow && state !is StationRowState.Next) return
@@ -89,7 +90,7 @@ internal fun FeedLiveRowView(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 when {
                     // The accent for small text on a card. The usual accent has a contrast of less than 4.5 to 1 there.
-                    playing -> Row(
+                    playingControl != null -> Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -105,8 +106,8 @@ internal fun FeedLiveRowView(
                 }
                 Text(row.title, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
             }
-            // The stream that plays always has Stop, also after the page has no stream for the item.
-            if (playing) PodcastPlayButton(row.title, onStop, playing = true)
+            // The stream that plays keeps its control, also after the page has no stream for the item.
+            if (playingControl != null) PodcastPlayButton(row.title, onMainAction, playingControl)
             else if (item != null) PodcastPlayButton(row.title, { onPlay(item) })
         }
     }

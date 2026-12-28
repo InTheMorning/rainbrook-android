@@ -153,7 +153,6 @@ fun AppFrame(
     onPlayerRequestHandled: () -> Unit,
     onStation: (StationPlay) -> Unit,
     onLiveRow: (LiveTabRow) -> Unit,
-    onStopLive: () -> Unit,
     onMainAction: () -> Unit,
     onPlayQueue: (PageQueue) -> Unit,
     onPlayQueueItem: (QueueItem) -> Unit,
@@ -258,7 +257,6 @@ fun AppFrame(
     }
     val mainAction: () -> Unit = { libraryContent.action(); onMainAction() }
     val playLive: (LiveTabRow) -> Unit = { libraryContent.action(); onLiveRow(it) }
-    val stopLive: () -> Unit = { libraryContent.action(); onStopLive() }
     val playingStation = playingStationId(mediaId, stationSource, playbackIsPlaying)?.let { id ->
         StationsModel.shared.views.collectAsState().value.rows.find { it.id == id }
     }
@@ -373,7 +371,8 @@ fun AppFrame(
                                 { nav = nav.push(it) }, playQueue, libraryContent, feedGuid, upNext, rowModel::playlist,
                                 (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) }, search, boosts,
                                 push = app.push, onNotifications = { nav = nav.openNotifications() },
-                                liveRowPlaying = liveRowPlays(feedGuid, view.liveRow), onLivePlay = playLive, onLiveStop = stopLive)
+                                playingControl = if (liveRowPlays(feedGuid, view.liveRow)) state.control else null,
+                                onLivePlay = playLive, onLiveMainAction = mainAction)
                         }
                         // musicindex ADR 0149 R-PODSEARCH-1 item 5. The page has Download and the Auto-boost override as a release page.
                         // The header of a show page adds the show to the Library (open point 4). Each item reads in the group podcast.
@@ -385,7 +384,8 @@ fun AppFrame(
                                 null, search, boosts, podcast = true, episode = page.trackGuid != null,
                                 episodeGuid = page.trackGuid, episodeTitle = page.title, push = app.push,
                                 onNotifications = { nav = nav.openNotifications() },
-                                liveRowPlaying = liveRowPlays(page.feedGuid, view.liveRow), onLivePlay = playLive, onLiveStop = stopLive)
+                                playingControl = if (liveRowPlays(page.feedGuid, view.liveRow)) state.control else null,
+                                onLivePlay = playLive, onLiveMainAction = mainAction)
                         }
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
                             onBack, { nav = nav.push(it) }, search, libraryContent, playArtistQueue, artistUpNext,
