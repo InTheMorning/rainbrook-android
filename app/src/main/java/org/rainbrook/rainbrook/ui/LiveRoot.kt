@@ -99,7 +99,7 @@ internal fun LiveRoot(model: StationsModel, listState: LazyListState, onStation:
                 LiveSegment.MUSIC -> R.string.live_music
                 LiveSegment.PODCASTS -> R.string.live_podcasts
             })
-        }, onSelect = live::select, modifier = Modifier.padding(horizontal = 16.dp), fitLabels = true)
+        }, onSelect = live::select, modifier = Modifier.padding(horizontal = 16.dp), shrinkLabels = true)
         EarlyCovers(listState, earlyRows)
         LazyColumn(state = listState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (view.segment == LiveSegment.MY_STATIONS) {
