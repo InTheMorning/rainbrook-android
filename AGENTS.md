@@ -335,7 +335,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The two backup rule files exclude the token files of UnifiedPush.
 
   A live row with **Add** has a bell (`LiveBell`, R-PUSH-7 and R-PUSH-11). A station row has none. The top
-  bar of a show page has the bell when `FeedPageView.hasLiveItem` is true (R-PUSH-11 item 11). `PushChanges` does
+  bar of a show page and of a release page has the bell when `FeedPageView.hasLiveItem` is true (R-PUSH-11 item 11).
+  A node with no push address shows no bell (R-PUSH-2 item 3). `PushChanges` does
   each change to on, for a bell and for a switch, and it asks for the system permission first. A change to off asks
   nothing. A bell that changes to on shows the pill with **Undo** through `LibraryContent.bellOn`. With no push service,
   a tap on a bell opens the page **Notifications** (session choice in `docs/tasks/live-push-task-004.md`).

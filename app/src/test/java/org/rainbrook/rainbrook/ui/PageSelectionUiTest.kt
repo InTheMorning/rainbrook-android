@@ -5,8 +5,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -70,6 +80,9 @@ import org.rainbrook.rainbrook.download.DownloadCenter
 import org.rainbrook.rainbrook.download.DownloadFiles
 import org.rainbrook.rainbrook.download.DownloadTasks
 import org.rainbrook.rainbrook.relay.HttpResult
+import org.rainbrook.rainbrook.push.LocalPushPermission
+import org.rainbrook.rainbrook.push.PushPermission
+import kotlinx.coroutines.runBlocking
 import uniffi.musicindex_ffi.*
 
 /** Page selection controls and one undo pill (Rainbrook ADR 0044 items 17 to 24). */
@@ -142,11 +155,15 @@ class PageSelectionUiTest {
         var view by mutableStateOf(source)
         var podcast by mutableStateOf(true)
         var episode by mutableStateOf(false)
-        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java)
+        val permission = PushPermission(controller.get())
+        controller.setup()
         try {
             controller.get().setContent { MaterialTheme {
-                FeedPageScreen(view.screenState(CoverSource.Index), {}, {}, {}, {}, library, "feed",
-                    { _, _ -> }, { _, _ -> }, onSearch = {}, boosts = boosts, podcast = podcast, episode = episode, push = push)
+                CompositionLocalProvider(LocalPushPermission provides permission) {
+                    FeedPageScreen(view.screenState(CoverSource.Index), {}, {}, {}, {}, library, "feed",
+                        { _, _ -> }, { _, _ -> }, onSearch = {}, boosts = boosts, podcast = podcast, episode = episode, push = push)
+                }
             } }
             val switch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
             val name = pushBellLabel(header.title, "en")
@@ -163,6 +180,14 @@ class PageSelectionUiTest {
             compose.runOnIdle { view = source; episode = true }
             compose.onAllNodes(switch).assertCountEquals(0)
             compose.runOnIdle { episode = false; podcast = false; view = source.copy(group = MediumGroup.MUSIC) }
+            compose.onAllNodes(switch).assertCountEquals(1)
+            compose.onNode(switch and hasContentDescription(name)).performClick()
+            compose.waitForIdle()
+            assertEquals(MediumGroup.MUSIC, runBlocking { push.group("feed") })
+
+            compose.runOnIdle { view = source.copy(header = header.copy(kind = PageKind.PUBLIC_PLAYLIST)) }
+            compose.onAllNodes(switch).assertCountEquals(0)
+            compose.runOnIdle { view = source; episode = true }
             compose.onAllNodes(switch).assertCountEquals(0)
 
             compose.runOnIdle { podcast = true; view = source }
@@ -170,6 +195,44 @@ class PageSelectionUiTest {
             compose.onNodeWithText("Select").performClick()
             compose.onAllNodes(switch).assertCountEquals(0)
             information.assertDoesNotExist()
+        } finally { controller.closeComposeActivity() }
+    }
+
+    @Test fun theReleaseBellStaysInTheTopBarWithLargeText() = withLiveRowPush { push ->
+        val library = library()
+        await { library.views.value.releases.size == 3 }
+        val state = feedState(PageKind.RELEASE, library.views.value.releases.first { it.title == "Example Album" }.tracks)
+        val header = requireNotNull(state.header).copy(
+            information = InformationSheet("Information", "Feed page", null, null, null))
+        val source = FeedPageView(hasLiveItem = true, isWithheld = false, explicitNote = null, hiddenCount = 0u,
+            explicitUnknown = false, group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle,
+            header = header, footer = null, release = null,
+            rows = List(24) { state.rows[it % state.rows.size].copy(id = it.toULong()) }, canPlay = true)
+        val boosts = boosts()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            for (fontScale in listOf(1f, 2f)) {
+                controller.get().setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                        MaterialTheme {
+                            Box(Modifier.width(360.dp).height(720.dp).testTag("release-page")) {
+                                FeedPageScreen(source.screenState(CoverSource.Index), {}, {}, {}, {}, library, "feed",
+                                    { _, _ -> }, { _, _ -> }, onSearch = {}, boosts = boosts, push = push)
+                            }
+                        }
+                    }
+                }
+                repeat(8) { compose.onNodeWithTag("release-page").performTouchInput { swipeUp() } }
+                val switch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+                compose.onAllNodes(switch).assertCountEquals(1)
+                val bell = compose.onNode(switch and hasContentDescription(pushBellLabel(header.title, "en")))
+                    .fetchSemanticsNode().boundsInRoot
+                val info = compose.onNodeWithContentDescription("Information").fetchSemanticsNode().boundsInRoot
+                val title = compose.onNodeWithText(header.title).fetchSemanticsNode().boundsInRoot
+                assertTrue(bell.right <= info.left)
+                assertTrue(bell.right <= title.left || title.right <= bell.left)
+                assertTrue(title.top < 120f)
+            }
         } finally { controller.closeComposeActivity() }
     }
 

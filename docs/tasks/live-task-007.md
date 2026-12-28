@@ -97,11 +97,11 @@ Add the composable `FeedLiveRowView` and show it from `FeedPageScreen` in the sl
 
 - The button shows the **stop** symbol, not the pause symbol of the mockup. This is the recommendation of ADR 0140.
 - **Playing** shows only while the player gives sound, as in **My Stations**.
-- The bell keeps its source `hasLiveItem`. A release page has no bell, but the mockup shows one.
+- The bell keeps its source `hasLiveItem`. `docs/tasks/live-task-008.md` adds it to the release page.
 - A page in the back stack stays open, so its read each 60 s continues while the app is in the foreground.
 
 ## Checks
 
 The emulator walk of 2026-12-28 used the live node. It showed **Live now**, **Playing**, **Next** and no row on show
-pages, in dark and light and at font scale 2.0. A start in **My Stations** gave **Playing** on the page. No release with a
-live item was in the walk, so only the unit tests examine that page.
+pages, in dark and light and at font scale 2.0. A start in **My Stations** gave **Playing** on the page. The walk of
+`docs/tasks/live-task-008.md` showed the row on a release page.

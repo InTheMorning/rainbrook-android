@@ -372,6 +372,7 @@ fun AppFrame(
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
                                 { nav = nav.push(it) }, playQueue, libraryContent, feedGuid, upNext, rowModel::playlist,
                                 (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) }, search, boosts,
+                                push = app.push, onNotifications = { nav = nav.openNotifications() },
                                 liveRowPlaying = liveRowPlays(feedGuid, view.liveRow), onLivePlay = playLive, onLiveStop = stopLive)
                         }
                         // musicindex ADR 0149 R-PODSEARCH-1 item 5. The page has Download and the Auto-boost override as a release page.

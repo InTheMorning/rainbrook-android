@@ -111,9 +111,11 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
         }
     }
     val bell: (@Composable () -> Unit)? =
-        if (podcast && !episode && push != null && feedGuid != null && header != null && state.source?.hasLiveItem == true) {
+        if ((podcast || header?.kind == PageKind.RELEASE) && !episode && push != null && feedGuid != null &&
+            header != null && state.source?.hasLiveItem == true) {
             {
-                LiveFeedBell(push, feedGuid, MediumGroup.PODCAST, header.title, onNotifications, library::bellOn,
+                LiveFeedBell(push, feedGuid, if (podcast) MediumGroup.PODCAST else MediumGroup.MUSIC,
+                    header.title, onNotifications, library::bellOn,
                     offColor = MaterialTheme.colorScheme.primary)
             }
         } else null
