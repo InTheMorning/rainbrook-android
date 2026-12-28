@@ -118,15 +118,16 @@ private fun PodcastShowLink(name: String, onOpen: () -> Unit, modifier: Modifier
 }
 
 @Composable
-private fun PodcastPlayButton(title: String, onPlay: () -> Unit) {
+internal fun PodcastPlayButton(title: String, onClick: () -> Unit, playing: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.size(TARGET_SIZE).clickable(role = Role.Button, onClick = onPlay),
+        Modifier.size(TARGET_SIZE).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(32.dp).background(colors.primary, CircleShape), Alignment.Center) {
             Icon(
-                painterResource(R.drawable.play_arrow_fill1), stringResource(R.string.play_named, title),
+                painterResource(if (playing) R.drawable.stop_fill1 else R.drawable.play_arrow_fill1),
+                stringResource(if (playing) R.string.stop_named else R.string.play_named, title),
                 tint = colors.onPrimary,
             )
         }

@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `d86e8b95a2cab764d53cb24a26f30c9e3515bb7b`.
+  The binding is at musicindex-lib `f567ba0d4ac07bb8a3f214a7d7ba13e38688aecf`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -183,6 +183,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `rowState` of the crate gives the other states: **Live now**, "Next:" with the start time, **Stream** and **Off air**.
   While the station list shows, the crate reads the feeds again each 60 s. During a read, the row keeps its earlier values
   (`docs/tasks/live-task-006.md`).
+- A release page and a show page show one live row between the action row and the description (musicindex ADR 0140
+  R-LIVEROW-1, `docs/tasks/live-task-007.md`). `FeedPageView.liveRow` gives the state, the title and the stream.
+  `playsLiveItem` gives **Playing**, also after a start in **My Stations**. The button is **Play** or **Stop**, and
+  **Next** has no button. A tap outside the button does nothing. The crate reads an open page again each 60 s.
 - A station, a live row and a queue item keep the media candidates of their lib record. `filterCandidates` keeps the
   candidates that the `PLAYABLE_TYPES` of Media3 can play, and the item plays the first source of the crate sequence.
   `SourceOrder` gives each error before the first audio to the crate `SourceTrial`, and `PlaybackService` then plays

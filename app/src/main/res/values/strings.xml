@@ -111,6 +111,7 @@
     <string name="live_add_named">Add, %1$s</string>
     <string name="live_added_named">Added, %1$s</string>
     <string name="play_named">Play, %1$s</string>
+    <string name="stop_named">Stop, %1$s</string>
     <!-- TalkBack name of a progress indicator, and the state of a control that waits. -->
     <string name="loading_state">Loading</string>
     <!-- TalkBack action of a payment row that opens in place. -->

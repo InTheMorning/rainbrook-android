@@ -106,6 +106,7 @@
     <string name="live_add_named">Ajouter, %1$s</string>
     <string name="live_added_named">Ajoutée, %1$s</string>
     <string name="play_named">Lire, %1$s</string>
+    <string name="stop_named">Arrêter, %1$s</string>
     <string name="loading_state">Chargement</string>
     <string name="route_show_address">Afficher l’adresse</string>
     <string name="route_hide_address">Masquer l’adresse</string>

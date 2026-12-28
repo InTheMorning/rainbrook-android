@@ -12,6 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.StartTime
 import uniffi.musicindex_ffi.startTimeText
+import uniffi.musicindex_ffi.stationLiveNowText
 import uniffi.musicindex_ffi.stationNextText
 import uniffi.musicindex_ffi.stationStreamText
 
@@ -27,6 +28,7 @@ class StartTimeTest {
             }
             val actual = when (val text = case.optString("text")) {
                 "" -> startTimeText(requireNotNull(start), language)
+                "live_now" -> stationLiveNowText(language)
                 "next" -> stationNextText(requireNotNull(start), language)
                 "stream" -> stationStreamText(language)
                 else -> error("Unknown text $text")

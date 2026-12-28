@@ -378,7 +378,11 @@ class ListRunnerTest {
     }
 
     @Test fun feedPageCasesRunThroughTheTransport() = runTest {
-        replayCases("musicindex.feedPageCases", { FeedPageBinding(FeedPage(it)) }, ::feedEvent, viewJson = ::feedView)
+        var unixSeconds = 0L
+        lateinit var binding: FeedPageBinding
+        replayCases("musicindex.feedPageCases",
+            { FeedPageBinding(FeedPage(it)) { unixSeconds }.also { binding = it } },
+            { feedEvent(it, binding) }, beforeEvent = { unixSeconds = it.optLong("unix_secs") }, viewJson = ::feedView)
     }
 
     private fun feedView(view: FeedPageView): JSONObject {
@@ -408,6 +412,8 @@ class ListRunnerTest {
         })
         return JSONObject().put("state", stateText(view.state)).put("can_play", view.canPlay)
             .put("has_live_item", view.hasLiveItem)
+            .put("live_row", view.liveRow?.let(::feedLiveRowJson) ?: JSONObject.NULL)
+            .put("kind", view.kind?.name?.lowercase() ?: JSONObject.NULL)
             .put("can_add_release", view.canAddRelease).put("header", header ?: JSONObject.NULL)
             .put("release", view.release?.let { JSONObject().put("track_count", it.trackCount.toLong()) } ?: JSONObject.NULL)
             .put("footer", view.footer?.let { JSONObject() } ?: JSONObject.NULL)
@@ -418,10 +424,35 @@ class ListRunnerTest {
             .put("rows", org.json.JSONArray(view.rows.map { row ->
                 JSONObject().put("id", row.id.toLong()).put("title", row.title).put("pending", row.pending)
                     .put("queue_index", row.queueIndex?.toLong() ?: JSONObject.NULL)
+                    .put("item", row.item?.let { JSONObject().put("track_guid", it.trackGuid) } ?: JSONObject.NULL)
             }))
     }
 
-    private fun feedEvent(event: JSONObject): FeedPageEvent = when (event.getString("type")) {
+    private fun feedLiveRowJson(row: FeedLiveRow): JSONObject {
+        val state = when (val value = row.state) {
+            StationRowState.LiveNow -> JSONObject().put("type", "live_now")
+            is StationRowState.Next -> JSONObject().put("type", "next").put("start_unix", value.startUnix)
+            StationRowState.Stream -> JSONObject().put("type", "stream")
+            StationRowState.OffAir -> JSONObject().put("type", "off_air")
+        }
+        fun candidates(values: List<MediaCandidate>) = JSONArray(values.map {
+            JSONObject().put("kind", it.kind.name.lowercase()).put("mimeType", it.mimeType ?: JSONObject.NULL)
+                .put("sources", JSONArray(it.sources))
+        })
+        val stream = row.stream?.let {
+            val ready = it.state as StationState.Ready
+            JSONObject().put("state", JSONObject().put("type", "ready")
+                .put("live_item_guid", ready.liveItemGuid ?: JSONObject.NULL).put("status", ready.status))
+                .put("candidates", candidates(it.candidates)).put("versions", candidates(it.versions))
+                .put("live_values", JSONArray(it.liveValues.map { tag ->
+                    JSONObject().put("uri", tag.uri).put("protocol", tag.protocol)
+                }))
+        }
+        return JSONObject().put("state", state).put("live_item_guid", row.liveItemGuid).put("title", row.title)
+            .put("stream", stream ?: JSONObject.NULL)
+    }
+
+    private fun feedEvent(event: JSONObject, binding: FeedPageBinding): FeedPageEvent = when (event.getString("type")) {
         "explicit_items" -> {
             val feeds = event.getJSONArray("feed_guids")
             val tracks = event.getJSONObject("tracks")
@@ -442,13 +473,13 @@ class ListRunnerTest {
             else -> error("Unknown feed page kind")
         },
             event.getString("feed_guid"), event.nullableString("track_guid"), group(event) ?: MediumGroup.MUSIC)
-        "response" -> FeedPageEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
+        "response" -> binding.response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
             event.nullableString("retry_after"), event.body(), event.optLong("now_ms").toULong())
         "network_failed" -> FeedPageEvent.NetworkFailed(event.getLong("request").toULong())
-        "clock" -> FeedPageEvent.Clock(event.getLong("now_ms").toULong())
+        "clock" -> binding.clock(event.getLong("now_ms").toULong())
         "closed" -> FeedPageEvent.Closed
         "app_paused" -> FeedPageEvent.AppPaused
-        "app_resumed" -> FeedPageEvent.AppResumed(event.getLong("now_ms").toULong())
+        "app_resumed" -> binding.resumed(event.getLong("now_ms").toULong())
         else -> error(event.toString())
     }
 
@@ -459,7 +490,8 @@ class ListRunnerTest {
             .single { it.getString("name") == "batch-429" }.getJSONArray("steps")
         val dispatcher = StandardTestDispatcher(testScheduler)
         val posts = mutableListOf<Pair<String, String?>>()
-        val runner = ListRunner(FeedPageBinding(FeedPage(data.getString("base_url"))), { url, body, _ ->
+        val binding = FeedPageBinding(FeedPage(data.getString("base_url")))
+        val runner = ListRunner(binding, { url, body, _ ->
             if (body == null) HttpResult(200, steps.getJSONObject(2).getJSONObject("event").body())
             else {
                 posts.add(url to body)
@@ -467,8 +499,8 @@ class ListRunnerTest {
                 else HttpResult(200, steps.getJSONObject(5).getJSONObject("event").body())
             }
         }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
-        runner.send(feedEvent(steps.getJSONObject(0).getJSONObject("event")))
-        runner.send(feedEvent(steps.getJSONObject(1).getJSONObject("event")))
+        runner.send(feedEvent(steps.getJSONObject(0).getJSONObject("event"), binding))
+        runner.send(feedEvent(steps.getJSONObject(1).getJSONObject("event"), binding))
         runCurrent()
         assertEquals(1, posts.size)
         assertEquals(ListState.Paused(1000u), runner.views.value.state)
@@ -756,6 +788,7 @@ class ListRunnerTest {
         binding: (String) -> ListBinding<E, V>,
         eventFrom: (JSONObject) -> E,
         caseBinding: ((String, JSONObject) -> ListBinding<E, V>)? = null,
+        beforeEvent: (JSONObject) -> Unit = {},
         afterStep: (JSONObject, V, String) -> Unit = { _, _, _ -> },
         viewJson: (V) -> JSONObject,
     ) {
@@ -807,6 +840,7 @@ class ListRunnerTest {
                     if (original is ArtistBrowseBinding) step.checkKeys("event", "effects", "view", "needs")
                     val event = step.getJSONObject("event")
                     val context = "${case.getString("name")} step $index"
+                    beforeEvent(event)
                     if (event.has("now_ms")) now = event.getLong("now_ms")
                     effects.clear()
                     urls.clear()
@@ -835,6 +869,12 @@ class ListRunnerTest {
                     assertEquals(context, expectedUrls.sorted(), urls.toList().sorted())
                     val subset = step.optJSONObject("expect")
                     if (subset != null && original is FeedPageBinding) {
+                        if (subset.has("live_row")) {
+                            val expectedWakes = (0 until expectedEffects.length()).map { expectedEffects.getJSONObject(it) }
+                                .filter { it.getString("type") == "wake_at" }.map { it.getLong("at_ms") }
+                            val actualWakes = effects.filterIsInstance<ListEffect.WakeAt>().map { it.atMs.toLong() }
+                            assertEquals(context, expectedWakes, actualWakes)
+                        }
                         assertSubset(context, subset, viewJson(runner.views.value))
                         continue
                     }

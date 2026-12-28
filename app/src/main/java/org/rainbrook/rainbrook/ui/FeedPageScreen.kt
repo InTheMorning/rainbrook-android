@@ -39,7 +39,8 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
     onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit,
     onPlaylist: (List<FeedPageItem>, FeedPageView?) -> Unit, follow: Follow? = null, onSearch: (String) -> Unit,
     boosts: BoostSettingsModel, podcast: Boolean = false, episode: Boolean = false, episodeGuid: String? = null,
-    episodeTitle: String? = null, push: PushCenter? = null, onNotifications: () -> Unit = {}) {
+    episodeTitle: String? = null, push: PushCenter? = null, onNotifications: () -> Unit = {},
+    liveRowPlaying: Boolean = false, onLivePlay: (LiveTabRow) -> Unit = {}, onLiveStop: () -> Unit = {}) {
     // [podcast] marks a show page or an episode page. Its items read the page in the group podcast. The header of a
     // show page adds the show as a release (musicindex ADR 0149 open point 4). The header of an episode page has no
     // Library button.
@@ -164,7 +165,13 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                     PageRightIcon.FOLLOW -> follow?.let { { FollowCircleButton(it, library) } }
                     null -> null
                 },
-                description = header.description)
+                description = header.description,
+                below = {
+                    val row = state.source?.liveRow
+                    if (row != null && feedGuid != null) {
+                        FeedLiveRowView(row, feedGuid, state.group, header, liveRowPlaying, onLivePlay, onLiveStop)
+                    }
+                })
         }) {
         if (playlistFailed) item { Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.error) }
         if (playlistLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().loadingLabel()) }

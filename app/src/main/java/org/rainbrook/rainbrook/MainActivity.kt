@@ -161,6 +161,7 @@ class MainActivity : ComponentActivity() {
                         onLivePushPageHandled = { livePushPage = null },
                         onStation = ::play,
                         onLiveRow = ::playLiveRow,
+                        onStopLive = { onMainAction(MainControl.STOP) },
                         onMainAction = { onMainAction(screen.control) },
                         onPlayQueue = ::playQueue,
                         onPlayQueueItem = ::playQueueItem,

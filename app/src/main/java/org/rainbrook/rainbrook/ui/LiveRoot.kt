@@ -277,7 +277,7 @@ internal fun UpcomingStart(start: Long) {
 }
 
 @Composable
-private fun minuteClock(): Long {
+internal fun minuteClock(): Long {
     val now by produceState(System.currentTimeMillis() / 1000) {
         while (isActive) {
             val millis = System.currentTimeMillis()
@@ -290,11 +290,11 @@ private fun minuteClock(): Long {
 
 @Composable
 internal fun LiveNowLabel(style: TextStyle = MaterialTheme.typography.bodySmall, color: Color = Color.Unspecified,
-    mergeDescendants: Boolean = true) {
+    mergeDescendants: Boolean = true, label: String = stringResource(R.string.live_now)) {
     Row(Modifier.semantics(mergeDescendants = mergeDescendants) {}, horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         LiveDot()
-        Text(stringResource(R.string.live_now), style = style, color = color)
+        Text(label, style = style, color = color)
     }
 }
 
