@@ -21,7 +21,7 @@ import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
 
 @Composable
-fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
+fun StationEditorScreen(id: String?, model: StationsModel, onDeleted: (StationDeletion) -> Unit, onBack: () -> Unit) {
     // The row gives the fields, as the editor of Rainbrook does (StationEditorView.swift).
     val station = remember(id, model) { model.views.value.rows.find { it.id == id } }
     val newId = rememberSaveable { UUID.randomUUID().toString() }
@@ -30,28 +30,35 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
     var alternate by rememberSaveable { mutableStateOf(station?.alternateStream.orEmpty()) }
     var trackInfo by rememberSaveable { mutableStateOf(station?.trackInfo.orEmpty()) }
     var error by rememberSaveable(stateSaver = StationErrorSaver) { mutableStateOf<StationError?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     var errorCount by rememberSaveable { mutableIntStateOf(0) }
     val fieldsScroll = rememberScrollState()
     LaunchedEffect(errorCount) {
         if (error != null) fieldsScroll.scrollTo(0)
     }
+    fun submit(event: StationEvent) {
+        if (busy) return
+        busy = true
+        model.send(event, onError = {
+            error = it
+            errorCount++
+        }) { result ->
+            if (result.error == null) {
+                result.deletion?.let(onDeleted)
+                onBack()
+            } else {
+                busy = false
+            }
+        }
+    }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().keyboardPadding()) {
             PageBar(stringResource(if (id == null) R.string.add_station else R.string.edit_station), onBack, actions = {
-                    TextButton(enabled = !saving, onClick = {
-                        saving = true
-                        val event = if (id == null) StationEvent.AddTyped(newId, name, stream, alternate, trackInfo)
-                            else StationEvent.UpdateTyped(id, name, stream, alternate, trackInfo)
-                        model.send(event, onError = {
-                            error = it
-                            errorCount++
-                        }) { result ->
-                            saving = false
-                            if (result.error == null) onBack()
-                        }
-                    }) { Text(stringResource(R.string.save_station)) }
-                })
+                TextButton(enabled = !busy, onClick = {
+                    submit(if (id == null) StationEvent.AddTyped(newId, name, stream, alternate, trackInfo)
+                        else StationEvent.UpdateTyped(id, name, stream, alternate, trackInfo))
+                }) { Text(stringResource(R.string.save_station)) }
+            })
             Column(Modifier.weight(1f).verticalScroll(fieldsScroll).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)), Modifier.politeLiveRegion(), color = MaterialTheme.colorScheme.error) }
@@ -61,6 +68,16 @@ fun StationEditorScreen(id: String?, model: StationsModel, onBack: () -> Unit) {
                 StationUrlField(alternate, { alternate = it }, R.string.alternate_stream, R.string.station_optional)
                 StationUrlField(trackInfo, { trackInfo = it }, R.string.live_value_address, R.string.station_optional,
                     R.string.live_value_help)
+                if (station != null) {
+                    TextButton(
+                        onClick = { submit(StationEvent.Delete(station.id)) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        enabled = !busy,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text(stringResource(R.string.delete_station))
+                    }
+                }
             }
         }
     }

@@ -13,7 +13,6 @@
     <string name="destination_search">Rechercher</string>
     <string name="stations">Stations</string>
     <string name="stations_empty">Ajoutez une station à écouter.</string>
-    <string name="stations_help">Touchez une station pour la lire. Le bouton Plus permet de la modifier.</string>
     <string name="settings">Réglages</string>
     <string name="saved_filter">Filtre enregistré</string>
     <string name="node">Nœud</string>
@@ -168,7 +167,8 @@
     <string name="share">Partager</string>
     <string name="add_station">Ajouter une station</string>
     <string name="edit_station">Modifier la station</string>
-    <string name="edit_station_action">Modifier</string>
+    <string name="station_playing">En lecture</string>
+    <string name="go_to_show">Aller à l’émission</string>
     <string name="delete_station">Supprimer la station</string>
     <string name="station_name">Nom de la station</string>
     <string name="station_stream">Flux audio</string>
@@ -325,7 +325,6 @@
     <string name="notifications_no_node">Ce nœud n’envoie pas de notifications.</string>
     <string name="notifications_no_service">Ce téléphone n’a pas de service push. Installez une application UnifiedPush, par exemple ntfy.</string>
     <string name="notifications_footer">Rainbrook envoie une notification quand une émission passe en direct. Le nœud conserve une adresse de ce téléphone et les émissions que vous choisissez. Quand vous les désactivez toutes, le nœud les supprime.</string>
-    <string name="station_from_feed">À partir d’un flux</string>
     <string name="push_live_channel">Émissions en direct</string>
     <string name="push_live_title">%1$s est en direct</string>
     <string name="push_live_now">En direct</string>

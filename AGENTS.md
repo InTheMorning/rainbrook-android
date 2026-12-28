@@ -174,7 +174,13 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   live offset (Rainbrook ADR 0035 §The HLS window item 9).
 - `StationsModel` keeps the `StationList` of the crate (ADR 0008 R-LIVE-3 to R-LIVE-5). `StationStore` writes it to
   the key `rainbrook.stations`. With no stored list, the list is empty (ADR 0008 R-LIVE-5 item 2). The Live root
-  shows the station list, **Add Station**, the station editor and **Delete Station** with the undo pill.
+  shows the station list, the station editor and **Delete Station** with the undo pill. The plus in the header of
+  **Stations** opens the editor for a new station.
+- A station row has the cover, the name, one state line and ⋯ (musicindex ADR 0140 R-STATION-5,
+  `docs/tasks/live-task-005.md`). **Playing** shows only while the station gives sound. ⋯ of a typed station opens the
+  editor, which has **Delete Station**. ⋯ of a station from a feed has **Go to Show**, **Delete Station** and the report.
+  For a station of the group `music`, **Go to Show** opens the release page. The word is open for the operator.
+  The texts "Next:" and "Stream" and the bell of the show page wait for musicindex-lib (part 2).
 - A station, a live row and a queue item keep the media candidates of their lib record. `filterCandidates` keeps the
   candidates that the `PLAYABLE_TYPES` of Media3 can play, and the item plays the first source of the crate sequence.
   `SourceOrder` gives each error before the first audio to the crate `SourceTrial`, and `PlaybackService` then plays
@@ -321,7 +327,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   service list of a new node, it sends no push request. A temporary Keystore error keeps the registration.
   The two backup rule files exclude the token files of UnifiedPush.
 
-  A live row with **Add** and a station from a feed have a bell (`LiveBell`, R-PUSH-7 and R-PUSH-11). `PushChanges` does
+  A live row with **Add** has a bell (`LiveBell`, R-PUSH-7 and R-PUSH-11). A station row has none. `PushChanges` does
   each change to on, for a bell and for a switch, and it asks for the system permission first. A change to off asks
   nothing. A bell that changes to on shows the pill with **Undo** through `LibraryContent.bellOn`. With no push service,
   a tap on a bell opens the page **Notifications** (session choice in `docs/tasks/live-push-task-004.md`).

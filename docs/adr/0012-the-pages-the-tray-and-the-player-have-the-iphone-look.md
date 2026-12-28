@@ -34,6 +34,8 @@
 - Revised: 2026-12-27, R-LOOK-8 item 1. ⋯ of a track row has the text color, as on the iPhone. The orchestrator session
   selected this color. The selection is open for the operator.
 - Revised: 2026-12-28, R-LOOK-2 item 9. A row of **Podcasts** gets the form of musicindex ADR 0140 R-LIVETAB-5.
+- Revised: 2026-12-28, R-LOOK-2 item 9 and R-LOOK-8 item 1. A station row gets the form of musicindex ADR 0140
+  R-STATION-5, with ⋯ in gray as in the accepted frame.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -108,7 +110,7 @@ look, with the Android behavior.
    the card. A row in a card has a separator at its start inset, and the last row has no separator.
 2. A section header is above its card, in the secondary text color, at 16 sp, semibold. A section footer is below its
    card, in the secondary text color, at the footnote size (13 sp).
-3. A row that does an action and opens no page, for example **Add Station**, has the accent color.
+3. A row that does an action and opens no page, for example **Add Private Feed…**, has the accent color.
 4. The root of **Live** and the root of **Search** show a large bold title at the start (34 sp). The root of
    **Library** and the root of **Settings** show a small centered title (17 sp, semibold). ADR 0013 R-NAV-4 item
    1 restates this title style.
@@ -126,12 +128,10 @@ look, with the Android behavior.
    app on an iOS simulator on 2026-12-27.
 9. Each list of **Live** is in the cards of items 1 and 2, as on the iPhone:
    - The separator starts at the text of the row.
-   - A station row shows the cover, the name, the address of the stream or **From a feed**, **Live now** or the failure,
-     the play glyph, and ⋯. A station from a feed also has the bell of musicindex ADR 0172 R-PUSH-11. The selected
-     station has a check mark in the accent color.
+   - A station row has the form of musicindex ADR 0140 R-STATION-5. The plus is in the header of **Stations**.
    - A live row and a **Recently live** row have the same form. They have no Library state icon. A row of the segment
      **Podcasts** has the form of musicindex ADR 0140 R-LIVETAB-5.
-   - An empty station list, the station footer and a list with no followed artist show the texts of the iPhone.
+   - An empty station list and a list with no followed artist show the texts of the iPhone.
 10. A text field on a page below **Settings** is a card row with no outline and no fill (`CardTextField`). The label is
     at the start and the value is at the end. The error is in the same row, below the value. From a font scale of 1.8,
     the label is above the value. The field of **Saved filter** has no visible label. The sheets, the dialogs and the
@@ -221,12 +221,13 @@ look, with the Android behavior.
 
 ### R-LOOK-8: The Buttons Of The Lists, The Pages And The Sheets
 
-1. An icon button has its glyph in the accent color, as on the iPhone. This includes ⋯ of a station and a page,
+1. An icon button has its glyph in the accent color, as on the iPhone. This includes ⋯ of a page,
    **Information** of a page, the sort buttons, **Share** of the playback log and the selection bar. These buttons are
    exceptions:
    - A removal from the Library or from a playlist in the selection bar has the danger color.
    - **Back** and the clear button of **Search** have the text color.
    - ⋯ of a track row has the text color. On a page, it has the color of the title of its row.
+   - ⋯ of a station is gray.
    - A button that is not active is gray.
 2. The information sheet and the description sheet have a centered title (17 sp, semibold). A text button in the
    accent color closes them: **Done** for the information and **Close** for the description. It is the close control
@@ -298,7 +299,7 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
    the layer, its corners, the artist, the times and the status (R-LOOK-5 items 2, 5, 7 and 13). `EpisodeSongUiTest` finds each song
    mark below the knob, at the center of the knob position (R-LOOK-5 item 10).
 9. `ListButtonColorTest` reads the pixels of ⋯ of a track row and of a page, **Information**, **Sort**, the
-   selection bar and **Add Station**, in dark and in light (R-LOOK-8 item 1, R-LOOK-2 item 3). `InformationSheetTest` closes the sheet with **Done**.
+   selection bar and the plus of **Stations**, in dark and in light (R-LOOK-8 item 1, R-LOOK-2 item 3). `InformationSheetTest` closes the sheet with **Done**.
    The last review of the diff examines ⋯ of a station and of a Library item, **Sort** of the Library and **Share**,
    because their screens need a store.
 10. `PlayerScreenTitleTest` finds the station name in the top bar and below the cover (R-LOOK-5 item 5).

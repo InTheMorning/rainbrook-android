@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
                         state = screen,
                         statusIsError = remember(state) { playbackErrorMessage(state, tag) != null },
                         sourcePlays = remember(state) { playbackCanStop(state) },
+                        playbackIsPlaying = state == PlaybackState.Playing,
                         source = source,
                         duration = duration,
                         mediaId = mediaId,

@@ -38,7 +38,7 @@ class LivePushUiTest {
         streamUrl = "https://stream.example/live", candidates = emptyList(), liveValues = emptyList(),
         showsLiveDot = true, canPlay = true, versions = emptyList())
     private val station = StationRow(stream = "https://stream.example/live", alternateStream = null, id = "station",
-        kind = StationKind.Typed, name = "Station", imageUrl = null, state = StationState.Unread,
+        kind = StationKind.Feed(MediumGroup.MUSIC, "station-feed"), name = "Station", imageUrl = null, state = StationState.Unread,
         candidates = emptyList(), versions = emptyList(), liveValues = emptyList(), trackInfo = null,
         canPlay = true, showsLiveDot = false)
 
@@ -104,7 +104,7 @@ class LivePushUiTest {
                                     true, false, {}, {}, {}, center, {}) { _, _ -> }
                                 LiveTabItemRow(live.copy(feedTitle = "Followed feed", title = "Followed item"),
                                     false, false, {}, {}, {}, center, {}) { _, _ -> }
-                                StationListRow(station, false, false, {}, {}, {}, center)
+                                StationListRow(station, false, {}, {}, {}, {})
                             }
                         }
                     }
@@ -122,7 +122,7 @@ class LivePushUiTest {
                     assertTrue(bell.boundsInRoot.right <= add.boundsInRoot.left)
                     assertTrue(add.boundsInRoot.right <= 360)
                     assertTrue(initial.any { "Live item title" in it.texts() && it.boundsInRoot.width >= 100 })
-                    assertTrue(initial.any { station.stream in it.texts() })
+                    assertTrue(initial.none { station.stream in it.texts() })
                     if (fontScale == 1f) {
                         runBlocking { assertTrue(center.setBell("feed", true, MediumGroup.MUSIC, "Feed title")) }
                         assertEquals(ToggleableState.On, nodes().single { it.isSwitch() }.config[SemanticsProperties.ToggleableState])

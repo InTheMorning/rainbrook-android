@@ -241,10 +241,16 @@ internal fun CardText(text: String, modifier: Modifier = Modifier, color: Color 
 
 /** The section name above a card. */
 @Composable
-internal fun CardHeader(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.padding(horizontal = CARD_MARGIN + CARD_INSET, vertical = 8.dp).semantics { heading() },
-        style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun CardHeader(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    Box(modifier.fillMaxWidth().padding(horizontal = CARD_MARGIN)) {
+        Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+            action?.invoke()
+        }
+        Text(text, Modifier.padding(start = CARD_INSET, end = if (action == null) CARD_INSET else 56.dp)
+            .padding(vertical = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** The help text below a card. */

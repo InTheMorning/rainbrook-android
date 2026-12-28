@@ -236,8 +236,8 @@ These conditions apply to each step:
    - **View**: **Rows** and **Tiles**.
 5. Each group has one selected entry, with a check mark. The first selections are **Newest**, **All releases** and
    **Rows**. A tap on an entry selects it at once, does not change the other groups, and closes the menu.
-6. The last row of **Releases** is **Add Private Feed…**, in the primary color of the theme, the same as **Add Station**
-   on Live (design B item P-7). A tap opens the **Add Private Feed** page in the Library back stack. ADR 0009
+6. The last row of **Releases** is **Add Private Feed…**, in the primary color of the theme (design B item P-7).
+   A tap opens the **Add Private Feed** page in the Library back stack. ADR 0009
    R-PRIVATE-1 gives the form of the page.
 7. **Playlists** has three sections, in this sequence: **Your playlists**, **Curators you follow** and **Public
    playlists** (design B item P-3). The heading of **Your playlists** has the action **New** at its end. A tap opens

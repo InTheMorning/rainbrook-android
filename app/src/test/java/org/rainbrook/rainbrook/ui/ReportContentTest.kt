@@ -104,7 +104,7 @@ class ReportContentTest {
         val reports = mutableListOf<ReportSubject>()
         compose.setContent {
             CompositionLocalProvider(LocalReportContent provides { reports += it }) {
-                StationMenu(shown, expanded = true, onDismiss = {}, onEdit = {}, onDelete = {})
+                StationMenu(shown, expanded = true, onDismiss = {}, onPage = {}, onDelete = {})
             }
         }
         compose.onNodeWithText("Report This Content").performClick()
@@ -116,7 +116,7 @@ class ReportContentTest {
             shown = station(StationKind.Typed, StationState.Ready(null, ""))
         }
         compose.onNodeWithText("Report This Content").assertDoesNotExist()
-        compose.onNodeWithText("Delete Station", substring = true).assertExists()
+        compose.onNodeWithText("Delete Station").assertDoesNotExist()
     }
 
     @Test fun aCuratorRowOfNewReportsItsPlaylist() {

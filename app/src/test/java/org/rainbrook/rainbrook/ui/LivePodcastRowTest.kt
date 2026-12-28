@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -28,13 +29,14 @@ import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.push.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import uniffi.musicindex_ffi.LiveTabRow
 import uniffi.musicindex_ffi.LiveTabSection
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.pushBellLabel
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w360dp-h800dp")
 class LivePodcastRowTest {
     private val live = LiveTabRow(
         isExplicit = false, group = MediumGroup.PODCAST, status = "live", added = false,
@@ -49,7 +51,7 @@ class LivePodcastRowTest {
     private val addName = "Add, Feed title"
     private val addedName = "Added, Feed title"
 
-    @Test fun liveControlsShareALineAtTheEndOfTheRow() = withPush { center ->
+    @Test fun liveControlsShareALineAtTheEndOfTheRow() = withLiveRowPush { center ->
         withContent({ RowFrame { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _ -> } } }) { nodes ->
             val all = nodes()
             val title = all.text("Live item title")
@@ -57,7 +59,10 @@ class LivePodcastRowTest {
             val controls = listOf(playName, bellName, addName).map { all.named(it) }
             assertEquals(Role.Button, show.config[SemanticsProperties.Role])
             assertTrue(show.boundsInRoot.bottom > title.boundsInRoot.bottom)
-            assertTrue(show.boundsInRoot.bottom <= controls.first().boundsInRoot.top)
+            val gap = controls.first().boundsInRoot.top - title.boundsInRoot.bottom
+            val layouts = mutableListOf<TextLayoutResult>()
+            assertTrue(show.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+            assertTrue(gap <= layouts.single().size.height + 16f)
             assertTrue(show.boundsInRoot.width < 328 - show.boundsInRoot.left)
             controls.zipWithNext().forEach { (left, right) ->
                 assertTrue(left.boundsInRoot.right <= right.boundsInRoot.left)
@@ -65,6 +70,50 @@ class LivePodcastRowTest {
             }
             assertEquals(328f, controls.last().boundsInRoot.right, 0f)
             (controls + show).forEach { it.assertTargetSize() }
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLinkAndControlsKeepTheirTouchTargets() = withLiveRowPush { center ->
+        for (scale in listOf(1f, 2f)) {
+            var plays = 0
+            var opens = 0
+            var adds = 0
+            lateinit var view: View
+            val feedTitle = if (scale == 1f) "The Weekend Podcast Show" else "A long show name that wraps across several lines"
+            val row = live.copy(feedTitle = feedTitle)
+            withContent({
+                view = LocalView.current
+                RowFrame(scale = scale) {
+                    LivePodcastRow(row, false, { plays++ }, { opens++ }, { adds++ }, center, {}) { _, _ -> }
+                }
+            }) { nodes ->
+                val all = nodes()
+                val show = all.text(feedTitle)
+                val play = all.named(playName)
+                val bell = all.named(pushBellLabel(feedTitle, "en"))
+                val add = all.named("Add, $feedTitle")
+                listOf(show, play, bell, add).forEach { it.assertTargetSize() }
+                val showTarget = show.boundsInRoot
+                val layouts = mutableListOf<TextLayoutResult>()
+                assertTrue(show.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+                if (scale == 1f) {
+                    assertTrue(showTarget.overlaps(play.boundsInRoot))
+                } else {
+                    assertTrue(layouts.single().lineCount > 1)
+                }
+                view.tap(Offset(showTarget.left + 1f, showTarget.top + 1f))
+                view.tap(Offset(showTarget.left + 1f, showTarget.bottom - 1f))
+                assertEquals(2, opens)
+                for (target in listOf(play, bell, add)) {
+                    val bounds = target.boundsInRoot
+                    view.tap(Offset(bounds.left + 1f, bounds.top + 1f))
+                    view.tap(Offset(bounds.right - 1f, bounds.bottom - 1f))
+                }
+                assertEquals(2, plays)
+                assertEquals(2, adds)
+                assertEquals(2, opens)
+            }
         }
     }
 
@@ -135,7 +184,7 @@ class LivePodcastRowTest {
         }
     }
 
-    @Test fun controlsStackWithLargeTextOrANarrowRow() = withPush { center ->
+    @Test fun controlsStackWithLargeTextOrANarrowRow() = withLiveRowPush { center ->
         for ((width, scale) in listOf(328 to 2f, 309 to 1f)) {
             withContent({
                 RowFrame(width, scale) { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _ -> } }
@@ -152,7 +201,7 @@ class LivePodcastRowTest {
         }
     }
 
-    @Test fun anUnknownBellStateOmitsTheBell() = withPush(open = false) { center ->
+    @Test fun anUnknownBellStateOmitsTheBell() = withLiveRowPush(open = false) { center ->
         withContent({ RowFrame { LivePodcastRow(live, false, {}, {}, {}, center, {}) { _, _ -> } } }) { nodes ->
             assertFalse(nodes().any { it.hasDescription(bellName) })
         }
@@ -190,33 +239,33 @@ class LivePodcastRowTest {
             }
         }
     }
+}
 
-    private fun withPush(open: Boolean = true, check: (PushCenter) -> Unit) {
-        val scope = CoroutineScope(Dispatchers.Unconfined)
-        val store = object : PushTextStore {
-            override fun read(): String? = null
-            override fun write(text: String?) = Unit
+internal fun withLiveRowPush(open: Boolean = true, check: (PushCenter) -> Unit) {
+    val scope = CoroutineScope(Dispatchers.Unconfined)
+    val store = object : PushTextStore {
+        override fun read(): String? = null
+        override fun write(text: String?) = Unit
+    }
+    val center = PushCenter(scope, object : PushTime {
+        override fun elapsedMs() = 0uL
+        override fun unixSeconds() = 1_800_000_000L
+    }, PushRequests { null }, store, store, object : PushServices {
+        override fun available() = true
+        override fun savedDistributor() = "distributor"
+        override fun register(vapidKey: String) = true
+    }, { true }, {
+        object : PushSources {
+            override suspend fun awaitLoaded() = Unit
+            override fun read() = PushCatalog("https://node.example/push", true, false, emptyList(), emptyList(), true)
+            override val changes = emptyFlow<Unit>()
+            override suspend fun pushArtists(on: Boolean) = Unit
         }
-        val center = PushCenter(scope, object : PushTime {
-            override fun elapsedMs() = 0uL
-            override fun unixSeconds() = 1_800_000_000L
-        }, PushRequests { null }, store, store, object : PushServices {
-            override fun available() = true
-            override fun savedDistributor() = "distributor"
-            override fun register(vapidKey: String) = true
-        }, { true }, {
-            object : PushSources {
-                override suspend fun awaitLoaded() = Unit
-                override fun read() = PushCatalog("https://node.example/push", true, false, emptyList(), emptyList(), true)
-                override val changes = emptyFlow<Unit>()
-                override suspend fun pushArtists(on: Boolean) = Unit
-            }
-        }, Dispatchers.Unconfined, Dispatchers.Unconfined)
-        try {
-            if (open) center.opened()
-            check(center)
-        } finally {
-            scope.cancel()
-        }
+    }, Dispatchers.Unconfined, Dispatchers.Unconfined)
+    try {
+        if (open) center.opened()
+        check(center)
+    } finally {
+        scope.cancel()
     }
 }

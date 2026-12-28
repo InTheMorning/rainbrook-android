@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.CoverUse
@@ -43,9 +42,6 @@ import uniffi.musicindex_ffi.RowDotColor
 
 private val TARGET_SIZE = 48.dp
 private val TEXT_END_INSET = 12.dp
-
-/** The part of the show link that covers the box of the title, so that the target of 48 dp keeps the row compact. */
-private val LINK_OVERLAP = 8.dp
 
 @Composable
 internal fun LivePodcastRow(
@@ -74,8 +70,7 @@ internal fun LivePodcastRow(
             }
             Column(Modifier.weight(1f)) {
                 ExplicitTitle(row.title, row.isExplicit, Modifier.padding(end = TEXT_END_INSET))
-                PodcastShowLink(showName, onOpen, Modifier.padding(end = TEXT_END_INSET)
-                    .raisedBy(if (stacked) 0.dp else LINK_OVERLAP))
+                PodcastShowLink(showName, onOpen, Modifier.padding(end = TEXT_END_INSET))
                 val status: @Composable () -> Unit = {
                     if (row.section == LiveTabSection.STARTING_SOON) {
                         row.scheduledStart?.let { UpcomingStart(it) }
@@ -108,8 +103,10 @@ internal fun LivePodcastRow(
 private fun PodcastShowLink(name: String, onOpen: () -> Unit, modifier: Modifier) {
     val color = MaterialTheme.colorScheme.primary
     Row(
-        modifier.clickable(role = Role.Button, onClick = onOpen)
-            .sizeIn(minWidth = TARGET_SIZE, minHeight = TARGET_SIZE),
+        modifier.compactLinkTarget()
+            .clickable(role = Role.Button, onClick = onOpen)
+            .widthIn(min = TARGET_SIZE)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -159,8 +156,14 @@ private fun PodcastAddControl(name: String, added: Boolean, adding: Boolean, onA
     }
 }
 
-private fun Modifier.raisedBy(distance: Dp) = layout { measurable, constraints ->
-    val content = measurable.measure(constraints)
-    val up = distance.roundToPx()
-    layout(content.width, content.height - up) { content.place(0, -up) }
+/** The target extends above and below the space that the link uses in the column. */
+private fun Modifier.compactLinkTarget() = layout { measurable, constraints ->
+    val visibleHeight = measurable.minIntrinsicHeight(constraints.maxWidth)
+    val targetHeight = maxOf(visibleHeight, TARGET_SIZE.roundToPx())
+        .coerceIn(constraints.minHeight, constraints.maxHeight)
+    val target = measurable.measure(constraints.copy(minHeight = targetHeight))
+    val height = minOf(visibleHeight, target.height)
+    layout(target.width, height) {
+        target.placeRelative(0, (height - target.height) / 2)
+    }
 }

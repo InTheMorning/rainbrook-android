@@ -83,7 +83,8 @@ class TalkBackSemanticsTest {
             error("No HTTP request was expected")
         }, { 0L }, scope, Dispatchers.Main.immediate, Dispatchers.Main.immediate, language = MutableStateFlow("en"))
         try {
-            withContent({ StationEditorScreen(null, model) {} }) { nodes ->
+            withContent({ StationEditorScreen(null, model, {}) {} }) { nodes ->
+                assertNull(nodes().withText(string(R.string.delete_station)))
                 val fields = nodes().filter { it.config.contains(SemanticsProperties.EditableText) }
                 val setStream = fields[1].config[SemanticsActions.SetText].action!!
                 assertTrue(setStream(AnnotatedString("invalid")))
@@ -116,13 +117,40 @@ class TalkBackSemanticsTest {
             model.send(StationEvent.SelectStream("typed", model.views.value.rows.single().candidates[1]))
             val selected = model.views.value.rows.single()
             assertEquals(listOf(second, first), selected.candidates.flatMap { it.sources })
-            withContent({ StationEditorScreen("typed", model) {} }) { nodes ->
+            withContent({ StationEditorScreen("typed", model, {}) {} }) { nodes ->
                 val fields = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
                 assertEquals(listOf("Typed", first, second, ""), fields)
                 val save = requireNotNull(nodes().withText(string(R.string.save_station)))
                 assertTrue(save.config[SemanticsActions.OnClick].action!!.invoke())
             }
             assertEquals(selected, model.views.value.rows.single())
+        } finally {
+            model.close()
+            scope.cancel()
+        }
+    }
+
+    @Test fun stationEditorDeletesOnceAndClosesWithUndo() {
+        val scope = CoroutineScope(Dispatchers.Main.immediate)
+        val store = StationStore(MemoryStationValues())
+        val list = store.load("https://node.example", "en")
+        list.update(StationEvent.AddTyped("typed", "Typed", "https://stream.example/live", "", ""))
+        val model = StationsModel(list, store, { _, _, _ -> error("Unexpected HTTP request") }, { 0L },
+            scope, Dispatchers.Main, Dispatchers.Main, language = MutableStateFlow("en"))
+        val events = mutableListOf<String>()
+        try {
+            withContent({
+                StationEditorScreen("typed", model, { events.add(it.station.id) }) { events.add("closed") }
+            }) { nodes ->
+                val delete = requireNotNull(nodes().withText(string(R.string.delete_station)))
+                assertTrue(delete.boundsInRoot.height >= 48 * RuntimeEnvironment.getApplication().resources.displayMetrics.density)
+                val click = delete.config[SemanticsActions.OnClick].action!!
+                click()
+                click()
+                await("the editor closes", nodes) { events.contains("closed") }
+                assertEquals(listOf("typed", "closed"), events)
+                assertTrue(model.views.value.rows.isEmpty())
+            }
         } finally {
             model.close()
             scope.cancel()

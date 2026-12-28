@@ -114,6 +114,18 @@ class PlaybackStateTest {
         assertNull(station(PlaybackState.Playing, "live:item"))
     }
 
+    @Test fun onlyPlayingShowsThePlayingStation() {
+        val active = playbackState(player(Player.STATE_READY, true))
+        val states = listOf(active, PlaybackState.Connecting, PlaybackState.Paused, PlaybackState.Stopped,
+            PlaybackState.Failed(""), PlaybackState.FailedAtDropLimit, PlaybackState.FailedAtStallBudget, PlaybackState.Released)
+        for (state in states) {
+            val id = playingStationId("station", stationSource = true, sourcePlays = state == PlaybackState.Playing)
+            assertEquals(if (state == active) "station" else null, id)
+        }
+        assertNull(playingStationId("live:item", stationSource = true, sourcePlays = active == PlaybackState.Playing))
+        assertNull(playingStationId("track", stationSource = false, sourcePlays = active == PlaybackState.Playing))
+    }
+
     @Test fun theMediaButtonsUseTheSlotsOfTheSource() {
         val context = RuntimeEnvironment.getApplication()
         assertEquals(emptyList<CommandButton>(), mediaButtons(context, TransportSource.TRACK))

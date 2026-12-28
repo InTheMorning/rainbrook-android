@@ -139,6 +139,7 @@ fun AppFrame(
     statusIsError: Boolean,
     /** The player connects, plays or has a pause (`playbackCanStop` of the binding). */
     sourcePlays: Boolean,
+    playbackIsPlaying: Boolean,
     source: TransportSource,
     duration: Double?,
     mediaId: String?,
@@ -326,7 +327,7 @@ fun AppFrame(
                             Destination.Live -> LiveRoot(StationsModel.shared, lists.getValue(Destination.Live), selectStation,
                                 { nav = nav.push(Page.StationEditor(it)) }, libraryContent::removedStation,
                                 liveModel, libraryContent, { libraryContent.action(); onLiveRow(it) }, { nav = nav.push(it) },
-                                sourceLoaded && stationSource, app.push, { nav = nav.openNotifications() })
+                                playingStationId(mediaId, stationSource, playbackIsPlaying), app.push, { nav = nav.openNotifications() })
                             Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search,
                                 library.layout(LibrarySegment.Releases)) {
                                 library = library.withLayout(LibrarySegment.Releases, it)
@@ -378,7 +379,7 @@ fun AppFrame(
                         is Page.LibraryShow -> LibraryShowScreen(page, libraryContent, boosts, onBack, playQueue, upNext)
                         is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, playQueue, upNext)
                         is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, playQueue, upNext)
-                        is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, onBack)
+                        is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, libraryContent::removedStation, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent, playArtistQueue, artistUpNext, pageModels::artistItems)
                         is Page.Singles -> SinglesScreen(page, pageModels.singles(page), onBack, { nav = nav.push(it) }, search,

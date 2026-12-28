@@ -6,7 +6,6 @@ import uniffi.musicindex_ffi.stationErrorText
 import uniffi.musicindex_ffi.StationError
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.rainbrook.rainbrook.push.PushCenter
@@ -19,25 +18,28 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -56,7 +58,7 @@ private val COVER_SEPARATOR = CARD_INSET + 44.dp + 12.dp
 internal fun LiveRoot(model: StationsModel, listState: LazyListState, onStation: (StationRow) -> Unit,
     onEditor: (String?) -> Unit, onDeleted: (StationDeletion) -> Unit,
     live: LiveModel, library: LibraryContent, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit,
-    stationPlays: Boolean = false, push: PushCenter? = null, onNotifications: () -> Unit = {}) {
+    playingStation: String? = null, push: PushCenter? = null, onNotifications: () -> Unit = {}) {
     val stations by model.views.collectAsState()
     val view by live.views.collectAsState()
     var error by rememberSaveable(stateSaver = StationErrorSaver) { mutableStateOf<StationError?>(null) }
@@ -97,32 +99,27 @@ internal fun LiveRoot(model: StationsModel, listState: LazyListState, onStation:
                 LiveSegment.MUSIC -> R.string.live_music
                 LiveSegment.PODCASTS -> R.string.live_podcasts
             })
-        }, onSelect = live::select, modifier = Modifier.padding(horizontal = 16.dp))
+        }, onSelect = live::select, modifier = Modifier.padding(horizontal = 16.dp), fitLabels = true)
         EarlyCovers(listState, earlyRows)
         LazyColumn(state = listState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (view.segment == LiveSegment.MY_STATIONS) {
-                item(key = "stations") { CardHeader(stringResource(R.string.stations)) }
+                item(key = "stations") { StationsHeader { onEditor(null) } }
                 if (stations.rows.isEmpty()) item(key = "no-stations") {
-                    CardRow(first = true, last = false) {
+                    CardRow() {
                         Text(stringResource(R.string.stations_empty),
                             Modifier.padding(horizontal = CARD_INSET, vertical = 14.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 itemsIndexed(stations.rows, key = { _, item -> item.id }) { index, item ->
-                    CardRow(first = index == 0, last = false,
-                        separatorStart = if (item.kind is StationKind.Feed) COVER_SEPARATOR else CARD_INSET) {
-                        StationListRow(item, selected = item.id == stations.selected, stationPlays, onStation, onEdit = { onEditor(item.id) },
+                    CardRow(first = index == 0, last = index == stations.rows.lastIndex, separatorStart = COVER_SEPARATOR) {
+                        StationListRow(item, playing = item.id == playingStation, onStation, onEdit = { onEditor(item.id) },
                             onDelete = {
                                 model.send(StationEvent.Delete(item.id), onError = { error = it }) { result ->
                                     result.deletion?.let(onDeleted)
                                 }
-                            }, push = push, onNotifications = onNotifications, onBellOn = library::bellOn)
+                            }, onPage = onPage)
                     }
-                }
-                item(key = "add-station") {
-                    CardRow(first = false, last = true) { AddStationRow { onEditor(null) } }
-                    CardFooter(stringResource(R.string.stations_help))
                 }
                 view.filter.shownNote()?.let { note -> item { CardText(note, Modifier.padding(top = CARD_SPACE)) } }
                 // With no follow, no section can get a row, so one text replaces the sections, as on the iPhone.
@@ -157,46 +154,64 @@ internal fun StationListWhileVisible(model: StationsModel, segment: LiveSegment)
 }
 
 @Composable
-internal fun StationListRow(item: StationRow, selected: Boolean, stationPlays: Boolean, onStation: (StationRow) -> Unit,
-    onEdit: () -> Unit, onDelete: () -> Unit, push: PushCenter? = null, onNotifications: () -> Unit = {},
-    onBellOn: (String, suspend () -> Unit) -> Unit = { _, _ -> }) {
+internal fun StationsHeader(onAdd: () -> Unit) {
+    // The target is higher than the header text at a usual text size, so the glyph goes up to the center of the text.
+    val textHeight = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() } + 16.dp
+    val rise = ((48.dp - textHeight) / 2).coerceAtLeast(0.dp)
+    CardHeader(stringResource(R.string.stations), action = {
+        AccentIconButton(onAdd, Modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.add_default), stringResource(R.string.add_station), Modifier.offset(y = -rise))
+        }
+    })
+}
+
+@Composable
+internal fun StationListRow(item: StationRow, playing: Boolean, onStation: (StationRow) -> Unit,
+    onEdit: () -> Unit, onDelete: () -> Unit, onPage: (Page) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val nowPlaying = stringResource(R.string.now_playing)
-    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    val feed = item.kind as? StationKind.Feed
-    LiveRowLayout(label = { modifier ->
-        Row(modifier.selectable(selected = selected, enabled = item.canPlay, role = Role.RadioButton,
-            onClick = { onStation(item) })
-            // The selected station of the player reads "Now playing", as a track row does.
-            .semantics { if (selected && stationPlays) stateDescription = nowPlaying }
-            .heightIn(min = 56.dp).padding(start = CARD_INSET, top = 12.dp, bottom = 12.dp),
+    val colors = MaterialTheme.colorScheme
+    val stateStyle = MaterialTheme.typography.bodyMedium
+    val typed = item.kind == StationKind.Typed
+    Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clickable(enabled = item.canPlay, role = Role.Button, onClick = { onStation(item) })
+            .heightIn(min = 56.dp).padding(start = CARD_INSET, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (feed != null) TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.name)
-                Text(if (feed != null) stringResource(R.string.station_from_feed) else item.stream.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium, color = secondary, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
-                if (item.showsLiveDot) LiveNowLabel()
-                when (val state = item.state) {
-                    StationState.OffAir -> Text(stringResource(R.string.off_air), color = secondary)
-                    is StationState.Failed -> Text(state.text, color = secondary)
-                    else -> Unit
+            TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp) {
+                if (typed) {
+                    Box(Modifier.fillMaxSize().background(colors.surfaceContainerHighest), Alignment.Center) {
+                        Icon(painterResource(R.drawable.sensors_default), null, tint = colors.onSurfaceVariant)
+                    }
+                } else {
+                    MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
                 }
             }
-            // The selected state of the row tells TalkBack which station is selected.
-            if (selected) Icon(painterResource(R.drawable.check_default), null, tint = MaterialTheme.colorScheme.primary)
-            if (item.canPlay) PlayGlyph()
-        }
-    }) {
-        if (feed != null && push != null) {
-            LiveFeedBell(push, feed.feedGuid, feed.group, item.name, onNotifications, onBellOn)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (playing) Icon(painterResource(R.drawable.equalizer_default), null,
+                        Modifier.size(14.dp), tint = colors.primary)
+                    val nameColor = when {
+                        playing -> colors.primary
+                        item.state == StationState.OffAir -> colors.onSurfaceVariant
+                        else -> colors.onSurface
+                    }
+                    Text(item.name, style = MaterialTheme.typography.bodyLarge, color = nameColor,
+                        fontWeight = FontWeight.SemiBold)
+                }
+                when {
+                    playing -> Text(stringResource(R.string.station_playing), style = stateStyle, color = colors.onSurfaceVariant)
+                    item.showsLiveDot -> LiveNowLabel(style = stateStyle, color = colors.onSurfaceVariant,
+                        mergeDescendants = false)
+                    item.state == StationState.OffAir ->
+                        Text(stringResource(R.string.off_air), style = stateStyle, color = colors.onSurfaceVariant)
+                }
+            }
         }
         Box {
-            AccentIconButton(onClick = { menu = true }) {
-                Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, item.name))
+            IconButton(onClick = { if (typed) onEdit() else menu = true }, Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, item.name),
+                    Modifier.rotate(90f), tint = colors.onSurfaceVariant)
             }
-            StationMenu(item, menu, onDismiss = { menu = false }, onEdit = onEdit, onDelete = onDelete)
+            StationMenu(item, menu, onDismiss = { menu = false }, onPage = onPage, onDelete = onDelete)
         }
     }
 }
@@ -258,11 +273,12 @@ internal fun UpcomingStart(start: Long) {
 }
 
 @Composable
-internal fun LiveNowLabel() {
-    Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(6.dp),
+internal fun LiveNowLabel(style: TextStyle = MaterialTheme.typography.bodySmall, color: Color = Color.Unspecified,
+    mergeDescendants: Boolean = true) {
+    Row(Modifier.semantics(mergeDescendants = mergeDescendants) {}, horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         LiveDot()
-        Text(stringResource(R.string.live_now), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.live_now), style = style, color = color)
     }
 }
 
@@ -391,26 +407,39 @@ internal fun LiveTabItemRow(row: LiveTabRow, showsAdd: Boolean, adding: Boolean,
 
 /** The menu of a station. A station of a feed has the report as its last item (musicindex ADR 0164 R-EXPLICIT-6). */
 @Composable
-internal fun StationMenu(item: StationRow, expanded: Boolean, onDismiss: () -> Unit, onEdit: () -> Unit,
+internal fun StationMenu(item: StationRow, expanded: Boolean, onDismiss: () -> Unit, onPage: (Page) -> Unit,
     onDelete: () -> Unit) {
+    val feed = item.kind as? StationKind.Feed ?: return
     val report = LocalReportContent.current
     val subject = item.reportSubject()
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (item.kind == StationKind.Typed) DropdownMenuItem(
-            text = { Text(stringResource(R.string.edit_station_action)) }, onClick = { onDismiss(); onEdit() })
-        DropdownMenuItem(text = { Text(stringResource(R.string.delete_station)) },
-            onClick = { onDismiss(); onDelete() })
-        if (subject != null) DropdownMenuItem(
-            text = { Text(reportLabel(stringResource(R.string.language_tag))) },
-            onClick = { onDismiss(); report(subject) })
-    }
-}
-
-/** A row that does an action has the accent color (ADR 0012 R-LOOK-2 item 3). */
-@Composable
-internal fun AddStationRow(onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp)
-        .padding(horizontal = CARD_INSET, vertical = 12.dp), Alignment.CenterStart) {
-        Text(stringResource(R.string.add_station), color = MaterialTheme.colorScheme.primary)
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(14.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.go_to_show)) },
+            trailingIcon = { Icon(painterResource(R.drawable.chevron_right_default), null) },
+            onClick = {
+                onDismiss()
+                onPage(if (feed.group == MediumGroup.PODCAST) Page.Podcast(feed.feedGuid, null, item.name)
+                    else Page.Release(feed.feedGuid, item.name))
+            })
+        HorizontalDivider()
+        DropdownMenuItem(text = { Text(stringResource(R.string.delete_station), color = MaterialTheme.colorScheme.error) },
+            onClick = {
+                onDismiss()
+                onDelete()
+            })
+        if (subject != null) {
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(reportLabel(stringResource(R.string.language_tag))) },
+                onClick = {
+                    onDismiss()
+                    report(subject)
+                })
+        }
     }
 }

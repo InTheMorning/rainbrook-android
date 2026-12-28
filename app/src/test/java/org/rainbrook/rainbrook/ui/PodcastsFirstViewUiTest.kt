@@ -8,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -16,6 +15,7 @@ import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -153,7 +153,8 @@ class PodcastsFirstViewUiTest {
     }
 
     /** Shows the Live tab. Each request of the tab goes to [http]. */
-    private fun live(http: ListHttp, stationPlays: Boolean = false, prepare: (StationList) -> Unit = {}, check: () -> Unit) {
+    private fun live(http: ListHttp, playingStation: String? = null, prepare: (StationList) -> Unit = {},
+        check: (opened: List<String?>) -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val stationStore = StationStore(MemoryStationValues())
         val stations = StationsModel(stationStore.load("https://node.example", "en").also(prepare), stationStore,
@@ -164,11 +165,12 @@ class PodcastsFirstViewUiTest {
             { System.currentTimeMillis() }, unixSeconds, scope, Dispatchers.Main, Dispatchers.IO, lifecycle, language = MutableStateFlow("en"))
         val library = library(lifecycle)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val opened = mutableListOf<String?>()
         try {
             controller.get().setContent { RainbrookTheme {
-                LiveRoot(stations, rememberLazyListState(), {}, {}, {}, live, library, {}, {}, stationPlays)
+                LiveRoot(stations, rememberLazyListState(), {}, { opened.add(it) }, {}, live, library, {}, {}, playingStation)
             } }
-            check()
+            check(opened)
         } finally {
             controller.closeComposeActivity()
             live.close()
@@ -249,15 +251,14 @@ class PodcastsFirstViewUiTest {
         val noFollows = context.getString(R.string.live_no_follows)
         await("the station") { shows("Test Station") }
         compose.waitForIdle()
-        for (row in listOf("Test Station", context.getString(R.string.add_station))) checkCard(row, dark)
+        checkCard("Test Station", dark)
         shot("live-stations-$name")
         // At a large text size, the text is below the visible part of the list.
         await("the text of the empty follows") {
-            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
             shows(noFollows)
         }
         checkCard(noFollows, dark)
-        assertTrue(shows(context.getString(R.string.stations_help)))
         shot("live-stations-$name-end")
     }
 
@@ -313,26 +314,29 @@ class PodcastsFirstViewUiTest {
         }
     }
 
-    /** The selected station of the player reads "Now playing", as a track row does (task talkback-001 visual 8). */
-    @Test fun thePlayingStationReadsNowPlaying() = live({ url, _, _ -> HttpResult(200, liveBody(url)) }, stationPlays = true,
-        prepare = { list ->
+    @Test fun thePlayingStationUsesThePlaybackId() = live({ url, _, _ -> HttpResult(200, liveBody(url)) },
+        playingStation = "second", prepare = { list ->
             list.update(StationEvent.AddTyped("first", "First", "https://first.example/live", "", ""))
             list.update(StationEvent.AddTyped("second", "Second", "https://second.example/live", "", ""))
             list.update(StationEvent.Select("first"))
         }) {
-        val myStations = RuntimeEnvironment.getApplication().getString(R.string.live_my_stations)
-        compose.onNodeWithContentDescription(myStations).performSemanticsAction(SemanticsActions.OnClick)
-        val station = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
-        val selected = station and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)
-        await("a selected station") { compose.onAllNodes(selected).fetchSemanticsNodes().isNotEmpty() }
-        val nowPlaying = RuntimeEnvironment.getApplication().getString(R.string.now_playing)
-        compose.onAllNodes(selected).fetchSemanticsNodes().forEach { node ->
-            assertEquals(nowPlaying, node.config.getOrNull(SemanticsProperties.StateDescription))
-        }
-        val other = station and SemanticsMatcher.expectValue(SemanticsProperties.Selected, false)
-        compose.onAllNodes(other).fetchSemanticsNodes().forEach { node ->
-            assertTrue(node.config.getOrNull(SemanticsProperties.StateDescription) != nowPlaying)
-        }
+        compose.onNodeWithContentDescription("My Stations").performClick()
+        compose.onNode(hasClickAction() and hasText("Second") and hasText("Playing")).assertExists()
+        compose.onNode(hasClickAction() and hasText("First") and hasText("Playing")).assertDoesNotExist()
+    }
+
+    @Test fun theHeaderPlusOpensTheEmptyEditor() = live({ url, _, _ -> HttpResult(200, liveBody(url)) }) { opened ->
+        compose.onNodeWithContentDescription("My Stations").performClick()
+        val plus = compose.onNodeWithContentDescription("Add Station")
+        val heading = compose.onNodeWithText("Stations")
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val target = plus.fetchSemanticsNode().boundsInRoot
+        assertTrue(target.width >= 48 * density && target.height >= 48 * density)
+        assertTrue(target.left > heading.fetchSemanticsNode().boundsInRoot.right)
+        plus.performClick()
+        assertEquals(listOf<String?>(null), opened)
+        compose.onAllNodesWithText("Add Station").assertCountEquals(0)
+        compose.onAllNodesWithText("A tap on a station plays it. The more button edits it.").assertCountEquals(0)
     }
 
     /** Shows Search with no query on the browse tab Podcasts. The recent shows request gets [podcasts]. */
