@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 
 internal val LocalPushPermission = staticCompositionLocalOf<PushPermission?> { null }
+internal val LocalPushNotReady = staticCompositionLocalOf<() -> Unit> { {} }
 
 internal class PushPermission(private val activity: ComponentActivity) {
     private class RequestState : ViewModel() {
@@ -31,8 +32,9 @@ internal class PushPermission(private val activity: ComponentActivity) {
         done?.invoke(granted && allowed(activity))
     }
 
-    fun change(on: Boolean, hasPushService: Boolean, onNoService: () -> Unit = {}, apply: suspend () -> Unit) =
-        state.changes.change(on, hasPushService, ::ask, onNoService, apply)
+    fun change(on: Boolean, hasPushService: Boolean, onNoService: () -> Unit = {},
+        onNotReady: (() -> Unit)? = null, apply: suspend () -> Unit) =
+        state.changes.change(on, hasPushService, ::ask, onNoService, onNotReady, apply)
 
     fun ask(done: (Boolean) -> Unit) {
         if (state.answer != null) return

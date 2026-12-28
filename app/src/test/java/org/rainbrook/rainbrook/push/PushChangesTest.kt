@@ -8,6 +8,17 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PushChangesTest {
+    @Test fun aServiceThatNeedsSetupBlocksBothBellChanges() = runTest {
+        val changes = PushChanges(this)
+        var notices = 0
+        for (on in listOf(true, false)) {
+            changes.change(on, true, ask = { error("Unexpected permission request.") },
+                onNotReady = { notices++ }) { error("Unexpected push event.") }
+        }
+        runCurrent()
+        assertEquals(2, notices)
+    }
+
     @Test fun ignoresAnotherTapUntilThePermissionChangeFinishes() = runTest {
         val changes = PushChanges(this)
         var answer: ((Boolean) -> Unit)? = null

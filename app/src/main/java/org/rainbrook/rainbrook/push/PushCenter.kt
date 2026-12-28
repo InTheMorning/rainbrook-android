@@ -46,6 +46,8 @@ internal data class PushState(
     val isAllowed: Boolean = false,
     val hasPushService: Boolean = false,
     val nodeKnown: Boolean = false,
+    val serviceName: String? = null,
+    val needsSetup: Boolean = false,
 )
 
 internal class PushCenter(
@@ -71,6 +73,7 @@ internal class PushCenter(
     private var hasPushService = false
     private var isAllowed = false
     private var distributor: String? = null
+    private var needsSetup = false
     private var address: DeviceAddress.WebPush? = null
     private var earlyEndpoint: DeviceAddress.WebPush? = null
     private var requestedKey: String? = null
@@ -130,9 +133,14 @@ internal class PushCenter(
         ready.complete(Unit)
     }
 
-    fun servicesChanged() = enqueue {
+    fun servicesChanged() = updateServices(registerAgain = false)
+
+    fun servicePicked() = updateServices(registerAgain = true)
+
+    private fun updateServices(registerAgain: Boolean) = enqueue {
         if (catalog != null) {
             refreshServices()
+            if (registerAgain) clearRequest()
             reconcile()
         }
     }
@@ -141,6 +149,7 @@ internal class PushCenter(
         hasPushService = services.available()
         isAllowed = hasPushService && permission()
         val saved = if (hasPushService) services.savedDistributor() else null
+        if (saved == null || distributor != saved) needsSetup = false
         if (distributor != null && distributor != saved) earlyEndpoint = null
         if (distributor != saved || !isAllowed) clearRequest()
         distributor = saved
@@ -163,6 +172,7 @@ internal class PushCenter(
             catalog == null || requestedKey == null -> earlyEndpoint = value
             requestedKey == registeredKey -> {
                 address = value
+                needsSetup = false
                 earlyEndpoint = null
                 awaitingEndpoint = false
                 reconcile()
@@ -177,6 +187,7 @@ internal class PushCenter(
             FailedReason.NETWORK, FailedReason.INTERNAL_ERROR -> Unit
             FailedReason.ACTION_REQUIRED, FailedReason.VAPID_REQUIRED -> {
                 address = null
+                needsSetup = true
                 earlyEndpoint = null
                 reconcile()
             }
@@ -185,6 +196,7 @@ internal class PushCenter(
 
     fun unregistered() = enqueue {
         clearRequest()
+        needsSetup = false
         earlyEndpoint = null
         if (catalog != null) {
             refreshServices()
@@ -296,17 +308,24 @@ internal class PushCenter(
                 continue
             }
             val hasFeeds = view.notifiedFeeds.isNotEmpty()
+            if (view.feedsKnown && !hasFeeds) {
+                needsSetup = false
+                requestedKey = null
+                awaitingEndpoint = false
+            }
             val key = info.vapidKey
             if (target != null && hasFeeds && distributor != null && key != null &&
                 keyRead == null && requestedKey != key) {
                 address = earlyEndpoint.takeIf { registeredKey == key }
+                if (address != null) needsSetup = false
                 earlyEndpoint = null
                 requestedKey = key
                 awaitingEndpoint = services.register(key)
                 if (awaitingEndpoint) registeredKey = key
                 continue
             }
-            shown.value = PushState(view, info.state, info.maxFeeds, info.leftOut, isAllowed, hasPushService, current.baseKnown)
+            shown.value = PushState(view, info.state, info.maxFeeds, info.leftOut, isAllowed, hasPushService,
+                current.baseKnown, distributor?.let(services::distributorName), needsSetup)
             needsChoice.value = hasFeeds && distributor == null
             return
         }

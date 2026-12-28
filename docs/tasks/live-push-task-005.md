@@ -90,8 +90,6 @@ There are no visual criteria.
 
 ## Open points
 
-- The app shows no text or mark for `NEEDS_ADDRESS`. That state also occurs while the app waits for an endpoint, so it
-  does not identify `ACTION_REQUIRED`. A design is necessary.
-- ADR 0172 gives no location for the selection of a distributor (R-PUSH-6 item 3). The app has no such control.
+- `docs/tasks/live-push-task-006.md` gives the display of `ACTION_REQUIRED` and the selection of a distributor.
 - An endpoint that changes while the app is closed goes to the push sender only at the next open. `PushCenter` keeps it
   in memory. The next open registers again, so the distributor gives the endpoint again after a process stop.

@@ -47,6 +47,18 @@ import org.rainbrook.rainbrook.search.catalogFilter
 import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.*
 
+internal fun noticeDurationMillis(context: Context): Long? {
+    val usual = 10_000
+    val accessibility = context.getSystemService(AccessibilityManager::class.java)
+    return when {
+        accessibility.isTouchExplorationEnabled -> null
+        Build.VERSION.SDK_INT >= 29 -> accessibility.getRecommendedTimeoutMillis(
+            usual, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS,
+        ).coerceAtLeast(usual).toLong()
+        else -> usual.toLong()
+    }
+}
+
 class LibraryContent(
     private val files: LibraryFiles,
     http: ListHttp,
@@ -81,13 +93,8 @@ class LibraryContent(
                 SystemClock::elapsedRealtime, { System.currentTimeMillis() / 1000 },
                 Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
                 ProcessLifecycleOwner.get().lifecycle, savedFilter.text, undoTime = {
-                    val accessibility = context.getSystemService(AccessibilityManager::class.java)
-                    when {
-                        accessibility.isTouchExplorationEnabled -> UndoPillTime.UntilNextAction
-                        Build.VERSION.SDK_INT >= 29 -> UndoPillTime.AtLeast(accessibility.getRecommendedTimeoutMillis(
-                            10000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toULong())
-                        else -> UndoPillTime.Usual
-                    }
+                    noticeDurationMillis(context)?.let { UndoPillTime.AtLeast(it.toULong()) }
+                        ?: UndoPillTime.UntilNextAction
                 }, restoreUpNext = restoreUpNext, restoreStation = restoreStation, downloads = DownloadCenter.get(context),
                 automaticDownload = { QueueSettingsStore(context).downloadWhatYouAdd() },
                 initialIndex = node.index,

@@ -88,6 +88,7 @@ class PushCenterTest {
         }, choices, registration, object : PushServices {
             override fun available() = available
             override fun savedDistributor() = distributor
+            override fun distributorName(id: String) = "Name of $id"
             override fun register(vapidKey: String): Boolean {
                 registrations += vapidKey
                 return acceptsRegistration
@@ -353,6 +354,7 @@ class PushCenterTest {
 
         assertEquals(listOf("test-key"), f.registrations)
         assertEquals(PushRegistrationState.ON, f.center.state.value.registration)
+        assertFalse(f.center.state.value.needsSetup)
         f.assertUpdatedEndpoint()
         f.open()
         assertEquals(listOf("test-key", "test-key"), f.registrations)
@@ -378,7 +380,66 @@ class PushCenterTest {
 
         assertEquals(listOf("test-key"), f.registrations)
         assertEquals(PushRegistrationState.NEEDS_ADDRESS, f.center.state.value.registration)
+        assertTrue(f.center.state.value.needsSetup)
         f.open()
+        assertEquals(listOf("test-key", "test-key"), f.registrations)
+        assertTrue(f.center.state.value.needsSetup)
+        f.center.endpoint(newEndpoint)
+        runCurrent()
+        assertFalse(f.center.state.value.needsSetup)
+    }
+
+    @Test fun endpointClearsSetupWithoutAnotherRegistration() = runTest {
+        val f = Fixture(this)
+        f.open()
+        f.bell()
+        f.center.registrationFailed(FailedReason.ACTION_REQUIRED)
+        runCurrent()
+        assertTrue(f.center.state.value.needsSetup)
+
+        f.center.endpoint(endpoint)
+        runCurrent()
+        assertFalse(f.center.state.value.needsSetup)
+        assertEquals(listOf("test-key"), f.registrations)
+    }
+
+    @Test fun selectingAPushServiceRequestsAnotherEndpoint() = runTest {
+        val f = Fixture(this)
+        f.open()
+        f.bell()
+        f.center.registrationFailed(FailedReason.ACTION_REQUIRED)
+        runCurrent()
+        assertTrue(f.center.state.value.needsSetup)
+        assertEquals("Name of distributor", f.center.state.value.serviceName)
+
+        f.center.servicePicked()
+        runCurrent()
+        assertEquals(listOf("test-key", "test-key"), f.registrations)
+        assertTrue(f.center.state.value.needsSetup)
+
+        f.center.registrationFailed(FailedReason.INTERNAL_ERROR)
+        runCurrent()
+        assertTrue(f.center.state.value.needsSetup)
+
+        f.distributor = "other"
+        f.center.servicePicked()
+        runCurrent()
+        assertEquals(listOf("test-key", "test-key", "test-key"), f.registrations)
+        assertEquals("Name of other", f.center.state.value.serviceName)
+        assertFalse(f.center.state.value.needsSetup)
+    }
+
+    @Test fun turningOffTheLastBellClearsSetupAndTheNextBellRegisters() = runTest {
+        val f = Fixture(this)
+        f.open()
+        f.bell()
+        f.center.registrationFailed(FailedReason.VAPID_REQUIRED)
+        runCurrent()
+        assertTrue(f.center.state.value.needsSetup)
+
+        assertTrue(f.center.setBell("show", false, MediumGroup.PODCAST, "show"))
+        assertFalse(f.center.state.value.needsSetup)
+        f.bell()
         assertEquals(listOf("test-key", "test-key"), f.registrations)
     }
 
@@ -390,6 +451,7 @@ class PushCenterTest {
         f.assertUpdatedEndpoint()
         val state = f.center.state.value
         assertEquals(PushRegistrationState.ON, state.registration)
+        assertFalse(state.needsSetup)
 
         f.center.registrationFailed(FailedReason.ACTION_REQUIRED)
         runCurrent()

@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.ClipEntry
 import android.content.ClipData
+import androidx.activity.compose.LocalActivity
 import org.rainbrook.rainbrook.boost.infoMenuStation
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +57,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.PlayerVideoState
@@ -67,10 +69,12 @@ import uniffi.musicindex_ffi.*
 import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.TransportSource
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.push.LocalPushNotReady
 import org.rainbrook.rainbrook.push.LocalPushPermission
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.LibraryViewStore
+import org.rainbrook.rainbrook.library.noticeDurationMillis
 import org.rainbrook.rainbrook.RainbrookApplication
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -89,6 +93,8 @@ import org.rainbrook.rainbrook.page.screenState
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 private enum class Layer { Frame, Player }
+
+private class PushNotice(val durationMillis: Long?)
 
 private class IndexModels : ViewModel() {
     private var index: String? = null
@@ -214,7 +220,9 @@ fun AppFrame(
         }
     }
     val app = context as RainbrookApplication
+    val activity = LocalActivity.current
     val pushPermission = LocalPushPermission.current
+    val pushState by app.push.state.collectAsState()
     val walletLink by app.walletLink.collectAsState()
     LaunchedEffect(walletLink) {
         walletLink?.let {
@@ -250,14 +258,36 @@ fun AppFrame(
     }
     val pill by libraryContent.pill.collectAsState()
     val view = LocalView.current
+    val pushNoticeText = stringResource(R.string.notifications_not_ready)
+    var pushNotice by remember { mutableStateOf<PushNotice?>(null) }
+    val showPushNotice: () -> Unit = {
+        if (pushNotice == null) pushNotice = PushNotice(noticeDurationMillis(context))
+    }
+    fun dismissNoticeOnAction() {
+        if (pushNotice?.durationMillis == null) pushNotice = null
+    }
+    LaunchedEffect(nav) { dismissNoticeOnAction() }
+    LaunchedEffect(pushState.needsSetup) {
+        if (!pushState.needsSetup) pushNotice = null
+    }
+    LaunchedEffect(pushNotice) {
+        val notice = pushNotice ?: return@LaunchedEffect
+        @Suppress("DEPRECATION")
+        view.announceForAccessibility(pushNoticeText)
+        notice.durationMillis?.let {
+            delay(it)
+            pushNotice = null
+        }
+    }
     LaunchedEffect(pill?.number) {
+        if (pill != null) pushNotice = null
         @Suppress("DEPRECATION")
         pill?.takeIf { libraryContent.firstShow(it.number) }?.let {
             view.announceForAccessibility(it.text.ifEmpty { it.undoWord.orEmpty() })
         }
     }
-    val mainAction: () -> Unit = { libraryContent.action(); onMainAction() }
-    val playLive: (LiveTabRow) -> Unit = { libraryContent.action(); onLiveRow(it) }
+    val mainAction: () -> Unit = { dismissNoticeOnAction(); libraryContent.action(); onMainAction() }
+    val playLive: (LiveTabRow) -> Unit = { dismissNoticeOnAction(); libraryContent.action(); onLiveRow(it) }
     val playingStation = playingStationId(mediaId, stationSource, playbackIsPlaying)?.let { id ->
         StationsModel.shared.views.collectAsState().value.rows.find { it.id == id }
     }
@@ -265,10 +295,11 @@ fun AppFrame(
         feedGuid != null && row != null &&
             playsLiveItem(feedGuid, row, playbackIsPlaying, mediaId, liveItem?.feedGuid, playingStation, playingCandidates)
     val selectStation: (StationRow) -> Unit = {
+        dismissNoticeOnAction()
         libraryContent.action()
         StationsModel.shared.play(it.id, onStation, select = true)
     }
-    val playQueue: (PageQueue) -> Unit = { libraryContent.action(); onPlayQueue(it) }
+    val playQueue: (PageQueue) -> Unit = { dismissNoticeOnAction(); libraryContent.action(); onPlayQueue(it) }
     val pageModels: PageModels = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
         PageModels.create(searchModel.options, savedFilter, index, app.labelLanguage.tag, libraryContent, searchModel::singlesPage)
     } })
@@ -418,7 +449,11 @@ fun AppFrame(
                                 ?.text(stringResource(R.string.language_tag)))
                         Page.BoostHistory -> BoostHistoryScreen(PlaybackCenter.autoBoost, onBack)
                         Page.AutoBoost -> AutoBoostScreen(boosts, walletState.summary != null, onBack)
-                        Page.Notifications -> NotificationsScreen(app.push, pushPermission, onBack, libraryContent::bellOff)
+                        Page.Notifications -> NotificationsScreen(app.push, pushPermission, onBack, libraryContent::bellOff) {
+                            activity?.let {
+                                app.pushServices.pick(it) { picked -> if (picked) app.push.servicePicked() }
+                            }
+                        }
                         Page.Wallet -> WalletScreen(wallet, onBack)
                         Page.LibrarySettings -> LibrarySettingsScreen(onBack)
                         Page.Playback -> PlaybackSettingsScreen(onBack)
@@ -436,10 +471,17 @@ fun AppFrame(
         add(Layer.Frame)
         if (nav.playerOpen) add(Layer.Player)
     }
-    val undoPill: @Composable (Modifier) -> Unit = { modifier ->
-        pill?.let {
+    val noticePill: @Composable (Modifier) -> Unit = { modifier ->
+        if (pushNotice != null || pill != null) {
             Box(modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = 480.dp)) {
-                UndoPill(it, libraryContent::undo)
+                if (pushNotice != null) {
+                    MessagePill(pushNoticeText, stringResource(R.string.settings)) {
+                        pushNotice = null
+                        nav = nav.openNotifications()
+                    }
+                } else {
+                    pill?.let { UndoPill(it, libraryContent::undo) }
+                }
             }
         }
     }
@@ -486,7 +528,7 @@ fun AppFrame(
                         Column(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(1f)) {
                                 NavDisplay(entries = entries, onBack = onBack, modifier = Modifier.fillMaxSize())
-                                undoPill(Modifier.align(Alignment.BottomCenter))
+                                noticePill(Modifier.align(Alignment.BottomCenter))
                             }
                             if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, mainAction, stationSource, walletState.summary != null, canOpenManual, openBoost)
                         }
@@ -534,7 +576,7 @@ fun AppFrame(
                             onRelease = { route ->
                                 onInfoAction(InfoMenuAction.OpenRelease(route.feedGuid, route.title, route.group))
                             })
-                        undoPill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+                        noticePill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }
             }
@@ -543,6 +585,7 @@ fun AppFrame(
     )
     ReportContent {
         CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent,
+            LocalPushNotReady provides showPushNotice,
             LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid },
             LocalTrackInformation provides pageModels::openTrackInformation,
             LocalInformationTarget provides openInformationTarget) {
@@ -569,7 +612,7 @@ fun AppFrame(
                     is QueueResult.RunBatch -> rowModel.runBatch(result.action, result.items)
                     else -> Unit
                 }
-            }, undoPill)
+            }, noticePill)
             val information by pageModels.trackInformation.collectAsState()
             information?.let { model ->
                 val view by model.views.collectAsState()

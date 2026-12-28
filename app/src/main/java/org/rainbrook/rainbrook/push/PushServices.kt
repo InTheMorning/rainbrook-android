@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.push
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
 import org.rainbrook.rainbrook.RainbrookApplication
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.INSTANCE_DEFAULT
@@ -16,6 +17,7 @@ import uniffi.musicindex_ffi.PushMessage as RainbrookMessage
 internal interface PushServices {
     fun available(): Boolean
     fun savedDistributor(): String?
+    fun distributorName(id: String): String = id
     fun register(vapidKey: String): Boolean
 }
 
@@ -35,6 +37,15 @@ internal class UnifiedPushServices(
         readDistributor()
     } catch (_: Exception) {
         null
+    }
+
+    override fun distributorName(id: String): String = try {
+        val packages = context.packageManager
+        packages.getApplicationLabel(packages.getApplicationInfo(id, 0)).toString()
+    } catch (_: PackageManager.NameNotFoundException) {
+        id
+    } catch (_: SecurityException) {
+        id
     }
 
     override fun register(vapidKey: String): Boolean = try {

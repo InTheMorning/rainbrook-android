@@ -93,14 +93,14 @@ internal fun CardActionRow(onClick: () -> Unit, modifier: Modifier = Modifier, e
 
 @Composable
 internal fun CardLinkRow(label: String, onClick: () -> Unit, enabled: Boolean = true, value: String? = null,
-    supportingText: String? = null, chevron: Boolean = true) {
+    supportingText: String? = null, chevron: Boolean = true, supportingColor: Color? = null) {
     val colors = MaterialTheme.colorScheme
     val foreground = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)
     val secondary = if (enabled) colors.onSurfaceVariant else foreground
     CardActionRow(onClick, enabled = enabled) {
         Column(Modifier.weight(1f)) {
             Text(label, color = foreground)
-            supportingText?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary) }
+            supportingText?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = supportingColor ?: secondary) }
         }
         value?.let { Text(it, Modifier.widthIn(max = ROW_VALUE_WIDTH), color = secondary, textAlign = TextAlign.End) }
         if (chevron) Icon(painterResource(R.drawable.chevron_right_default), null, tint = secondary)

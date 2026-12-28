@@ -27,6 +27,7 @@ import org.rainbrook.rainbrook.push.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.unifiedpush.android.connector.FailedReason
 import uniffi.musicindex_ffi.*
 
 @RunWith(RobolectricTestRunner::class)
@@ -164,7 +165,7 @@ class LivePushUiTest {
         for ((known, node, note) in listOf(Triple(false, false, null), Triple(true, false, noNode), Triple(true, true, noService))) {
             val removed = mutableListOf<PushBell>()
             val state = PushState(view.copy(nodeHasPush = node), nodeKnown = known)
-            withContent(content = { NotificationsScreen(state, {}, {}, {}, { removed.add(it) }) }) { nodes ->
+            withContent(content = { NotificationsScreen(state, {}, {}, {}, { removed.add(it) }, {}) }) { nodes ->
                 val all = nodes()
                 assertEquals(noNode == note, all.any { it.texts().any { text -> text.startsWith(noNode) } })
                 assertEquals(noService == note, all.any { it.texts().any { text -> text.startsWith(noService) } })
@@ -181,7 +182,91 @@ class LivePushUiTest {
         }
     }
 
-    @Test fun removingANotificationSendsItsFeedGuidToBellOff() {
+    @Test fun notificationsShowsThePushServiceAndLetsThePersonPick() {
+        val ready = PushState(view = PushView(true, true, false, emptyList(), true, emptyList()),
+            nodeKnown = true, hasPushService = true, serviceName = "ntfy")
+        val setup = ready.copy(needsSetup = true)
+        val unselected = ready.copy(serviceName = null)
+        val absent = unselected.copy(hasPushService = false)
+        for ((state, rowTexts) in listOf(
+            ready to listOf("Push service", "ntfy"),
+            setup to listOf("ntfy", "Needs a step in ntfy", "Change"),
+            unselected to listOf("Push service"),
+            absent to emptyList(),
+        )) {
+            var picks = 0
+            withContent(content = { NotificationsScreen(state, {}, {}, {}, {}, { picks++ }) }) { nodes ->
+                val all = nodes()
+                val rows = all.filter {
+                    SemanticsActions.OnClick in it.config && it.texts().any { word -> word in listOf("Push service", "ntfy") }
+                }
+                if (rowTexts.isEmpty()) {
+                    assertTrue(rows.isEmpty())
+                    assertTrue(all.none { "Push service" in it.texts() })
+                } else {
+                    val row = rows.single()
+                    assertEquals(rowTexts, row.texts())
+                    assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())
+                    assertEquals(1, picks)
+                }
+                if (state.needsSetup) {
+                    val note = "ntfy cannot deliver notifications now. Open ntfy and complete its setup."
+                    assertTrue(all.any { note in it.texts() && SemanticsProperties.LiveRegion in it.config })
+                    assertTrue(all.any { it.texts() == listOf("Push service") })
+                    val switches = all.filter { it.isSwitch() }
+                    assertEquals(2, switches.size)
+                    assertTrue(switches.none { SemanticsProperties.Disabled in it.config })
+                }
+            }
+        }
+    }
+
+    @Test fun messagePillShowsTheMessageAndRunsTheAction() {
+        var opened = 0
+        val message = "Notifications are not ready"
+        withContent({ MessagePill(message, "Settings") { opened++ } }) { nodes ->
+            val all = nodes()
+            assertTrue(all.any { message in it.texts() && SemanticsProperties.LiveRegion in it.config })
+            val action = all.single { "Settings" in it.texts() && SemanticsActions.OnClick in it.config }
+            assertTrue(action.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(1, opened)
+        }
+    }
+
+    @Test fun removingANotificationSendsItsFeedGuidToBellOff() = withPushCenter { center ->
+        var permission: PushPermission? = null
+        val bellOff = mutableListOf<String>()
+        runBlocking { assertTrue(center.setBell("feed", true, MediumGroup.PODCAST, "Feed title")) }
+        withContent(content = { NotificationsScreen(center, permission, {}, bellOff::add, {}) },
+            beforeCreate = { permission = PushPermission(it) }) { nodes ->
+            val remove = nodes().single { "Remove notifications for Feed title" in it.descriptions() }
+            assertTrue(remove.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(listOf("feed"), bellOff)
+        }
+    }
+
+    @Test fun aBellKeepsItsValueAndCallsTheSetupNotice() = withPushCenter { center ->
+        runBlocking { assertTrue(center.setBell("feed", true, MediumGroup.MUSIC, "Feed title")) }
+        center.registrationFailed(FailedReason.ACTION_REQUIRED)
+        assertTrue(center.state.value.needsSetup)
+        var permission: PushPermission? = null
+        var notices = 0
+        withContent(content = {
+            CompositionLocalProvider(LocalPushPermission provides permission, LocalPushNotReady provides { notices++ }) {
+                LiveFeedBell(center, "feed", MediumGroup.MUSIC, "Feed title", {}, { _, _, _ ->
+                    error("Unexpected bell change.")
+                })
+            }
+        }, beforeCreate = { permission = PushPermission(it) }) { nodes ->
+            fun bell() = nodes().single { it.isSwitch() }
+            assertEquals(ToggleableState.On, bell().config[SemanticsProperties.ToggleableState])
+            assertTrue(bell().config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(1, notices)
+            assertEquals(ToggleableState.On, bell().config[SemanticsProperties.ToggleableState])
+        }
+    }
+
+    private fun withPushCenter(check: (PushCenter) -> Unit) {
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val store = object : PushTextStore {
             override fun read(): String? = null
@@ -190,7 +275,11 @@ class LivePushUiTest {
         val center = PushCenter(scope, object : PushTime {
             override fun elapsedMs() = 0uL
             override fun unixSeconds() = 1800000000L
-        }, PushRequests { null }, store, store, object : PushServices {
+        }, PushRequests {
+            if (it.method == PushMethod.GET) {
+                PushReply(200u, null, """{"vapid_key":"test-key","max_feeds":1}""".toByteArray())
+            } else null
+        }, store, store, object : PushServices {
             override fun available() = true
             override fun savedDistributor() = "distributor"
             override fun register(vapidKey: String) = true
@@ -202,17 +291,9 @@ class LivePushUiTest {
                 override suspend fun pushArtists(on: Boolean) = Unit
             }
         }, Dispatchers.Unconfined, Dispatchers.Unconfined)
-        var permission: PushPermission? = null
-        val bellOff = mutableListOf<String>()
         try {
             center.opened()
-            runBlocking { assertTrue(center.setBell("feed", true, MediumGroup.PODCAST, "Feed title")) }
-            withContent(content = { NotificationsScreen(center, permission, {}, bellOff::add) },
-                beforeCreate = { permission = PushPermission(it) }) { nodes ->
-                val remove = nodes().single { "Remove notifications for Feed title" in it.descriptions() }
-                assertTrue(remove.config[SemanticsActions.OnClick].action!!.invoke())
-                assertEquals(listOf("feed"), bellOff)
-            }
+            check(center)
         } finally {
             scope.cancel()
         }

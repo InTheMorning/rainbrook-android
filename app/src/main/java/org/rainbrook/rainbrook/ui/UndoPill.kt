@@ -17,6 +17,14 @@ import uniffi.musicindex_ffi.Pill
 
 @Composable
 fun UndoPill(pill: Pill, onUndo: (ULong) -> Unit) {
+    val number = pill.undo
+    MessagePill(pill.text, pill.undoWord.takeIf { number != null }) {
+        number?.let(onUndo)
+    }
+}
+
+@Composable
+internal fun MessagePill(text: String, action: String?, onAction: () -> Unit) {
     val wraps = wrapsRowText()
     Surface(
         shape = if (wraps) RoundedCornerShape(24.dp) else RoundedCornerShape(28.dp),
@@ -24,18 +32,16 @@ fun UndoPill(pill: Pill, onUndo: (ULong) -> Unit) {
         shadowElevation = 6.dp,
     ) {
         Row(
-            Modifier.padding(start = if (pill.text.isEmpty()) 8.dp else 20.dp, end = 8.dp),
+            Modifier.padding(start = if (text.isEmpty()) 8.dp else 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (pill.text.isNotEmpty()) {
-                Text(pill.text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp).politeLiveRegion())
+            if (text.isNotEmpty()) {
+                Text(text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp).politeLiveRegion())
             }
-            val number = pill.undo
-            val word = pill.undoWord
-            if (number != null && word != null) {
-                TextButton(onClick = { onUndo(number) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(word, color = MaterialTheme.colorScheme.primary)
+            if (action != null) {
+                TextButton(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(action, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }

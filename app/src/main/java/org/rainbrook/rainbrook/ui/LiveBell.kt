@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.map
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.push.LocalPushPermission
+import org.rainbrook.rainbrook.push.LocalPushNotReady
 import org.rainbrook.rainbrook.push.PushCenter
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.pushBellLabel
@@ -41,11 +42,13 @@ internal fun LiveFeedBell(center: PushCenter, feedGuid: String, group: MediumGro
     onNoService: () -> Unit, onBellChange: (String, String, (suspend () -> Unit)?) -> Unit,
     offColor: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     val permission = LocalPushPermission.current
+    val onNotReady = LocalPushNotReady.current
     val bell = remember(center, feedGuid) { center.state.map { center.bell(feedGuid) } }
     val on by bell.collectAsState(initial = null)
     on?.let { checked ->
         LiveBell(title, checked, offColor) { next ->
-            permission?.change(next, center.state.value.hasPushService, onNoService) {
+            val state = center.state.value
+            permission?.change(next, state.hasPushService, onNoService, onNotReady.takeIf { state.needsSetup }) {
                 if (center.setBell(feedGuid, next, group, title)) {
                     val putBack: (suspend () -> Unit)? = if (next) {
                         { center.undoBell(feedGuid) }

@@ -333,7 +333,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   UnifiedPush gives the device address. `PushCenter` keeps an address that arrives before the first open and uses it
   at the next registration with the same VAPID key. Each open registers again, also after a registration error. After
-  `ACTION_REQUIRED`, the state is `NEEDS_ADDRESS`, and no screen shows it (`docs/tasks/live-push-task-005.md`).
+  `ACTION_REQUIRED` or `VAPID_REQUIRED`, `PushState.needsSetup` is true until an endpoint arrives, the push service
+  changes, or no show can send a notification (musicindex ADR 0172 R-PUSH-6 item 7, `docs/tasks/live-push-task-006.md`).
   `RainbrookPushService` receives each message, and `pushMessage` of the binding reads it. `PushNotifier` shows the
   notification in the channel **Live shows**. A tap opens the show in **Live** and starts no playback. When that page
   is open and shows no **Live now** row, the app reads it again. `LivePushActivity` is not exported and gives the tap
@@ -349,7 +350,13 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   The Settings row **Notifications** opens `NotificationsScreen` with the two switches and the list of the shows with the
   bell on. **Remove** sends `PushEvent.RemoveBell`, and the show follows the two switches again. With no push, one line
-  gives the cause and the switches are not active.
+  gives the cause and the switches are not active. The row **Push service** has the name of the UnifiedPush distributor.
+  A tap opens the list of UnifiedPush, and the app then registers again (ADR 0172 R-PUSH-11 item 12). With no
+  distributor, no row shows.
+
+  While `needsSetup` is true, the page gives the necessary step in the distributor, and the switches stay active
+  (R-PUSH-11 item 13). A tap on a bell then changes nothing. It shows `MessagePill` with **Settings**, which opens the
+  page (R-PUSH-11 item 14, musicindex ADR 0174 R-NOTICE-7). This message does not end a pending undo.
 
   `PushDebugActivity` of the debug build also changes the choices. Only the debug build has the embedded FCM
   distributor, until the two checks of ADR 0172 R-PUSH-6 item 4 pass. The app writes no push data to a log

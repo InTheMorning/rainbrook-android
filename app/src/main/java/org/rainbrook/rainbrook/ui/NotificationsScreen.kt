@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,7 +30,7 @@ import uniffi.musicindex_ffi.pushBellRemoveLabel
 
 @Composable
 internal fun NotificationsScreen(center: PushCenter, permission: PushPermission?, onBack: () -> Unit,
-    onBellOff: (String) -> Unit) {
+    onBellOff: (String) -> Unit, onPick: () -> Unit) {
     val state by center.state.collectAsState()
     NotificationsScreen(state, onBack, onStations = { on ->
         permission?.change(on, state.hasPushService) { center.setStations(on) }
@@ -39,24 +40,29 @@ internal fun NotificationsScreen(center: PushCenter, permission: PushPermission?
         permission?.change(false, state.hasPushService) {
             if (center.removeBell(bell.feedGuid)) onBellOff(bell.feedGuid)
         }
-    })
+    }, onPick = onPick)
 }
 
 @Composable
 internal fun NotificationsScreen(state: PushState, onBack: () -> Unit, onStations: (Boolean) -> Unit,
-    onArtists: (Boolean) -> Unit, onRemove: (PushBell) -> Unit) {
+    onArtists: (Boolean) -> Unit, onRemove: (PushBell) -> Unit, onPick: () -> Unit) {
     val enabled = state.nodeKnown && state.view.nodeHasPush && state.hasPushService
+    val setupService = state.serviceName?.takeIf { state.needsSetup }
     val note = when {
         !state.nodeKnown -> null
-        !state.view.nodeHasPush -> R.string.notifications_no_node
-        !state.hasPushService -> R.string.notifications_no_service
+        !state.view.nodeHasPush -> stringResource(R.string.notifications_no_node)
+        !state.hasPushService -> stringResource(R.string.notifications_no_service)
+        setupService != null -> stringResource(R.string.notifications_service_setup, setupService)
         else -> null
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
             PageBar(stringResource(R.string.notifications), onBack)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-                if (note != null) CardFooter(stringResource(note), Modifier.padding(bottom = 8.dp))
+                if (note != null) {
+                    CardFooter(note, Modifier.padding(bottom = 8.dp).politeLiveRegion(),
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 CardRow(last = false) {
                     SettingsSwitchRow(stringResource(R.string.notifications_stations), state.view.stationsOn,
                         enabled = enabled, onChange = onStations)
@@ -78,6 +84,21 @@ internal fun NotificationsScreen(state: PushState, onBack: () -> Unit, onStation
                                     Text(stringResource(R.string.notifications_remove), Modifier.clearAndSetSemantics {})
                                 }
                             }
+                        }
+                    }
+                }
+                if (state.hasPushService) {
+                    val label = stringResource(R.string.notifications_service)
+                    if (setupService != null) {
+                        CardHeader(label, Modifier.padding(top = 16.dp))
+                        CardRow {
+                            CardLinkRow(setupService, onPick, value = stringResource(R.string.notifications_service_change),
+                                supportingText = stringResource(R.string.notifications_service_step, setupService),
+                                supportingColor = SuiteColors.warning(isSystemInDarkTheme()))
+                        }
+                    } else {
+                        CardRow(Modifier.padding(top = 16.dp)) {
+                            CardLinkRow(label, onPick, value = state.serviceName)
                         }
                     }
                 }

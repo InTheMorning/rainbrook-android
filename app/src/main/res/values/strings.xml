@@ -336,6 +336,11 @@
     <string name="notifications_remove">Remove</string>
     <string name="notifications_no_node">This node sends no notifications.</string>
     <string name="notifications_no_service">This phone has no push service. Install a UnifiedPush app, for example ntfy.</string>
+    <string name="notifications_service">Push service</string>
+    <string name="notifications_service_setup">%1$s cannot deliver notifications now. Open %1$s and complete its setup.</string>
+    <string name="notifications_service_step">Needs a step in %1$s</string>
+    <string name="notifications_service_change">Change</string>
+    <string name="notifications_not_ready">Notifications are not ready</string>
     <string name="notifications_footer">Rainbrook sends a notification when a show goes live. The node keeps an address of this phone and the shows that you select. When you turn all of them off, the node deletes them.</string>
     <string name="push_live_channel">Live shows</string>
     <string name="push_live_title">%1$s is live</string>

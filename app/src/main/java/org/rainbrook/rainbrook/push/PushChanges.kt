@@ -11,11 +11,16 @@ internal class PushChanges(private val scope: CoroutineScope) {
         hasPushService: Boolean,
         ask: ((Boolean) -> Unit) -> Unit,
         onNoService: () -> Unit = {},
+        onNotReady: (() -> Unit)? = null,
         apply: suspend () -> Unit,
     ) {
         if (busy) return
         if (on && !hasPushService) {
             onNoService()
+            return
+        }
+        if (onNotReady != null) {
+            onNotReady()
             return
         }
         busy = true
