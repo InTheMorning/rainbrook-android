@@ -134,6 +134,27 @@ class LivePushUiTest {
         }
     }
 
+    @Test fun liveTabItemRowOpensAnUpcomingItemAndPlaysAnEligibleItem() {
+        var plays = 0
+        var opens = 0
+        val upcoming = live.copy(section = LiveTabSection.STARTING_SOON, canPlay = false, showsLiveDot = false)
+        withContent({
+            Column {
+                LiveTabItemRow(upcoming, false, false, { plays++ }, { opens++ }, {}, null, {}) { _, _, _ -> }
+                LiveTabItemRow(live, false, false, { plays++ }, { opens++ }, {}, null, {}) { _, _, _ -> }
+            }
+        }) { nodes ->
+            val labels = nodes().filter { "Live item title" in it.texts() && SemanticsActions.OnClick in it.config }
+            assertEquals(2, labels.size)
+            assertTrue(labels[0].config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(0, plays)
+            assertEquals(1, opens)
+            assertTrue(labels[1].config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(1, plays)
+            assertEquals(1, opens)
+        }
+    }
+
     @Test fun notificationsShowsTheCauseInactiveSwitchesAndStoredBells() {
         val bell = PushBell("feed", MediumGroup.PODCAST, "Feed title")
         val view = PushView(true, false, false, emptyList(), true, listOf(bell))

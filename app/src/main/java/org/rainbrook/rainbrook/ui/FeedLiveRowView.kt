@@ -18,19 +18,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.page.PageDates
-import org.rainbrook.rainbrook.player.firstSource
 import org.rainbrook.rainbrook.player.playableCandidates
 import uniffi.musicindex_ffi.FeedLiveRow
-import uniffi.musicindex_ffi.FeedPageHeader
 import uniffi.musicindex_ffi.LiveTabRow
-import uniffi.musicindex_ffi.LiveTabSection
 import uniffi.musicindex_ffi.MainControl
 import uniffi.musicindex_ffi.MediaCandidate
-import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.StationKind
 import uniffi.musicindex_ffi.StationRow
 import uniffi.musicindex_ffi.StationRowState
-import uniffi.musicindex_ffi.StationState
 import uniffi.musicindex_ffi.stationLiveNowText
 import uniffi.musicindex_ffi.stationNextText
 
@@ -47,34 +42,14 @@ internal fun playsLiveItem(
     if (mediaId.startsWith("live:")) return mediaId == "live:${row.liveItemGuid}" && liveFeedGuid == feedGuid
     val kind = station?.kind as? StationKind.Feed ?: return false
     if (station.id != mediaId || kind.feedGuid != feedGuid) return false
-    val rowCandidates = row.stream?.let { playableCandidates(it.candidates) }.orEmpty()
+    val rowCandidates = playableCandidates(row.candidates)
     return (rowCandidates.isNotEmpty() && playingCandidates == rowCandidates) ||
         (station.liveItemGuid == row.liveItemGuid && playingCandidates == playableCandidates(station.candidates))
-}
-
-internal fun FeedLiveRow.playableLiveTabRow(
-    feedGuid: String,
-    group: MediumGroup,
-    header: FeedPageHeader,
-): LiveTabRow? {
-    if (state != StationRowState.LiveNow) return null
-    val stream = stream ?: return null
-    val streamUrl = firstSource(playableCandidates(stream.candidates)) ?: return null
-    return LiveTabRow(
-        isExplicit = header.isExplicit, group = group, status = (stream.state as? StationState.Ready)?.status.orEmpty(),
-        added = false, id = liveItemGuid, section = LiveTabSection.LIVE_NOW, feedGuid = feedGuid, title = title,
-        feedTitle = header.title, imageUrl = header.imageUrl, scheduledStart = null, scheduledEnd = null,
-        streamUrl = streamUrl, candidates = stream.candidates, versions = stream.versions, liveValues = stream.liveValues,
-        showsLiveDot = true, canPlay = true,
-    )
 }
 
 @Composable
 internal fun FeedLiveRowView(
     row: FeedLiveRow,
-    feedGuid: String,
-    group: MediumGroup,
-    header: FeedPageHeader,
     playingControl: MainControl?,
     onPlay: (LiveTabRow) -> Unit,
     onMainAction: () -> Unit,
@@ -85,7 +60,9 @@ internal fun FeedLiveRowView(
     val muted = SuiteColors.value("text-muted", isSystemInDarkTheme())
     val labelStyle = MaterialTheme.typography.bodySmall
     val language = stringResource(R.string.language_tag)
-    val item = remember(row, feedGuid, group, header) { row.playableLiveTabRow(feedGuid, group, header) }
+    val item = remember(row.playItem) {
+        row.playItem?.takeIf { playableCandidates(it.candidates).isNotEmpty() }
+    }
     CardRow(Modifier.padding(top = 24.dp)) {
         Row(
             Modifier.cardRowContent(verticalPadding = 10.dp),

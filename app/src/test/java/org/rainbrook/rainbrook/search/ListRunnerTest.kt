@@ -439,17 +439,22 @@ class ListRunnerTest {
             JSONObject().put("kind", it.kind.name.lowercase()).put("mimeType", it.mimeType ?: JSONObject.NULL)
                 .put("sources", JSONArray(it.sources))
         })
-        val stream = row.stream?.let {
-            val ready = it.state as StationState.Ready
-            JSONObject().put("state", JSONObject().put("type", "ready")
-                .put("live_item_guid", ready.liveItemGuid ?: JSONObject.NULL).put("status", ready.status))
-                .put("candidates", candidates(it.candidates)).put("versions", candidates(it.versions))
-                .put("live_values", JSONArray(it.liveValues.map { tag ->
+        val playItem = row.playItem?.let { item ->
+            JSONObject().put("group", if (item.group == MediumGroup.MUSIC) "music" else "podcast")
+                .put("status", item.status).put("added", item.added).put("id", item.id)
+                .put("section", item.section.name.lowercase()).put("feed_guid", item.feedGuid)
+                .put("title", item.title).put("feed_title", item.feedTitle)
+                .put("image_url", item.imageUrl ?: JSONObject.NULL)
+                .put("scheduled_start", item.scheduledStart ?: JSONObject.NULL)
+                .put("scheduled_end", item.scheduledEnd ?: JSONObject.NULL).put("stream_url", item.streamUrl)
+                .put("candidates", candidates(item.candidates)).put("versions", candidates(item.versions))
+                .put("live_values", JSONArray(item.liveValues.map { tag ->
                     JSONObject().put("uri", tag.uri).put("protocol", tag.protocol)
-                }))
+                })).put("shows_live_dot", item.showsLiveDot).put("can_play", item.canPlay)
+                .put("is_explicit", item.isExplicit)
         }
         return JSONObject().put("state", state).put("live_item_guid", row.liveItemGuid).put("title", row.title)
-            .put("stream", stream ?: JSONObject.NULL)
+            .put("candidates", candidates(row.candidates)).put("play_item", playItem ?: JSONObject.NULL)
     }
 
     private fun feedEvent(event: JSONObject, binding: FeedPageBinding): FeedPageEvent = when (event.getString("type")) {

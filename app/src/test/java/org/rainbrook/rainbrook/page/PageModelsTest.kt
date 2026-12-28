@@ -104,7 +104,9 @@ class PageModelsTest {
             .getJSONArray("cases")
         val steps = (0 until cases.length()).map { cases.getJSONObject(it) }
             .single { it.getString("name") == "A live item gives a row with a stream." }.getJSONArray("steps")
-        val liveResponse = steps.getJSONObject(1).getJSONObject("event").getJSONObject("body").toString()
+        val liveResponse = (0 until steps.length()).firstNotNullOf {
+            steps.getJSONObject(it).getJSONObject("event").optJSONObject("body")
+        }.toString()
         val urls = mutableListOf<String>()
         val holder = PageModels({ url, _, _ ->
             urls.add(url)

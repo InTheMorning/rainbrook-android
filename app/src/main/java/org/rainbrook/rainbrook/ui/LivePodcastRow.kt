@@ -61,7 +61,7 @@ internal fun LivePodcastRow(
     onBellChange: (String, String, (suspend () -> Unit)?) -> Unit,
 ) {
     val showName = row.showTitle
-    val canPlay = row.section == LiveTabSection.LIVE_NOW && row.canPlay
+    val canPlay = row.canPlay
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 310.dp || LocalDensity.current.fontScale >= 1.5f
         // The play button is the one Play for TalkBack and the keyboard. This box only receives the tap on the row.

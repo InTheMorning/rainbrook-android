@@ -171,7 +171,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 below = {
                     val row = state.source?.liveRow
                     if (row != null && feedGuid != null) {
-                        FeedLiveRowView(row, feedGuid, state.group, header, playingControl, onLivePlay, onLiveMainAction)
+                        FeedLiveRowView(row, playingControl, onLivePlay, onLiveMainAction)
                     }
                 })
         }) {

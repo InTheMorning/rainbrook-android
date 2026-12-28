@@ -161,7 +161,7 @@ class LivePodcastRowTest {
         var opens = 0
         lateinit var view: View
         val upcoming = live.copy(section = LiveTabSection.STARTING_SOON, scheduledStart = 1_800_000_000L,
-            showsLiveDot = false, feedTitle = null)
+            showsLiveDot = false, feedTitle = null, canPlay = false)
         withContent({
             view = LocalView.current
             RowFrame { LivePodcastRow(upcoming, false, { plays++ }, { opens++ }, {}, null, {}) { _, _, _ -> } }

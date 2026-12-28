@@ -41,8 +41,15 @@ class FeedLiveRowTest {
     private val unsupported = audio.copy(mimeType = "application/pdf", sources = listOf("https://feed.example/file.pdf"))
     private val stream = FeedStationState(StationState.Ready("live", "live"), listOf(unsupported, audio), listOf(audio),
         listOf(LiveValueTag("https://feed.example/values", "socket.io")))
-    private val live = FeedLiveRow(StationRowState.LiveNow, "live", "A long live item title that wraps across several lines", stream)
-    private val next = live.copy(state = StationRowState.Next(System.currentTimeMillis() / 1000 + 1800), stream = null)
+    private val playItem = LiveTabRow(
+        isExplicit = false, group = group, status = "live", added = false, id = "live", section = LiveTabSection.LIVE_NOW,
+        feedGuid = "feed", title = "A long live item title that wraps across several lines", feedTitle = header.title,
+        imageUrl = header.imageUrl, scheduledStart = null, scheduledEnd = null, streamUrl = audio.sources.first(),
+        candidates = stream.candidates, liveValues = stream.liveValues, showsLiveDot = true, canPlay = true,
+        versions = stream.versions,
+    )
+    private val live = FeedLiveRow(StationRowState.LiveNow, "live", playItem.title, stream.candidates, playItem)
+    private val next = live.copy(state = StationRowState.Next(System.currentTimeMillis() / 1000 + 1800), playItem = null)
 
     @Test fun playbackUsesTheFeedAndItemOfTheSourceThatGivesSound() {
         val station = StationRow(
@@ -53,7 +60,7 @@ class FeedLiveRowTest {
         )
         val nextAudio = audio.copy(sources = listOf("https://feed.example/next.mp3"))
         val nextStream = stream.copy(candidates = listOf(nextAudio))
-        val rowB = live.copy(liveItemGuid = "other", stream = nextStream)
+        val rowB = live.copy(liveItemGuid = "other", candidates = nextStream.candidates)
         val stationB = station.copy(liveItemGuid = rowB.liveItemGuid, candidates = nextStream.candidates)
         val playing = listOf(audio)
         assertTrue(playsLiveItem("feed", live, true, "live:live", "feed", null, emptyList()))
@@ -64,31 +71,26 @@ class FeedLiveRowTest {
             assertTrue(playsLiveItem("feed", live, true, "station", null, selected, playing))
             assertFalse(playsLiveItem("feed", rowB, true, "station", null, selected, playing))
         }
-        assertTrue(playsLiveItem("feed", rowB.copy(stream = stream), true, "station", null, stationB, playing))
-        assertTrue(playsLiveItem("feed", live.copy(stream = null), true, "station", null, station, playing))
+        val nextWithCandidates = next.copy(candidates = nextStream.candidates)
+        assertTrue(playsLiveItem("feed", nextWithCandidates, true, "station", null, stationB, listOf(nextAudio)))
+        assertFalse(playsLiveItem("feed", nextWithCandidates, false, "station", null, stationB, listOf(nextAudio)))
+        assertFalse(playsLiveItem("feed", nextWithCandidates, true, "station", null, stationB, playing))
+        assertTrue(playsLiveItem("feed", rowB.copy(candidates = stream.candidates), true, "station", null, stationB, playing))
+        assertTrue(playsLiveItem("feed", live.copy(candidates = emptyList()), true, "station", null, station, playing))
         assertFalse(playsLiveItem("feed", live, false, "station", null, station, playing))
         assertFalse(playsLiveItem("other", live, true, "station", null, station, playing))
         assertFalse(playsLiveItem("feed", live, true, "other-station", null, station, playing))
         assertFalse(playsLiveItem("feed", live, true, "station", null, station.copy(kind = StationKind.Typed), playing))
     }
 
-    @Test fun playKeepsTheFeedAndStreamFields() {
+    @Test fun playUsesThePlayItemFromTheBinding() {
         var started: LiveTabRow? = null
-        withContent({ FeedLiveRowView(live, "feed", group, header, null, { started = it }, { error("Unexpected action") }) }) { nodes ->
+        withContent({ FeedLiveRowView(live, null, { started = it }, { error("Unexpected action") }) }) { nodes ->
             val button = nodes().single { it.hasDescription("Play, ${live.title}") }
             assertTrue(button.config[SemanticsActions.OnClick].action!!.invoke())
         }
         val item = requireNotNull(started)
-        assertEquals(live.liveItemGuid, item.id)
-        assertEquals(live.title, item.title)
-        assertEquals("feed", item.feedGuid)
-        assertEquals(group, item.group)
-        assertEquals(header.title, item.feedTitle)
-        assertEquals(header.imageUrl, item.imageUrl)
-        assertEquals(audio.sources.first(), item.streamUrl)
-        assertEquals(stream.candidates, item.candidates)
-        assertEquals(stream.versions, item.versions)
-        assertEquals(stream.liveValues, item.liveValues)
+        assertEquals(playItem, item)
     }
 
     @Test fun hlsLiveRowUsesThePlayerPauseControl() = checkPlayingControl(TransportSource.HLS_STATION, "Pause")
@@ -103,7 +105,7 @@ class FeedLiveRowTest {
         ), "en").control
         withContent({
             view = LocalView.current
-            FeedLiveRowView(live, "feed", group, header, control, { error("Unexpected Play") }, { actions++ })
+            FeedLiveRowView(live, control, { error("Unexpected Play") }, { actions++ })
         }) { nodes ->
             val all = nodes()
             val button = all.single { it.hasDescription("$label, ${live.title}") }
@@ -119,15 +121,15 @@ class FeedLiveRowTest {
 
     @Test fun rowsWithoutAPlayableStreamHaveNoPlayButton() {
         val cases = listOf(
-            live.copy(stream = null) to false,
-            live.copy(stream = stream.copy(candidates = listOf(unsupported))) to false,
+            live.copy(playItem = null) to false,
+            live.copy(playItem = playItem.copy(candidates = listOf(unsupported))) to false,
             next to false,
             next to true,
-            live.copy(stream = null) to true,
+            live.copy(playItem = null) to true,
         )
         for ((row, playing) in cases) {
             val control = if (playing) MainControl.STOP else null
-            withContent({ FeedLiveRowView(row, "feed", group, header, control, {}, {}) }) { nodes ->
+            withContent({ FeedLiveRowView(row, control, {}, {}) }) { nodes ->
                 val all = nodes()
                 assertTrue(all.any { it.hasText(live.title) })
                 assertEquals(playing, all.any { it.hasDescription("Stop, ${live.title}") })
@@ -135,7 +137,7 @@ class FeedLiveRowTest {
                 if (playing) assertTrue(all.any { it.hasText("Playing") })
             }
         }
-        withContent({ FeedLiveRowView(live.copy(state = StationRowState.OffAir), "feed", group, header, null, {}, {}) }) { nodes ->
+        withContent({ FeedLiveRowView(live.copy(state = StationRowState.OffAir), null, {}, {}) }) { nodes ->
             assertFalse(nodes().any { it.hasText(live.title) })
         }
     }
@@ -145,7 +147,7 @@ class FeedLiveRowTest {
         withContent({
             PageHeaderContent({}, artwork = null, title = header.title, play = PagePlay.AVAILABLE,
                 onPlay = { pagePlays++ }, onShuffle = null, description = header.description,
-                below = { FeedLiveRowView(live, "feed", group, header, null, {}, {}) })
+                below = { FeedLiveRowView(live, null, {}, {}) })
         }) { nodes ->
             val all = nodes()
             val play = all.single { it.hasText("Play") }
@@ -176,7 +178,7 @@ class FeedLiveRowTest {
                 tag = stringResource(R.string.language_tag)
                 CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
                     Box(Modifier.width(360.dp)) {
-                        FeedLiveRowView(row, "feed", group, header, control, {}, {})
+                        FeedLiveRowView(row, control, {}, {})
                     }
                 }
             }) { nodes ->
