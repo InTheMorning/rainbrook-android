@@ -140,7 +140,7 @@ class LibraryContent(
     private var stoppedDownloads: List<LibraryTrack> = emptyList()
     private var kept: Kept? = null
     private sealed interface KeptAddition {
-        data object Batch : KeptAddition
+        data class Batch(val changedLibrary: Boolean) : KeptAddition
         data class Playlist(val id: String, val entryIds: List<String>) : KeptAddition
         data class UpNext(val ids: List<String>) : KeptAddition
     }
@@ -209,8 +209,9 @@ class LibraryContent(
                             if (kept is Kept.Heard) removalUndo?.let {
                                 updatePill(PillEvent.Undo(it, clock().toULong()), previous)
                             }
-                            val batch = keptAddition?.takeIf { it.second == KeptAddition.Batch }
-                            if (batch != null && model.batchCount(batch.first) > 0u) {
+                            // A batch can change the Library with a count of 0, for example when it replaces a release.
+                            val batch = keptAddition?.takeIf { (it.second as? KeptAddition.Batch)?.changedLibrary == true }
+                            if (batch != null) {
                                 // The new model has no record of the Library batch.
                                 // Close its pill and keep its items.
                                 keptAddition = null
@@ -477,7 +478,7 @@ class LibraryContent(
 
     private fun undoAddition(undo: ULong, value: KeptAddition) {
         when (value) {
-            KeptAddition.Batch -> {
+            is KeptAddition.Batch -> {
                 val laterDownloads = downloads?.laterDownloads(undo).orEmpty()
                 val keep = model.batchKept(undo, laterDownloads)
                 runner.sendNow(LibraryEvent.UndoAddBatch(undo, laterDownloads))
@@ -699,7 +700,7 @@ class LibraryContent(
                     undo = ++undoNumber
                     listOf(LibraryEvent.AddBatch(undo, items))
                 } else updatePill(PillEvent.Action, view) + items.map { LibraryEvent.Add(it) }
-            }) { _, _ ->
+            }) { before, after ->
                 val jobs = if (download || automaticDownload()) tracks else emptyList()
                 if (selected > 1) {
                     downloads?.enqueueBatch(undo, jobs)
@@ -709,7 +710,8 @@ class LibraryContent(
                         else -> AddedTo.LibraryTracks
                     }
                     val count = if (download) downloads?.batchCount(undo) ?: 0u else model.batchCount(undo)
-                    added(undo, Addition(to, selected.toUInt(), count), KeptAddition.Batch)
+                    val changed = before.releases != after.releases || before.singleTracks != after.singleTracks
+                    added(undo, Addition(to, selected.toUInt(), count), KeptAddition.Batch(changed))
                 } else if (jobs.isNotEmpty()) downloads?.enqueue(jobs)
             }
         }

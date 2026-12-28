@@ -11,6 +11,9 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.rainbrook.rainbrook.download.DownloadCenter
+import org.rainbrook.rainbrook.download.DownloadFiles
+import org.rainbrook.rainbrook.download.DownloadTasks
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.search.MemorySavedFilterValues
 import org.rainbrook.rainbrook.search.SavedFilterStore
@@ -462,6 +465,146 @@ class LibraryContentTest {
             runCurrent()
             check(library, owner, library.views.value.allTracks.take(2))
         } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
+    // musicindex ADR 0174 R-NOTICE-6 item 7: a batch replaces a saved release, and Undo puts the earlier values back.
+    @Test fun batchRefreshesASavedReleaseAndUndoRestoresIt() = runTest {
+        withAdditionLibrary { library, _, tracks ->
+            val release = library.views.value.releases.first()
+            val single = tracks.first().copy(feedGuid = release.feedGuid, trackGuid = "single-in-new-content")
+            assertTrue(library.add(LibraryAddTarget.Tracks(listOf(single))))
+            runCurrent()
+            val releasesBefore = library.views.value.releases
+            val singlesBefore = library.views.value.singleTracks
+            assertTrue(singlesBefore.any { it.trackGuid == single.trackGuid })
+
+            val guids = release.tracks.map { it.trackGuid } + single.trackGuid + "track-in-new-content"
+            val newTitle = "${release.title} (new)"
+            val page = releasePage(release, newTitle, guids)
+            val newItem = tracks.last().copy(feedGuid = "new-item-feed", trackGuid = "new-item")
+            assertTrue(library.add(listOf(LibraryAddTarget.ReleaseFeed(release.feedGuid, release.group),
+                LibraryAddTarget.Tracks(listOf(newItem))), page))
+            runCurrent()
+
+            val saved = library.views.value.releases.single { it.feedGuid == release.feedGuid }
+            assertEquals(newTitle, saved.title)
+            assertEquals(guids, saved.tracks.map { it.trackGuid })
+            assertTrue(library.views.value.singleTracks.none { it.trackGuid == single.trackGuid })
+            val pill = requireNotNull(library.pill.value)
+            assertEquals("Added 1 track to Library", pill.text)
+
+            library.undo(requireNotNull(pill.undo))
+            runCurrent()
+            assertEquals(releasesBefore, library.views.value.releases)
+            assertEquals(singlesBefore, library.views.value.singleTracks)
+            assertTrue(library.views.value.allTracks.none { it.trackGuid == newItem.trackGuid })
+        }
+    }
+
+    // A release page with one playable row for each track GUID.
+    private fun releasePage(release: LibraryRelease, title: String, guids: List<String>): FeedPageView {
+        val rows = guids.mapIndexed { index, guid ->
+            val url = "https://example.org/$index.mp3"
+            val item = FeedPageItem(group = release.group, feedGuid = release.feedGuid, trackGuid = guid,
+                title = "Title $index", artist = null, imageUrl = null, audioUrl = url,
+                candidates = listOf(MediaCandidate(kind = MediaCandidateKind.ENCLOSURE, mimeType = "audio/mpeg",
+                    sources = listOf(url), title = null, bitrate = null, height = null, lang = null, codecs = null,
+                    rel = null)),
+                durationSecs = 60, isExplicit = false, versions = emptyList())
+            FeedPageRow(feedGuid = null, trackGuid = null, id = index.toULong(), title = item.title,
+                titleIsFallback = false, artist = null, artistIsFallback = false, durationSecs = 60,
+                imageUrl = null, pending = false, item = item, queueIndex = index.toULong(), isExplicit = false)
+        }
+        return FeedPageView(group = release.group, kind = FeedPageKind.RELEASE, state = ListState.Idle,
+            header = null, footer = null, rows = rows, canPlay = true, canAddRelease = true, isWithheld = false,
+            explicitNote = null, hiddenCount = 0u, explicitUnknown = false,
+            release = FeedPageRelease(isExplicit = false, feedGuid = release.feedGuid, title = title,
+                releaseDate = null, imageUrl = null, releaseKind = null, trackCount = rows.size.toULong(),
+                typeWord = null, releaseArtist = release.artist, releaseArtistSource = null, publishers = emptyList()))
+    }
+
+    private class Tasks : DownloadTasks {
+        private var count = 0
+        override fun create(job: DownloadJob) = "task-${count++}"
+        override fun resume(id: String) = Unit
+        override fun cancel(id: String) = Unit
+        override fun recovered() = emptyList<ExistingTask>()
+    }
+
+    private fun TestScope.withDownloadNodeChange(
+        test: TestScope.(LibraryContent, DownloadCenter, MutableStateFlow<Pair<String, NodeOptions?>>) -> Unit,
+    ) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val files = LibraryFiles(temporary.newFolder())
+        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val center = DownloadCenter(DownloadFiles(temporary.newFolder()), Tasks(), backgroundScope) {
+            testScheduler.currentTime
+        }
+        val initial = "https://old-index.example"
+        val catalog = MutableStateFlow<Pair<String, NodeOptions?>>(initial to null)
+        val model = LibraryContent(files, { _, _, _ -> HttpResult(200, "{}".toByteArray()) },
+            { testScheduler.currentTime }, { 1_800_000_000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), downloads = center, initialIndex = initial, catalog = catalog,
+            language = MutableStateFlow("en"))
+        val store = ViewModelStore().apply { put("library", model) }
+        try {
+            center.start()
+            runCurrent()
+            test(model, center, catalog)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun nodeChangeEndsTheUndoOfADownloadThatRefreshedARelease() = runTest {
+        withDownloadNodeChange { model, center, catalog ->
+            val release = model.views.value.releases.first()
+            val newTitle = "${release.title} (new)"
+            val guids = release.tracks.map { it.trackGuid } + "track-in-new-content"
+            assertTrue(model.add(LibraryAddTarget.ReleaseFeed(release.feedGuid, release.group),
+                releasePage(release, newTitle, guids), download = true))
+            runCurrent()
+            val undo = requireNotNull(model.pill.value?.undo)
+            val releases = model.views.value.releases
+            val singles = model.views.value.singleTracks
+            assertEquals(newTitle, releases.single { it.feedGuid == release.feedGuid }.title)
+            catalog.value = "https://new-index.example" to null
+            runCurrent()
+            assertNull(model.pill.value)
+            model.undo(undo)
+            runCurrent()
+            assertEquals(releases, model.views.value.releases)
+            assertEquals(singles, model.views.value.singleTracks)
+            assertTrue(guids.all { center.hasDownload(it) })
+        }
+    }
+
+    @Test fun nodeChangeKeepsTheUndoOfADownloadThatDidNotChangeTheLibrary() = runTest {
+        withDownloadNodeChange { model, center, catalog ->
+            val release = model.views.value.releases.first()
+            val guids = listOf("first-track", "second-track")
+            val page = releasePage(release, release.title, guids)
+            val target = LibraryAddTarget.ReleaseFeed(release.feedGuid, release.group)
+            assertTrue(model.add(target, page))
+            runCurrent()
+            val releases = model.views.value.releases
+            assertTrue(model.add(target, page, download = true))
+            runCurrent()
+            val pill = requireNotNull(model.pill.value)
+            assertTrue(guids.all { center.hasDownload(it) })
+            catalog.value = "https://new-index.example" to null
+            runCurrent()
+            assertEquals(pill, model.pill.value)
+            model.undo(requireNotNull(pill.undo))
+            runCurrent()
+            assertNull(model.pill.value)
+            assertTrue(guids.none { center.hasDownload(it) })
+            assertEquals(releases, model.views.value.releases)
+        }
     }
 
     @Test fun undoOfPlaylistAdditionKeepsTheOldEntryAndTheNewPlaylist() = runTest {
