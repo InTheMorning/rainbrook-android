@@ -140,9 +140,9 @@ class TrackRowSlideTest {
     }
 
     @Test fun queueActionsUseTheListWithThePlayMark() {
-        val fix = "musicindex ADR 0154 R-SLIDEICON-1: Play Next has the play mark at the top, Add to Queue at the end."
-        assertEquals(fix, R.drawable.playlist_play_first_default, TrackRowAction.PLAY_NEXT.glyph().drawable)
-        assertEquals(fix, R.drawable.playlist_play_default, TrackRowAction.ADD_TO_QUEUE.glyph().drawable)
+        val fix = "musicindex ADR 0154 R-SLIDEICON-1: Play Next has the play mark at the first line, Add to Queue at the last."
+        assertEquals(fix, R.drawable.queue_first, TrackRowAction.PLAY_NEXT.glyph().drawable)
+        assertEquals(fix, R.drawable.queue_last, TrackRowAction.ADD_TO_QUEUE.glyph().drawable)
     }
 
     private fun show(place: TrackRowPlace = TrackRowPlace.LIST, selecting: Boolean = false) {
