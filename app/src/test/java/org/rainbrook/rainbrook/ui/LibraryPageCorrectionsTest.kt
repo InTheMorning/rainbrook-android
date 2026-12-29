@@ -138,6 +138,25 @@ class LibraryPageCorrectionsTest {
         compose.onNode(hasText("B Song") and hasText("Track") and hasText("· Bea · Bea Single")).assertExists()
     }
 
+    // musicindex ADR 0149 R-PODSEARCH-1 item 6: an episode stored with the word "Show" gets "Episode" at the load.
+    @Config(qualifiers = "en-rUS-w400dp-h900dp-mdpi")
+    @Test fun anEpisodeStoredAsShowHasTheWordEpisodeInSearch() {
+        val files = LibraryFiles(temporary.root)
+        val cases = File(requireNotNull(System.getProperty("musicindex.libraryPodcastCases"))).readText()
+        val stored = org.json.JSONObject(cases).getJSONArray("cases").getJSONObject(0).getJSONArray("steps")
+            .getJSONObject(0).getJSONObject("event").getJSONObject("library").toString()
+        val earlier = stored.replace("\"typeWord\":\"Episode\"", "\"typeWord\":\"Show\"")
+        assertNotEquals(stored, earlier)
+        files.saveLibrary(earlier.toByteArray())
+        val library = open(files)
+        compose.runOnUiThread { library.search("B two") }
+        compose.waitUntil(10_000) { library.views.value.lists.search.isNotEmpty() }
+        val row = library.views.value.lists.search.filterIsInstance<LibrarySearchRow.Track>().single { it.track.title == "B two" }
+        compose.setContent { MaterialTheme { Column { LibrarySearchRow(row) {} } } }
+        compose.onNode(hasText("B two") and hasText("Episode · ", substring = true)).assertExists()
+        compose.onAllNodesWithText("Show · ", substring = true).assertCountEquals(0)
+    }
+
     @Test fun savedFilterNoteAppearsOnlyBelowThePublicPlaylistsHeadingInBothLayouts() {
         val files = LibraryFiles(temporary.root)
         savePlaylist(files, "Favorites", emptyList())
