@@ -4,12 +4,13 @@ package org.rainbrook.rainbrook
 
 import android.net.Uri
 import android.os.Looper
-import java.io.File
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.ListenerSet
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -19,25 +20,183 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.library.AtomicFiles
 import org.rainbrook.rainbrook.library.LibraryFiles
+import org.rainbrook.rainbrook.player.NextTrackPreload
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.queueMediaItem
+import org.rainbrook.rainbrook.player.stationMediaItem
+import org.rainbrook.rainbrook.station.StationsModel
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.util.ReflectionHelpers
+import uniffi.musicindex_ffi.LastSource
 import uniffi.musicindex_ffi.MediaCandidate
 import uniffi.musicindex_ffi.MediaCandidateKind
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.PlaybackState
+import uniffi.musicindex_ffi.QueueEndAction
 import uniffi.musicindex_ffi.QueueEvent
 import uniffi.musicindex_ffi.QueueItem
+import uniffi.musicindex_ffi.QueueResult
+import uniffi.musicindex_ffi.StationEvent
+import uniffi.musicindex_ffi.StationPlay
+import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class QueueEndTest {
+    @Test fun nextItemAgreesWithTheQueueAndKeepsTheViewAndFile() {
+        val app = RuntimeEnvironment.getApplication()
+        PlaybackCenter.initialize(app)
+        StationsModel.initialize(app)
+        val first = playableItem()
+        val last = first.copy(id = "last", trackGuid = "last")
+        val queued = first.copy(id = "queued", trackGuid = "queued")
+        val files = ReflectionHelpers.getField<AtomicFiles>(PlaybackCenter, "files")
+        val serial = ReflectionHelpers.getField<ExecutorService>(PlaybackCenter, "serial")
+
+        fun check(expected: QueueItem?): QueueResult {
+            PlaybackCenter.queue(QueueEvent.SetResumeSeconds(3.0))
+            serial.submit {}.get(10, TimeUnit.SECONDS)
+            val view = PlaybackCenter.queue.value
+            val stored = requireNotNull(files.read("queue.json"))
+            val next = PlaybackCenter.nextItem()
+            serial.submit {}.get(10, TimeUnit.SECONDS)
+            assertEquals(expected, next)
+            assertSame(view, PlaybackCenter.queue.value)
+            assertArrayEquals(stored, files.read("queue.json"))
+            return PlaybackCenter.queue(PlaybackCenter.nextEvent()).also {
+                assertEquals(next, (it as? QueueResult.Play)?.item)
+            }
+        }
+
+        try {
+            PlaybackCenter.queue(QueueEvent.StartContext(listOf(first, last), 0u, "Playlist"))
+            PlaybackCenter.queue(QueueEvent.AddToQueue(listOf(queued)))
+            check(queued)
+            check(last)
+            assertTrue(check(null) is QueueResult.Cue)
+
+            PlaybackCenter.queue(QueueEvent.StartContext(listOf(first, last), 1u, "Playlist"))
+            PlaybackCenter.setEndAction(QueueEndAction.REPEAT_CONTEXT)
+            check(first)
+
+            selectStation()
+            PlaybackCenter.setEndAction(QueueEndAction.PLAY_STATION)
+            PlaybackCenter.queue(QueueEvent.StartContext(listOf(first, last), 1u, "Playlist"))
+            assertEquals(QueueResult.PlayStation, check(null))
+        } finally {
+            PlaybackCenter.queue(QueueEvent.ClearUpNext)
+            PlaybackCenter.setEndAction(QueueEndAction.STOP)
+        }
+    }
+
+    @Test fun queueEditsReplaceThePreloadWhileThePlayerIsPaused() {
+        PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
+        val first = playableItem()
+        val next = first.copy(id = "next")
+        val queued = first.copy(id = "queued")
+        val moved = first.copy(id = "moved")
+        val inserted = first.copy(id = "inserted")
+        PlaybackCenter.queue(QueueEvent.StartContext(listOf(first, next), 0u, "Playlist"))
+        PlaybackCenter.queue(QueueEvent.AddToQueue(listOf(queued, moved)))
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            val engine = ReflectionHelpers.getField<ExoPlayer>(service.get(), "engine")
+            engine.prepare()
+            awaitBufferedEnd(engine)
+            ReflectionHelpers.callInstanceMethod<Unit>(service.get(), "updateNextTrack",
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+            assertEquals(listOf("queue:queued"), preloadStarts())
+
+            PlaybackCenter.queue(QueueEvent.MoveUpNext(listOf(1u), 0u))
+            awaitPlayback("reordered preload") { preloadStarts().last() == "queue:moved" }
+            PlaybackCenter.queue(QueueEvent.RemoveUpNext(listOf(0u)))
+            awaitPlayback("preload after removal") { preloadStarts().last() == "queue:queued" }
+            PlaybackCenter.queue(QueueEvent.PlayNext(listOf(inserted)))
+            awaitPlayback("Play Next preload") { preloadStarts().last() == "queue:inserted" }
+
+            assertFalse(engine.isPlaying)
+            assertEquals(listOf("queue:queued", "queue:moved", "queue:queued", "queue:inserted"), preloadStarts())
+            assertEquals("queue:first", engine.currentMediaItem?.mediaId)
+        } finally {
+            service.destroy()
+            PlaybackCenter.queue(QueueEvent.ClearUpNext)
+        }
+    }
+
+    @Test fun theEndOfATrackUsesThePreloadAndLeavesThePlayOnce() {
+        PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
+        val first = playableItem()
+        val next = first.copy(id = "next", trackGuid = "next")
+        PlaybackCenter.queue(QueueEvent.StartContext(listOf(first, next), 0u, "Playlist"))
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            val engine = ReflectionHelpers.getField<ExoPlayer>(service.get(), "engine")
+            ReflectionHelpers.getField<MediaSession>(service.get(), "session").player.play()
+            awaitBufferedEnd(engine)
+            awaitPlayback("current play") { PlaybackCenter.plays.view().current?.itemId == first.id }
+            val play = PlaybackCenter.plays.view()
+            val resumeSeconds = PlaybackCenter.queue.value.resumeSeconds
+            val playEnds = PlaybackCenter.log.value.count { it.text.startsWith("Play end:") }
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            assertEquals(listOf("queue:next"), preloadStarts())
+            assertEquals(play.current?.playId, PlaybackCenter.plays.view().current?.playId)
+            assertEquals(resumeSeconds, PlaybackCenter.queue.value.resumeSeconds, 0.0)
+            assertEquals("first", PlaybackCenter.queue.value.current?.id)
+
+            engine.seekTo(engine.duration)
+            awaitPlayback("next track after the current track ends") { engine.currentMediaItem?.mediaId == "queue:next" }
+            assertEquals("queue:next", engine.currentMediaItem?.mediaId)
+            assertEquals("next", PlaybackCenter.queue.value.current?.id)
+            assertEquals(0.0, PlaybackCenter.queue.value.resumeSeconds, 0.0)
+            assertEquals(playEnds + 1, PlaybackCenter.log.value.count { it.text.startsWith("Play end:") })
+            assertTrue(ShadowLog.getLogsForTag("Rainbrook").any { it.msg == "Preload use: queue:next" })
+            assertFalse(PlaybackCenter.log.value.any { it.text.startsWith("Preload ") })
+        } finally {
+            service.destroy()
+        }
+    }
+
+    @Test fun aPlayingStationClearsThePreloadAndStartsNoPreload() {
+        val app = RuntimeEnvironment.getApplication()
+        PlaybackCenter.initialize(app)
+        StationsModel.initialize(app)
+        selectStation()
+        val first = playableItem()
+        PlaybackCenter.queue(QueueEvent.StartContext(listOf(first, first.copy(id = "next")), 0u, "Playlist"))
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            val engine = ReflectionHelpers.getField<ExoPlayer>(service.get(), "engine")
+            engine.prepare()
+            awaitBufferedEnd(engine)
+            ReflectionHelpers.callInstanceMethod<Unit>(service.get(), "updateNextTrack",
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+            assertEquals(listOf("queue:next"), preloadStarts())
+            val station = stationMediaItem(StationPlay("station", emptyList(), emptyList(), emptyList(), null, null),
+                "Station", "en").buildUpon().setUri(first.audioUrl).build()
+            engine.setMediaItem(station)
+            engine.prepare()
+            engine.play()
+            awaitPlayback("station playing") { engine.isPlaying }
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            assertEquals("station", engine.currentMediaItem?.mediaId)
+            val preload = ReflectionHelpers.getField<NextTrackPreload>(service.get(), "nextTrackPreload")
+            assertFalse(preload.hasPending)
+            assertEquals(listOf("queue:next"), preloadStarts())
+        } finally {
+            service.destroy()
+            PlaybackCenter.setLastSource(LastSource.Queue)
+        }
+    }
+
     @Test fun libraryTracksStayAvailableAfterTheMainActivityEnds() {
         val app = RuntimeEnvironment.getApplication() as RainbrookApplication
         val fixture = File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes()
@@ -254,4 +413,20 @@ class QueueEndTest {
     private fun playableItem() = QueueItem(group = MediumGroup.MUSIC, id = "first", feedGuid = "feed", trackGuid = "first", title = "First track",
         artist = null, imageUrl = null, audioUrl = "android.resource://org.musicindex.rainbrook/${R.raw.chime}",
             candidates = emptyList(), durationSeconds = null, isExplicit = false, versions = emptyList())
+
+    private fun selectStation() {
+        StationsModel.shared.send(StationEvent.AddTyped("station", "Station", "https://example.com/live", "", ""))
+        StationsModel.shared.send(StationEvent.Select("station"))
+        awaitPlayback("selected station") { StationsModel.shared.selected?.id == "station" }
+    }
+
+    private fun awaitBufferedEnd(engine: ExoPlayer) {
+        awaitPlayback("current item buffered to its end") {
+            engine.playbackState == Player.STATE_READY &&
+                engine.duration != C.TIME_UNSET && engine.bufferedPosition >= engine.duration
+        }
+    }
+
+    private fun preloadStarts() = ShadowLog.getLogsForTag("Rainbrook")
+        .mapNotNull { it.msg.takeIf { message -> message.startsWith("Preload start: ") }?.removePrefix("Preload start: ") }
 }

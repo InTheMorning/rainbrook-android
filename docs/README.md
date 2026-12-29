@@ -22,5 +22,6 @@ ADR has a `- Bar:` line or a `- Supersedes:` line.
 | [ADR 0014](adr/0014-covers-stay-visible-and-animated-covers-move.md) | Covers stay visible and animated covers move | accepted |
 | [ADR 0015](adr/0015-the-node-address-setting.md) | The node address setting | accepted |
 | [ADR 0016](adr/0016-playback-starts-again-after-the-service-ends.md) | Playback starts again after the service ends | accepted |
+| [ADR 0017](adr/0017-the-next-queue-track-loads-before-the-current-track-ends.md) | The next queue track loads before the current track ends | accepted |
 
 The archive `adr/archive/` holds the superseded decisions. Read them for research only.

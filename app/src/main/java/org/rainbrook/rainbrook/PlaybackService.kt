@@ -13,6 +13,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import org.rainbrook.rainbrook.boost.*
 import android.os.SystemClock
@@ -124,6 +125,11 @@ class PlaybackService : MediaLibraryService() {
             publishSessionExtras()
         }
     private var loadedQueueId: String? = null
+    private lateinit var nextTrackPreload: NextTrackPreload
+    private data class NextTrackInputs(val queue: QueueView, val endAction: QueueEndAction, val stationId: String?)
+    private var nextTrackInputs: NextTrackInputs? = null
+    private var nextTrack: QueueItem? = null
+    private var queueObserver: Job? = null
     private var changingItem = false
     private var switchingSource = false
     // The player calls onEvents after the call that changed the item, so this value waits for it.
@@ -150,6 +156,7 @@ class PlaybackService : MediaLibraryService() {
             } else boost.refresh()
             updateEpisodeSong()
             armBoostWait()
+            updateNextTrack()
         },
     )
 
@@ -249,6 +256,9 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY && engine.playbackState == Player.STATE_READY) {
+                nextTrackPreload.releaseUsed()
+            }
             if (playbackState == Player.STATE_BUFFERING && engine.playWhenReady && playedPhase) {
                 dropping = true
                 driver.dropStart()
@@ -258,6 +268,7 @@ class PlaybackService : MediaLibraryService() {
                 val fromLimit = driverAction || limitStopPending
                 limitStopPending = false
                 if (engine.playbackState == Player.STATE_IDLE) {
+                    nextTrackPreload.clear()
                     playedPhase = false
                     dropping = false
                     if (!fromLimit && engine.playerError == null) {
@@ -338,6 +349,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (mediaItem.isSourceSwitch()) return
+            if (!nextTrackPreload.isUsed(mediaItem)) nextTrackPreload.clear()
             itemChanged = true
             endSourceOrder()
             demandPositionActive = false
@@ -446,12 +458,13 @@ class PlaybackService : MediaLibraryService() {
             pathSatisfied = { networkPathSatisfied },
             onChimeAllowed = { chimeAllowed = it; updateChime() },
         )
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMsForStreaming(STREAM_BUFFER_MS, STREAM_BUFFER_MS,
+                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS)
+            .build()
         val player = ExoPlayer.Builder(this)
-            .setLoadControl(DefaultLoadControl.Builder()
-                .setBufferDurationsMsForStreaming(STREAM_BUFFER_MS, STREAM_BUFFER_MS,
-                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS)
-                .build())
+            .setLoadControl(loadControl)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this)
                 .setLoadErrorHandlingPolicy(DropRetryPolicy { playedPhase }))
             .setAudioAttributes(
@@ -465,6 +478,7 @@ class PlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         engine = player
+        nextTrackPreload = NextTrackPreload(this, loadControl, engine.playbackLooper, handler, TAG) { playedPhase }
         val activity = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_PLAYER, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -502,6 +516,13 @@ class PlaybackService : MediaLibraryService() {
                 selected = view.selected
                 syncLoadedStation(engine, view.rows, removedSelected) { stationReload = null }
                     ?.let { boost.playingSource(playingShowSource(it)) }
+                if (nextTrackPreload.hasPending) updateNextTrack(inputsChangedOnly = true)
+            }
+        }
+        // The observer runs after the service applies the queue result.
+        queueObserver = CoroutineScope(Dispatchers.Main).launch {
+            combine(PlaybackCenter.queue, PlaybackCenter.endAction) { _, _ -> Unit }.collect {
+                if (nextTrackPreload.hasPending) updateNextTrack(inputsChangedOnly = true)
             }
         }
         languageObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
@@ -780,7 +801,30 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun advanceQueue() {
-        applyQueue(PlaybackCenter.queue(QueueEvent.Next(PlaybackCenter.endAction.value, StationsModel.shared.selected != null)))
+        applyQueue(PlaybackCenter.queue(PlaybackCenter.nextEvent()))
+    }
+
+    private fun updateNextTrack(inputsChangedOnly: Boolean = false) {
+        val queue = PlaybackCenter.queue.value
+        val current = queue.current
+        if (current == null || engine.currentMediaItem?.mediaId != "queue:" + current.id) {
+            nextTrackPreload.clear()
+            return
+        }
+        val canPreload = engine.playbackState == Player.STATE_READY &&
+            engine.duration != C.TIME_UNSET && engine.bufferedPosition >= engine.duration
+        if (!canPreload && !nextTrackPreload.hasPending) return
+        val inputs = NextTrackInputs(queue.copy(contextTitle = null, resumeSeconds = 0.0),
+            PlaybackCenter.endAction.value, StationsModel.shared.selected?.id)
+        if (inputs != nextTrackInputs) {
+            nextTrackInputs = inputs
+            nextTrack = PlaybackCenter.nextItem()
+            nextTrackPreload.resetFailure()
+        } else if (inputsChangedOnly) return
+
+        val item = nextTrack?.let { queueMediaItem(it, DownloadCenter.get(this).source(it)) }
+            ?.takeUnless { it.isUnplayableQueueItem() }
+        if (canPreload) nextTrackPreload.update(item) else nextTrackPreload.discardUnless(item)
     }
 
     private fun previousQueue() {
@@ -835,7 +879,11 @@ class PlaybackService : MediaLibraryService() {
         changingItem = true
         try {
             if (pause) engine.pause()
-            queuePlayer.setMediaItem(mediaItem, positionMs)
+            val preload = if (positionMs == 0L && !pause && !mediaItem.isUnplayableQueueItem()) {
+                nextTrackPreload.take(mediaItem)
+            } else null
+            if (preload != null) engine.setMediaSource(preload, 0)
+            else queuePlayer.setMediaItem(mediaItem, positionMs)
         } finally {
             changingItem = false
         }
@@ -1533,6 +1581,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         stationObserver?.cancel()
+        queueObserver?.cancel()
         libraryObserver?.cancel()
         languageObserver?.cancel()
         endSourceOrder()
@@ -1553,6 +1602,7 @@ class PlaybackService : MediaLibraryService() {
         boost.currentPlay(null)
         boost.clock.playing(false)
         engine.removeListener(listener)
+        nextTrackPreload.release()
         stopRelay()
         socketTrigger.close()
         handler.removeCallbacksAndMessages(null)

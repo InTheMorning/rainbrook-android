@@ -118,6 +118,15 @@ object PlaybackCenter {
         return result
     }
 
+    internal fun nextEvent() = QueueEvent.Next(endAction.value, StationsModel.shared.selected != null)
+
+    fun nextItem(): QueueItem? {
+        checkMainThread()
+        return PlaybackQueue.read(model.toJson()).use { copy ->
+            (copy.update(nextEvent()) as? QueueResult.Play)?.item
+        }
+    }
+
     fun addToUpNext(tracks: List<FeedPageItem>, place: UpNextPlace): List<String> {
         if (tracks.isEmpty()) return emptyList()
         val items = newItems(tracks)
