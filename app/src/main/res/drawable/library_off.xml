@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Remove from Library: library_music, the symbol of the Library tab
+with the slash of file_download_off. Rainbrook changed the drawing (docs/tasks/glyph-task-004.md).
+Material Symbols. Copyright Google LLC.
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="960" android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF000000" android:pathData="M160,-80 Q127,-80 103.5,-103.5 Q80,-127 80,-160 L80,-720 L126,-720 L55,-791 L112,-848 L848,-112 L791,-55 L720,-126 L720,-80 Z M320,-800 L320,-754 L245.2,-828.8 Q251,-844 263.5,-856.5 Q287,-880 320,-880 L800,-880 Q833,-880 856.5,-856.5 Q880,-833 880,-800 L880,-320 Q880,-287 856.5,-263.5 Q844,-251 828.8,-245.2 L754,-320 L800,-320 L800,-800 Z M320,-240 Q287,-240 263.5,-263.5 Q240,-287 240,-320 L240,-606 L160,-686 L160,-160 L686,-160 L606,-240 Z M600,-474 L515,-559 Q523.8,-557.7 532,-555 Q547,-550 560,-540 L560,-760 L720,-760 L720,-680 L600,-680 Z M401,-445 L320,-526 L320,-320 L526,-320 L485,-361 Q452.7,-365.3 429,-389 Q405.3,-412.7 401,-445 Z" />
+    </group>
+</vector>

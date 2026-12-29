@@ -207,10 +207,10 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
                 onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
                 onSelect = { selection.value = selection.value.start() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.delete_playlist)) },
-                leadingIcon = { Icon(painterResource(R.drawable.delete_default), null) }, onClick = {
-                close(); library.deletePlaylist(playlist)
-            })
+            ActionMenuItem(stringResource(R.string.delete_playlist), Removal.DELETE_PLAYLIST.drawable()) {
+                close()
+                library.deletePlaylist(playlist)
+            }
         },
         header = { titlePlaced ->
             PageHeaderContent(titlePlaced,

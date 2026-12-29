@@ -112,9 +112,10 @@ internal fun LibrarySelectionBar(
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             canAdd?.let { SelectionAction(R.drawable.add_default, R.string.library_add, it, onAdd) }
             SelectionAction(R.drawable.download_default, R.string.download, canDownload, onDownload)
-            SelectionAction(R.drawable.file_download_off_default, R.string.remove_download, canRemoveDownload, onRemoveDownload)
+            SelectionAction(requireNotNull(Removal.DOWNLOAD.drawable()), R.string.remove_download, canRemoveDownload, onRemoveDownload)
             Spacer(Modifier.width(4.dp))
-            SelectionAction(if (removesFromPlaylist) R.drawable.remove_default else R.drawable.delete_default,
+            val removal = if (removesFromPlaylist) Removal.PLAYLIST else Removal.LIBRARY
+            SelectionAction(requireNotNull(removal.drawable()),
                 if (removesFromPlaylist) R.string.remove_from_playlist else R.string.library_remove, canRemove, onRemove, danger = true)
         }
     }

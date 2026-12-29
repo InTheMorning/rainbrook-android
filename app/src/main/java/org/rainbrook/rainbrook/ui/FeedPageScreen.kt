@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -277,19 +278,14 @@ internal fun TrackActionMenu(
     CompositionLocalProvider(LocalLayoutDirection provides opposite) {
         DropdownMenu(expanded, onDismissRequest = close) {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                val textColor = MenuDefaults.itemColors().textColor
                 val (last, menu) = actions.menu.partition {
                     it.action == TrackRowAction.INFORMATION || it.action == TrackRowAction.REPORT
                 }
                 val draw: @Composable (TrackRowItem) -> Unit = { item ->
-                    DropdownMenuItem(
-                        text = { Text(item.label) },
-                        leadingIcon = { Icon(painterResource(item.action.glyph().drawable), null, tint = textColor) },
-                        onClick = {
-                            close()
-                            onAction(item.action)
-                        },
-                    )
+                    ActionMenuItem(item.label, item.action.glyph().drawable) {
+                        close()
+                        onAction(item.action)
+                    }
                 }
                 menu.forEach { draw(it) }
                 extraItems(close)
@@ -300,9 +296,25 @@ internal fun TrackActionMenu(
 }
 
 @Composable
+internal fun ActionMenuItem(label: String, drawable: Int?, enabled: Boolean = true, onClick: () -> Unit) {
+    val colors = MenuDefaults.itemColors()
+    DropdownMenuItem(
+        text = { Text(label) },
+        leadingIcon = if (drawable != null) {
+            { Icon(painterResource(drawable), null, Modifier.testTag("action-menu-icon"),
+                tint = if (enabled) colors.textColor else colors.disabledTextColor) }
+        } else null,
+        enabled = enabled,
+        onClick = onClick,
+    )
+}
+
+@Composable
 internal fun UpNextMenuItems(enabled: Boolean, onUpNext: (UpNextPlace) -> Unit) {
-    DropdownMenuItem(text = { Text(stringResource(R.string.play_next)) }, enabled = enabled,
-        onClick = { onUpNext(UpNextPlace.NEXT) })
-    DropdownMenuItem(text = { Text(stringResource(R.string.add_to_queue)) }, enabled = enabled,
-        onClick = { onUpNext(UpNextPlace.END) })
+    ActionMenuItem(stringResource(R.string.play_next), TrackRowAction.PLAY_NEXT.glyph().drawable, enabled) {
+        onUpNext(UpNextPlace.NEXT)
+    }
+    ActionMenuItem(stringResource(R.string.add_to_queue), TrackRowAction.ADD_TO_QUEUE.glyph().drawable, enabled) {
+        onUpNext(UpNextPlace.END)
+    }
 }

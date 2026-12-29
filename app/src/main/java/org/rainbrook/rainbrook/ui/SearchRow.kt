@@ -17,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import org.rainbrook.rainbrook.R
@@ -39,7 +38,7 @@ import org.rainbrook.rainbrook.navigation.Page
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.LibraryView
 import uniffi.musicindex_ffi.MediumGroup
-import uniffi.musicindex_ffi.UpNextPlace
+import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.SearchListRow
 import uniffi.musicindex_ffi.SearchListRowTarget
@@ -116,11 +115,17 @@ fun EntityRow(
 internal fun EntityStateMenu(control: RowStateControl, item: LibraryItem?) {
     DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
         if (item != null) LibraryItemActions(item, null) { control.menu = false }
-        DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) }, onClick = {
+        LibraryRemoveMenuItem(item) {
             control.menu = false
             if (item != null) control.model?.remove(item)
-        })
+        }
     }
+}
+
+@Composable
+internal fun LibraryRemoveMenuItem(item: LibraryItem?, onClick: () -> Unit) {
+    val removal = item?.libraryRemoval() ?: Removal.LIBRARY
+    ActionMenuItem(stringResource(R.string.library_remove), removal.drawable(), onClick = onClick)
 }
 
 /** The state of the library icon of one row (musicindex ADR 0126 R-LIBRARY-1 and R-LIBRARY-2). */
@@ -156,21 +161,22 @@ internal fun LibraryItemActions(item: LibraryItem, onPlay: (() -> Unit)?, close:
         is LibraryItem.Release -> contents?.releases?.any { it.feedGuid == item.feedGuid && it.tracks.isNotEmpty() } == true
         is LibraryItem.Track -> contents?.allTracks?.any { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid } == true
     }
-    if (onPlay != null) DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) }, onClick = {
-        close(); onPlay()
-    })
+    if (onPlay != null) ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) {
+        close()
+        onPlay()
+    }
     UpNextMenuItems(canQueue) { place ->
         close()
         model?.upNext(item, place)
     }
-    DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) }, enabled = canQueue, onClick = {
+    ActionMenuItem(stringResource(R.string.add_to_playlist), TrackRowAction.ADD_TO_PLAYLIST.glyph().drawable, canQueue) {
         close()
         val tracks = when (item) {
             is LibraryItem.Release -> contents?.releases?.find { it.feedGuid == item.feedGuid }?.tracks.orEmpty()
             is LibraryItem.Track -> contents?.allTracks?.filter { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }.orEmpty()
         }
         if (tracks.isNotEmpty()) playlists?.selectPlaylist(tracks)
-    })
+    }
 }
 
 /** The failure text of an add, below the row of that item. */
@@ -413,8 +419,12 @@ internal fun DownloadMenuItems(item: LibraryItem, close: () -> Unit) {
     val model = LocalLibraryRows.current ?: return
     model.views.collectAsState().value
     model.downloadRevision?.collectAsState()?.value
-    if (model.canDownload(item)) DropdownMenuItem(text = { Text(stringResource(R.string.download)) },
-        onClick = { close(); model.download(item) })
-    if (model.hasDownload(item)) DropdownMenuItem(text = { Text(stringResource(R.string.remove_download)) },
-        onClick = { close(); model.removeDownload(item) })
+    if (model.canDownload(item)) ActionMenuItem(stringResource(R.string.download), TrackRowAction.DOWNLOAD.glyph().drawable) {
+        close()
+        model.download(item)
+    }
+    if (model.hasDownload(item)) ActionMenuItem(stringResource(R.string.remove_download), Removal.DOWNLOAD.drawable()) {
+        close()
+        model.removeDownload(item)
+    }
 }

@@ -8,10 +8,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -94,6 +103,28 @@ class PlayerStateMenuTest {
         compose.waitForIdle()
         assertTrue("The entry must read the page for the add", pageReads.get() > 0)
         compose.onNodeWithText("Download").assertDoesNotExist()
+    }
+
+    @Test fun onlyThePublicReleaseHasAnIconBesideRemoveFromLibrary() {
+        var release by mutableStateOf(LibraryItem.Release("feed"))
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.size(48.dp)) {
+                    val control = remember { RowStateControl(null, null, null, mutableStateOf(true)) }
+                    EntityStateMenu(control, release)
+                }
+            }
+        }
+
+        val label = "Remove from Library"
+        val removeRow = hasClickAction() and hasAnyDescendant(hasText(label))
+        val icon = compose.onNode(hasTestTag("action-menu-icon") and hasAnyAncestor(removeRow), useUnmergedTree = true)
+        compose.onNodeWithText(label).assertIsDisplayed()
+        icon.assertIsDisplayed().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+
+        compose.runOnIdle { release = LibraryItem.Release("private:00000000-0000-0000-0000-000000000003") }
+        compose.onNodeWithText(label).assertIsDisplayed()
+        icon.assertDoesNotExist()
     }
 
     /** The right edge of the menu window on a screen of 360 dp, with the icon at the position of the player row. */

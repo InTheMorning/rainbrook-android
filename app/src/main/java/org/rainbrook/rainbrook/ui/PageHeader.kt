@@ -450,8 +450,10 @@ internal fun ReleaseStateButton(contains: Boolean, canAdd: Boolean, add: () -> U
     }) {
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             if (item != null) DownloadMenuItems(item) { expanded = false }
-            DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) },
-                onClick = { expanded = false; remove() })
+            LibraryRemoveMenuItem(item) {
+                expanded = false
+                remove()
+            }
         }
     }
 }

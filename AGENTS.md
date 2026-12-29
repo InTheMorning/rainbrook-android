@@ -543,6 +543,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   use plain glyphs with no circle (R-GLYPH-1), and `scripts/check.sh` finds a circle icon in their files. The
   selection mark of a row and the glyph of **Select** keep their circle. The other icons use the usual Material Symbol, for example `info` in the
   player (`docs/tasks/glyph-task-002.md`).
+  The symbol of a removal is the symbol of its place with a slash. `RemovalSymbol.kt` gives it to each surface. A
+  deletion, and the removal of a private release or show, has text only (`docs/tasks/glyph-task-004.md`).
 - A tap on an artist name with no feed in the Library opens the page of that name (Rainbrook ADR 0050 item 19). The page
   reads `RecentFeedsList` with the artist key. Without the node capability `artist_newest`, it sends no request and
   shows "musicindex is not available".

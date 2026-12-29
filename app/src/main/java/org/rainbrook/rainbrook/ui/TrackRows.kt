@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -126,10 +125,10 @@ internal fun TrackStateIcon(item: LibraryItem?) {
         LibraryStateIcon(state, control.click)
         DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
             DownloadMenuItems(item) { control.menu = false }
-            DropdownMenuItem(text = { Text(stringResource(R.string.library_remove)) }, onClick = {
+            LibraryRemoveMenuItem(item) {
                 control.menu = false
                 control.model?.remove(item)
-            })
+            }
         }
     }
 }

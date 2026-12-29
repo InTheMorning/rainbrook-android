@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+Remove from Playlist: the Material Symbol queue_music
+with the slash of file_download_off. Rainbrook changed the drawing (docs/tasks/glyph-task-004.md).
 Material Symbols. Copyright Google LLC.
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -17,6 +19,6 @@ limitations under the License.
     android:width="24dp" android:height="24dp"
     android:viewportWidth="960" android:viewportHeight="960">
     <group android:translateY="960">
-        <path android:fillColor="#FF000000" android:pathData="M200-440v-80h560v80H200Z" />
+        <path android:fillColor="#FF000000" android:pathData="M80,-360 L80,-440 L406,-440 L326,-520 L80,-520 L80,-600 L246,-600 L166,-680 L80,-680 L80,-760 L86,-760 L55,-791 L112,-848 L848,-112 L791,-55 L480,-366 L480,-360 Z M811.1,-262.9 L642.9,-431.1 Q648.3,-438.3 655,-445 Q690,-480 740,-480 Q751,-480 761,-478 Q771,-476 780,-472 L780,-800 L940,-800 L940,-720 L860,-720 L860,-360 Q860,-310 825,-275 Q818.3,-268.3 811.1,-262.9 Z M394,-680 L314,-760 L640,-760 L640,-680 Z M554,-520 L474,-600 L640,-600 L640,-520 Z" />
     </group>
 </vector>
