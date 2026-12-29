@@ -46,6 +46,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
@@ -62,6 +63,7 @@ import org.rainbrook.rainbrook.boost.BoostSettingsStore
 import org.rainbrook.rainbrook.boost.SpendingLimitStore
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageScreenState
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibrarySegment
@@ -100,6 +102,7 @@ class LibraryPodcastsUiTest {
     private var state by mutableStateOf(LibraryState())
     private var fontScale by mutableStateOf(1f)
     private var nav by mutableStateOf(NavState(selected = Destination.Library))
+    private val musicPubDate = 1_694_656_819L
 
     private class Owner : LifecycleOwner {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
@@ -168,6 +171,14 @@ class LibraryPodcastsUiTest {
         await { library.views.value.follows.none { it.kind == FollowKind.RELEASE } }
     }
 
+    @Config(qualifiers = "en-rUS-w600dp-h900dp")
+    @Test fun musicFeedRowShowsTheDurationWithoutThePublishDate() {
+        openLibrary()
+        compose.onNodeWithText("Night Songs").performClick()
+        compose.onNode(hasText("A Song") and hasText("0:30") and hasClickAction()).assertExists()
+        compose.onNodeWithText(PageDates.date(musicPubDate, Locale.US), substring = true).assertDoesNotExist()
+    }
+
     private fun assertBlueDot(pixels: androidx.compose.ui.graphics.PixelMap) {
         assertTrue((pixels.width * 9 / 10 until pixels.width).any { x ->
             (0 until pixels.height).any { y -> pixels[x, y] == Color(0xFF0A84FF) }
@@ -210,6 +221,36 @@ class LibraryPodcastsUiTest {
         compose.onNodeWithText("beta Talk, Explicit").assertExists()
         assertRowOrder("B two", "B one", "B undated")
         compose.onNodeWithText("A one").assertDoesNotExist()
+    }
+
+    @Config(qualifiers = "en-rUS-w600dp-h900dp")
+    @Test fun showRowsGiveThePublishDateOnlyWhenTheEpisodeHasOne() {
+        val library = openLibrary()
+        tab("Podcasts").performClick()
+        compose.onNodeWithText("beta Talk, Explicit").performClick()
+        val episode = library.views.value.lists.podcasts.episodes.single { it.title == "B two" }
+        val date = PageDates.date(requireNotNull(episode.pubDate), Locale.US)
+        val dateTop = compose.onAllNodes(hasText(date), useUnmergedTree = true)[0].getUnclippedBoundsInRoot().top
+        val titleTop = compose.onNodeWithText(episode.title, useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        assertTrue(dateTop > titleTop)
+        compose.onNode(hasText(episode.title) and hasText(date) and hasClickAction()).assertExists()
+
+        val undated = compose.onNode(hasText("B undated") and hasClickAction()).fetchSemanticsNode()
+        assertEquals(listOf("3", "B undated"), undated.config[SemanticsProperties.Text].map { it.text })
+    }
+
+    @Config(qualifiers = "en-rUS-w600dp-h900dp")
+    @Test fun episodeRowsPutThePublishDateBeforeTheAuthor() {
+        val library = openLibrary()
+        tab("Podcasts").performClick()
+        tab("Episodes").performClick()
+        await { library.views.value.lists.podcasts.view == PodcastView.EPISODES }
+        val episode = library.views.value.lists.podcasts.episodes.single { it.title == "B two" }
+        val date = PageDates.date(requireNotNull(episode.pubDate), Locale.US)
+        compose.onNode(hasText("B two") and hasText("$date, Host B") and hasClickAction()).assertExists()
+        // "B one" and "B two" have the same date.
+        assertEquals(2, compose.onAllNodes(hasText("$date · Host B"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNode(hasText("B undated") and hasText("Host B") and hasClickAction()).assertExists()
     }
 
     @Test fun playlistKeepsItsEpisode() {
@@ -315,7 +356,7 @@ class LibraryPodcastsUiTest {
                             is Page.Release -> {
                                 val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = page.feedGuid, trackGuid = "mt1", title = "A Song", artist = "Ada",
                                     imageUrl = null, audioUrl = "https://audio.example/one", candidates = emptyList(),
-                                        durationSecs = 30, isExplicit = false, versions = emptyList())
+                                        durationSecs = 30, isExplicit = false, versions = emptyList(), pubDate = musicPubDate)
                                 val header = FeedPageHeader(information = null, kind = PageKind.RELEASE, title = page.title, typeWord = null,
                                     metadataLine = null, description = null, subtitle = null, imageUrl = null,
                                     fundingLinks = emptyList(), actions = pageActions(kind = PageKind.RELEASE, canPlay = true,

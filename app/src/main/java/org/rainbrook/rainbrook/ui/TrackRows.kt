@@ -49,6 +49,7 @@ import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
+import org.rainbrook.rainbrook.page.PageDates
 import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.NewView
@@ -56,20 +57,33 @@ import uniffi.musicindex_ffi.NewView
 /** The feed GUID and the track GUID of the current queue item. */
 val LocalPlayingTrack = compositionLocalOf<Pair<String, String>?> { null }
 
+/** The publish date of an episode, or null for a music track (musicindex ADR 0175 R-EPISODEDATE-2). */
+@Composable
+internal fun episodeDate(group: MediumGroup?, pubDate: Long?): String? =
+    if (group == MediumGroup.PODCAST && pubDate != null) PageDates.date(pubDate, labelLocale()) else null
+
 /**
  * The text of a track row (musicindex ADR 0141). A release row has a number and no artist. A playlist row has no
- * number, and its second line is "artist · duration" (R-TRACKROW-3).
+ * number, and its second line is "artist · duration" (R-TRACKROW-3). The date of an episode is the first item of the
+ * second line (musicindex ADR 0175 R-EPISODEDATE-3).
  */
 data class TrackRowText(val number: Int?, val title: String, val artist: String?, val durationSeconds: Long?,
-    val isExplicit: Boolean = false) {
+    val isExplicit: Boolean = false, val date: String? = null) {
     val duration: String? get() = durationSeconds?.let { playTimeText(it.toDouble()) }
-    val secondLine: String? get() = listOfNotNull(artist?.takeIf { it.isNotBlank() }, duration).joinToString(" · ").ifEmpty { null }
+    val secondLine: String? get() = secondLineParts(duration).joinToString(" · ").ifEmpty { null }
+
+    @Composable
+    internal fun spokenSecondLine(): String? =
+        secondLineParts(durationSeconds?.let { playTimeSpoken(it.toDouble(), stringResource(R.string.language_tag)) })
+            .joinToString(", ").ifEmpty { null }
+
+    private fun secondLineParts(duration: String?) = listOfNotNull(date, artist, duration).filter { it.isNotBlank() }
 
     companion object {
-        fun release(number: Int, title: String, durationSeconds: Long?, isExplicit: Boolean = false) =
-            TrackRowText(number, title, null, durationSeconds, isExplicit)
-        fun playlist(title: String, artist: String?, durationSeconds: Long?, isExplicit: Boolean = false) =
-            TrackRowText(null, title, artist, durationSeconds, isExplicit)
+        fun release(number: Int, title: String, durationSeconds: Long?, isExplicit: Boolean = false, date: String? = null) =
+            TrackRowText(number, title, null, durationSeconds, isExplicit, date)
+        fun playlist(title: String, artist: String?, durationSeconds: Long?, isExplicit: Boolean = false, date: String? = null) =
+            TrackRowText(null, title, artist, durationSeconds, isExplicit, date)
     }
 }
 
@@ -170,6 +184,10 @@ internal fun ReleaseTrackRow(
                     color = if (playing) MaterialTheme.colorScheme.primary else titleColor,
                     maxLines = if (wraps) Int.MAX_VALUE else 2)
                 if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp).loadingLabel(), strokeWidth = 2.dp)
+                else if (!text.date.isNullOrBlank()) text.secondLine?.let { line ->
+                    WordWrapText(line, style = MaterialTheme.typography.bodySmall, color = secondaryColor,
+                        spoken = text.spokenSecondLine() ?: line)
+                }
                 else text.durationSeconds?.let { RowDuration(it, MaterialTheme.typography.bodySmall, secondaryColor) }
             }
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -230,9 +248,8 @@ internal fun PlaylistTrackRow(
                 privateMark?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondaryColor) }
                 // A long second line wraps, and the duration stays in view (R-TRACKROW-3 item 1.2).
                 text.secondLine?.let { line ->
-                    val spoken = listOfNotNull(text.artist?.takeIf { it.isNotBlank() },
-                        text.durationSeconds?.let { playTimeSpoken(it.toDouble(), stringResource(R.string.language_tag)) }).joinToString(", ")
-                    WordWrapText(line, style = MaterialTheme.typography.bodyMedium, color = secondaryColor, spoken = spoken)
+                    WordWrapText(line, style = MaterialTheme.typography.bodyMedium, color = secondaryColor,
+                        spoken = text.spokenSecondLine() ?: line)
                 }
             }
             // In the selection, the circle replaces the controls (Rainbrook ADR 0044 item 17).
@@ -321,8 +338,7 @@ private fun Modifier.newTrackLabel(isNew: Boolean, text: TrackRowText, playing: 
         if (playing) stringResource(R.string.now_playing) else text.number?.toString(),
         text.title.withExplicitLabel(text.isExplicit),
         privateMark,
-        text.artist?.takeIf { it.isNotBlank() },
-        text.durationSeconds?.let { playTimeSpoken(it.toDouble(), stringResource(R.string.language_tag)) },
+        text.spokenSecondLine(),
     ).joinToString(", ").withNewTrackLabel(true)
     return semantics { contentDescription = label }
 }

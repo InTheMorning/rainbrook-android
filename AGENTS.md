@@ -305,6 +305,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   A track tile has no ⋯ button and no state icon. A long press opens the items of ⋯ of the track row, and TalkBack
   gets them as custom actions (Rainbrook ADR 0044 item 13).
 - **Podcasts** shows the saved shows and episodes, and each show opens its saved episodes (musicindex ADR 0151).
+  Each episode row of a show page, of the Library and of Search shows the publish date as the first item of its second
+  line, after a type word (musicindex ADR 0175). `episodeDate` gives the text. The queue and the playlists show no date.
 - **New** is the first Library segment (musicindex ADR 0155). It shows the sections and rows of `NewView` of the
   crate with a blue dot, and the Library tab shows the count as a badge. A page row of a new track also shows the dot.
   A track row of **New** gets its actions from `trackRowActions` with the place `NEW`. The other rows use `NewRow.menu`.

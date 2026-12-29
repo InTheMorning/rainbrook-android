@@ -116,6 +116,28 @@ class LibraryPageCorrectionsTest {
         compose.onNodeWithText("track \"Matching song\"", substring = true).assertExists()
     }
 
+    // musicindex ADR 0175 R-EPISODEDATE-3: the date is after the type word, and the author and the show name stay.
+    @Config(qualifiers = "en-rUS-w400dp-h900dp-mdpi")
+    @Test fun savedEpisodesInSearchShowThePublishDateFirst() {
+        val files = LibraryFiles(temporary.root)
+        val cases = File(requireNotNull(System.getProperty("musicindex.libraryPodcastCases"))).readText()
+        files.saveLibrary(org.json.JSONObject(cases).getJSONArray("cases").getJSONObject(0).getJSONArray("steps")
+            .getJSONObject(0).getJSONObject("event").getJSONObject("library").toString().toByteArray())
+        val library = open(files)
+        compose.waitUntil(10_000) { library.views.value.allTracks.isNotEmpty() }
+        val tracks = library.views.value.allTracks
+        val dated = tracks.single { it.title == "B two" }
+        compose.setContent {
+            MaterialTheme {
+                Column { for (title in listOf("B two", "B undated", "B Song")) LibraryTrackRow(tracks.single { it.title == title }) {} }
+            }
+        }
+        val date = org.rainbrook.rainbrook.page.PageDates.date(requireNotNull(dated.pubDate), java.util.Locale.US)
+        compose.onNode(hasText("B two") and hasText("Episode · $date · Host B · beta Talk")).assertExists()
+        compose.onNode(hasText("B undated") and hasText("Episode") and hasText("· Host B · beta Talk")).assertExists()
+        compose.onNode(hasText("B Song") and hasText("Track") and hasText("· Bea · Bea Single")).assertExists()
+    }
+
     @Test fun savedFilterNoteAppearsOnlyBelowThePublicPlaylistsHeadingInBothLayouts() {
         val files = LibraryFiles(temporary.root)
         savePlaylist(files, "Favorites", emptyList())

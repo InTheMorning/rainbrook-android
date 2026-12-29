@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.toSize
@@ -30,6 +31,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -42,8 +44,13 @@ import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.BrowseTab
+import uniffi.musicindex_ffi.RowDotColor
+import uniffi.musicindex_ffi.SearchListRow
+import uniffi.musicindex_ffi.SearchListRowTarget
+import uniffi.musicindex_ffi.SearchRowEntity
 import uniffi.musicindex_ffi.exampleQueries
 import uniffi.musicindex_ffi.nodeOptions
 import org.rainbrook.rainbrook.search.PodcastSearchCase
@@ -133,6 +140,7 @@ class SearchPodcastUiTest {
         compose.onNode(hasText(firstExample) and hasClickAction()).assertHeightIsAtLeast(48.dp)
     }
 
+    @Config(qualifiers = "en-rUS-w480dp-h1000dp")
     @Test fun allHasThePodcastSectionAndTheTabShowsAShowAndAnEpisode() = search(HttpResult(200, PodcastSearchCase.body)) { opened ->
         await("the podcast rows") { shows(PodcastSearchCase.SHOW) }
         // R-PODSEARCH-1 item 3: the section heading "Podcasts" in All, after the music sections, which have no rows.
@@ -141,12 +149,49 @@ class SearchPodcastUiTest {
         // R-PODSEARCH-1 items 1 and 4: the tab Podcasts with its count. The crate gives two rows and more.
         compose.onNodeWithContentDescription(podcastsScope).performClick()
         await("the tab Podcasts") { shows("Show") && shows("Episode") }
+        val date = PageDates.date(1_694_656_819L, Locale.US)
+        compose.onNode(hasText("Ho-Ho-Homegrown Hits") and hasText("Episode · $date · DuhLaurien"))
+            .assertExists()
         // R-PODSEARCH-1 item 5: a tap opens the show page and the episode page in the group podcast.
         compose.onNodeWithText(PodcastSearchCase.SHOW).performClick()
         compose.onNodeWithText("Ho-Ho-Homegrown Hits").performClick()
         compose.waitForIdle()
         assertEquals(listOf(Page.Podcast("s1", null, PodcastSearchCase.SHOW), Page.Podcast("s1", "e1", "Ho-Ho-Homegrown Hits")),
             opened)
+    }
+
+    @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+    @Test fun theFullEpisodeDateFitsAt360Dp() {
+        val title = "Ho-Ho-Homegrown Hits"
+        val author = "DuhLaurien, Mary-Kate Ultra, and the Homegrown Hits team"
+        val pubDate = 1_694_656_819L
+        val date = PageDates.date(pubDate, Locale.US)
+        val row = SearchListRow(isExplicit = false, id = "episode", entity = SearchRowEntity.TRACK, entityId = "e1",
+            feedGuid = "s1", feedTitle = "Homegrown Hits", title = title, typeWord = "Episode", dot = RowDotColor.TRACK,
+            hollow = false, subtitle = author, subtitleIsFallback = false, imageUrl = null, pubDate = pubDate,
+            durationSecs = 6_130, target = SearchListRowTarget.Episode("s1", "e1", title))
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            controller.get().setContent {
+                MaterialTheme {
+                    CompositionLocalProvider(LocalDurationColumn provides durationColumnText(listOf(row.durationSecs))) {
+                        SearchRow(row) {}
+                    }
+                }
+            }
+            compose.onNodeWithText(title).assertExists()
+            compose.onNodeWithText("1:42:10", useUnmergedTree = true).assertExists()
+            compose.onNodeWithTag("library-state-frame", useUnmergedTree = true).assertExists()
+            compose.onNodeWithContentDescription("More, $title").assertExists()
+
+            val prefix = "Episode · $date"
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("$prefix · $author", useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+            val layout = layouts.single()
+            assertEquals(2, layout.lineCount)
+            assertTrue(layout.getLineEnd(layout.lineCount - 1, visibleEnd = true) >= prefix.length)
+        } finally { controller.closeComposeActivity() }
     }
 
     /**

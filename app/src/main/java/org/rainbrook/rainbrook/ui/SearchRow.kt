@@ -38,9 +38,11 @@ import androidx.compose.ui.unit.sp
 import org.rainbrook.rainbrook.navigation.Page
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.LibraryView
+import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.SearchListRow
+import uniffi.musicindex_ffi.SearchListRowTarget
 
 // Rainbrook ADR 0044 item 51: at this text size, the text of a list row wraps.
 private const val WRAPPED_ROW_SCALE = 1.8f
@@ -58,10 +60,16 @@ internal fun RowDuration(seconds: Long, style: TextStyle, color: Color = Color.U
         modifier = Modifier.semantics { contentDescription = spoken })
 }
 
+/** The second line with the publish date as its first item (musicindex ADR 0175 R-EPISODEDATE-3). */
+private fun String?.afterDate(date: String?): String? =
+    if (date == null) this else listOfNotNull(date, this?.takeIf { it.isNotBlank() }).joinToString(" · ")
+
 @Composable
 fun SearchRow(row: SearchListRow, onClick: () -> Unit) {
-    EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl, row.dot to row.hollow,
-        row.typeWord, row.durationSecs, item = row.libraryItem(), isExplicit = row.isExplicit, linkState = row.linkState, onClick = onClick)
+    val date = if (row.target is SearchListRowTarget.Episode) episodeDate(MediumGroup.PODCAST, row.pubDate) else null
+    EntityRow(row.title, row.subtitle.afterDate(date), row.subtitleIsFallback, row.imageUrl, row.dot to row.hollow,
+        row.typeWord, row.durationSecs, item = row.libraryItem(), isExplicit = row.isExplicit, linkState = row.linkState,
+        subtitleMaxLines = if (date == null) 1 else 2, onClick = onClick)
 }
 
 @Composable
@@ -84,6 +92,7 @@ fun EntityRow(
     artwork: EntityCoverArt? = null,
     titleMaxLines: Int? = null,
     isExplicit: Boolean = false,
+    subtitleMaxLines: Int = 1,
     onClick: (() -> Unit)?,
 ) {
     val control = rememberRowState(item)
@@ -95,7 +104,8 @@ fun EntityRow(
                 stateClick = control.click, stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource,
                 privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord, typeFromHeading = typeFromHeading,
                 more = controls?.let { { LibraryTrackMenu(title, it.actions, it.run) } },
-                artwork = artwork, titleMaxLines = titleMaxLines, isExplicit = isExplicit, onClick = onClick)
+                artwork = artwork, titleMaxLines = titleMaxLines, isExplicit = isExplicit,
+                subtitleMaxLines = subtitleMaxLines, onClick = onClick)
             RowFailureText(item, 80.dp)
         }
     }
@@ -195,6 +205,7 @@ internal fun EntityRowContent(
     artwork: EntityCoverArt? = null,
     titleMaxLines: Int? = null,
     isExplicit: Boolean = false,
+    subtitleMaxLines: Int = 1,
     onClick: (() -> Unit)?,
 ) {
     val selecting = LocalSelecting.current
@@ -229,7 +240,7 @@ internal fun EntityRowContent(
                     // With hasStateWord and no type word, the subtitle has the word.
                     if (color != null && (hasStateWord || showsTypeDot(shownTypeWord, typeFromHeading))) LinkStateMarker(presentation, color, modifier)
                 }
-                if (wraps) Column {
+                if (wraps || subtitleMaxLines > 1) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         // The dot stays at the middle of the first line.
                         val rise = with(LocalDensity.current) { DOT_RISE.roundToPx() }
@@ -237,9 +248,10 @@ internal fun EntityRowContent(
                         if (shownTypeWord != null || !subtitle.isNullOrEmpty()) Text(buildAnnotatedString {
                             shownTypeWord?.let { if (typeWord == null) withStyle(SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant)) { append(it) } else append(it) }
                             subtitle?.takeIf { it.isNotEmpty() }?.let { withStyle(SpanStyle(subtitleColor)) { append((if (shownTypeWord != null) " · " else "") + it) } }
-                        }, Modifier.alignByBaseline())
+                        }, Modifier.alignByBaseline(), maxLines = if (wraps) Int.MAX_VALUE else subtitleMaxLines,
+                            overflow = if (wraps) TextOverflow.Clip else TextOverflow.Ellipsis)
                     }
-                    duration?.invoke()
+                    if (wraps) duration?.invoke()
                 } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     rowDot(Modifier)
                     shownTypeWord?.let { Text(it, maxLines = 1, color = if (typeWord == null) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified) }
@@ -317,10 +329,13 @@ fun LibraryTrackRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: (() -> Uni
     val language = stringResource(R.string.language_tag)
     val text = privateTrackText(row, language)
     val typeWord = if (text == null) storedTypeWordText(row.typeWord, language) else null
-    EntityRow(text?.title ?: row.title, text?.secondLine ?: storedTrackSecondLine(row, language), false, row.artworkUrl,
+    val date = episodeDate(row.group, row.pubDate)
+    val secondLine = (text?.secondLine ?: storedTrackSecondLine(row, language)).afterDate(date)
+    EntityRow(text?.title ?: row.title, secondLine, false, row.artworkUrl,
         RowDotColor.TRACK to false, typeWord, row.durationSeconds, item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group),
         coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark,
-        playable = row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), isExplicit = row.isExplicit, onClick = onClick)
+        playable = row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), isExplicit = row.isExplicit,
+        subtitleMaxLines = if (date == null) 1 else 2, onClick = onClick)
 }
 
 /**
@@ -365,7 +380,8 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ((
     val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), title = title,
         playlist = { playlists?.selectPlaylist(listOf(row)) })
     TrackRowSlide(controls.actions, controls.run) { modifier ->
-        PlaylistTrackRow(TrackRowText.playlist(title, artist, row.durationSeconds, row.isExplicit), row.artworkUrl,
+        PlaylistTrackRow(TrackRowText.playlist(title, artist, row.durationSeconds, row.isExplicit,
+            episodeDate(row.group, row.pubDate)), row.artworkUrl,
             keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
             playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
             more = { LibraryTrackMenu(title, controls.actions, controls.run) }, modifier = modifier,

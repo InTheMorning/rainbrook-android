@@ -241,12 +241,14 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
         val columnText = numberColumnText(1..tracks.size) ?: "00"
         itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
             val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
-            PageSelectionRow(selection, selectable, track.trackGuid, track.title.withExplicitLabel(track.isExplicit)) {
+            val date = episodeDate(track.group, track.pubDate)
+            val selectionLabel = listOfNotNull(track.title.withExplicitLabel(track.isExplicit), date).joinToString(", ")
+            PageSelectionRow(selection, selectable, track.trackGuid, selectionLabel) {
                 val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(), title = track.title,
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.selectPlaylist(listOf(track)) })
                 TrackRowSlide(controls.actions, controls.run) { modifier ->
-                    ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit), columnText,
+                    ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit, date), columnText,
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.Index) },
                             CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },

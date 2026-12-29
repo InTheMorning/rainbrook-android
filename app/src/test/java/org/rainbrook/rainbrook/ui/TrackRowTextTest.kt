@@ -25,4 +25,14 @@ class TrackRowTextTest {
         assertEquals(4, row.number)
         assertEquals("3:05", row.secondLine)
     }
+
+    @Test fun dateComesFirstAndOnlyPresentPartsHaveSeparators() {
+        val date = "Dec 5, 2025"
+        assertEquals("$date · Artist · 3:05", TrackRowText.playlist("Episode", "Artist", 185, date = date).secondLine)
+        assertEquals("Artist · 3:05", TrackRowText.playlist("Episode", "Artist", 185, date = null).secondLine)
+        assertEquals("$date · 3:05", TrackRowText.release(4, "Episode", 185, date = date).secondLine)
+        assertEquals("$date · Artist", TrackRowText.playlist("Episode", "Artist", null, date = date).secondLine)
+        assertEquals(date, TrackRowText.release(4, "Episode", null, date = date).secondLine)
+        assertNull(TrackRowText.release(4, "Episode", null).secondLine)
+    }
 }
