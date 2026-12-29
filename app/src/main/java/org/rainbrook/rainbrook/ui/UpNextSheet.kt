@@ -410,8 +410,8 @@ private fun QueueToolBar(canAddRandomAlbum: Boolean, more: QueueMore, readingAlb
                 DropdownMenu(menu != null, onDismissRequest = { menu = null }) {
                     menu?.album?.let { album ->
                         DropdownMenuItem(
-                            text = { Text(album.title?.let { stringResource(R.string.more_from_album, it) }
-                                ?: stringResource(R.string.more_from_this_album)) },
+                            text = { MoreFromText(if (album.title == null) R.string.more_from_this_album
+                                else R.string.more_from_album, album.title) },
                             leadingIcon = { Icon(painterResource(R.drawable.album_square), null) },
                             onClick = {
                                 menu = null
@@ -421,7 +421,7 @@ private fun QueueToolBar(canAddRandomAlbum: Boolean, more: QueueMore, readingAlb
                     }
                     menu?.artistRelease?.let { release ->
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.more_from_artist, release.artist)) },
+                            text = { MoreFromText(R.string.more_from_artist, release.artist) },
                             leadingIcon = { Icon(painterResource(R.drawable.artist_default), null) },
                             onClick = {
                                 menu = null
@@ -432,6 +432,19 @@ private fun QueueToolBar(canAddRandomAlbum: Boolean, more: QueueMore, readingAlb
                 }
             }
             QueueTool(R.string.history, R.drawable.history_default, hasHistory, Modifier.weight(1f), onHistory)
+        }
+    }
+}
+
+/** A language can put the name on a second line, after a line break in its text (docs/tasks/queue-bar-task-002.md). */
+@Composable
+private fun MoreFromText(label: Int, name: String?) {
+    val parts = stringResource(label).split('\n', limit = 2)
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(name?.let(parts.first()::format) ?: parts.first())
+        parts.getOrNull(1)?.let {
+            Text(it.format(name.orEmpty()), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

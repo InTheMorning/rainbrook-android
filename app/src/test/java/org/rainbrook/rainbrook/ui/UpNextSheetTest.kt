@@ -95,8 +95,8 @@ class UpNextSheetTest {
             val random = if (french) "Ajouter un album au hasard" else "Add a Random Album"
             val history = if (french) "Historique" else "History"
             val select = if (french) "Sélectionner" else "Select"
-            val menuItem = if (french) "Plus de « An Album »" else "More from “An Album”"
-            val moreFrom = if (french) "Plus de…" else "More from…"
+            val menuItem = if (french) null else "More from “An Album”"
+            val moreFrom = if (french) "Du même…" else "More from…"
             val album = QueueMoreAlbum("feed", "Current track", "An Album", null)
             val view = mutableStateOf(queue.view())
             val more = mutableStateOf(QueueMore(null, null))
@@ -149,9 +149,11 @@ class UpNextSheetTest {
             }
             screenshot("bar", language)
             tools[1].performClick()
-            compose.onNodeWithText(menuItem).assertIsDisplayed()
+            if (french) compose.onNode(hasText("Du même album") and hasText("« An Album »")).assertIsDisplayed()
+            else compose.onNodeWithText(menuItem!!).assertIsDisplayed()
             screenshot("menu", language)
-            compose.onNodeWithText(menuItem).performClick()
+            if (french) compose.onNode(hasText("Du même album") and hasText("« An Album »")).performClick()
+            else compose.onNodeWithText(menuItem!!).performClick()
             tools[2].performClick()
             val inHistory = hasAnyAncestor(hasTestTag("queue-history-sheet"))
             compose.onNode(hasText("History track") and inHistory).assertIsDisplayed()
@@ -192,6 +194,22 @@ class UpNextSheetTest {
         }
     }
 
+    @Test @Config(qualifiers = "fr-w360dp-h891dp")
+    fun frenchMoreFromItemsHaveSeparateTitlesAndNames(): Unit = PlaybackQueue().use { queue ->
+        val album = QueueMoreAlbum("feed", "track", "An Album", null)
+        val release = artistRelease()
+        val more = mutableStateOf(QueueMore(album, release))
+        show(queue, more = { more.value })
+        compose.onNodeWithText("Du même…").performClick()
+        compose.onNode(hasText("Du même album") and hasText("« An Album »")).assertIsDisplayed()
+        compose.onNode(hasText("Du même artiste") and hasText("Artist")).assertIsDisplayed()
+        compose.runOnIdle { more.value = QueueMore(album.copy(title = null), null) }
+        compose.onNodeWithText("Du même…").performClick()
+        compose.onNode(hasText("Du même album")).assertIsDisplayed()
+        compose.onNodeWithText("« An Album »", substring = true).assertDoesNotExist()
+        compose.onNode(hasText("Du même artiste")).assertDoesNotExist()
+    }
+
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "en-w360dp-h891dp")
     fun englishToolTextFits() = checkToolText(1f, "Random Album", "More from…", "History")
@@ -202,11 +220,11 @@ class UpNextSheetTest {
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "fr-w360dp-h891dp")
-    fun frenchToolTextFits() = checkToolText(1f, "Album au hasard", "Plus de…", "Historique")
+    fun frenchToolTextFits() = checkToolText(1f, "Album au hasard", "Du même…", "Historique")
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "fr-w360dp-h891dp")
-    fun largeFrenchToolTextFits() = checkToolText(2f, "Album au hasard", "Plus de…", "Historique")
+    fun largeFrenchToolTextFits() = checkToolText(2f, "Album au hasard", "Du même…", "Historique")
 
     private fun checkToolText(fontScale: Float, vararg labels: String) = PlaybackQueue().use { queue ->
         RuntimeEnvironment.setFontScale(fontScale)
