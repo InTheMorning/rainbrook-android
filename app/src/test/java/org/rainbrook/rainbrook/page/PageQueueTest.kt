@@ -1,6 +1,8 @@
 package org.rainbrook.rainbrook.page
 
 import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.navigation.contextPage
 import org.junit.Assert.*
 import org.junit.Test
 import uniffi.musicindex_ffi.*
@@ -25,7 +27,8 @@ class PageQueueTest {
         val queued = listOf(queueItem(row(1u, 0u).item!!, "one"), queueItem(row(2u, 1u).item!!, "two"))
         queue.update(QueueEvent.AddToQueue(queued))
         val tracks = listOf(row(3u, 0u).item!!, row(4u, 1u).item!!)
-        val page = PageQueue(tracks, 0, CoverSource.Index, "Release", PageQueueAction.PLAY)
+        val contextPage = Page.Release("feed", "Release").contextPage("Release")
+        val page = PageQueue(tracks, 0, CoverSource.Index, "Release", PageQueueAction.PLAY, contextPage)
         val context = tracks.map { queueItem(it, it.trackGuid) }
 
         val removed = queue.update(page.startContext(context)) as QueueResult.Removed
@@ -39,6 +42,15 @@ class PageQueueTest {
         assertEquals(context, queue.view().context)
         assertEquals(0u, queue.view().contextPosition)
         assertEquals("Release", queue.view().contextTitle)
+        assertEquals(QueuePage.Target(SearchListRowTarget.Release("feed", "Release")), queue.view().contextPage)
+    }
+
+    @Test fun theSinglesQueueKeepsTheAllSinglesTarget() = PlaybackQueue().use { queue ->
+        val track = row(1u, 0u).item!!
+        val target = QueuePage.Target(SearchListRowTarget.Search("Artist"))
+        val page = PageQueue(listOf(track), 0, CoverSource.Index, "Artist", PageQueueAction.PLAY, target)
+        queue.update(page.startContext(listOf(queueItem(track, "single"))))
+        assertEquals(target, queue.view().contextPage)
     }
 
     @Test fun aRowTapKeepsQueue() = PlaybackQueue().use { queue ->

@@ -100,12 +100,16 @@ data class PlayInfo(
     val songFeed: PlayerSongFeed? = null,
     val songFeedAnswer: PlayFeed? = null,
     val isLiveStream: Boolean = false,
+    val trackGuid: String? = null,
 ) {
     fun menu(trackTitle: String, station: InfoMenuStation?, language: String): InfoMenuState =
         infoMenuState(InfoMenuInput(group, song, trackTitle, feedGuid, feed, supportLinks, station), language)
 
-    fun lines(title: String, artist: String?): PlayerLines =
-        playerLines(PlayerLinesInput(songFeed, title, artist.orEmpty(), isLiveStream, songFeedAnswer))
+    fun lines(title: String, artist: String?, showingEpisodeSong: Boolean = false): PlayerLines {
+        val lines = playerLines(PlayerLinesInput(songFeed, title, artist.orEmpty(), isLiveStream, songFeedAnswer, trackGuid))
+        return if (showingEpisodeSong) lines.copy(title = null, titleAccent = false, artist = null, artistAccent = false)
+        else lines
+    }
 
     fun albumText(streamAlbum: String?): String? {
         val text = if (isLiveStream) streamAlbum else songFeed
@@ -951,7 +955,8 @@ class AutoBoostModel(
         if (play != null) {
             val source = playSources[play.playId] ?: return PlayInfo.NONE
             return PlayInfo(trackSongSelect(source.item, source.item.title, null), source.item.feedGuid, source.feed,
-                links, source.item.group, playerSongFeed(source.item, null), source.feed)
+                links, source.item.group, playerSongFeed(source.item, null), source.feed,
+                trackGuid = playerSongTrack(source.item, null))
         }
         val liveGuid = playing.liveFeedGuid
         val liveGroup = playing.liveGroup ?: MediumGroup.MUSIC
@@ -962,6 +967,6 @@ class AutoBoostModel(
         val isLiveStream = track != null || playing != PlayingShowSource()
         if (track == null && liveGuid == null && !isLiveStream) return PlayInfo.NONE
         return PlayInfo(song, liveGuid, liveFeed, links, song?.group ?: liveGroup,
-            songFeed, boostFeeds.answer(songFeed?.feedGuid), isLiveStream)
+            songFeed, boostFeeds.answer(songFeed?.feedGuid), isLiveStream, playerSongTrack(null, payload))
     }
 }

@@ -829,9 +829,10 @@ class PlaybackService : MediaLibraryService() {
             ?.takeIf { it.mediaId == "queue:" + itemId && !it.isUnplayableQueueItem() }
             ?: return PlaybackCenter.showEpisodeSongs(EpisodeSongList())
         val duration = engine.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0)
-        PlaybackCenter.showEpisodeSongs(songs.songList(engine.currentPosition / 1000.0, duration, language))
-        val next = shown.withEpisodeSong(item, songs.ranges.isNotEmpty(),
-            songs.shownSong(engine.currentPosition / 1000.0)) ?: return
+        val position = engine.currentPosition / 1000.0
+        val song = songs.shownSong(position)
+        PlaybackCenter.showEpisodeSongs(songs.songList(position, duration, language).copy(showingSong = song != null))
+        val next = shown.withEpisodeSong(item, songs.ranges.isNotEmpty(), song) ?: return
         engine.replaceMediaItem(engine.currentMediaItemIndex, next)
     }
 

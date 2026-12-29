@@ -211,6 +211,6 @@ class PlayerScreenTitleTest {
                     showLiveDot = showLiveDot,
                 )
             }
-        }) { nodes -> check(nodes()) }
+        }, useUnmergedTree = true) { nodes -> check(nodes()) }
     }
 }

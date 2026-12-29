@@ -87,6 +87,9 @@ import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.navigation.NavEffect
 import org.rainbrook.rainbrook.navigation.NavState
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.navigation.contextPage
+import org.rainbrook.rainbrook.navigation.openPlayerPage
+import org.rainbrook.rainbrook.navigation.page
 import org.rainbrook.rainbrook.node.NodeSettingsModel
 import org.rainbrook.rainbrook.page.PageModels
 import org.rainbrook.rainbrook.page.PageQueue
@@ -328,10 +331,6 @@ fun AppFrame(
     val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
         libraryContent.addedToUpNext(place, PlaybackCenter.addToUpNext(tracks, place))
     }
-    val playArtistQueue: (PageQueue) -> Unit = { queue ->
-        val items = queue.items.filter(FeedPageItem::isPlayable)
-        if (items.isNotEmpty()) playQueue(queue.copy(items = items))
-    }
     val artistUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { items, place ->
         upNext(items.filter(FeedPageItem::isPlayable), place)
     }
@@ -376,11 +375,25 @@ fun AppFrame(
         nav = nav.closePlayer()
         target.open({ nav = nav.push(it) }, search)
     }
+    fun openPlayerTarget(target: SearchListRowTarget, context: Boolean = false) {
+        target.open({ nav = nav.openPlayerPage(it, context) }, { query ->
+            nav = nav.closePlayer()
+            search(query)
+        })
+    }
     // Create new entries so each screen receives the current playback state.
     val decorated = Destination.entries.associateWith { destination ->
         rememberDecoratedNavEntries(
             entries = nav.stacks.getValue(destination).map { page ->
                 NavEntry(page, contentKey = "${destination.name}:$page") {
+                    val onPlay: (PageQueue) -> Unit = { queue ->
+                        val context = queue.page ?: queue.title?.let(page::contextPage)
+                        playQueue(queue.copy(page = context))
+                    }
+                    val playArtistQueue: (PageQueue) -> Unit = { queue ->
+                        val items = queue.items.filter(FeedPageItem::isPlayable)
+                        if (items.isNotEmpty()) onPlay(queue.copy(items = items))
+                    }
                     when (page) {
                         is Page.Root -> when (page.destination) {
                             Destination.Live -> LiveRoot(StationsModel.shared, lists.getValue(Destination.Live), selectStation,
@@ -420,7 +433,7 @@ fun AppFrame(
                                 is Page.Playlist -> page.feedGuid
                             }
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
-                                { nav = nav.push(it) }, playQueue, libraryContent, feedGuid, upNext, rowModel::playlist,
+                                { nav = nav.push(it) }, onPlay, libraryContent, feedGuid, upNext, rowModel::playlist,
                                 (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) }, search, boosts,
                                 push = app.push, onNotifications = { nav = nav.openNotifications() },
                                 playingControl = if (liveRowPlays(feedGuid, view.liveRow)) state.control else null,
@@ -432,7 +445,7 @@ fun AppFrame(
                             val model = pageModels.model(page)
                             val view by model.views.collectAsState()
                             FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
-                                { nav = nav.push(it) }, playQueue, libraryContent, page.feedGuid, upNext, rowModel::playlist,
+                                { nav = nav.push(it) }, onPlay, libraryContent, page.feedGuid, upNext, rowModel::playlist,
                                 null, search, boosts, podcast = true, episode = page.trackGuid != null,
                                 episodeGuid = page.trackGuid, episodeTitle = page.title, push = app.push,
                                 onNotifications = { nav = nav.openNotifications() },
@@ -442,9 +455,9 @@ fun AppFrame(
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
                             onBack, { nav = nav.push(it) }, search, libraryContent, playArtistQueue, artistUpNext,
                             pageModels::publisherItems)
-                        is Page.LibraryShow -> LibraryShowScreen(page, libraryContent, boosts, onBack, playQueue, upNext)
-                        is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, playQueue, upNext)
-                        is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, playQueue, upNext)
+                        is Page.LibraryShow -> LibraryShowScreen(page, libraryContent, boosts, onBack, onPlay, upNext)
+                        is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, onPlay, upNext)
+                        is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, onPlay, upNext)
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, libraryContent::removedStation, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent, playArtistQueue, artistUpNext, pageModels::artistItems)
@@ -557,8 +570,10 @@ fun AppFrame(
                         val playInfo by PlaybackCenter.autoBoost.playInfo.collectAsState()
                         val stationView by StationsModel.shared.views.collectAsState()
                         val liveView by liveModel.views.collectAsState()
-                        val playingStation = playingStationId(mediaId, stationSource, sourcePlays)
+                        val sourceStation = playingStationId(mediaId, stationSource, true)
                             ?.let { id -> stationView.rows.find { it.id == id } }
+                        val playingStation = sourceStation.takeIf { sourcePlays }
+                        val songs by PlaybackCenter.episodeSongs.collectAsState()
                         val language = stringResource(R.string.language_tag)
                         // The metadata can show a song of the episode, and the menu keeps the episode.
                         val itemTitle = queueItemTitle(mediaId, queue.current)
@@ -566,8 +581,9 @@ fun AppFrame(
                         val infoMenu = remember(playInfo, playingStation, menuTitle, language) {
                             playInfo.menu(menuTitle, playingStation?.let(::infoMenuStation), language)
                         }
-                        val lines = remember(playInfo, menuTitle, track?.artist) {
-                            playInfo.lines(menuTitle, track?.artist)
+                        val showingEpisodeSong = itemTitle != null && songs.showingSong
+                        val lines = remember(playInfo, menuTitle, track?.artist, showingEpisodeSong) {
+                            playInfo.lines(menuTitle, track?.artist, showingEpisodeSong)
                         }
                         val uriHandler = LocalUriHandler.current
                         val clipboard = LocalClipboard.current
@@ -585,20 +601,35 @@ fun AppFrame(
                             }
                         }
                         val playingSource by PlaybackCenter.playingSources.collectAsState()
-                        val songs by PlaybackCenter.episodeSongs.collectAsState()
+                        val playlists by libraryContent.playlists.collectAsState()
+                        val libraryView by libraryContent.views.collectAsState()
+                        fun appContextPage(value: QueuePage.App, title: String): Page? = when (val page = value.page(title)) {
+                            is Page.PersonalPlaylist -> page.takeIf { playlists.playlists.any { it.id == page.id } }
+                            is Page.PrivateRelease -> page.takeIf { libraryView.releases.any { it.feedGuid == page.feedGuid } }
+                            is Page.LibraryShow -> page.takeIf { libraryView.lists.podcasts.shows.any { it.feedGuid == page.feedGuid } }
+                            else -> null
+                        }
                         val moodbar by app.moodbars.colors.collectAsState()
                         val seekBarStyle by PlaybackCenter.seekBarStyle.collectAsState()
                         PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction, playInfo.libraryItem,
-                            statusIsError = statusIsError, contextTitle = queue.contextTitle, liveItem = liveItem,
+                            statusIsError = statusIsError, contextTitle = queue.contextTitle, contextPage = queue.contextPage,
+                            stationKind = sourceStation?.kind, liveItem = liveItem,
                             showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset),
                             video = video, videoController = videoController, itemTitle = itemTitle, playingSource = playingSource,
                             onSelectSource = PlaybackCenter::selectSource, onSelectQuality = PlaybackCenter::selectQuality,
                             songs = songs, lines = lines, singleAudioFile = singleAudioFile, album = playInfo.albumText(track?.album),
                             moodbar = moodbar,
                             seekBarStyle = seekBarStyle,
-                            onArtist = { route -> openArtist(route) { nav = nav.closePlayer().push(it) } },
+                            onLineTarget = { openPlayerTarget(it) },
+                            canOpenAppPage = { page, title -> appContextPage(page, title) != null },
+                            onSourcePage = { page, title ->
+                                when (page) {
+                                    is QueuePage.Target -> openPlayerTarget(page.target, context = true)
+                                    is QueuePage.App -> appContextPage(page, title)?.let { nav = nav.openPlayerPage(it, context = true) }
+                                }
+                            },
                             onRelease = { route ->
-                                onInfoAction(InfoMenuAction.OpenRelease(route.feedGuid, route.title, route.group))
+                                nav = nav.openPlayerPage(libraryReleasePage(route.feedGuid, route.title, route.group))
                             })
                         noticePill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }

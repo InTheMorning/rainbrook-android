@@ -55,7 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -88,6 +90,8 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
     infoMenu: InfoMenuState = InfoMenuState(emptyList(), false), onInfoAction: (InfoMenuAction) -> Unit = {},
     libraryItem: org.rainbrook.rainbrook.library.LibraryItem.Track? = null,
     contextTitle: String? = null,
+    contextPage: QueuePage? = null,
+    stationKind: StationKind? = null,
     liveItem: LiveTabRow? = null,
     showLiveDot: Boolean = false,
     video: PlayerVideoState? = null,
@@ -103,7 +107,9 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
     album: String? = null,
     singleAudioFile: Boolean = false,
     moodbar: MoodbarColors? = null,
-    onArtist: (LibraryArtistRoute) -> Unit = {},
+    onLineTarget: (SearchListRowTarget) -> Unit = {},
+    onSourcePage: (QueuePage, String) -> Unit = { _, _ -> },
+    canOpenAppPage: (QueuePage.App, String) -> Boolean = { _, _ -> false },
     onRelease: (PlayerReleaseRoute) -> Unit = {},
     seekBarStyle: SeekBarStyle = SeekBarStyle.PLAIN,
 ) {
@@ -131,10 +137,11 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
         if (dim.value > 0f) drawRect(pageColor.copy(alpha = dim.value))
     }
     val appName = stringResource(R.string.app_name)
-    val name = remember(liveItem, contextTitle, stationSource, station, appName) {
+    val name = remember(liveItem, contextTitle, contextPage, stationSource, station, stationKind, appName) {
         sourceName(liveItem, contextTitle?.takeIf { !stationSource && it.isNotBlank() },
-            station.takeIf { stationSource }, if (stationSource) station else appName)
+            station.takeIf { stationSource }, if (stationSource) station else appName, contextPage, stationKind)
     }
+    val barPage = name.page?.takeIf { it !is QueuePage.App || canOpenAppPage(it, name.title) }
     // The page color shows behind the status bar, above the rounded top corners (ADR 0012 R-LOOK-5 item 2).
     Surface(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).onSizeChanged { height = it.height }.pointerInput(height) {
         awaitEachGesture {
@@ -172,7 +179,10 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
         }
     }.statusBarsPadding(), shape = BottomSheetDefaults.ExpandedShape, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            CenterAlignedTopAppBar(modifier = dimmed, title = { SmallBarTitle(name.title, subtitle = name.subtitle) }, navigationIcon = {
+            CenterAlignedTopAppBar(modifier = dimmed, title = {
+                SmallBarTitle(name.title, subtitle = name.subtitle, accent = barPage != null && name.pageAccent,
+                    onClick = barPage?.let { page -> { onSourcePage(page, name.title) } })
+            }, navigationIcon = {
                 AccentIconButton(onClick = onClose) { Icon(painterResource(R.drawable.keyboard_arrow_down_default), stringResource(R.string.close_player)) }
             }, actions = {
                 if (hasCurrent) AccentIconButton(onClick = onUpNext) {
@@ -203,6 +213,7 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
                     val language = stringResource(R.string.language_tag)
                     val selection = remember(current, language) { current?.selection(language) }
                     val showSourceLine = selection?.showsControl == true
+                    val thirdLine = lines.showTitle ?: album
                     // A station with no track shows its name here also, as on the iPhone (ADR 0012 R-LOOK-5 item 5).
                     val title = track?.title
                         ?: name.title.takeIf { showSourceLine || (stationSource && liveItem == null) }
@@ -211,16 +222,12 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
                         .heightIn(min = titleLine * layout.titleLines + artistLine + PLAYER_BUTTON + albumLine),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         if (title != null) {
-                            // Above a source control or an album, the touch area of the artist goes into the title. The title gets
-                            // the taps there, because it has no action (musicindex ADR 0173 Open Points item 1).
-                            val titleModifier = if (lines.artist == null) Modifier else Modifier.zIndex(1f)
-                                .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }
-                            Text(title, titleModifier, style = titleStyle, fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center, maxLines = layout.titleLines, overflow = TextOverflow.Ellipsis)
+                            PlayerTrackTitle(title, titleStyle, layout.titleLines, lines.titleAccent, lines.artist != null,
+                                lines.title?.let { route -> { onLineTarget(route) } })
                             track?.artist?.let { artist ->
                                 PlayerTextLine(artist, artistStyle, artistLine, lines.artistAccent,
-                                    if (showSourceLine || album != null) Alignment.Bottom else Alignment.Top,
-                                    lines.artist?.let { route -> { onArtist(route) } })
+                                    if (showSourceLine || thirdLine != null) Alignment.Bottom else Alignment.Top,
+                                    lines.artist?.let { route -> { onLineTarget(route) } })
                             }
                         }
                         Row(Modifier, Arrangement.spacedBy(PLAYER_GAP),
@@ -239,8 +246,8 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
                                 }
                             }
                         }
-                        if (album == null) Box(Modifier.height(albumLine))
-                        else PlayerTextLine(album, albumStyle, albumLine, lines.releaseAccent, Alignment.Top,
+                        if (thirdLine == null) Box(Modifier.height(albumLine))
+                        else PlayerTextLine(thirdLine, albumStyle, albumLine, lines.releaseAccent, Alignment.Top,
                             lines.release?.let { route -> { onRelease(route) } })
                     }
                 }
@@ -343,6 +350,41 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
         FullScreenVideo(video, videoController, state, source, duration, mediaId, onMainAction, onSeek, songs.marks) {
             savedFullScreen = fullScreen.closed()
         }
+    }
+}
+
+private val PlayerTitleTextTop = HorizontalAlignmentLine(::minOf)
+
+@Composable
+private fun PlayerTrackTitle(
+    title: String,
+    style: TextStyle,
+    maxLines: Int,
+    accent: Boolean,
+    hasArtistAction: Boolean,
+    onClick: (() -> Unit)?,
+) {
+    val touch = when {
+        // The touch area extends above the title. The text height sets the layout height.
+        onClick != null -> Modifier.zIndex(1f).layout { measurable, constraints ->
+            val target = measurable.measure(constraints.copy(minHeight = 0,
+                maxHeight = maxOf(constraints.maxHeight, PLAYER_BUTTON.roundToPx())))
+            val textTop = target[PlayerTitleTextTop]
+            layout(target.width, target.height - textTop) { target.placeRelative(0, -textTop) }
+        }.heightIn(min = PLAYER_BUTTON).widthIn(min = PLAYER_BUTTON).clickable(role = Role.Button, onClick = onClick)
+        // The title receives taps where the artist touch area covers the title text.
+        hasArtistAction -> Modifier.zIndex(1f)
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }
+        else -> Modifier
+    }
+    Box(touch, contentAlignment = Alignment.BottomCenter) {
+        val textPosition = if (onClick == null) Modifier else Modifier.layout { measurable, constraints ->
+            val text = measurable.measure(constraints)
+            layout(text.width, text.height, mapOf(PlayerTitleTextTop to 0)) { text.placeRelative(0, 0) }
+        }
+        Text(title, textPosition, style = style, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }
 

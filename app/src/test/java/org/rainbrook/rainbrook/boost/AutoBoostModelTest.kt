@@ -433,7 +433,7 @@ class AutoBoostModelTest {
         model.selectedTrack(track, false)
         val playing = model.playInfo.value
         assertEquals(PlayInfo(TrackSong("feed", "item", "Song", MediumGroup.MUSIC), null, null, listOf(link),
-            songFeed = PlayerSongFeed("feed", MediumGroup.MUSIC), isLiveStream = true), playing)
+            songFeed = PlayerSongFeed("feed", MediumGroup.MUSIC), isLiveStream = true, trackGuid = "item"), playing)
         assertEquals(listOf("Song: Song", "Support links"), playing.menu("Song", null, "en").groups.map { it.title })
         model.selectedTrack(track, true)
         assertEquals(emptyList<RelaySupportLink>(), model.playInfo.value.supportLinks)
@@ -525,8 +525,9 @@ class AutoBoostModelTest {
         assertEquals(noRoutes, model.playInfo.value.lines("Next song", "Artist"))
         next.complete(playerLineFeed("next", "Next album", "Artist"))
         testScheduler.runCurrent()
-        val artist = LibraryArtistRoute.Name("artist", "Artist")
-        assertEquals(PlayerLines(artist, true, PlayerReleaseRoute("next", "Next song", MediumGroup.MUSIC), true),
+        val artist = SearchListRowTarget.ArtistName("artist", "Artist")
+        val title = SearchListRowTarget.Track("next", "item", "Next song")
+        assertEquals(PlayerLines(artist, true, PlayerReleaseRoute("next", "Next song", MediumGroup.MUSIC), true, title, true),
             model.playInfo.value.lines("Next song", "Artist"))
         select(nextPayload, nextTrack, 23.0)
         assertEquals(2, requests.size)
@@ -547,12 +548,42 @@ class AutoBoostModelTest {
         model.startOnDemandPlay("play", item)
         fun lines() = model.playInfo.value.lines(item.title, item.artist)
         val route = PlayerReleaseRoute(item.feedGuid, item.title, item.group)
-        assertEquals(PlayerLines(null, false, route, false), lines())
+        val title = SearchListRowTarget.Track(item.feedGuid, item.trackGuid, item.title)
+        assertEquals(PlayerLines(null, false, route, false, title), lines())
         assertNull(model.playInfo.value.albumText("Stream album"))
         answer.complete(playerLineFeed(item.feedGuid, "Queue album", "Queue artist"))
         testScheduler.runCurrent()
-        assertEquals(PlayerLines(LibraryArtistRoute.Name("queue artist", "Queue artist"), false, route, false), lines())
+        assertEquals(PlayerLines(SearchListRowTarget.ArtistName("queue artist", "Queue artist"), false, route, false, title), lines())
         assertEquals("Queue album", model.playInfo.value.albumText("Stream album"))
+    }
+
+    @Test fun anEpisodeLinksToItsEpisodeAndShowPages() = runTest {
+        val item = queueTrack(MediumGroup.PODCAST)
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrack = { _, id -> TrackRead(trackValue(id)) },
+            fetchPlayFeed = { playerLineFeed(item.feedGuid, "Show", "Host") })
+        model.currentPlay(play(item))
+        model.startOnDemandPlay("play", item)
+        testScheduler.runCurrent()
+
+        val info = model.playInfo.value
+        val betweenSongs = info.lines(item.title, item.artist, showingEpisodeSong = false)
+        assertEquals(SearchListRowTarget.Episode(item.feedGuid, item.trackGuid, item.title), betweenSongs.title)
+        assertEquals(SearchListRowTarget.Show(item.feedGuid, "Show"), betweenSongs.artist)
+        assertEquals("Show", betweenSongs.showTitle)
+        assertEquals(PlayerReleaseRoute(item.feedGuid, "Show", MediumGroup.PODCAST), betweenSongs.release)
+        assertEquals(betweenSongs.copy(title = null, artist = null),
+            info.lines(item.title, "Song artist", showingEpisodeSong = true))
+    }
+
+    @Test fun aPrivateTrackHasNoTitleRoute() = runTest {
+        val item = queueTrack().copy(feedGuid = "private:feed")
+        val model = AutoBoostModel(AudioClock(), settings, overrides, limits, store, {}, scope = this,
+            readTrack = { _, id -> TrackRead(trackValue(id)) })
+        model.currentPlay(play(item))
+        model.startOnDemandPlay("play", item)
+        assertEquals(item.trackGuid, model.playInfo.value.trackGuid)
+        assertNull(model.playInfo.value.lines(item.title, item.artist).title)
     }
 
     private fun playerLineFeed(guid: String, title: String, artist: String) =

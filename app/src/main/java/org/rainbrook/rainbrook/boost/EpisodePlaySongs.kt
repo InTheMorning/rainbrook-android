@@ -24,6 +24,7 @@ data class EpisodeSongList(
     val buttonText: String = "",
     val title: String = "",
     val marks: List<Double> = emptyList(),
+    val showingSong: Boolean = false,
 )
 
 /** The songs of one episode for the player. The player holds them while the episode is the current queue item. */

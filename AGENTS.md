@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `f69cad95795db16aa9d3860b9c2cdafd8e60a8fe`.
+  The binding is at musicindex-lib `55aad3e99da15099f1bf59dc4273a76a050d8c1b`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -434,15 +434,22 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the song of the menu. Its tap opens a menu in each state (ADR 0006 R-STATE-2, musicindex ADR 0126 R-LIBRARY-6). The
   route control opens the output switcher of the system through AndroidX MediaRouter, and shows only on Android 11 and
   up.
-- A tap on the artist line of the player opens the artist page, and a tap on the album line opens the release page
-  (musicindex ADR 0173). `playerLines` of the binding gives the route and the accent flag of each line, and the app only
-  draws them. The title has no tap. `PlayInfo` gives the song and its feed to the lines and to the Info menu. `BoostFeeds`
-  keeps the feed of each live song, so one feed GUID gets one read.
+- Each text of the player is a link: the title of the top bar, the title line, the artist line and the third line
+  (musicindex ADR 0173). `playerLines` and `sourceName` of the binding give each route and each accent flag, and the app
+  only draws them. A line with no route stays plain. `PlayInfo` gives the song, its feed and its track GUID to the lines
+  and to the Info menu. `BoostFeeds` keeps the feed of each live song, so one feed GUID gets one read.
 
-  A live stream shows the album of `TrackLines` only. A queue track shows the title of its feed after the read. An episode,
-  a song in an episode and a private track have no album line. This is a choice of the two app sessions, and it is open
-  for the operator (`docs/tasks/player-line-task-001.md`). The album line always keeps its height (musicindex ADR 0165
-  R-VIDEO-4).
+  `AppFrame` gives the page of the context to each queue that starts from a page (`navigation/ContextPage.kt`). A page
+  with a row target uses `QueuePage.Target`. A personal playlist, a private release and a Library show use
+  `QueuePage.App` with `playlist:ID`, `private:KEY` or `show:GUID`. The title of the top bar stays plain when the app
+  cannot read the value or the Library does not have the page now. `openPlayerPage` only closes the player when the
+  page is already the top page.
+
+  The third line of an episode is the title of the show. For a live stream it is the album of `TrackLines`, and for a
+  queue track it is the title of its feed after the read. A private track has no third line. The line always keeps its
+  height (musicindex ADR 0165 R-VIDEO-4). While a song of an episode shows, the title line and the artist line are plain,
+  because the routes are those of the episode. This is a session choice, and it is open for the operator
+  (`docs/tasks/player-line-task-002.md`).
 - The player shows the current source below the artist when the item has two or more entries. The binding gives the
   format and version groups, their labels and the current entry. A selection applies to the current play
   (musicindex ADR 0165 R-SELECT-1 to R-SELECT-5). `PlayingSources` holds the kept position of the main recording and

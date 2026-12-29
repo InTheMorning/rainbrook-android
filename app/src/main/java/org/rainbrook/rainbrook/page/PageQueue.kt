@@ -9,6 +9,7 @@ import uniffi.musicindex_ffi.FeedPageRow
 import uniffi.musicindex_ffi.FeedPageView
 import uniffi.musicindex_ffi.QueueEvent
 import uniffi.musicindex_ffi.QueueItem
+import uniffi.musicindex_ffi.QueuePage
 import uniffi.musicindex_ffi.PageQueue as BindingPageQueue
 import uniffi.musicindex_ffi.pageQueue
 
@@ -19,9 +20,10 @@ data class PageQueue(
     val coverSource: CoverSource,
     val title: String?,
     val action: PageQueueAction = PageQueueAction.TRACK,
+    val page: QueuePage? = null,
 ) {
     internal fun startContext(items: List<QueueItem>) =
-        QueueEvent.StartContext(items, start.toUInt(), title, clearUpNext = action == PageQueueAction.PLAY)
+        QueueEvent.StartContext(items, start.toUInt(), title, clearUpNext = action == PageQueueAction.PLAY, page = page)
 }
 
 enum class PageQueueAction { TRACK, PLAY, PLAY_NEXT, ADD_TO_QUEUE }

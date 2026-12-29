@@ -174,14 +174,21 @@ class EpisodeSongServiceTest {
             assertEquals("Songs", before.title)
             assertEquals("Songs", before.buttonText)
             assertNull(before.currentIndex)
+            assertFalse(before.showingSong)
 
             engine.seekToAndIdle(32_000)
             val second = PlaybackCenter.episodeSongs.value
             assertEquals("Song 2 of 2", second.buttonText)
             assertEquals(1, second.currentIndex)
+            assertTrue(second.showingSong)
 
             engine.seekToAndIdle(33_000)
             assertSame(second, PlaybackCenter.episodeSongs.value)
+
+            engine.seekToAndIdle(25_000)
+            val between = PlaybackCenter.episodeSongs.value
+            assertEquals(0, between.currentIndex)
+            assertFalse(between.showingSong)
 
             // A row of the sheet goes to the start of its song, which is then the current song.
             engine.seekToAndIdle((second.rows[0].start * 1000).toLong())
@@ -189,7 +196,7 @@ class EpisodeSongServiceTest {
 
             labels.labelLanguage.update("fr")
             idle()
-            assertEquals(songs.songList(10.0, null, "fr"), PlaybackCenter.episodeSongs.value)
+            assertEquals(songs.songList(10.0, null, "fr").copy(showingSong = true), PlaybackCenter.episodeSongs.value)
             assertNotEquals("Songs", PlaybackCenter.episodeSongs.value.title)
 
             session.player.setMediaItems(listOf(queueMediaItem(next)), true)

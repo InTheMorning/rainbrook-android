@@ -117,7 +117,7 @@ internal fun SinglesScreen(page: Page.Singles, model: SinglesPageModel, onBack: 
     var reading by remember { mutableStateOf(false) }
     val language = stringResource(R.string.language_tag)
     val locale = labelLocale()
-    fun playSingles(rows: List<RecentFeedRow>, artist: String, shuffle: Boolean) {
+    fun playSingles(rows: List<RecentFeedRow>, artist: String, allTarget: SearchListRowTarget, shuffle: Boolean) {
         if (reading) return
         reading = true
         scope.launch {
@@ -125,7 +125,7 @@ internal fun SinglesScreen(page: Page.Singles, model: SinglesPageModel, onBack: 
                 val tracks = playItems(rows).filter(FeedPageItem::isPlayable)
                 if (tracks.isNotEmpty()) {
                     val items = if (shuffle) tracks.inShuffleOrder(Random.nextLong()) else tracks
-                    onPlay(PageQueue(items, 0, CoverSource.Index, artist, PageQueueAction.PLAY))
+                    onPlay(PageQueue(items, 0, CoverSource.Index, artist, PageQueueAction.PLAY, QueuePage.Target(allTarget)))
                 }
             } finally {
                 reading = false
@@ -143,8 +143,8 @@ internal fun SinglesScreen(page: Page.Singles, model: SinglesPageModel, onBack: 
                 metadata = PageDates.span(shown.oldestDate, shown.newestDate, locale, language),
                 play = if (reading) PagePlay.NOT_AVAILABLE else PagePlay.AVAILABLE,
                 playLabel = shown.playLabel,
-                onPlay = { playSingles(shown.rows, shown.artist, shuffle = false) },
-                onShuffle = { playSingles(shown.rows, shown.artist, shuffle = true) },
+                onPlay = { playSingles(shown.rows, shown.artist, shown.allTarget, shuffle = false) },
+                onShuffle = { playSingles(shown.rows, shown.artist, shown.allTarget, shuffle = true) },
                 below = {
                     TextButton(onClick = { shown.allTarget.open({ onPage(it.atSingles()) }, onSearch) },
                         modifier = Modifier.heightIn(min = 48.dp)) { Text(shown.allLabel) }

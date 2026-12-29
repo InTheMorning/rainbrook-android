@@ -138,6 +138,7 @@ class SinglesUiTest {
             assertEquals(1, reads)
             val queue = played.single()
             assertEquals(PageQueueAction.PLAY, queue.action)
+            assertEquals(QueuePage.Target(SearchListRowTarget.ArtistName("ada", "Ada")), queue.page)
             assertEquals(0, queue.start)
             assertEquals(listOf("a", "b", "c"), queue.items.map { it.feedGuid }.sorted())
         }

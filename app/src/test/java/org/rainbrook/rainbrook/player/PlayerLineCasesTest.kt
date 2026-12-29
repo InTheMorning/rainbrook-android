@@ -25,6 +25,9 @@ class PlayerLineCasesTest {
             val song = playerSongFeed(queue, payload)
             val expectedSong = case.optJSONObject("expected_song")?.let { PlayerSongFeed(it.getString("feed_guid"), it.group()) }
             assertEquals(name, expectedSong, song)
+            val track = playerSongTrack(queue, payload)
+            assertTrue(name, case.has("expected_track"))
+            assertEquals(name, case.text("expected_track"), track)
 
             val feed = case.optJSONObject("feed_body")?.let { readPlayFeed(it.toString().toByteArray()) }
             if (case.has("expected_feed")) {
@@ -32,13 +35,21 @@ class PlayerLineCasesTest {
                 assertEquals(name, expectedFeed, feed)
             }
             val actual = playerLines(PlayerLinesInput(song, case.getString("title"), case.getString("artist_text"),
-                case.getBoolean("is_live_stream"), feed))
+                case.getBoolean("is_live_stream"), feed, track))
             val expected = case.getJSONObject("expected_lines")
             val release = expected.optJSONObject("release")?.let {
                 PlayerReleaseRoute(it.getString("feed_guid"), it.getString("title"), it.group())
             }
-            assertEquals(name, PlayerLines(expected.optJSONObject("artist")?.toArtistRoute(),
-                expected.getBoolean("artist_accent"), release, expected.getBoolean("release_accent")), actual)
+            for (key in listOf("title", "artist", "show_title")) assertTrue(name, expected.has(key))
+            assertEquals(name, PlayerLines(
+                artist = expected.optJSONObject("artist")?.toTarget(),
+                artistAccent = expected.getBoolean("artist_accent"),
+                release = release,
+                releaseAccent = expected.getBoolean("release_accent"),
+                title = expected.optJSONObject("title")?.toTarget(),
+                titleAccent = expected.getBoolean("title_accent"),
+                showTitle = expected.text("show_title"),
+            ), actual)
         }
     }
 
@@ -61,4 +72,13 @@ class PlayerLineCasesTest {
     private fun JSONObject.toArtistRoute(): LibraryArtistRoute =
         optJSONObject("Publisher")?.let { LibraryArtistRoute.Publisher(it.getString("feed_guid"), it.getString("name")) }
             ?: getJSONObject("Name").let { LibraryArtistRoute.Name(it.getString("key"), it.getString("name")) }
+
+    private fun JSONObject.toTarget(): SearchListRowTarget = when (val type = getString("type")) {
+        "artist_name" -> SearchListRowTarget.ArtistName(getString("artist_key"), getString("name"))
+        "artist_publisher" -> SearchListRowTarget.ArtistPublisher(getString("feed_guid"), getString("name"))
+        "show" -> SearchListRowTarget.Show(getString("feed_guid"), getString("title"))
+        "track" -> SearchListRowTarget.Track(getString("feed_guid"), getString("track_guid"), getString("title"))
+        "episode" -> SearchListRowTarget.Episode(getString("feed_guid"), getString("track_guid"), getString("title"))
+        else -> error(type)
+    }
 }
