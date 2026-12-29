@@ -132,8 +132,9 @@ This record puts the rules and the changes in one text. It adds no new rule.
    the screen. The close button is an arrow down with the TalkBack label **Close player**.
 5. When it closes, the destination and the page under it show as before. A close does not stop the playback.
 6. The queue is only the **Queue** sheet of the player (design B item P-5). No destination and no Library segment
-   shows the queue. The sheet shows the current item, then the sections **Queue**, **Next from: TITLE** and
-   **History**. musicindex ADR 0171 owns these words, the parts of a row and the Select mode.
+   shows the queue. The sheet shows the current item, then the sections **Queue** and **Next from: TITLE**.
+   The tool **History** opens the history in its own sheet. musicindex ADR 0171 owns these words, the parts of a row,
+   the tools and the Select mode.
 
 ### R-NAV-7: Settings
 

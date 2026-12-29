@@ -21,6 +21,7 @@ import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.listHttp
+import org.rainbrook.rainbrook.library.LibraryContent
 import uniffi.musicindex_ffi.*
 
 /** The activity and the service use this object on the main thread. */
@@ -149,6 +150,9 @@ object PlaybackCenter {
         checkMainThread()
         return model.feedGuids()
     }
+
+    internal suspend fun queueMore(library: LibraryContent, albumTitle: String?): QueueMore =
+        library.queueMore(model, albumTitle)
 
     fun canShuffleUpNext(): Boolean {
         checkMainThread()

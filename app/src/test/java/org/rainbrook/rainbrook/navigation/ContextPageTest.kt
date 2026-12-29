@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.rainbrook.rainbrook.search.page
 import uniffi.musicindex_ffi.QueuePage
+import uniffi.musicindex_ffi.SearchListRowTarget
 
 class ContextPageTest {
     @Test fun eachQueueContextOpensItsPage() {
@@ -37,9 +38,29 @@ class ContextPageTest {
     }
 
     @Test fun anUnreadableAppValueGivesNoPage() {
-        for (value in listOf("other:key", "playlist", "playlist:", "private:", "show:")) {
+        for (value in listOf("other:key", "playlist", "playlist:", "private:", "show:", "artist-singles:", "name-singles")) {
             assertNull(QueuePage.App(value).page("Context"))
         }
+    }
+
+    @Test fun aGroupOfSinglesOpensTheArtistPageAtItsSingles() {
+        val publisher = SearchListRowTarget.ArtistPublisher("feed", "Ada").singlesContextPage() as QueuePage.App
+        val name = SearchListRowTarget.ArtistName("ada:key", "Ada").singlesContextPage() as QueuePage.App
+        assertEquals(Page.ArtistPublisher("feed", "Ada", singles = true), publisher.page("Ada"))
+        assertEquals(Page.ArtistName("ada:key", "Ada", singles = true), name.page("Ada"))
+        val release = SearchListRowTarget.Release("feed", "Album")
+        assertEquals(QueuePage.Target(release), release.singlesContextPage())
+    }
+
+    @Test fun theSectionOfSinglesOpensAboveTheSameArtistPage() {
+        val plain = Page.ArtistPublisher("feed", "Ada")
+        val singles = plain.copy(singles = true)
+        val atTop = NavState().push(plain).openPlayer()
+        val opened = atTop.openPlayerPage(singles, context = true)
+        assertEquals(atTop.stacks.getValue(atTop.selected) + singles, opened.stacks.getValue(opened.selected))
+        val again = opened.openPlayer()
+        assertEquals(again.stacks, again.openPlayerPage(singles.copy(name = "ADA"), context = true).stacks)
+        assertEquals(again.stacks, again.openPlayerPage(plain, context = true).stacks)
     }
 
     @Test fun theSamePageClosesThePlayerWithoutAddingAnEntry() {

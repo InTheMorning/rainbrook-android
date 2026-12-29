@@ -25,6 +25,7 @@ import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.navigation.atSingles
+import org.rainbrook.rainbrook.navigation.singlesContextPage
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageQueueAction
@@ -125,7 +126,7 @@ internal fun SinglesScreen(page: Page.Singles, model: SinglesPageModel, onBack: 
                 val tracks = playItems(rows).filter(FeedPageItem::isPlayable)
                 if (tracks.isNotEmpty()) {
                     val items = if (shuffle) tracks.inShuffleOrder(Random.nextLong()) else tracks
-                    onPlay(PageQueue(items, 0, CoverSource.Index, artist, PageQueueAction.PLAY, QueuePage.Target(allTarget)))
+                    onPlay(PageQueue(items, 0, CoverSource.Index, artist, PageQueueAction.PLAY, allTarget.singlesContextPage()))
                 }
             } finally {
                 reading = false

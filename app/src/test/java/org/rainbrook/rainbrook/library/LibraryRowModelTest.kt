@@ -271,6 +271,79 @@ class LibraryRowModelTest {
         }
     }
 
+    @Test fun queueAlbumReadAddsOtherTracksOrReportsTheFailure() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE) }
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
+        var onlyCurrent = false
+        var failRead = false
+        val pages = PageModels({ url, body, _ ->
+            if (failRead) HttpResult(500, byteArrayOf()) else {
+                val answer = JSONObject(String(musicAnswer(url, body)))
+                if (onlyCurrent) {
+                    val tracks = if (body == null) answer.getJSONObject("data").getJSONArray("tracks")
+                        else answer.getJSONArray("data")
+                    tracks.remove(1)
+                }
+                HttpResult(200, answer.toString().toByteArray())
+            }
+        }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher,
+            owner.lifecycle, language = MutableStateFlow("en"))
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
+        val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue step") }
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+        val queued = mutableListOf<String>()
+        val failures = mutableListOf<QueueAlbumFailure>()
+        try {
+            PlaybackQueue().use { queue ->
+                val current = QueueItem(false, MediumGroup.MUSIC, "current", "f", "a", "Current", null, null,
+                    "https://audio.example/a", emptyList(), emptyList(), null)
+                val selected = QueueMoreAlbum("f", "a", null, null)
+                queue.update(QueueEvent.StartContext(listOf(current), 0u, null))
+                val view = MutableStateFlow(queue.view())
+                var reads = 0
+                fun startRead() = row.addMoreFrom(selected, view, { item ->
+                    if (++reads == 1) {
+                        queue.update(QueueEvent.StartContext(listOf(current.copy(id = "second", feedGuid = "g")), 0u, null))
+                        view.value = queue.view()
+                    }
+                    library.queueMore(queue, null).also {
+                        if (reads == 2) assertEquals("g", item?.feedGuid)
+                    }
+                }, { items, place ->
+                    assertEquals(UpNextPlace.END, place)
+                    items.map { it.trackGuid }.also(queued::addAll)
+                }, failures::add)
+                startRead()
+                runCurrent()
+                assertEquals(2, reads)
+                assertTrue(row.queueAlbumLoading.value)
+                assertTrue(queued.isEmpty())
+                owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+                runCurrent()
+                assertFalse(row.queueAlbumLoading.value)
+                assertEquals(listOf("b"), queued)
+                assertTrue(failures.isEmpty())
+
+                onlyCurrent = true
+                startRead()
+                runCurrent()
+                assertEquals(QueueAlbumFailure.NoOtherTracks, failures.single())
+
+                failRead = true
+                startRead()
+                runCurrent()
+                assertTrue(failures.last() is QueueAlbumFailure.Read)
+                assertEquals(2, failures.size)
+                assertEquals(listOf("b"), queued)
+                assertNull(row.failure.value)
+            }
+        } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun upNextFiltersAReleaseAndKeepsAnExplicitTrack() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

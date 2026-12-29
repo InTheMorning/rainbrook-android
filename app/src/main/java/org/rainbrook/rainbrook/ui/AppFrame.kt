@@ -607,6 +607,7 @@ fun AppFrame(
                             is Page.PersonalPlaylist -> page.takeIf { playlists.playlists.any { it.id == page.id } }
                             is Page.PrivateRelease -> page.takeIf { libraryView.releases.any { it.feedGuid == page.feedGuid } }
                             is Page.LibraryShow -> page.takeIf { libraryView.lists.podcasts.shows.any { it.feedGuid == page.feedGuid } }
+                            is Page.ArtistPublisher, is Page.ArtistName -> page
                             else -> null
                         }
                         val moodbar by app.moodbars.colors.collectAsState()
@@ -660,6 +661,17 @@ fun AppFrame(
                 val canAddRandomAlbum by produceState(false, libraryView.releases, queueFeedGuids) {
                     value = libraryContent.canAddRandomAlbum(queueFeedGuids)
                 }
+                val playInfo by PlaybackCenter.autoBoost.playInfo.collectAsState()
+                val current = queue.current
+                val albumTitle = playInfo.albumText(track?.album).takeIf {
+                    current != null && queueItemTitle(mediaId, current) != null && !playInfo.isLiveStream &&
+                        playInfo.feedGuid == current.feedGuid && playInfo.trackGuid == current.trackGuid
+                }
+                val currentAlbum by rememberUpdatedState(current?.id to albumTitle)
+                val more by produceState(QueueMore(null, null), queue, libraryView.releases, albumTitle) {
+                    value = PlaybackCenter.queueMore(libraryContent, albumTitle)
+                }
+                val readingAlbum by rowModel.queueAlbumLoading.collectAsState()
                 UpNextSheet(
                     queue = queue,
                     rows = remember(queue) { PlaybackCenter.queueRows() },
@@ -682,6 +694,14 @@ fun AppFrame(
                     canAddRandomAlbum = canAddRandomAlbum,
                     onAddRandomAlbum = {
                         libraryContent.addRandomAlbum(PlaybackCenter::feedGuids, PlaybackCenter::addToUpNext)
+                    },
+                    more = more,
+                    readingAlbum = readingAlbum,
+                    onMoreFrom = { album, onFailure ->
+                        rowModel.addMoreFrom(album, PlaybackCenter.queue, { item ->
+                            PlaybackCenter.queueMore(libraryContent,
+                                currentAlbum.second.takeIf { item?.id == currentAlbum.first })
+                        }, PlaybackCenter::addToUpNext, onFailure)
                     },
                 )
             }
@@ -715,10 +735,15 @@ internal fun LibraryTabBadge(view: NewView) {
 /** The largest measured font scale at which "Bibliothèque" fits on one line at a width of 360 dp. */
 internal const val TAB_LABEL_MAX_FONT_SCALE = 1.15f
 
-/** A tab label on one line. Only this text has a limit on its size (docs/tasks/tab-label-task-001.md). */
+/** A tab label on one line with a font scale limit (docs/tasks/tab-label-task-001.md). */
 @Composable
 internal fun TabLabel(text: String) {
+    LimitedFontScale(TAB_LABEL_MAX_FONT_SCALE) { Text(text, maxLines = 1) }
+}
+
+@Composable
+internal fun LimitedFontScale(maxScale: Float, content: @Composable () -> Unit) {
     val density = LocalDensity.current
-    val limited = Density(density.density, density.fontScale.coerceAtMost(TAB_LABEL_MAX_FONT_SCALE))
-    CompositionLocalProvider(LocalDensity provides limited) { Text(text, maxLines = 1) }
+    val limited = Density(density.density, density.fontScale.coerceAtMost(maxScale))
+    CompositionLocalProvider(LocalDensity provides limited, content = content)
 }

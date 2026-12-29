@@ -593,6 +593,9 @@ class LibraryContent(
     private suspend fun randomAlbum(queueFeedGuids: List<String>, seed: ULong): LibraryRelease? =
         runner.read { model.randomAlbum(queueFeedGuids, seed) }
 
+    internal suspend fun queueMore(queue: PlaybackQueue, albumTitle: String?): QueueMore =
+        runner.read { model.queueMore(queue, albumTitle) } ?: QueueMore(null, null)
+
     internal fun addRandomAlbum(queueFeedGuids: () -> List<String>,
         addToUpNext: (List<FeedPageItem>, UpNextPlace) -> List<String>) {
         viewModelScope.launch {
@@ -606,11 +609,17 @@ class LibraryContent(
                 album = randomAlbum(guids, seed)
             } while (guids != queueFeedGuids())
             if (album == null) return@launch
-            val ids = addToUpNext(album.tracks.map { it.playItem() }, UpNextPlace.END)
-            val artwork = album.artworkUrl?.let { EntityCoverArt.Image(Cover(it, keyCoverSource(album.feedGuid))) }
-                ?: EntityCoverArt.Placeholder
-            showQueueAddition(AddedTo.UpNextAlbum(album.title), ids, ids.size, artwork)
+            addAlbumToQueue(album, album.tracks, addToUpNext)
         }
+    }
+
+    internal fun addAlbumToQueue(album: LibraryRelease, tracks: List<LibraryTrack>,
+        addToUpNext: (List<FeedPageItem>, UpNextPlace) -> List<String>) {
+        if (tracks.isEmpty()) return
+        val ids = addToUpNext(tracks.map { it.playItem() }, UpNextPlace.END)
+        val artwork = album.artworkUrl?.let { EntityCoverArt.Image(Cover(it, keyCoverSource(album.feedGuid))) }
+            ?: EntityCoverArt.Placeholder
+        showQueueAddition(AddedTo.UpNextAlbum(album.title), ids, ids.size, artwork)
     }
 
     fun addedToUpNext(place: UpNextPlace, ids: List<String>, selected: Int = ids.size) =

@@ -177,8 +177,13 @@ internal fun LibraryItemActions(item: LibraryItem, onPlay: (() -> Unit)?, close:
 @Composable
 internal fun RowFailureText(item: LibraryItem?, start: androidx.compose.ui.unit.Dp) {
     val failure = LocalLibraryRows.current?.failure?.collectAsState()?.value?.takeIf { item != null && it.item == item }
-    if (failure != null) Text(failure.text ?: stringResource(R.string.index_not_available),
-        Modifier.padding(start = start, end = 16.dp, bottom = 8.dp).politeLiveRegion(),
+    if (failure != null) FailureText(failure.text ?: stringResource(R.string.index_not_available),
+        Modifier.padding(start = start, end = 16.dp, bottom = 8.dp))
+}
+
+@Composable
+internal fun FailureText(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier.politeLiveRegion(),
         color = SuiteColors.warning(isSystemInDarkTheme()), style = MaterialTheme.typography.bodySmall)
 }
 

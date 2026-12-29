@@ -20,6 +20,16 @@ internal fun Page.contextPage(title: String): QueuePage? = when (this) {
     else -> null
 }
 
+/**
+ * The stored page of a queue from a group of singles: the section of singles of the artist page (musicindex ADR 0169
+ * R-SINGLES-6 item 4). A row target has no section, so these pages get an `App` value.
+ */
+internal fun SearchListRowTarget.singlesContextPage(): QueuePage = when (this) {
+    is SearchListRowTarget.ArtistPublisher -> QueuePage.App("artist-singles:$feedGuid")
+    is SearchListRowTarget.ArtistName -> QueuePage.App("name-singles:$artistKey")
+    else -> QueuePage.Target(this)
+}
+
 /** The page of a stored `App` value, or null when the app cannot read the value. */
 internal fun QueuePage.App.page(title: String): Page? {
     val key = value.substringAfter(':', "")
@@ -28,17 +38,28 @@ internal fun QueuePage.App.page(title: String): Page? {
         "playlist" -> Page.PersonalPlaylist(key, title)
         "private" -> Page.PrivateRelease(key, title)
         "show" -> Page.LibraryShow(key, title)
+        "artist-singles" -> Page.ArtistPublisher(key, title, singles = true)
+        "name-singles" -> Page.ArtistName(key, title, singles = true)
         else -> null
     }
 }
 
-/** Closes the player and opens [page]. The same page at the top of the stack gets no second entry. */
+/**
+ * Closes the player and opens [page]. The same page at the top of the stack gets no second entry. A page at its section
+ * of singles opens above the same page that did not open at that section.
+ */
 internal fun NavState.openPlayerPage(page: Page, context: Boolean = false): NavState {
     val top = stacks.getValue(selected).last()
-    val samePage = top.pageKey()?.let { it == page.pageKey() } == true
+    val samePage = top.pageKey()?.let { it == page.pageKey() } == true && (top.opensAtSingles() || !page.opensAtSingles())
     val closed = closePlayer()
     return if (top == page || (samePage && (context || top.playerTrack() == page.playerTrack()))) closed
     else closed.push(page)
+}
+
+private fun Page.opensAtSingles(): Boolean = when (this) {
+    is Page.ArtistPublisher -> singles
+    is Page.ArtistName -> singles
+    else -> false
 }
 
 private fun Page.playerTrack(): String? = when (this) {

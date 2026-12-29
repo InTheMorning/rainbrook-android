@@ -19,6 +19,8 @@ import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.download.DownloadCenter
 import org.rainbrook.rainbrook.download.DownloadFiles
 import org.rainbrook.rainbrook.download.DownloadTasks
+import org.rainbrook.rainbrook.page.PageModels
+import org.rainbrook.rainbrook.page.playItem
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.search.MemorySavedFilterValues
 import org.rainbrook.rainbrook.search.SavedFilterStore
@@ -726,7 +728,56 @@ class LibraryContentTest {
         }
     }
 
-    private fun randomAlbumLibrary(): ByteArray {
+    @Test fun queueMoreAddsTheAlbumRestAndThenOneNewArtistReleasePerTap() = runTest {
+        PlaybackQueue().use { queue ->
+            withAdditionLibrary(libraryBytes = randomAlbumLibrary(extraRelease = true)) { library, owner, _ ->
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                val pages = PageModels({ _, _, _ -> error("Unexpected page read") }, MutableStateFlow(null),
+                    MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher,
+                    owner.lifecycle, language = MutableStateFlow("en"))
+                val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue addition") }
+                val store = ViewModelStore().apply { put("pages", pages); put("row", row) }
+                try {
+                    val album = library.views.value.releases.single { it.tracks.size == 2 }
+                    val first = album.tracks.first()
+                    queue.update(QueueEvent.StartContext(listOf(queueItem(first.playItem(), "current")), 0u, null))
+                    queue.update(QueueEvent.AddToQueue(listOf(queueItem(first.playItem(), "already queued"))))
+                    val view = MutableStateFlow(queue.view())
+                    suspend fun readMore(item: QueueItem?) = library.queueMore(queue, item?.title)
+                    fun tap(choice: QueueMoreAlbum?) {
+                        row.addMoreFrom(choice, view, ::readMore, { items, place ->
+                            assertEquals(UpNextPlace.END, place)
+                            val added = items.map { queueItem(it, "new-${it.trackGuid}") }
+                            assertEquals(QueueResult.None, queue.update(QueueEvent.AddToQueue(added)))
+                            view.value = queue.view()
+                            added.map { it.id }
+                        }, { error("Unexpected queue album failure: $it") })
+                        runCurrent()
+                    }
+                    val menu = readMore(view.value.current)
+                    tap(requireNotNull(menu.album))
+                    assertEquals(listOf(first.trackGuid) + album.tracks.drop(1).map { it.trackGuid },
+                        view.value.upNext.map { it.trackGuid })
+                    assertEquals("Added \"${album.title}\" to Queue", library.pill.value?.text)
+                    assertEquals(library.pill.value?.undo to EntityCoverArt.Image(
+                        Cover(requireNotNull(album.artworkUrl), keyCoverSource(album.feedGuid))), library.pillArtwork.value)
+                    val firstRelease = requireNotNull(menu.artistRelease)
+                    tap(null)
+                    assertEquals(firstRelease.feedGuid, view.value.upNext.last().feedGuid)
+                    val nextRelease = requireNotNull(readMore(view.value.current).artistRelease)
+                    assertNotEquals(firstRelease.feedGuid, nextRelease.feedGuid)
+                    tap(null)
+                    assertEquals(nextRelease.feedGuid, view.value.upNext.last().feedGuid)
+                    assertEquals("Added \"${nextRelease.title}\" to Queue", library.pill.value?.text)
+                    assertNull(readMore(view.value.current).artistRelease)
+                    assertEquals("current", view.value.current?.id)
+                    assertEquals(view.value.upNext.size, view.value.upNext.map { it.id }.toSet().size)
+                } finally { store.clear(); runCurrent() }
+            }
+        }
+    }
+
+    private fun randomAlbumLibrary(extraRelease: Boolean = false): ByteArray {
         val file = File(requireNotNull(System.getProperty("musicindex.iphoneLibrary")))
         val contents = JSONObject(file.readText())
         val releases = contents.getJSONArray("releases")
@@ -749,6 +800,16 @@ class LibraryContentTest {
             put("tracks", JSONArray().put(track))
         }
         releases.put(ep)
+        if (extraRelease) {
+            val single = JSONObject(ep.toString()).apply {
+                put("feedGuid", "fixture-single")
+                put("title", "Example Single")
+                getJSONArray("tracks").getJSONObject(0)
+                    .put("feedGuid", "fixture-single").put("trackGuid", "fixture-single-track")
+                    .put("releaseTitle", "Example Single")
+            }
+            releases.put(single)
+        }
         return contents.toString().toByteArray()
     }
 

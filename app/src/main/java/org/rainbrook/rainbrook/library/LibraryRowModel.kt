@@ -5,8 +5,11 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.rainbrook.rainbrook.page.pageItem
 import org.rainbrook.rainbrook.page.playItem
 import org.rainbrook.rainbrook.page.PageModels
@@ -20,6 +23,7 @@ import uniffi.musicindex_ffi.FeedPageView
 import uniffi.musicindex_ffi.LibraryAddItems
 import uniffi.musicindex_ffi.LibraryAddTarget
 import uniffi.musicindex_ffi.LibraryBatchItem
+import uniffi.musicindex_ffi.LibraryRelease
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.LibraryAddException
@@ -34,9 +38,18 @@ import uniffi.musicindex_ffi.LibraryBatchTracks
 import uniffi.musicindex_ffi.LibraryBindingException
 import uniffi.musicindex_ffi.QueueBatchAction
 import uniffi.musicindex_ffi.QueueItem
+import uniffi.musicindex_ffi.QueueMore
+import uniffi.musicindex_ffi.QueueMoreAlbum
+import uniffi.musicindex_ffi.QueueView
+import uniffi.musicindex_ffi.queueMoreTracks
 import uniffi.musicindex_ffi.isPrivateKey
 
 data class RowFailure(val item: LibraryItem, val text: String?)
+
+internal sealed interface QueueAlbumFailure {
+    data class Read(val text: String?) : QueueAlbumFailure
+    data object NoOtherTracks : QueueAlbumFailure
+}
 
 class LibraryRowModel(private val library: LibraryContent, private val pages: PageModels,
     private val enqueue: (List<FeedPageItem>, UpNextPlace) -> Unit,
@@ -211,6 +224,64 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
             } catch (_: LibraryAddException) { playlistFailure.value = true }
             catch (_: LibraryBindingException) { playlistFailure.value = true }
             finally { playlistLoading.value = false }
+        }
+    }
+
+    private val moreFromLock = Mutex()
+    private val mutableQueueAlbumLoading = MutableStateFlow(false)
+    internal val queueAlbumLoading = mutableQueueAlbumLoading.asStateFlow()
+
+    internal fun addMoreFrom(menuAlbum: QueueMoreAlbum?, queue: StateFlow<QueueView>,
+        queueMore: suspend (QueueItem?) -> QueueMore,
+        addToUpNext: (List<FeedPageItem>, UpNextPlace) -> List<String>,
+        onFailure: (QueueAlbumFailure) -> Unit) {
+        viewModelScope.launch {
+            moreFromLock.withLock {
+                var snapshot: QueueView
+                var more: QueueMore
+                do {
+                    snapshot = queue.value
+                    more = queueMore(snapshot.current)
+                } while (snapshot != queue.value)
+                if (menuAlbum == null) {
+                    more.artistRelease?.let { library.addAlbumToQueue(it, it.tracks, addToUpNext) }
+                } else {
+                    val current = snapshot.current
+                    val album = if (current?.feedGuid == menuAlbum.feedGuid && current.trackGuid == menuAlbum.trackGuid)
+                        more.album ?: return@withLock
+                    else menuAlbum
+                    try {
+                        addMoreFromAlbum(album, addToUpNext, onFailure)
+                    } catch (_: LibraryBindingException) {
+                        onFailure(QueueAlbumFailure.Read(null))
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun addMoreFromAlbum(album: QueueMoreAlbum,
+        addToUpNext: (List<FeedPageItem>, UpNextPlace) -> List<String>, onFailure: (QueueAlbumFailure) -> Unit) {
+        val release = album.release ?: readQueueAlbum(album, onFailure) ?: return
+        val tracks = queueMoreTracks(release.tracks, album.trackGuid)
+        if (tracks.isEmpty()) onFailure(QueueAlbumFailure.NoOtherTracks)
+        else library.addAlbumToQueue(release, tracks, addToUpNext)
+    }
+
+    private suspend fun readQueueAlbum(album: QueueMoreAlbum, onFailure: (QueueAlbumFailure) -> Unit): LibraryRelease? {
+        mutableQueueAlbumLoading.value = true
+        try {
+            val page = pages.readRelease(album.feedGuid, MediumGroup.MUSIC, showAll = true, ready = ::loaded)
+            val target = LibraryAddTarget.ReleaseFeed(album.feedGuid, MediumGroup.MUSIC)
+            val release = if (page.state is ListState.Failed) null else try {
+                (libraryAddItems(target, page) as? LibraryAddItems.Release)?.release
+            } catch (_: LibraryAddException) {
+                null
+            }
+            if (release == null) onFailure(QueueAlbumFailure.Read((page.state as? ListState.Failed)?.text))
+            return release
+        } finally {
+            mutableQueueAlbumLoading.value = false
         }
     }
 

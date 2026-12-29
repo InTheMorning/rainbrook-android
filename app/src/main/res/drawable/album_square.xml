@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A disc in a square (musicindex ADR 0171 R-QUEUELOOK-3 item 3). The geometry is that of Rainbrook/AlbumIcon.swift. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.6"
+        android:pathData="M6.4,2.8H17.6A3.6,3.6 0 0 1 21.2,6.4V17.6A3.6,3.6 0 0 1 17.6,21.2H6.4A3.6,3.6 0 0 1 2.8,17.6V6.4A3.6,3.6 0 0 1 6.4,2.8Z" />
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.6"
+        android:pathData="M18,12A6,6 0 1 1 6,12A6,6 0 1 1 18,12Z" />
+    <path android:fillColor="#FF000000"
+        android:pathData="M13.6,12A1.6,1.6 0 1 1 10.4,12A1.6,1.6 0 1 1 13.6,12Z" />
+</vector>
