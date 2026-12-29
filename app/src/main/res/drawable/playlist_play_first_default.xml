@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+Material Symbols has no such icon. This one is made from playlist_play: the lines and the play mark are in the
+opposite vertical sequence (docs/tasks/glyph-task-003.md).
+
 Material Symbols. Copyright Google LLC.
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -17,6 +20,6 @@ limitations under the License.
     android:width="24dp" android:height="24dp"
     android:viewportWidth="960" android:viewportHeight="960">
     <group android:translateY="960">
-        <path android:fillColor="#FF000000" android:pathData="M80-280v-80h400v80H80Zm0-160v-80h560v80H80Zm0-160v-80h560v80H80Zm660 440q-50 0-85-35t-35-85q0-50 35-85t85-35q11 0 21 2t19 6v-328h160v80H860v360q0 50-35 85t-85 35Z" />
+        <path android:fillColor="#FF000000" android:pathData="M120-520h320v80H120v-80Zm0 160h480v80H120v-80Zm0 160h480v80H120v-80Zm520-520 240 160-240 160v-320Z" />
     </group>
 </vector>

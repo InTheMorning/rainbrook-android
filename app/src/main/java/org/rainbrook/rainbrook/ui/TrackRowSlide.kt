@@ -135,8 +135,8 @@ internal fun List<TrackRowItem>.accessibilityActions(onAction: (TrackRowAction) 
 internal data class TrackActionGlyph(val drawable: Int, val color: Color)
 
 internal fun TrackRowAction.glyph(): TrackActionGlyph = when (this) {
-    TrackRowAction.PLAY_NEXT -> TrackActionGlyph(R.drawable.playlist_play_default, Color(0xFFBF5AF2))
-    TrackRowAction.ADD_TO_QUEUE -> TrackActionGlyph(R.drawable.queue_music_default, Color(0xFFC45F00))
+    TrackRowAction.PLAY_NEXT -> TrackActionGlyph(R.drawable.playlist_play_first_default, Color(0xFFBF5AF2))
+    TrackRowAction.ADD_TO_QUEUE -> TrackActionGlyph(R.drawable.playlist_play_default, Color(0xFFC45F00))
     TrackRowAction.DOWNLOAD -> TrackActionGlyph(R.drawable.download_default, Color(0xFF0A84FF))
     TrackRowAction.ADD_TO_LIBRARY -> TrackActionGlyph(R.drawable.add_default, Color(0xFF248A3D))
     TrackRowAction.REMOVE_DOWNLOAD -> TrackActionGlyph(R.drawable.file_download_off_default, Color(0xFF636366))
