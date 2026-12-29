@@ -846,8 +846,12 @@ class PlaybackService : MediaLibraryService() {
             playingItem.localConfiguration?.uri?.scheme == "file" -> true
             else -> engine.bufferedPosition >= engine.duration
         }
-        val canPreload = engine.playbackState == Player.STATE_READY && engine.duration != C.TIME_UNSET &&
-            (fullyLoaded || engine.duration - engine.currentPosition <= 60_000L)
+        val state = engine.playbackState
+        // A fully loaded item does not need the network, so the preload also starts while the engine buffers.
+        val canPreload = engine.duration != C.TIME_UNSET && when {
+            fullyLoaded -> state == Player.STATE_READY || state == Player.STATE_BUFFERING
+            else -> state == Player.STATE_READY && engine.duration - engine.currentPosition <= 60_000L
+        }
         if (!canPreload && !nextTrackPreload.hasPending) return
         val inputs = NextTrackInputs(queue.copy(contextTitle = null, resumeSeconds = 0.0),
             PlaybackCenter.endAction.value, StationsModel.shared.selected?.id)

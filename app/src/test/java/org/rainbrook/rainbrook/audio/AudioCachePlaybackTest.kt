@@ -11,7 +11,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.SECONDS
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.*
 import org.junit.Rule
@@ -205,33 +204,30 @@ class AudioCachePlaybackTest {
         val app = RuntimeEnvironment.getApplication() as RainbrookApplication
         val folder = app.cacheDir.resolve("audio")
         assertTrue(folder.createNewFile())
-        AudioServer(silentWav()).use { server ->
-            val first = track("first", server)
-            val next = track("next", server)
-            withService(listOf(first)) { player, engine, preload ->
-                player.play()
-                awaitPlayback("the first track plays directly") { engine.isPlaying && app.audioCache.isRefused(server.url) }
-                assertTrue(folder.delete())
-                assertTrue(folder.mkdir())
-                val nextWrite = AtomicBoolean()
-                server.beforeResponse = { request ->
-                    if (request.range != null && nextWrite.compareAndSet(false, true)) {
-                        val entry = folder.resolve(AudioCache.name(server.url))
-                        check(entry.resolve("0").mkdirs())
+        AudioServer(silentWav()).use { first ->
+            AudioServer(silentWav()).use { next ->
+                first.beforeResponse = {
+                    // The second request is the direct request of the first track. The cache can operate after it.
+                    if (first.requests.size == 2) check(folder.delete() && folder.mkdir())
+                }
+                next.beforeResponse = {
+                    if (next.requests.size == 1) check(folder.resolve(AudioCache.name(next.url)).resolve("0").mkdirs())
+                }
+                withService(listOf(track("first", first), track("next", next))) { player, engine, _ ->
+                    player.play()
+                    awaitPlayback("the preload tries the cache and continues directly") {
+                        app.audioCache.isRefused(next.url) && next.requests.size == 2
                     }
+                    assertTrue(app.audioCache.isRefused(first.url))
+                    // The simulated audio device can go to the end of this short track before this line.
+                    if (engine.currentMediaItem?.mediaId == "queue:first") player.seekToNext()
+                    awaitPlayback("the preloaded track plays") {
+                        engine.currentMediaItem?.mediaId == "queue:next" && engine.isPlaying && engine.currentPosition > 0
+                    }
+                    assertTrue(app.audioCache.isRefused(next.url))
+                    assertEquals(2, next.requests.size)
+                    assertTrue(ShadowLog.getLogsForTag("Rainbrook").any { it.msg == "Preload use: queue:next" })
                 }
-                PlaybackCenter.queue(QueueEvent.PlayNext(listOf(next)))
-                awaitPlayback("the preload tries the cache and continues directly") {
-                    nextWrite.get() && app.audioCache.isRefused(server.url) && preload.pendingItem?.mediaId == "queue:next"
-                }
-                val requests = server.requests.count { it.range != null }
-                player.seekToNext()
-                awaitPlayback("the preloaded track plays") {
-                    engine.currentMediaItem?.mediaId == "queue:next" && engine.isPlaying && engine.currentPosition > 0
-                }
-                assertTrue(app.audioCache.isRefused(server.url))
-                assertEquals(requests, server.requests.count { it.range != null })
-                assertTrue(ShadowLog.getLogsForTag("Rainbrook").any { it.msg == "Preload use: queue:next" })
             }
         }
     }
