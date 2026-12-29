@@ -14,7 +14,7 @@ import android.net.NetworkCapabilities
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import org.rainbrook.rainbrook.audio.AudioSourceFactory
 import org.rainbrook.rainbrook.boost.*
 import android.os.SystemClock
 import android.os.Bundle
@@ -125,6 +125,8 @@ class PlaybackService : MediaLibraryService() {
             publishSessionExtras()
         }
     private var loadedQueueId: String? = null
+    private val audioCache get() = (application as RainbrookApplication).audioCache
+    private lateinit var audioSources: AudioSourceFactory
     private lateinit var nextTrackPreload: NextTrackPreload
     private data class NextTrackInputs(val queue: QueueView, val endAction: QueueEndAction, val stationId: String?)
     private var nextTrackInputs: NextTrackInputs? = null
@@ -204,6 +206,7 @@ class PlaybackService : MediaLibraryService() {
     private var liveValueRestart: Runnable? = null
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            updateAudioItems()
             val fromLimit = driverAction || (!playWhenReady && limitPausePending)
             if (!playWhenReady) limitPausePending = false
             if (!fromLimit) {
@@ -240,6 +243,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updateAudioItems()
             if (isPlaying && sourceRead == null) {
                 playedPhase = true
                 // The order stays after the first audio for the end of a recovery (R-SOURCEORDER-2 item 4).
@@ -258,6 +262,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY && engine.playbackState == Player.STATE_READY) {
                 nextTrackPreload.releaseUsed()
+                updateNextTrack()
             }
             if (playbackState == Player.STATE_BUFFERING && engine.playWhenReady && playedPhase) {
                 dropping = true
@@ -269,6 +274,7 @@ class PlaybackService : MediaLibraryService() {
                 limitStopPending = false
                 if (engine.playbackState == Player.STATE_IDLE) {
                     nextTrackPreload.clear()
+                    updateAudioItems(newPlay = engine.playerError == null)
                     playedPhase = false
                     dropping = false
                     if (!fromLimit && engine.playerError == null) {
@@ -296,6 +302,10 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (error.audioFileChanged()) {
+                engine.prepare()
+                return
+            }
             if (sourceRead != null) return
             val recovered = recoverLivePosition(engine, error.errorCode, playedPhase) {
                 lostLivePosition = true
@@ -350,6 +360,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (mediaItem.isSourceSwitch()) return
             if (!nextTrackPreload.isUsed(mediaItem)) nextTrackPreload.clear()
+            updateAudioItems()
             itemChanged = true
             endSourceOrder()
             demandPositionActive = false
@@ -390,6 +401,9 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_TRACKS_CHANGED) && player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+                audioSources.cacheUrl(player.currentMediaItem)?.let(audioCache::refuse)
+            }
             updateMediaButtons()
             updateEpisodeSong()
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
@@ -463,10 +477,10 @@ class PlaybackService : MediaLibraryService() {
                 DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
                 DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS)
             .build()
+        audioSources = AudioSourceFactory(this, audioCache).setLoadErrorHandlingPolicy(DropRetryPolicy { playedPhase })
         val player = ExoPlayer.Builder(this)
             .setLoadControl(loadControl)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this)
-                .setLoadErrorHandlingPolicy(DropRetryPolicy { playedPhase }))
+            .setMediaSourceFactory(audioSources)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -478,7 +492,14 @@ class PlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         engine = player
-        nextTrackPreload = NextTrackPreload(this, loadControl, engine.playbackLooper, handler, TAG) { playedPhase }
+        nextTrackPreload = NextTrackPreload(this, loadControl, engine.playbackLooper, handler, TAG,
+            factory = { AudioSourceFactory(this, audioCache).setLoadErrorHandlingPolicy(it) },
+            onFailure = { updateAudioItems() }) { playedPhase }
+        audioCache.onCurrentComplete = { url ->
+            handler.post {
+                if (session != null && audioSources.cacheUrl(engine.currentMediaItem) == url) updateNextTrack()
+            }
+        }
         val activity = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_PLAYER, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -804,15 +825,29 @@ class PlaybackService : MediaLibraryService() {
         applyQueue(PlaybackCenter.queue(PlaybackCenter.nextEvent()))
     }
 
+    private fun updateAudioItems(newPlay: Boolean = false) {
+        val current = audioSources.cacheUrl(engine.currentMediaItem)
+        val next = audioSources.cacheUrl(nextTrackPreload.pendingItem)
+        audioCache.setItems(current, next, engine.isPlaying, newPlay, promoteNext = !newPlay)
+    }
+
     private fun updateNextTrack(inputsChangedOnly: Boolean = false) {
         val queue = PlaybackCenter.queue.value
         val current = queue.current
         if (current == null || engine.currentMediaItem?.mediaId != "queue:" + current.id) {
             nextTrackPreload.clear()
+            updateAudioItems()
             return
         }
-        val canPreload = engine.playbackState == Player.STATE_READY &&
-            engine.duration != C.TIME_UNSET && engine.bufferedPosition >= engine.duration
+        val playingItem = engine.currentMediaItem ?: return
+        val cachedUrl = audioSources.cacheUrl(playingItem)
+        val fullyLoaded = when {
+            cachedUrl != null && audioCache.usesCacheForCurrent(cachedUrl) -> audioCache.isComplete(cachedUrl)
+            playingItem.localConfiguration?.uri?.scheme == "file" -> true
+            else -> engine.bufferedPosition >= engine.duration
+        }
+        val canPreload = engine.playbackState == Player.STATE_READY && engine.duration != C.TIME_UNSET &&
+            (fullyLoaded || engine.duration - engine.currentPosition <= 60_000L)
         if (!canPreload && !nextTrackPreload.hasPending) return
         val inputs = NextTrackInputs(queue.copy(contextTitle = null, resumeSeconds = 0.0),
             PlaybackCenter.endAction.value, StationsModel.shared.selected?.id)
@@ -824,7 +859,13 @@ class PlaybackService : MediaLibraryService() {
 
         val item = nextTrack?.let { queueMediaItem(it, DownloadCenter.get(this).source(it)) }
             ?.takeUnless { it.isUnplayableQueueItem() }
-        if (canPreload) nextTrackPreload.update(item) else nextTrackPreload.discardUnless(item)
+        if (canPreload) {
+            nextTrackPreload.update(item) { next ->
+                audioCache.setItems(audioSources.cacheUrl(playingItem), audioSources.cacheUrl(next),
+                    engine.isPlaying, newNext = true)
+            }
+        } else nextTrackPreload.discardUnless(item)
+        updateAudioItems()
     }
 
     private fun previousQueue() {
@@ -882,6 +923,8 @@ class PlaybackService : MediaLibraryService() {
             val preload = if (positionMs == 0L && !pause && !mediaItem.isUnplayableQueueItem()) {
                 nextTrackPreload.take(mediaItem)
             } else null
+            audioCache.setItems(audioSources.cacheUrl(mediaItem), null, playing = false, newPlay = true,
+                promoteNext = preload != null)
             if (preload != null) engine.setMediaSource(preload, 0)
             else queuePlayer.setMediaItem(mediaItem, positionMs)
         } finally {
@@ -1157,7 +1200,10 @@ class PlaybackService : MediaLibraryService() {
                 changingItem = true
                 switchingSource = true
                 try {
+                    audioCache.setItems(audioSources.cacheUrl(next),
+                        audioSources.cacheUrl(nextTrackPreload.pendingItem), playing = false, promoteNext = false)
                     prepareTrialSource(engine, next, position)
+                    updateAudioItems()
                 } finally {
                     switchingSource = false
                     changingItem = false
@@ -1603,6 +1649,8 @@ class PlaybackService : MediaLibraryService() {
         boost.clock.playing(false)
         engine.removeListener(listener)
         nextTrackPreload.release()
+        audioCache.onCurrentComplete = null
+        audioCache.setItems(null, null, false)
         stopRelay()
         socketTrigger.close()
         handler.removeCallbacksAndMessages(null)

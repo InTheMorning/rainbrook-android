@@ -229,11 +229,16 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   ADR 0035). The app has no Kotlin queue rule or transport rule. At the end of the queue, the binding result `Cue`
   gives the first item, and the service shows it at 0:00, paused (Rainbrook ADR 0034 §The end of the queue).
   `NextTrackPreload` holds the first 30 seconds of the next queue item outside the engine (ADR 0017). It starts when the
-  current item is loaded to its end. A copy of the `PlaybackQueue` gives the item, and a queue change replaces the
+  current item is loaded to its end or when 60 seconds of it remain. A copy of the `PlaybackQueue` gives the item, and a queue change replaces the
   preload. A preload is not a play. When its source fails, the usual source order runs at the track change.
   `transportOnDemandSource` gives the source of a queue item: a track or an episode. An episode has **Back 15 seconds**
   and **Forward 30 seconds** on the player, in the notification and on the lock screen (Rainbrook ADR 0035 §The
   sources and §The lock screen). An item with no audio that the app can play sends no request and shows the reason.
+- The package `audio` has the audio cache of the track files, in `cacheDir/audio` (musicindex ADR 0176, ADR 0018). One
+  loader for each file gets each part one time, and the player, the preload and a download of the same source read it.
+  While an item plays, the cache loads the full track. It loads the first 5 MiB of the next item early. `AudioSourceFactory`
+  gives the cache only to a queue item that is one audio file with no download. The limit is 512 MiB. The current item and
+  the next item stay. The cache has no setting and no shown word.
 - `PlaybackCenter` also keeps the last source (a station, a live item or the queue) in `last-source.json`, through
   `lastSourceRead` and `lastSourceJson` of the binding. After a start, `launchShown` of the binding decides what the
   mini player shows, and playback does not start (Rainbrook ADR 0034 §Persistence, musicindex ADR 0117 R-CORE-1

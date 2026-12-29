@@ -24,6 +24,10 @@ internal class NextTrackPreload(
     private val playbackLooper: Looper,
     private val handler: Handler,
     private val tag: String,
+    private val factory: (DropRetryPolicy) -> MediaSource.Factory = {
+        DefaultMediaSourceFactory(context).setLoadErrorHandlingPolicy(it)
+    },
+    private val onFailure: () -> Unit = {},
     private val playedPhase: () -> Boolean,
 ) {
     private class Entry(val source: PreloadMediaSource, private val taken: AtomicBoolean) {
@@ -36,6 +40,8 @@ internal class NextTrackPreload(
     private var held: Entry? = null
     private var failed: MediaItem? = null
     private var used: PreloadMediaSource? = null
+
+    val pendingItem: MediaItem? get() = held?.source?.mediaItem
 
     val hasPending: Boolean get() = held != null || failed != null
 
@@ -52,12 +58,13 @@ internal class NextTrackPreload(
                 if (held?.source !== source) return@post
                 failed = source.mediaItem
                 releaseHeld()
+                onFailure()
                 Log.i(tag, "Preload error: ${source.mediaItem.mediaId}")
             }
         }
     }
 
-    fun update(item: MediaItem?) {
+    fun update(item: MediaItem?, beforeCreate: (MediaItem) -> Unit = {}) {
         if (item == null) {
             releaseHeld()
             failed = null
@@ -66,10 +73,10 @@ internal class NextTrackPreload(
         if (item == held?.source?.mediaItem || item == failed) return
         releaseHeld()
         failed = null
+        beforeCreate(item)
         val taken = AtomicBoolean()
-        val factory = DefaultMediaSourceFactory(context)
-            .setLoadErrorHandlingPolicy(DropRetryPolicy { taken.get() && playedPhase() })
-        val source = PreloadMediaSource.Factory(factory, control, trackSelector, bandwidthMeter,
+        val mediaFactory = factory(DropRetryPolicy { taken.get() && playedPhase() })
+        val source = PreloadMediaSource.Factory(mediaFactory, control, trackSelector, bandwidthMeter,
             renderers.rendererCapabilities, loadControl, playbackLooper).createMediaSource(item)
         held = Entry(source, taken)
         Log.i(tag, "Preload start: ${item.mediaId}")

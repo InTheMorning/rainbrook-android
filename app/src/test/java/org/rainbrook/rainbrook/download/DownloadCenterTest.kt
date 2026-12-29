@@ -116,6 +116,34 @@ class DownloadCenterTest {
         assertEquals(3, tasks.jobs.size)
         assertEquals(LibraryItemState.Failed, center.trackState("t", true))
     }
+    @Test fun systemCancellationAfterTheStoreReportsStoredToTheCenter() = runTest {
+        val tasks = Tasks()
+        val files = DownloadFiles(temporary.root)
+        val center = DownloadCenter(files, tasks, backgroundScope) { 0 }
+        center.start()
+        runCurrent()
+        val job = DownloadJob("f", "t", "https://example.com/audio.mp3", emptyList(), 0u)
+        center.send(DownloadEvent.Enqueue(listOf(job), 0u))
+        val id = tasks.jobs.keys.single()
+        var storedCallback = false
+        val worker = launch {
+            completeDownloadTask(center, job, id, onStored = {
+                assertEquals(LibraryItemState.Downloaded, center.trackState("t", true))
+                storedCallback = true
+            }) { stored ->
+                assertTrue(center.store(files.temporary().apply { writeText("audio") }, job, id))
+                stored()
+                awaitCancellation()
+            }
+        }
+        runCurrent()
+        worker.cancel()
+        runCurrent()
+        assertTrue(storedCallback)
+        assertEquals("audio", files.file("t")?.readText())
+        assertEquals(1, tasks.jobs.size)
+    }
+
     @Test fun systemCancellationReportsFailureToTheCenter() = runTest {
         val tasks = Tasks()
         val center = DownloadCenter(DownloadFiles(temporary.root), tasks, backgroundScope) { 0 }

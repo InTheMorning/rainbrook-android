@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package org.rainbrook.rainbrook.download
 
 import org.rainbrook.rainbrook.RainbrookApplication
@@ -12,10 +14,18 @@ import androidx.work.*
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import okhttp3.Call
 import okhttp3.Request
 import org.rainbrook.rainbrook.R
+import org.rainbrook.rainbrook.audio.AudioCache
+import org.rainbrook.rainbrook.audio.AudioCacheRefusedException
+import org.rainbrook.rainbrook.audio.AudioFileChangedException
+import org.rainbrook.rainbrook.audio.CachedAudio
+import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+import java.io.File
 import org.rainbrook.rainbrook.library.mediaHttpClient
 import uniffi.musicindex_ffi.*
 
@@ -45,6 +55,23 @@ class WorkDownloadTasks(private val context: Context) : DownloadTasks {
 
 private class DownloadHttpFailure(val status: UShort, val retryAfter: String?) : IOException()
 
+internal class DownloadCancellation(private val call: Call) {
+    private val reader = AtomicReference<CachedAudio.Reader?>()
+    @Volatile var canceled = false
+        private set
+
+    fun attach(value: CachedAudio.Reader?) {
+        reader.set(value)
+        if (canceled) value?.cancel()
+    }
+
+    fun cancel() {
+        canceled = true
+        call.cancel()
+        reader.get()?.cancel()
+    }
+}
+
 class DownloadHttp(client: okhttp3.OkHttpClient = mediaHttpClient()) {
     private val client = client.newBuilder().retryOnConnectionFailure(false).addNetworkInterceptor { chain ->
         val response = chain.proceed(chain.request())
@@ -57,6 +84,65 @@ class DownloadHttp(client: okhttp3.OkHttpClient = mediaHttpClient()) {
         response
     }.build()
     fun call(job: DownloadJob): Call = client.newCall(Request.Builder().url(job.audioUrl).get().build())
+    internal fun transfer(
+        job: DownloadJob,
+        call: Call,
+        files: DownloadFiles,
+        cache: AudioCache,
+        store: (File) -> Boolean,
+        cancellation: DownloadCancellation = DownloadCancellation(call),
+        progress: (Double?) -> Unit,
+    ): DownloadOutcome {
+        val storeIfActive: (File) -> Boolean = { !cancellation.canceled && store(it) }
+        return transferCached(job.audioUrl, files, cache, storeIfActive, cancellation, progress)
+            ?: transfer(call, files, storeIfActive, progress)
+    }
+
+    private fun transferCached(
+        url: String,
+        files: DownloadFiles,
+        cache: AudioCache,
+        store: (File) -> Boolean,
+        cancellation: DownloadCancellation,
+        progress: (Double?) -> Unit,
+    ): DownloadOutcome? {
+        val reader = cache.openDownload(url) ?: return null
+        return try {
+            reader.use {
+                cancellation.attach(reader)
+                val temporary = files.temporary()
+                try {
+                    val length = reader.length
+                    val buffer = ByteArray(64 * 1024)
+                    var position = 0L
+                    temporary.outputStream().use { output ->
+                        while (true) {
+                            val count = reader.read(position, buffer, 0, buffer.size)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            position += count
+                            progress(length?.takeIf { it > 0 }?.let { position.toDouble() / it })
+                        }
+                    }
+                    if (store(temporary)) DownloadOutcome.Stored else DownloadOutcome.Failed(null, null)
+                } finally {
+                    temporary.delete()
+                }
+            }
+        } catch (_: AudioFileChangedException) {
+            null
+        } catch (_: AudioCacheRefusedException) {
+            null
+        } catch (error: InvalidResponseCodeException) {
+            val retryAfter = error.headerFields.entries.firstOrNull { it.key.equals("Retry-After", true) }
+            DownloadOutcome.Failed(error.responseCode.toUShort(), retryAfter?.value?.firstOrNull())
+        } catch (_: IOException) {
+            DownloadOutcome.Failed(null, null)
+        } finally {
+            cancellation.attach(null)
+        }
+    }
+
     fun transfer(call: Call, files: DownloadFiles, store: (java.io.File) -> Boolean,
         progress: (Double?) -> Unit): DownloadOutcome {
         val temporary = files.temporary()
@@ -108,45 +194,59 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
     override suspend fun getForegroundInfo() = foreground()
     override suspend fun doWork(): Result {
         val center = DownloadCenter.get(applicationContext)
-        val outcome = completeDownloadTask(center, job, id.toString()) {
-          try {
-            setForeground(foreground())
-            withContext(Dispatchers.IO) {
-                coroutineScope {
-                    val http = DownloadHttp()
-                    val call = http.call(job)
-                    val cancel = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
-                        try { awaitCancellation() } finally { call.cancel() }
-                    }
-                    var lastPercent = -1
-                    try {
-                        http.transfer(call, center.files, { center.store(it, job, id.toString()) }) { fraction ->
-                            val percent = ((fraction ?: 0.0) * 100).toInt()
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                center.send(DownloadEvent.Progress(job.trackGuid, id.toString(), fraction))
-                                setProgressAsync(workDataOf("fraction" to (fraction ?: 0.0)))
-                                setForegroundAsync(foreground(fraction))
-                            }
+        val cache = (applicationContext as RainbrookApplication).audioCache
+        val outcome = completeDownloadTask(center, job, id.toString(),
+            onStored = { cache.downloadStored(job.audioUrl) }) { stored ->
+            try {
+                setForeground(foreground())
+                withContext(Dispatchers.IO) {
+                    coroutineScope {
+                        val http = DownloadHttp()
+                        val call = http.call(job)
+                        val cancellation = DownloadCancellation(call)
+                        val cancel = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
+                            try { awaitCancellation() } finally { cancellation.cancel() }
                         }
-                    } finally { cancel.cancel() }
+                        var lastPercent = -1
+                        try {
+                            http.transfer(job, call, center.files, cache, store = {
+                                center.store(it, job, id.toString()).also { saved -> if (saved) stored() }
+                            }, cancellation = cancellation) { fraction ->
+                                val percent = ((fraction ?: 0.0) * 100).toInt()
+                                if (percent != lastPercent) {
+                                    lastPercent = percent
+                                    center.send(DownloadEvent.Progress(job.trackGuid, id.toString(), fraction))
+                                    setProgressAsync(workDataOf("fraction" to (fraction ?: 0.0)))
+                                    setForegroundAsync(foreground(fraction))
+                                }
+                            }
+                        } finally { cancel.cancel() }
+                    }
                 }
-            }
-          } catch (error: CancellationException) { throw error
-          } catch (_: Exception) { DownloadOutcome.Failed(null, null) }
+            } catch (error: CancellationException) { throw error
+            } catch (_: Exception) { DownloadOutcome.Failed(null, null) }
         }
         return if (outcome is DownloadOutcome.Stored) Result.success() else Result.failure()
     }
 }
 
-internal suspend fun completeDownloadTask(center: DownloadCenter, job: DownloadJob, id: String,
-    transfer: suspend () -> DownloadOutcome): DownloadOutcome {
+internal suspend fun completeDownloadTask(
+    center: DownloadCenter,
+    job: DownloadJob,
+    id: String,
+    onStored: () -> Unit = {},
+    transfer: suspend (stored: () -> Unit) -> DownloadOutcome,
+): DownloadOutcome {
+    val stored = AtomicBoolean()
     var outcome: DownloadOutcome = DownloadOutcome.Failed(null, null)
     try {
         center.ready.await()
-        outcome = transfer()
+        outcome = transfer { stored.set(true) }
+        if (stored.get()) outcome = DownloadOutcome.Stored
         return outcome
     } finally {
+        if (stored.get()) outcome = DownloadOutcome.Stored
         center.send(DownloadEvent.Completed(job.trackGuid, id, outcome, center.now()))
+        if (outcome == DownloadOutcome.Stored) onStored()
     }
 }

@@ -7,7 +7,7 @@
 - Bar: opposite choice by mistake. An agent can add the next track to the playlist of the engine, because that is the
   usual Media3 method.
 - Uses: Rainbrook ADR 0034 (the queue), musicindex ADR 0150 (the source order), musicindex ADR 0117 R-CORE-1 (the queue
-  rules are in the crate).
+  rules are in the crate), musicindex ADR 0176 R-AUDIOCACHE-4 (the early load), ADR 0018 (the audio cache).
 - Operator request, 2026-12-29: "rainbrook should also preload playlist songs in advance to avoid stalling between each
   track". The session selected the mechanism and the values.
 - Task: [preload-001](../tasks/preload-task-001.md)
@@ -29,11 +29,14 @@ Media3 has two methods:
 ### R-PRELOAD-1: One preload outside the engine
 
 1. The app loads the start of the next queue item in a `PreloadMediaSource`. The engine keeps one media item.
-2. The preload starts when the player loaded the current queue item to its end. Thus the preload never uses the
-   connection while the current item loads.
+2. The preload starts when the current queue item is loaded to its end or when 60 seconds of it remain. The first of the
+   two conditions starts it (musicindex ADR 0176 R-AUDIOCACHE-4 item 2). For an item in the audio cache, the cache tells
+   when the item is loaded.
 3. The preload stops at 30 seconds of audio. The app holds a maximum of one preload.
 4. A station, a live item and an item that the player cannot play get no preload. A station that plays starts no preload.
 5. A downloaded file gets the same preload from the file. It uses no network.
+6. For a track file with no download, the audio cache does the network part. It loads the first 5 MiB of the next item,
+   and the preload reads from the cache (musicindex ADR 0176 R-AUDIOCACHE-4 items 1, 3 and 6).
 
 ### R-PRELOAD-2: The crate selects the next item
 
@@ -46,7 +49,8 @@ Media3 has two methods:
 
 ### R-PRELOAD-3: A preload is not a play
 
-1. A preload changes no queue, resume position, play count, playback log, boost state or library state.
+1. A preload changes no queue, resume position, play count, playback log, boost state or library state. The audio cache
+   keeps no play time for it.
 2. A preload loads the first source of the crate sequence. When it fails, the app removes it and does not try that item
    again before a queue change. The track change then loads the first source again, and `SourceOrder` operates as
    before (musicindex ADR 0150 R-SOURCEORDER-2).

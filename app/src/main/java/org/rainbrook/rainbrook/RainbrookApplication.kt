@@ -12,6 +12,7 @@ import uniffi.musicindex_ffi.pushStationFeeds
 import org.rainbrook.rainbrook.node.NodeCenter
 import org.rainbrook.rainbrook.node.NodeStore
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
+import org.rainbrook.rainbrook.audio.AudioCache
 import org.rainbrook.rainbrook.download.DownloadCenter
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.player.PlaybackCenter
@@ -28,6 +29,7 @@ import uniffi.musicindex_ffi.StationEvent
 
 open class RainbrookApplication : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val audioCache by lazy { AudioCache(cacheDir.resolve("audio")) }
     val labelLanguage by lazy { LabelLanguage(getString(R.string.language_tag)) }
     val node by lazy { NodeCenter(NodeStore.create(this), HttpUrlConnectionTransport()) }
     val savedFilter by lazy { SavedFilterStore.create(this) }
