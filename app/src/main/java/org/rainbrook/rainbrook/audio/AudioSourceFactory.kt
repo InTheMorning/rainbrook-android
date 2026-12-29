@@ -3,6 +3,7 @@
 package org.rainbrook.rainbrook.audio
 
 import android.content.Context
+import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.Util
@@ -11,6 +12,9 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.text.SubtitleParser
+import org.rainbrook.rainbrook.player.HLS_MIME_TYPES
+import org.rainbrook.rainbrook.player.TRIAL_SOURCE_MIME_TYPE
+import org.rainbrook.rainbrook.player.TRIAL_SOURCE_URI
 import org.rainbrook.rainbrook.player.storedCandidates
 import org.rainbrook.rainbrook.player.storedVersions
 
@@ -21,15 +25,9 @@ internal class AudioSourceFactory(private val context: Context, private val cach
     private var subtitleFactory: SubtitleParser.Factory? = null
 
     fun cacheUrl(item: MediaItem?): String? {
-        if (item?.mediaId?.startsWith("queue:") != true) return null
-        val config = item.localConfiguration ?: return null
-        val url = config.uri.toString()
-        if (config.uri.scheme !in listOf("https", "http")) return null
-        val candidate = (storedCandidates(item) + storedVersions(item)).firstOrNull { url in it.sources }
-        val types = listOfNotNull(config.mimeType, candidate?.mimeType)
-        if (types.any { it.startsWith("video/", ignoreCase = true) }) return null
-        if (Util.inferContentTypeForUriAndMimeType(config.uri, types.firstOrNull()) != C.CONTENT_TYPE_OTHER) return null
-        return url
+        if (!isSingleAudioFile(item)) return null
+        val uri = item?.localConfiguration?.uri ?: return null
+        return uri.toString().takeIf { uri.scheme in listOf("https", "http") }
     }
 
     fun usesAudioCache(item: MediaItem): Boolean = cacheUrl(item)?.let { !cache.isRefused(it) } == true
@@ -61,4 +59,19 @@ internal class AudioSourceFactory(private val context: Context, private val cach
         regular.setSubtitleParserFactory(factory)
         subtitleFactory = factory
     }
+}
+
+internal fun isSingleAudioFile(item: MediaItem?): Boolean {
+    if (item?.mediaId?.startsWith("queue:") != true) return false
+    val config = item.localConfiguration
+    val extras = item.mediaMetadata.extras
+    val uri = config?.uri ?: extras?.getString(TRIAL_SOURCE_URI)?.let(Uri::parse)
+        ?: item.requestMetadata.mediaUri ?: return false
+    if (uri.scheme !in listOf("http", "https", "file", "content")) return false
+    val candidate = (storedCandidates(item) + storedVersions(item)).firstOrNull { uri.toString() in it.sources }
+    val types = listOfNotNull(config?.mimeType ?: extras?.getString(TRIAL_SOURCE_MIME_TYPE), candidate?.mimeType)
+        .map { it.substringBefore(';').trim().lowercase() }
+    return types.none { it.startsWith("video/") || it in HLS_MIME_TYPES } &&
+        types.all { Util.inferContentTypeForUriAndMimeType(uri, it) == C.CONTENT_TYPE_OTHER } &&
+        Util.inferContentTypeForUriAndMimeType(uri, null) == C.CONTENT_TYPE_OTHER
 }

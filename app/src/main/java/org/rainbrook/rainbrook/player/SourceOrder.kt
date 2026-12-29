@@ -20,6 +20,10 @@ import uniffi.musicindex_ffi.SourceTrial
 import uniffi.musicindex_ffi.filterCandidates
 import uniffi.musicindex_ffi.mediaCandidates
 
+internal val HLS_MIME_TYPES = listOf(
+    "application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl",
+)
+
 /**
  * The MIME types that Media3 plays in this app. This list is a fact of the platform, so the app keeps it and gives it
  * to the crate (musicindex ADR 0150 R-SOURCEORDER-3 item 5). A candidate with no MIME type keeps its position.
@@ -27,8 +31,7 @@ import uniffi.musicindex_ffi.mediaCandidates
 val PLAYABLE_TYPES = listOf(
     "audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/aacp", "audio/ogg", "audio/opus",
     "audio/flac", "audio/x-flac", "audio/wav", "audio/x-wav", "audio/webm", "application/ogg", "video/mp4",
-    "application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl",
-)
+) + HLS_MIME_TYPES
 
 /** The media candidates of an item, as JSON text in the extras of the media item. */
 const val MEDIA_CANDIDATES = "org.rainbrook.rainbrook.MEDIA_CANDIDATES"

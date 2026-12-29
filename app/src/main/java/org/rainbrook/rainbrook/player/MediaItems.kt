@@ -122,10 +122,17 @@ internal fun MediaItem.queueGroup(): MediumGroup {
 internal fun MediaItem.isUnplayableQueueItem(): Boolean =
     mediaId.startsWith("queue:") && mediaMetadata.extras?.getBoolean(QUEUE_UNPLAYABLE) == true
 
+internal const val TRIAL_SOURCE_URI = "org.rainbrook.rainbrook.TRIAL_SOURCE_URI"
+internal const val TRIAL_SOURCE_MIME_TYPE = "org.rainbrook.rainbrook.TRIAL_SOURCE_MIME_TYPE"
+
 internal fun MediaItem.withTrialSource(url: String, mimeType: String?): MediaItem {
     val item = buildUpon().setUri(url).setMimeType(mimeType)
-    if (isUnplayableQueueItem()) {
-        val extras = Bundle(mediaMetadata.extras).apply { remove(QUEUE_UNPLAYABLE) }
+    if (mediaId.startsWith("queue:")) {
+        val extras = (mediaMetadata.extras?.let(::Bundle) ?: Bundle()).apply {
+            remove(QUEUE_UNPLAYABLE)
+            putString(TRIAL_SOURCE_URI, url)
+            putString(TRIAL_SOURCE_MIME_TYPE, mimeType)
+        }
         item.setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build())
     }
     return item.build()

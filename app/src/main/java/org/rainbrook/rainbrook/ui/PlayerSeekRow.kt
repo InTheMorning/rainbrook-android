@@ -1,5 +1,22 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import uniffi.musicindex_ffi.playTimeText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -47,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import org.rainbrook.rainbrook.R
 import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.SeekRange
@@ -71,7 +89,7 @@ internal fun PlayerSeekRow(
     source: TransportSource,
     duration: Double?,
     mediaId: String?,
-    onSeek: (Double) -> Unit,
+    onSeek: (SeekRequest) -> Unit,
     modifier: Modifier = Modifier,
     keepsSlot: Boolean = true,
     colors: SeekColors = SeekColors(
@@ -82,16 +100,27 @@ internal fun PlayerSeekRow(
     onDraggingChange: ((Boolean) -> Unit)? = null,
     marks: List<Double> = emptyList(),
     songsButton: (@Composable () -> Unit)? = null,
+    look: SeekLook = SeekLook.PLAIN,
+    touch: SeekTouch? = null,
 ) {
     val seekRow = state.seekRow
     val windowRow = state.windowRow
-    val hasRange = transportSeekRange(source) == SeekRange.ITEM || transportHasWindow(source)
-    val start = windowRow?.start?.toFloat() ?: 0f
-    val end = windowRow?.latestPosition?.toFloat() ?: duration?.toFloat() ?: 0f
+    val itemRange = transportSeekRange(source) == SeekRange.ITEM
+    val hasWindow = transportHasWindow(source)
+    val hasRange = itemRange || hasWindow
+    val startSeconds = windowRow?.start ?: 0.0
+    val endSeconds = windowRow?.latestPosition ?: duration ?: 0.0
+    val start = startSeconds.toFloat()
+    val end = endSeconds.toFloat()
     val position = windowRow?.barPosition?.toFloat() ?: ((seekRow?.fraction ?: 0.0) * (duration ?: 0.0)).toFloat()
-    var draft by remember(mediaId) { mutableStateOf<Float?>(null) }
-    val slider = if (hasRange && (seekRow != null || windowRow != null) && end > start) {
-        remember(start, end) { SliderState((draft ?: position).coerceIn(start, end), trackRange = start..end) }
+    val seekable = hasRange && (seekRow != null || windowRow != null) && end > start && end.isFinite()
+    var draft by remember(mediaId, seekable) { mutableStateOf<Float?>(null) }
+    val interaction = touch ?: remember { SeekTouch() }
+    val eligible = seekable && look != SeekLook.THIN
+    SideEffect { interaction.update(mediaId, eligible) }
+    val preview = interaction.lens?.takeIf { eligible && interaction.matches(mediaId) }
+    val slider = if (seekable) {
+        remember(mediaId, start, end) { SliderState((draft ?: position).coerceIn(start, end), trackRange = start..end) }
     } else null
 
     if (onDraggingChange != null) {
@@ -102,45 +131,238 @@ internal fun PlayerSeekRow(
     }
 
     if (!hasRange || (seekRow == null && windowRow == null) || (slider == null && !keepsSlot)) {
-        if (keepsSlot) Spacer(modifier.height(seekSlotHeight()))
+        if (keepsSlot) Spacer(modifier.fillMaxWidth().height(seekSlotHeight()))
         return
     }
     val spoken = seekRow?.spokenValue ?: windowRow?.spokenBehindLive.orEmpty()
     val positionLabel = stringResource(R.string.position)
     Column(modifier.fillMaxWidth().heightIn(min = if (keepsSlot) seekSlotHeight() else 0.dp)) {
         if (slider != null) {
-            SideEffect { slider.value = (draft ?: position).coerceIn(start, end) }
-            Slider(
-                state = slider,
-                onValueChange = {
-                    draft = it
-                    slider.value = it
-                },
-                onValueChangeFinished = {
-                    draft?.let { onSeek(it.toDouble()) }
-                    draft = null
-                },
-                thumb = {
-                    // The slider takes input only at the height of its parts, so the area of the knob is 48 dp high.
-                    Box(Modifier.size(KNOB.width, 48.dp), Alignment.Center) {
-                        Box(Modifier.size(KNOB).shadow(3.dp, CircleShape).background(colors.knob, CircleShape))
-                    }
-                },
-                track = { SeekTrack(marks, colors) { (it.value - start) / (end - start) } },
-                modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
-                    contentDescription = positionLabel
-                    if (spoken.isNotEmpty()) stateDescription = spoken
-                },
-            )
+            val touchPosition = when (val active = interaction.state.takeIf { eligible && interaction.matches(mediaId) }) {
+                is SeekGesture.State.Drag -> active.position.toFloat()
+                is SeekGesture.State.Lens -> active.position.toFloat()
+                else -> null
+            }
+            SideEffect { slider.value = (touchPosition ?: draft ?: position).coerceIn(start, end) }
+            val semantics = Modifier.fillMaxWidth().height(48.dp).semantics {
+                contentDescription = positionLabel
+                if (spoken.isNotEmpty()) stateDescription = spoken
+            }
+            val changeValue: (Float) -> Unit = {
+                draft = it
+                slider.value = it
+            }
+            val finishChange: () -> Unit = {
+                draft?.let { onSeek(SeekRequest(mediaId, it.toDouble())) }
+                draft = null
+            }
+            key(if (look == SeekLook.THIN) mediaId else null) {
+                if (look == SeekLook.THIN) {
+                    Slider(
+                        state = slider,
+                        onValueChange = changeValue,
+                        onValueChangeFinished = finishChange,
+                        thumb = {
+                            Box(Modifier.size(KNOB.width, 48.dp), Alignment.Center) {
+                                Box(Modifier.size(KNOB).shadow(3.dp, CircleShape).background(colors.knob, CircleShape))
+                            }
+                        },
+                        track = { SeekTrack(marks, colors) { (it.value - start) / (end - start) } },
+                        modifier = semantics,
+                    )
+                } else {
+                    SliderWithTallBar(
+                        slider, semantics, look, colors, marks, mediaId,
+                        startSeconds..endSeconds,
+                        itemRange && !hasWindow && duration != null && duration.isFinite() && duration > 0,
+                        interaction, onSeek, changeValue, finishChange,
+                    )
+                }
+            }
         } else Spacer(Modifier.height(48.dp))
-        if (seekRow != null && songsButton != null) {
-            SeekTimes(seekRow.elapsed, seekRow.remaining, textColor, songsButton)
-        } else if (seekRow != null) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(seekRow.elapsed, color = textColor)
-                Text(seekRow.remaining, color = textColor)
+        if (seekRow != null) {
+            val elapsed = preview?.let { playTimeText(it.position) } ?: seekRow.elapsed
+            val remaining = preview?.let { "-" + playTimeText(it.duration - it.position) } ?: seekRow.remaining
+            if (songsButton != null) SeekTimes(elapsed, remaining, textColor, songsButton)
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(elapsed, color = textColor)
+                Text(remaining, color = textColor)
             }
         } else windowRow?.behindLive?.let { Text(it, color = textColor) }
+    }
+}
+
+internal enum class SeekLook { THIN, GRAY, PLAIN }
+
+internal class SeekTouch {
+    val gesture = SeekGesture()
+    var state by mutableStateOf<SeekGesture.State>(SeekGesture.State.Idle)
+        private set
+    var blocksParent = false
+    private var valid = false
+    private var mediaId: String? = null
+
+    val lens: SeekGesture.State.Lens? get() = state as? SeekGesture.State.Lens
+
+    fun matches(id: String?) = valid && mediaId == id
+
+    fun update(id: String?, eligible: Boolean) {
+        if ((!matches(id) && valid) || !eligible) {
+            if (state != SeekGesture.State.Idle) blocksParent = true
+            gesture.cancel()
+            publish()
+        }
+        mediaId = id
+        valid = eligible
+    }
+
+    fun publish() {
+        state = gesture.state
+        if (gesture.holdsParent) blocksParent = true
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SliderWithTallBar(
+    slider: SliderState,
+    modifier: Modifier,
+    look: SeekLook,
+    colors: SeekColors,
+    marks: List<Double>,
+    mediaId: String?,
+    range: ClosedFloatingPointRange<Double>,
+    lensPermitted: Boolean,
+    touch: SeekTouch,
+    onSeek: (SeekRequest) -> Unit,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+) {
+    val barColors = if (look == SeekLook.GRAY) colors.copy(played = MaterialTheme.colorScheme.onSurfaceVariant) else colors
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current
+    val haptics by rememberUpdatedState(LocalHapticFeedback.current)
+    val currentId by rememberUpdatedState(mediaId)
+    val currentRange by rememberUpdatedState(range)
+    val currentLensPermitted by rememberUpdatedState(lensPermitted)
+    val seek by rememberUpdatedState(onSeek)
+    val frameColor = MaterialTheme.colorScheme.onSurface
+    val opaque = rememberOpaqueSeekCursor()
+    val reduceMotion = rememberReduceMotion()
+    val lens = touch.lens
+    var lastLens by remember { mutableStateOf<SeekGesture.State.Lens?>(null) }
+    if (lens != null) SideEffect { lastLens = lens }
+    val opacity by animateFloatAsState(if (lens != null) 1f else 0f,
+        if (reduceMotion) snap() else tween(180), label = "seek lens")
+    val frame = lens ?: lastLens?.takeIf { opacity > 0f && !reduceMotion }
+    var width by remember { mutableStateOf(0) }
+    var anchorTop by remember { mutableStateOf(0) }
+
+    DisposableEffect(touch) {
+        onDispose { touch.update(null, false) }
+    }
+
+    Box(Modifier.fillMaxWidth().height(48.dp).onGloballyPositioned {
+        width = it.size.width
+        anchorTop = it.positionInWindow().y.roundToInt()
+    }) {
+        Slider(
+            state = slider,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            thumb = { Box(Modifier.height(48.dp)) },
+            track = { Spacer(Modifier.fillMaxWidth()) },
+            modifier = modifier,
+        )
+        // This layer gets touch input. The slider keeps keyboard and accessibility input.
+        Canvas(Modifier.fillMaxSize().pointerInput(touch, isRtl, density) {
+            val gesture = touch.gesture
+            fun x(px: Float) = ((if (isRtl) size.width - px else px) / density.density).toDouble()
+            fun y(px: Float) = (px / density.density).toDouble()
+            val touchSlop = y(viewConfiguration.touchSlop)
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val touchedId = currentId
+                if (!touch.matches(touchedId)) return@awaitEachGesture
+                touch.blocksParent = false
+                gesture.down(touchedId, x(down.position.x), y(down.position.y), down.uptimeMillis,
+                    y(size.width.toFloat()), currentRange, currentLensPermitted)
+                touch.publish()
+                var waitingForHold = currentLensPermitted
+                var lastTime = down.uptimeMillis
+                try {
+                    while (true) {
+                        val event = if (waitingForHold) {
+                            withTimeoutOrNull((SeekGesture.HOLD_MS - (lastTime - down.uptimeMillis)).coerceAtLeast(1)) {
+                                awaitPointerEvent()
+                            }
+                        } else awaitPointerEvent()
+                        if (event == null) {
+                            waitingForHold = false
+                            gesture.hold(down.uptimeMillis + SeekGesture.HOLD_MS)
+                            touch.publish()
+                            if (touch.lens != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            continue
+                        }
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        lastTime = change.uptimeMillis
+                        if (!touch.matches(touchedId) || gesture.state == SeekGesture.State.Idle) {
+                            change.consume()
+                            if (!change.pressed) break
+                            continue
+                        }
+                        if (change.isConsumed) break
+                        if (change.position != change.previousPosition) {
+                            val hadLens = touch.lens != null
+                            gesture.move(x(change.position.x), y(change.position.y), lastTime, touchSlop)
+                            touch.publish()
+                            if (!hadLens && touch.lens != null) {
+                                waitingForHold = false
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        }
+                        if (gesture.state == SeekGesture.State.Idle) break
+                        if (touch.blocksParent) change.consume()
+                        if (!change.pressed) {
+                            gesture.release()?.let(seek)
+                            break
+                        }
+                    }
+                } finally {
+                    gesture.cancel()
+                    touch.publish()
+                }
+            }
+        }) {
+            val height = 28.dp.toPx()
+            val top = (size.height - height) / 2
+            val position = when (val state = touch.state) {
+                is SeekGesture.State.Lens -> state.position
+                is SeekGesture.State.Drag -> state.position
+                SeekGesture.State.Idle -> slider.value.toDouble()
+            }
+            val shownRange = touch.gesture.activeRange ?: range
+            val fraction = ((position - shownRange.start) / (shownRange.endInclusive - shownRange.start))
+                .coerceIn(0.0, 1.0).toFloat()
+            fun center(at: Float) = size.width * if (isRtl) 1 - at else at
+            seekBand(barColors, top, height, 6.dp.toPx(), 0f, 1f, fraction)
+            lens?.let {
+                val left = minOf(center(it.frameStart.toFloat()), center(it.frameEnd.toFloat()))
+                val right = maxOf(center(it.frameStart.toFloat()), center(it.frameEnd.toFloat()))
+                val frameTop = top - 3.dp.toPx()
+                val frameSize = Size(right - left, height + 6.dp.toPx())
+                drawRoundRect(frameColor, Offset(left, frameTop), frameSize, CornerRadius(7.dp.toPx()),
+                    style = Stroke(2.dp.toPx()))
+            }
+            glassCursor(Offset(center(fraction), size.height / 2), 18.dp.toPx(), 40.dp.toPx(), 6.dp.toPx(), opaque)
+            for (mark in marks) {
+                drawRoundRect(barColors.played, Offset(center(mark.toFloat()) - 1.dp.toPx(), size.height - 8.dp.toPx()),
+                    Size(2.dp.toPx(), 8.dp.toPx()), CornerRadius(1.dp.toPx()))
+            }
+        }
+        if (frame != null && width > 0) {
+            SeekLensPopup(frame, width, anchorTop, barColors, opaque, if (reduceMotion) 1f else opacity)
+        }
     }
 }
 

@@ -15,6 +15,8 @@ import org.rainbrook.rainbrook.station.StationsModel
 import uniffi.musicindex_ffi.*
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import org.rainbrook.rainbrook.audio.isSingleAudioFile
+import org.rainbrook.rainbrook.ui.SeekRequest
 import android.os.Handler
 import android.os.Looper
 import android.content.ComponentName
@@ -69,6 +71,7 @@ class MainActivity : ComponentActivity() {
     private var playingCandidates by mutableStateOf(emptyList<MediaCandidate>())
     private var playbackIsPlaying by mutableStateOf(false)
     private var mediaId by mutableStateOf<String?>(null)
+    private var singleAudioFile by mutableStateOf(false)
     private var sourceLoaded by mutableStateOf(false)
     private var stationSource by mutableStateOf(true)
     private var liveItem by mutableStateOf<LiveTabRow?>(null)
@@ -152,6 +155,7 @@ class MainActivity : ComponentActivity() {
                         duration = duration,
                         mediaId = mediaId,
                         onSeek = ::seek,
+                        singleAudioFile = singleAudioFile,
                         onPrevious = ::previous,
                         onNext = ::next,
                         track = track,
@@ -269,6 +273,7 @@ class MainActivity : ComponentActivity() {
         if (candidateItem !== item) {
             candidateItem = item
             playingCandidates = item?.let(::itemCandidates).orEmpty()
+            singleAudioFile = isSingleAudioFile(item)
         }
         mediaId = item?.mediaId
         liveItem = item?.liveDisplayRow()
@@ -344,14 +349,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun seek(seconds: Double) {
+    private fun seek(request: SeekRequest) {
+        val seconds = request.position
         val player = controller ?: return
         if (!seconds.isFinite()) return
-        if (transportSeekRange(source) == SeekRange.ITEM) {
-            player.seekTo((seconds.coerceIn(0.0, duration ?: seconds.coerceAtLeast(0.0)) * 1000).toLong())
-        } else hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))?.use {
-            player.seekTo((it.clamp(seconds) * 1000).toLong())
+        val position = if (transportSeekRange(source) == SeekRange.ITEM) {
+            seconds.coerceIn(0.0, duration ?: seconds.coerceAtLeast(0.0))
+        } else {
+            hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))
+                ?.use { it.clamp(seconds) } ?: return
         }
+        player.seekForMediaItem(request.mediaId, (position * 1000).toLong())
     }
 
     private fun previous() {
@@ -369,7 +377,7 @@ class MainActivity : ComponentActivity() {
             PreviousNext.QUEUE_TRACKS, PreviousNext.EPISODE_SONGS -> player.seekToNext()
             PreviousNext.SKIP_BACK_FORWARD -> player.seekForward()
             PreviousNext.BACK_ONLY -> hlsWindow(player, player.sessionExtras.getDouble(PlaybackService.TARGET_DURATION))
-                ?.use { seek(it.goLivePosition()) }
+                ?.use { seek(SeekRequest(player.currentMediaItem?.mediaId, it.goLivePosition())) }
             PreviousNext.NONE -> Unit
         }
     }
@@ -405,4 +413,8 @@ class MainActivity : ComponentActivity() {
         player.prepare()
         player.play()
     }
+}
+
+internal fun Player.seekForMediaItem(mediaId: String?, positionMs: Long) {
+    if (currentMediaItem?.mediaId == mediaId && mediaId != null) seekTo(positionMs)
 }

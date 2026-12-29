@@ -4,6 +4,7 @@ package org.rainbrook.rainbrook.audio
 
 import android.net.Uri
 import androidx.media3.common.MediaItem
+import org.rainbrook.rainbrook.player.withTrialSource
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
@@ -23,6 +24,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.awaitPlayback
+import org.rainbrook.rainbrook.player.PLAYABLE_TYPES
 import org.rainbrook.rainbrook.player.sourceFailure
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -195,9 +197,29 @@ class AudioCacheTest {
         assertFalse(factory.usesAudioCache(audio.buildUpon().setMimeType("video/mp4").build()))
         assertFalse(factory.usesAudioCache(audio.buildUpon().setMediaId("station:1").build()))
         assertFalse(factory.usesAudioCache(audio.buildUpon().setMediaId("live:1").build()))
-        assertFalse(factory.usesAudioCache(audio.buildUpon().setUri("file:///track.mp3").build()))
+        val download = audio.buildUpon().setUri("file:///track.mp3").build()
+        assertFalse(factory.usesAudioCache(download))
+        assertTrue(isSingleAudioFile(download))
+        val controllerItem = MediaItem.Builder().setMediaId("queue:1")
+            .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(download.localConfiguration!!.uri).build())
+            .build()
+        assertTrue(isSingleAudioFile(controllerItem))
+        val switched = audio.withTrialSource("https://example.test/stream", "application/x-mpegURL")
+        val controllerSwitch = controllerItem.buildUpon().setMediaMetadata(switched.mediaMetadata).build()
+        assertFalse(isSingleAudioFile(controllerSwitch))
         cache.refuse("https://example.test/track.mp3")
         assertFalse(factory.usesAudioCache(audio))
+    }
+
+    @Test fun hlsMimeTypesIdentifyStreamsWithoutAFileExtension() {
+        val stream = MediaItem.Builder().setMediaId("queue:1").setUri("https://example.test/stream")
+        val hlsTypes = PLAYABLE_TYPES.filter { it.endsWith("mpegurl") }
+        assertEquals(4, hlsTypes.size)
+        for (type in hlsTypes) {
+            assertFalse(type, isSingleAudioFile(stream.setMimeType(type).build()))
+            assertFalse(type, isSingleAudioFile(stream.setMimeType("${type.uppercase()}; charset=utf-8").build()))
+        }
+        assertTrue(isSingleAudioFile(stream.setUri("https://example.test/track.mp3").setMimeType("audio/mpeg").build()))
     }
 
     private fun bytes(reader: CachedAudio.Reader, position: Long, length: Int): ByteArray {

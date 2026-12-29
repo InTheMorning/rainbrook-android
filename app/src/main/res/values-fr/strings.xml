@@ -336,4 +336,5 @@
     <string name="push_live_channel">Émissions en direct</string>
     <string name="push_live_title">%1$s est en direct</string>
     <string name="push_live_now">En direct</string>
+    <string name="seek_lens_change">%1$s s</string>
 </resources>

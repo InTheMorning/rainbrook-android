@@ -346,4 +346,5 @@
     <string name="push_live_channel">Live shows</string>
     <string name="push_live_title">%1$s is live</string>
     <string name="push_live_now">Live now</string>
+    <string name="seek_lens_change">%1$s s</string>
 </resources>

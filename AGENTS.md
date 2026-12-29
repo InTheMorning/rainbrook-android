@@ -237,8 +237,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - The package `audio` has the audio cache of the track files, in `cacheDir/audio` (musicindex ADR 0176, ADR 0018). One
   loader for each file gets each part one time, and the player, the preload and a download of the same source read it.
   While an item plays, the cache loads the full track. It loads the first 5 MiB of the next item early. `AudioSourceFactory`
-  gives the cache only to a queue item that is one audio file with no download. The limit is 512 MiB. The current item and
-  the next item stay. The cache has no setting and no shown word.
+  gives the cache only to a queue item that is one audio file with no download (`isSingleAudioFile`). The limit is
+  512 MiB. The current item and the next item stay. The cache has no setting and no shown word.
 - `PlaybackCenter` also keeps the last source (a station, a live item or the queue) in `last-source.json`, through
   `lastSourceRead` and `lastSourceJson` of the binding. After a start, `launchShown` of the binding decides what the
   mini player shows, and playback does not start (Rainbrook ADR 0034 §Persistence, musicindex ADR 0117 R-CORE-1
@@ -477,8 +477,16 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The seek row and the line below the artist keep their height, so no control moves between two sources (musicindex
   ADR 0165 R-VIDEO-4, ADR 0012 R-LOOK-5).
 
-  The full-screen layer has the primary playback control and **Close**. It also has `PlayerSeekRow` when the item has a seek range.
-  `PlayerScreen` uses the same seek row. The controls show and hide together.
+  The player screen has the tall seek bar with the glass cursor (musicindex ADR 0176 R-MOODBAR-2). A queue item that is
+  one audio file has the gray bar until the binding gives colors, and each other source has the plain bar.
+
+  A hold of 0.4 seconds on the bar of a track or an episode opens the lens, a window of 30 seconds (R-SEEKZOOM-1).
+  `SeekGesture` has the rules of the touch, and `SeekLensPopup` draws the lens. A station and a live item have no lens.
+  The touch keeps the media ID and the duration of its item. An item change closes the lens with no seek, and
+  `MainActivity` does not seek a different item.
+
+  The full-screen layer has the primary playback control and **Close**. It also has `PlayerSeekRow` with the thin bar
+  when the item has a seek range. The controls show and hide together.
   `VideoControls` shows them during a pause, a wait for data, a seek drag or touch exploration.
 
   During playback, a tap on the picture shows or hides the controls. Android adjusts the three-second timeout

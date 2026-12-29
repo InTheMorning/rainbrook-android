@@ -75,7 +75,7 @@ class EpisodeSongUiTest {
                             source = TransportSource.EPISODE,
                             duration = 100.0,
                             mediaId = "queue:one",
-                            onSeek = { seeks += it },
+                            onSeek = { seeks += it.position },
                             onPrevious = {},
                             onNext = {},
                             hasCurrent = false,
@@ -208,7 +208,7 @@ class EpisodeSongUiTest {
                     Surface(color = Color.White) {
                         PlayerSeekRow(screen(seconds / 100), TransportSource.EPISODE, 100.0, "queue:one", {},
                             colors = SeekColors(played = PLAYED, rest = Color.LightGray, knob = KNOB),
-                            marks = marks)
+                            marks = marks, look = SeekLook.THIN)
                     }
                 }
             }

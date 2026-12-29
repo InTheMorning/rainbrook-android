@@ -140,7 +140,7 @@ internal fun FullScreenVideo(
     duration: Double?,
     mediaId: String?,
     onMainAction: () -> Unit,
-    onSeek: (Double) -> Unit,
+    onSeek: (SeekRequest) -> Unit,
     marks: List<Double> = emptyList(),
     onClose: () -> Unit,
 ) {
@@ -228,6 +228,7 @@ internal fun FullScreenVideo(
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
                         keepsSlot = false,
+                        look = SeekLook.THIN,
                         colors = SeekColors(played = Color.White, rest = Color.White.copy(alpha = 0.3f)),
                         marks = marks,
                         textColor = Color.White,

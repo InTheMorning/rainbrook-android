@@ -1,6 +1,10 @@
 package org.rainbrook.rainbrook.ui
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -76,7 +80,7 @@ import org.rainbrook.rainbrook.relay.ShownTrack
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, onClose: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true,
-    source: TransportSource, duration: Double?, mediaId: String?, onSeek: (Double) -> Unit,
+    source: TransportSource, duration: Double?, mediaId: String?, onSeek: (SeekRequest) -> Unit,
     onPrevious: () -> Unit, onNext: () -> Unit,
     hasCurrent: Boolean, onUpNext: () -> Unit, onBoost: () -> Unit = {},
     infoMenu: InfoMenuState = InfoMenuState(emptyList(), false), onInfoAction: (InfoMenuAction) -> Unit = {},
@@ -95,6 +99,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     statusIsError: Boolean = false,
     lines: PlayerLines = PlayerLines(null, false, null, false),
     album: String? = null,
+    singleAudioFile: Boolean = false,
     onArtist: (LibraryArtistRoute) -> Unit = {},
     onRelease: (PlayerReleaseRoute) -> Unit = {},
 ) {
@@ -112,6 +117,15 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     var height by remember { mutableIntStateOf(0) }
     val close by rememberUpdatedState(onClose)
     val scrollState = rememberScrollState()
+    val seekTouch = remember { SeekTouch() }
+    val reduceMotion = rememberReduceMotion()
+    val dim = animateFloatAsState(if (seekTouch.lens != null) 0.7f else 0f,
+        if (reduceMotion) snap() else tween(180), label = "seek dim")
+    val pageColor = MaterialTheme.colorScheme.surfaceContainer
+    val dimmed = Modifier.drawWithContent {
+        drawContent()
+        if (dim.value > 0f) drawRect(pageColor.copy(alpha = dim.value))
+    }
     val appName = stringResource(R.string.app_name)
     val name = remember(liveItem, contextTitle, stationSource, station, appName) {
         sourceName(liveItem, contextTitle?.takeIf { !stationSource && it.isNotBlank() },
@@ -121,13 +135,20 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     Surface(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).onSizeChanged { height = it.height }.pointerInput(height) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            seekTouch.blocksParent = false
             var dragging = false
             var eligible = scrollState.value == 0
             var distance = 0f
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (seekTouch.blocksParent && seekTouch.state == SeekGesture.State.Idle) {
+                    event.changes.forEach { it.consume() }
+                    if (event.changes.none { it.pressed }) break
+                    continue
+                }
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 val offset = change.position - down.position
+                if (seekTouch.blocksParent) eligible = false
                 if (!dragging && eligible) {
                     if (abs(offset.x) > viewConfiguration.touchSlop || offset.y < -viewConfiguration.touchSlop) {
                         eligible = false
@@ -147,7 +168,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
         }
     }.statusBarsPadding(), shape = BottomSheetDefaults.ExpandedShape, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            CenterAlignedTopAppBar(title = { SmallBarTitle(name.title, subtitle = name.subtitle) }, navigationIcon = {
+            CenterAlignedTopAppBar(modifier = dimmed, title = { SmallBarTitle(name.title, subtitle = name.subtitle) }, navigationIcon = {
                 AccentIconButton(onClick = onClose) { Icon(painterResource(R.drawable.keyboard_arrow_down_default), stringResource(R.string.close_player)) }
             }, actions = {
                 if (hasCurrent) AccentIconButton(onClick = onUpNext) {
@@ -165,8 +186,10 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     seekSlotHeight(), boostHeartHeight())
                 @Composable
                 fun Artwork() {
-                    PlayerArtwork(track?.cover, layout.cover, video.takeUnless { fullScreen.open }, videoController) {
-                        savedFullScreen = fullScreen.opened()
+                    Box(dimmed) {
+                        PlayerArtwork(track?.cover, layout.cover, video.takeUnless { fullScreen.open }, videoController) {
+                            savedFullScreen = fullScreen.opened()
+                        }
                     }
                 }
                 // Each part has a constant height, so a change of the source moves nothing (musicindex ADR 0165 R-VIDEO-4).
@@ -180,7 +203,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                     val title = track?.title
                         ?: name.title.takeIf { showSourceLine || (stationSource && liveItem == null) }
                     // The block has the constant height, and its lines have no space between them (ADR 0012 R-LOOK-5 item 5).
-                    Column(Modifier.fillMaxWidth()
+                    Column(Modifier.fillMaxWidth().then(dimmed)
                         .heightIn(min = titleLine * layout.titleLines + artistLine + PLAYER_BUTTON + albumLine),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         if (title != null) {
@@ -220,9 +243,10 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 @Composable
                 fun Seek() {
                     PlayerSeekRow(state, source, duration, mediaId, onSeek, marks = songs.marks,
-                        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        look = if (singleAudioFile && video?.hasPictureTrack != true) SeekLook.GRAY else SeekLook.PLAIN,
+                        touch = seekTouch, textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         songsButton = if (songs.rows.isEmpty()) null else {
-                            { SongsButton(songs.buttonText) { songsOpen = true } }
+                            { Box(dimmed) { SongsButton(songs.buttonText) { songsOpen = true } } }
                         })
                 }
                 val windowRow = state.windowRow
@@ -260,7 +284,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 // ADR 0048 item 39: route, Info, Library state, Boost heart.
                 @Composable
                 fun ItemButtons(transport: (@Composable () -> Unit)? = null) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().then(dimmed), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                         AudioOutputButton()
                         PlayerInfoMenu(infoMenu, onInfoAction)
                         transport?.invoke()
@@ -268,7 +292,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         AutoBoostHeart(onBoost)
                     }
                     // The add of the Library state control gives its failure here, as a Search row does below the row.
-                    RowFailureText(libraryItem, 16.dp)
+                    Box(dimmed) { RowFailureText(libraryItem, 16.dp) }
                 }
                 if (layout.sideBySide) {
                     Row(Modifier.fillMaxSize().padding(horizontal = PLAYER_MARGIN),
@@ -293,7 +317,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                         Artwork()
                         Box(Modifier.padding(top = PLAYER_GAP)) { Texts() }
                         Box(Modifier.padding(top = PLAYER_GAP)) { Seek() }
-                        Row(Modifier.fillMaxWidth().padding(top = PLAYER_GAP), Arrangement.SpaceEvenly,
+                        Row(Modifier.fillMaxWidth().padding(top = PLAYER_GAP).then(dimmed), Arrangement.SpaceEvenly,
                             Alignment.CenterVertically) {
                             SideButton(leading, onPrevious)
                             MainButton(PLAYER_MAIN_BUTTON)
@@ -305,7 +329,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
             }
         }
     }
-    if (songsOpen && songs.rows.isNotEmpty()) EpisodeSongSheet(songs, onSeek) { songsOpen = false }
+    if (songsOpen && songs.rows.isNotEmpty()) EpisodeSongSheet(songs, { onSeek(SeekRequest(mediaId, it)) }) { songsOpen = false }
     if (fullScreen.open) {
         FullScreenVideo(video, videoController, state, source, duration, mediaId, onMainAction, onSeek, songs.marks) {
             savedFullScreen = fullScreen.closed()

@@ -149,7 +149,7 @@ fun AppFrame(
     source: TransportSource,
     duration: Double?,
     mediaId: String?,
-    onSeek: (Double) -> Unit,
+    onSeek: (SeekRequest) -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     track: ShownTrack?,
@@ -171,6 +171,7 @@ fun AppFrame(
     livePushPage: Page? = null,
     onLivePushPageHandled: () -> Unit = {},
     playingCandidates: List<MediaCandidate> = emptyList(),
+    singleAudioFile: Boolean = false,
 ) {
     val viewContext = LocalContext.current.applicationContext
     val libraryViews = remember(viewContext) { LibraryViewStore(viewContext) }
@@ -567,7 +568,7 @@ fun AppFrame(
                             showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset),
                             video = video, videoController = videoController, itemTitle = itemTitle, playingSource = playingSource,
                             onSelectSource = PlaybackCenter::selectSource, onSelectQuality = PlaybackCenter::selectQuality,
-                            songs = songs, lines = lines, album = playInfo.albumText(track?.album),
+                            songs = songs, lines = lines, singleAudioFile = singleAudioFile, album = playInfo.albumText(track?.album),
                             onArtist = { route -> openArtist(route) { nav = nav.closePlayer().push(it) } },
                             onRelease = { route ->
                                 onInfoAction(InfoMenuAction.OpenRelease(route.feedGuid, route.title, route.group))

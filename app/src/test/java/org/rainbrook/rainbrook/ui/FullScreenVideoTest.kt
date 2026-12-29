@@ -45,7 +45,7 @@ class FullScreenVideoTest {
         var seekable by mutableStateOf(true)
         var open by mutableStateOf(true)
         var mainActions = 0
-        val seeks = mutableListOf<Double>()
+        val seeks = mutableListOf<SeekRequest>()
 
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
@@ -119,7 +119,7 @@ class FullScreenVideoTest {
         position.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(42f)) }
         compose.runOnIdle {
             assertEquals(1, activity.mainActions)
-            assertEquals(listOf(42.0), activity.seeks)
+            assertEquals(listOf(SeekRequest("video", 42.0)), activity.seeks)
             activity.seekable = false
         }
         compose.mainClock.advanceTimeBy(100)
