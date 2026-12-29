@@ -9,7 +9,8 @@
 - Uses: musicindex ADR 0176 R-AUDIOCACHE-1 to R-AUDIOCACHE-4 (the rules of the cache), musicindex ADR 0150 (the source
   order), ADR 0010 (the downloads), ADR 0017 (the prepared next item).
 - musicindex ADR 0176 lets the app select the mechanism. The session selected it.
-- Tasks: [audio-cache-001](../tasks/audio-cache-task-001.md), [audio-cache-002](../tasks/audio-cache-task-002.md)
+- Tasks: [audio-cache-001](../tasks/audio-cache-task-001.md), [audio-cache-002](../tasks/audio-cache-task-002.md),
+  [moodbar-001](../tasks/moodbar-task-001.md)
 
 ## Context
 
@@ -51,14 +52,21 @@ load two times. The source code of Media3 1.11.1 gives these facts:
 2. When the player finds a video track, or the cache cannot write, the entry goes away. The reader continues from the
    network at the same position.
 
+### R-AUDIOLOAD-4: The moodbar reads the entry
+
+1. `Moodbars` reads the loaded parts of the entry and gives the crate the bytes with their position. It makes no request.
+2. The app does not use `neededRanges()` of the crate, because the loader gets the first missing part from the start
+   (R-AUDIOLOAD-1 item 4).
+3. A change of the file identity removes the colors, and the calculation starts again.
+
 ## Acceptance Criteria
 
 Mechanical: `AudioCacheTest`, `AudioCachePlaybackTest`, `AudioCacheDownloadTest` and `AudioCacheCorrectionsTest` have
-the checks 1 to 4 of musicindex ADR 0176, section "Mechanical, in each app".
+the checks 1 to 4 of musicindex ADR 0176, section "Mechanical, in each app". `MoodbarsTest` has the checks of
+R-AUDIOLOAD-4.
 
 Emulator, by an agent: a track change with the network off, and a second play with no request.
 
 ## What This Record Leaves Open
 
-1. The load of the full track on a mobile network (musicindex ADR 0176 open point 3).
-2. The colors of the moodbar. A reader of the entry gives the crate the loaded bytes with their position.
+The load of the full track on a mobile network (musicindex ADR 0176 open point 3).

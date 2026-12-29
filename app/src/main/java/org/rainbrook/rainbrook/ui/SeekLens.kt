@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.ui
 
 import android.content.Context
 import android.app.UiModeManager
+import android.graphics.Bitmap
 import android.os.Build
 import android.view.WindowManager.LayoutParams
 import androidx.compose.foundation.BorderStroke
@@ -33,10 +34,16 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -59,6 +66,8 @@ import androidx.compose.ui.window.PopupProperties
 import java.text.DecimalFormatSymbols
 import kotlin.math.roundToInt
 import org.rainbrook.rainbrook.R
+import uniffi.musicindex_ffi.MoodbarPart
+import uniffi.musicindex_ffi.moodbarStepsPerSecond
 
 @Composable
 internal fun rememberOpaqueSeekCursor(): Boolean {
@@ -75,9 +84,33 @@ internal fun rememberOpaqueSeekCursor(): Boolean {
     return opaque
 }
 
+internal class MoodBand(val played: ImageBitmap, val rest: ImageBitmap)
+
+@Composable
+internal fun rememberMoodBand(
+    parts: List<MoodbarPart>, start: Double, end: Double, width: Int, colors: SeekColors,
+): MoodBand? {
+    val columns = remember(parts, start, end, width) {
+        if (parts.isEmpty() || width <= 0) null
+        else moodColumns(parts, moodbarStepsPerSecond(), start, end, width).takeUnless { it.all { argb -> argb == 0 } }
+    } ?: return null
+    return remember(columns, colors.played, colors.rest) {
+        fun image(gap: Color, alpha: Float): ImageBitmap {
+            val gapArgb = gap.toArgb()
+            val alphaBits = (alpha * 255).roundToInt() shl 24
+            val pixels = IntArray(width) { x ->
+                val argb = columns[x]
+                if (argb == 0) gapArgb else (argb and 0x00FFFFFF) or alphaBits
+            }
+            return Bitmap.createBitmap(pixels, width, 1, Bitmap.Config.ARGB_8888).asImageBitmap()
+        }
+        MoodBand(image(colors.played, 1f), image(colors.rest, 0.42f))
+    }
+}
+
 internal fun DrawScope.seekBand(
     colors: SeekColors, top: Float, height: Float, radius: Float,
-    start: Float, end: Float, playedTo: Float,
+    start: Float, end: Float, playedTo: Float, moodBand: MoodBand? = null,
 ) {
     val rtl = layoutDirection == LayoutDirection.Rtl
     val left = size.width * if (rtl) 1 - end else start
@@ -85,14 +118,31 @@ internal fun DrawScope.seekBand(
     if (right <= left) return
     val position = (size.width * if (rtl) 1 - playedTo else playedTo).coerceIn(left, right)
     val corner = CornerRadius(radius)
-    drawRoundRect(colors.rest, Offset(left, top), Size(right - left, height), corner)
+    if (moodBand == null) drawRoundRect(colors.rest, Offset(left, top), Size(right - left, height), corner)
     val outline = Path().apply {
         addRoundRect(androidx.compose.ui.geometry.RoundRect(left, top, right, top + height, corner))
     }
     clipPath(outline) {
         val fillStart = if (rtl) position else left
         val fillEnd = if (rtl) right else position
-        drawRect(colors.played, Offset(fillStart, top), Size(fillEnd - fillStart, height))
+        if (moodBand == null) {
+            drawRect(colors.played, Offset(fillStart, top), Size(fillEnd - fillStart, height))
+        } else {
+            fun drawColumns(image: ImageBitmap, from: Float, to: Float) {
+                if (to <= from) return
+                clipRect(from, top, to, top + height) {
+                    val bandWidth = size.width
+                    withTransform({
+                        translate(if (rtl) bandWidth else 0f, top)
+                        scale(if (rtl) -1f else 1f, height, Offset.Zero)
+                    }) {
+                        drawImage(image, srcOffset = IntOffset.Zero, filterQuality = FilterQuality.None)
+                    }
+                }
+            }
+            drawColumns(moodBand.played, fillStart, fillEnd)
+            drawColumns(moodBand.rest, if (rtl) left else position, if (rtl) position else right)
+        }
     }
 }
 
@@ -120,6 +170,7 @@ internal fun SeekLensPopup(
     colors: SeekColors,
     opaque: Boolean,
     opacity: Float,
+    moodParts: List<MoodbarPart>,
 ) {
     val density = LocalDensity.current
     val horizontalInset = with(density) { 12.dp.roundToPx() }
@@ -180,13 +231,7 @@ internal fun SeekLensPopup(
                         subcompose("small time") { header(scale) }.single().measure(item)
                     }
                     val bar = subcompose("bar") {
-                        Canvas(Modifier.fillMaxWidth()) {
-                            val start = (-lens.windowStart / SeekGesture.WINDOW_SECONDS).coerceIn(0.0, 1.0)
-                            val end = ((lens.duration - lens.windowStart) / SeekGesture.WINDOW_SECONDS).coerceIn(0.0, 1.0)
-                            seekBand(colors, (size.height - bandHeight) / 2, bandHeight.toFloat(), 8.dp.toPx(),
-                                start.toFloat(), end.toFloat(), 0.5f)
-                            glassCursor(center, 22.dp.toPx(), size.height, 7.dp.toPx(), opaque)
-                        }
+                        SeekLensBand(lens, it.maxWidth, bandHeight, colors, opaque, moodParts)
                     }.single().measure(item.copy(minHeight = bandHeight + cursorExtra, maxHeight = bandHeight + cursorExtra))
                     val contentHeight = time.height + bar.height + marks.height
                     layout(it.maxWidth, contentHeight.coerceIn(it.minHeight, it.maxHeight)) {
@@ -215,6 +260,22 @@ internal fun SeekLensPopup(
                 drawPath(pointer, edge, style = Stroke(line))
             }
         }
+    }
+}
+
+@Composable
+internal fun SeekLensBand(
+    lens: SeekGesture.State.Lens, width: Int, bandHeight: Int, colors: SeekColors, opaque: Boolean,
+    moodParts: List<MoodbarPart>, modifier: Modifier = Modifier,
+) {
+    val moodBand = rememberMoodBand(moodParts, lens.windowStart,
+        lens.windowStart + SeekGesture.WINDOW_SECONDS, width, colors)
+    Canvas(modifier.fillMaxWidth()) {
+        val start = (-lens.windowStart / SeekGesture.WINDOW_SECONDS).coerceIn(0.0, 1.0)
+        val end = ((lens.duration - lens.windowStart) / SeekGesture.WINDOW_SECONDS).coerceIn(0.0, 1.0)
+        seekBand(colors, (size.height - bandHeight) / 2, bandHeight.toFloat(), 8.dp.toPx(),
+            start.toFloat(), end.toFloat(), 0.5f, moodBand)
+        glassCursor(center, 22.dp.toPx(), size.height, 7.dp.toPx(), opaque)
     }
 }
 

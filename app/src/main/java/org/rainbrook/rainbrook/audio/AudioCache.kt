@@ -115,6 +115,8 @@ internal class AudioCache(
 
     internal fun play(url: String): AudioPlay = entry(url).play
 
+    internal fun moodbarEntry(url: String): CachedAudio = entry(url)
+
     internal fun cachePlay(url: String): AudioPlay? = synchronized(lock) {
         if (isRefused(url)) null else entry(url).play
     }

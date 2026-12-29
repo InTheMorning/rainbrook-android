@@ -21,6 +21,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicLong
 
 internal class AudioFileChangedException : IOException()
@@ -74,6 +75,13 @@ private fun hasAudioEncoding(headers: Map<String, List<String>>): Boolean =
         name.equals("Content-Encoding", ignoreCase = true) && values.any { !it.equals("identity", ignoreCase = true) }
     }
 
+internal data class AudioSnapshot(
+    val version: Long,
+    val identity: AudioIdentity?,
+    val ranges: List<AudioRange>,
+    val available: Boolean,
+)
+
 internal class CachedAudio(
     val url: String,
     root: File,
@@ -109,6 +117,7 @@ internal class CachedAudio(
     private var retryAfter = 0L
     private var mode = AudioMode.IDLE
     private var readerPosition = 0L
+    private var moodbarSignal: (() -> Unit)? = null
     @Volatile var lastPlay = 0L
         private set
     @Volatile var size = 0L
@@ -117,6 +126,42 @@ internal class CachedAudio(
         private set
     private val hasData get() = ranges.isNotEmpty() || total == 0L
     private val total get() = identity?.total
+
+    fun watchMoodbar(signal: (() -> Unit)?) = synchronized(lock) {
+        moodbarSignal = signal
+    }
+
+    fun moodbarSnapshot(): AudioSnapshot = synchronized(lock) {
+        AudioSnapshot(version, identity, ranges.toList(), !retired && !rolePlay.refused)
+    }
+
+    fun moodbarVersionChanged(version: Long?, identity: AudioIdentity?): Boolean = synchronized(lock) {
+        this.version != version || this.identity?.let { identity?.differs(it) } == true
+    }
+
+    fun readMoodbar(version: Long, range: AudioRange, buffer: ByteBuffer): Boolean {
+        fun loaded() = synchronized(lock) {
+            this.version == version && !retired && ranges.endAt(range.start) >= range.end
+        }
+        if (!loaded()) return false
+        try {
+            var position = range.start
+            while (position < range.end) {
+                val end = minOf(range.end, position.audioEnd(MIB - position % MIB))
+                buffer.limit(buffer.position() + (end - position).toInt())
+                RandomAccessFile(block(position / MIB), "r").use { file ->
+                    while (position < end) {
+                        val count = file.channel.read(buffer, position % MIB)
+                        if (count <= 0) return false
+                        position += count
+                    }
+                }
+            }
+        } catch (_: IOException) {
+            return false
+        }
+        return loaded()
+    }
 
     internal inner class Reader(val download: Boolean, val play: AudioPlay) : Closeable {
         val openedVersion = version
@@ -605,6 +650,7 @@ internal class CachedAudio(
         size = ranges.sumOf { it.end - it.start }
         val wasComplete = complete
         complete = total?.let { it == ranges.endAt(0) } == true
+        moodbarSignal?.invoke()
         if (complete && !wasComplete) cache.entryCompleted(this)
     }
 
@@ -641,6 +687,7 @@ internal class CachedAudio(
         size = 0
         complete = false
         folder.deleteRecursively()
+        moodbarSignal?.invoke()
         lock.notifyAll()
     }
 

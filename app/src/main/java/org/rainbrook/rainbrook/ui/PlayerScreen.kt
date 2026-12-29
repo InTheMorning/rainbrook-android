@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.rainbrook.rainbrook.audio.MoodbarColors
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import uniffi.musicindex_ffi.*
@@ -79,7 +80,7 @@ import org.rainbrook.rainbrook.relay.ShownTrack
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, onClose: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true,
+internal fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, onClose: () -> Unit, onMainAction: () -> Unit, stationSource: Boolean = true,
     source: TransportSource, duration: Double?, mediaId: String?, onSeek: (SeekRequest) -> Unit,
     onPrevious: () -> Unit, onNext: () -> Unit,
     hasCurrent: Boolean, onUpNext: () -> Unit, onBoost: () -> Unit = {},
@@ -100,6 +101,7 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
     lines: PlayerLines = PlayerLines(null, false, null, false),
     album: String? = null,
     singleAudioFile: Boolean = false,
+    moodbar: MoodbarColors? = null,
     onArtist: (LibraryArtistRoute) -> Unit = {},
     onRelease: (PlayerReleaseRoute) -> Unit = {},
 ) {
@@ -242,8 +244,12 @@ fun PlayerScreen(station: String, state: PlayerScreenView, track: ShownTrack?, o
                 }
                 @Composable
                 fun Seek() {
+                    val currentMoodbar = moodbar?.takeIf { it.mediaId == mediaId }
+                    val look = if (singleAudioFile && video?.hasPictureTrack != true && currentMoodbar?.plain != true) {
+                        SeekLook.GRAY
+                    } else SeekLook.PLAIN
                     PlayerSeekRow(state, source, duration, mediaId, onSeek, marks = songs.marks,
-                        look = if (singleAudioFile && video?.hasPictureTrack != true) SeekLook.GRAY else SeekLook.PLAIN,
+                        look = look, moodParts = currentMoodbar?.parts.orEmpty(),
                         touch = seekTouch, textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         songsButton = if (songs.rows.isEmpty()) null else {
                             { Box(dimmed) { SongsButton(songs.buttonText) { songsOpen = true } } }

@@ -135,6 +135,7 @@ class PlaybackService : MediaLibraryService() {
         }
     private var loadedQueueId: String? = null
     private val audioCache get() = (application as RainbrookApplication).audioCache
+    private val moodbars get() = (application as RainbrookApplication).moodbars
     private lateinit var audioSources: AudioSourceFactory
     private lateinit var nextTrackPreload: NextTrackPreload
     private data class NextTrackInputs(val queue: QueueView, val endAction: QueueEndAction, val stationId: String?)
@@ -416,6 +417,11 @@ class PlaybackService : MediaLibraryService() {
         override fun onEvents(player: Player, events: Player.Events) {
             if (events.contains(Player.EVENT_TRACKS_CHANGED) && player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
                 audioSources.cacheUrl(player.currentMediaItem)?.let(audioCache::refuse)
+            }
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_TRACKS_CHANGED)) {
+                moodbars.setItem(player.currentMediaItem,
+                    player.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO })
             }
             updateMediaButtons()
             updateEpisodeSong()
@@ -1681,6 +1687,7 @@ class PlaybackService : MediaLibraryService() {
         boost.currentPlay(null)
         boost.clock.playing(false)
         engine.removeListener(listener)
+        moodbars.setItem(null)
         nextTrackPreload.release()
         audioCache.onCurrentComplete = null
         audioCache.setItems(null, null, false)

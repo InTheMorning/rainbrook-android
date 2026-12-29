@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `1d535b892c81bfcc00618ed3ad478fbf0abb84fa`.
+  The binding is at musicindex-lib `d7805e8982afe398dd2c4d0ee0a3e64c6c545667`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -240,6 +240,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   While an item plays, the cache loads the full track. It loads the first 5 MiB of the next item early. `AudioSourceFactory`
   gives the cache only to a queue item that is one audio file with no download (`isSingleAudioFile`). The limit is
   512 MiB. The current item and the next item stay. The cache has no setting and no shown word.
+  `Moodbars` gives the loaded bytes of the item that plays, or its downloaded file, to the object `Moodbar` of the
+  binding on a background thread (musicindex ADR 0176 R-MOODBAR-3). The app calculates no color. `MoodbarStore` keeps
+  each complete record in `cacheDir/moodbar`, with a limit of 20 MiB.
 - `PlaybackCenter` also keeps the last source (a station, a live item or the queue) in `last-source.json`, through
   `lastSourceRead` and `lastSourceJson` of the binding. After a start, `launchShown` of the binding decides what the
   mini player shows, and playback does not start (Rainbrook ADR 0034 §Persistence, musicindex ADR 0117 R-CORE-1
@@ -479,7 +482,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   ADR 0165 R-VIDEO-4, ADR 0012 R-LOOK-5).
 
   The player screen has the tall seek bar with the glass cursor (musicindex ADR 0176 R-MOODBAR-2). A queue item that is
-  one audio file has the gray bar until the binding gives colors, and each other source has the plain bar.
+  one audio file has the gray bar until the binding gives colors, and each other source has the plain bar. `MoodColumns`
+  gives each pixel column of the bar and the lens the mean of its steps. A part with no colors stays gray. A file that
+  the crate cannot read has the plain bar.
 
   A hold of 0.4 seconds on the bar of a track or an episode opens the lens, a window of 30 seconds (R-SEEKZOOM-1).
   `SeekGesture` has the rules of the touch, and `SeekLensPopup` draws the lens. A station and a live item have no lens.

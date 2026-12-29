@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import org.rainbrook.rainbrook.R
+import uniffi.musicindex_ffi.MoodbarPart
 import uniffi.musicindex_ffi.PlayerScreenView
 import uniffi.musicindex_ffi.SeekRange
 import uniffi.musicindex_ffi.TransportSource
@@ -102,6 +103,7 @@ internal fun PlayerSeekRow(
     songsButton: (@Composable () -> Unit)? = null,
     look: SeekLook = SeekLook.PLAIN,
     touch: SeekTouch? = null,
+    moodParts: List<MoodbarPart> = emptyList(),
 ) {
     val seekRow = state.seekRow
     val windowRow = state.windowRow
@@ -175,7 +177,7 @@ internal fun PlayerSeekRow(
                         slider, semantics, look, colors, marks, mediaId,
                         startSeconds..endSeconds,
                         itemRange && !hasWindow && duration != null && duration.isFinite() && duration > 0,
-                        interaction, onSeek, changeValue, finishChange,
+                        interaction, onSeek, changeValue, finishChange, moodParts,
                     )
                 }
             }
@@ -237,6 +239,7 @@ private fun SliderWithTallBar(
     onSeek: (SeekRequest) -> Unit,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
+    moodParts: List<MoodbarPart>,
 ) {
     val barColors = if (look == SeekLook.GRAY) colors.copy(played = MaterialTheme.colorScheme.onSurfaceVariant) else colors
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -249,14 +252,17 @@ private fun SliderWithTallBar(
     val frameColor = MaterialTheme.colorScheme.onSurface
     val opaque = rememberOpaqueSeekCursor()
     val reduceMotion = rememberReduceMotion()
-    val lens = touch.lens
-    var lastLens by remember { mutableStateOf<SeekGesture.State.Lens?>(null) }
+    val lens = touch.lens?.takeIf { touch.matches(mediaId) }
+    var lastLens by remember(mediaId) { mutableStateOf<SeekGesture.State.Lens?>(null) }
     if (lens != null) SideEffect { lastLens = lens }
     val opacity by animateFloatAsState(if (lens != null) 1f else 0f,
         if (reduceMotion) snap() else tween(180), label = "seek lens")
     val frame = lens ?: lastLens?.takeIf { opacity > 0f && !reduceMotion }
     var width by remember { mutableStateOf(0) }
     var anchorTop by remember { mutableStateOf(0) }
+    val shownRange = touch.gesture.activeRange ?: range
+    val parts = if (look == SeekLook.GRAY) moodParts else emptyList()
+    val moodBand = rememberMoodBand(parts, shownRange.start, shownRange.endInclusive, width, barColors)
 
     DisposableEffect(touch) {
         onDispose { touch.update(null, false) }
@@ -341,11 +347,10 @@ private fun SliderWithTallBar(
                 is SeekGesture.State.Drag -> state.position
                 SeekGesture.State.Idle -> slider.value.toDouble()
             }
-            val shownRange = touch.gesture.activeRange ?: range
             val fraction = ((position - shownRange.start) / (shownRange.endInclusive - shownRange.start))
                 .coerceIn(0.0, 1.0).toFloat()
             fun center(at: Float) = size.width * if (isRtl) 1 - at else at
-            seekBand(barColors, top, height, 6.dp.toPx(), 0f, 1f, fraction)
+            seekBand(barColors, top, height, 6.dp.toPx(), 0f, 1f, fraction, moodBand)
             lens?.let {
                 val left = minOf(center(it.frameStart.toFloat()), center(it.frameEnd.toFloat()))
                 val right = maxOf(center(it.frameStart.toFloat()), center(it.frameEnd.toFloat()))
@@ -361,7 +366,7 @@ private fun SliderWithTallBar(
             }
         }
         if (frame != null && width > 0) {
-            SeekLensPopup(frame, width, anchorTop, barColors, opaque, if (reduceMotion) 1f else opacity)
+            SeekLensPopup(frame, width, anchorTop, barColors, opaque, if (reduceMotion) 1f else opacity, parts)
         }
     }
 }

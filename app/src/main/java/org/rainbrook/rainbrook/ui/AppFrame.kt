@@ -563,12 +563,14 @@ fun AppFrame(
                         }
                         val playingSource by PlaybackCenter.playingSources.collectAsState()
                         val songs by PlaybackCenter.episodeSongs.collectAsState()
+                        val moodbar by app.moodbars.colors.collectAsState()
                         PlayerScreen(station, state, track, { nav = nav.closePlayer() }, mainAction, stationSource, source, duration, mediaId, onSeek, onPrevious, onNext, queue.current != null, { upNextOpen = true }, openBoost, infoMenu, onInfoAction, playInfo.libraryItem,
                             statusIsError = statusIsError, contextTitle = queue.contextTitle, liveItem = liveItem,
                             showLiveDot = playerShowsLiveDot(liveItem?.id, liveView.music.liveNow + liveView.podcasts.liveNow, atLiveOffset),
                             video = video, videoController = videoController, itemTitle = itemTitle, playingSource = playingSource,
                             onSelectSource = PlaybackCenter::selectSource, onSelectQuality = PlaybackCenter::selectQuality,
                             songs = songs, lines = lines, singleAudioFile = singleAudioFile, album = playInfo.albumText(track?.album),
+                            moodbar = moodbar,
                             onArtist = { route -> openArtist(route) { nav = nav.closePlayer().push(it) } },
                             onRelease = { route ->
                                 onInfoAction(InfoMenuAction.OpenRelease(route.feedGuid, route.title, route.group))

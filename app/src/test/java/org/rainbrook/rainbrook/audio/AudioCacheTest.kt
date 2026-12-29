@@ -249,7 +249,7 @@ internal fun awaitStored(folder: File, end: Long, url: String? = null) {
 
 internal fun audioBytes(size: Long) = ByteArray(size.toInt()) { it.toByte() }
 
-internal class AudioServer(@Volatile var data: ByteArray) : Closeable {
+internal class AudioServer(@Volatile var data: ByteArray, private val chunkSize: Long = 64 * KIB) : Closeable {
     data class Request(val start: Long, val range: String?, val validator: String?) {
         val sent = CopyOnWriteArrayList<AudioRange>()
     }
@@ -303,7 +303,7 @@ internal class AudioServer(@Volatile var data: ByteArray) : Closeable {
         exchange.responseBody.use { output ->
             var position = start
             while (position < end) {
-                val count = minOf(64 * KIB, end - position).toInt()
+                val count = minOf(chunkSize, end - position).toInt()
                 beforeChunk(position)
                 output.write(bytes, position.toInt(), count)
                 val part = AudioRange(position, position + count)
