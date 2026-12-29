@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `d7805e8982afe398dd2c4d0ee0a3e64c6c545667`.
+  The binding is at musicindex-lib `f69cad95795db16aa9d3860b9c2cdafd8e60a8fe`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -454,6 +454,12 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `Quality` in `PlayingSources`, and a selection continues the same play. The app sends the selection of a typed station
   as `StationEvent.SelectQuality`, and the next Play starts with it. After a selected quality fails, the trial tries the
   same source with the usual quality (`SourceInput.TrySameSource`), then the next source.
+- The large button of a page has three actions: **Play**, **Play Next** and **Add to Queue** (Rainbrook ADR 0034 §The Play
+  button of a page). The setting **Play button** of the page **Playback** selects the action of a tap, and a long press
+  opens a menu with the three. `PageActionRow` draws the button, and `PageQueue.action` gives the action to `AppFrame`.
+  **Play**, "Play N Singles" and **Shuffle** remove the items of **Queue** and show the undo pill. A tap on a row keeps
+  **Queue**. Only the Play button gives the playback state to the crate, which then starts the first added item when
+  nothing plays. ⋯ and the rows only add.
 - The player screen opens the **Queue** sheet, `UpNextSheet` (ADR 0013 R-NAV-6 item 6). Page rows, page
   headers and Library rows have **Play Next** and **Add to Queue** in their menus. **Settings** has the page
   **Playback**, and **Diagnostics** has the page **Playback log**.
@@ -462,6 +468,11 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   to play (musicindex ADR 0170). A row of **Next from** and **History** has the slides and ⋯ of the places `CONTEXT` and
   `HISTORY`. The current row has no tap, slide or ⋯. No row has a duration or a state icon. The handle of a **Queue** row
   is at its end.
+
+  The header of **Queue** has **Shuffle** and **Clear**. A bar at the lower edge has **Add a Random Album**
+  (musicindex ADR 0171 R-QUEUELOOK-3). `randomAlbum` of the binding selects an album that is not in the queue, and
+  with no such album the button is not active. Each tap only adds. The pill shows above the bar with the cover and the
+  title of the album (musicindex ADR 0174 R-NOTICE-6 item 15). In Select mode, the selection bar replaces the bar.
 
   **Select** starts the Select mode of the sheet. The crate gives the row ids, the count, the labels and the active
   actions (`PlaybackQueue.rows` and `selection`). `QueueEvent.Batch` does the action with a new UUID as the copy ID.

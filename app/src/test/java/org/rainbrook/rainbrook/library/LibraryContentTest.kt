@@ -7,10 +7,15 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.rainbrook.rainbrook.cover.Cover
+import org.rainbrook.rainbrook.cover.EntityCoverArt
+import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.download.DownloadCenter
 import org.rainbrook.rainbrook.download.DownloadFiles
 import org.rainbrook.rainbrook.download.DownloadTasks
@@ -451,12 +456,13 @@ class LibraryContentTest {
     }
 
     private suspend fun TestScope.withAdditionLibrary(removeFromQueue: (List<String>) -> Unit = {},
+        libraryBytes: ByteArray = File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(),
         check: suspend (LibraryContent, Owner, List<LibraryTrack>) -> Unit) {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val files = LibraryFiles(temporary.root)
-        files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
+        files.saveLibrary(libraryBytes)
         val library = LibraryContent(files, { _, _, _ -> error("Unexpected request") },
             { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
             MutableStateFlow(""), removeAddedFromUpNext = removeFromQueue, language = MutableStateFlow("en"))
@@ -655,12 +661,95 @@ class LibraryContentTest {
                 runCurrent()
                 assertEquals("Plays next", library.pill.value?.text)
                 assertNull(library.pill.value?.undo)
+                assertNull(library.pillArtwork.value)
                 advanceTimeBy(3000)
                 runCurrent()
                 assertNull(library.pill.value)
                 assertEquals(listOf(added.first(), item), queue.view().upNext)
             }
         }
+    }
+
+    @Test fun randomAlbumsAppendInTrackOrderAndOnlyTheLastAlbumCanBeUndone() = runTest {
+        val bytes = randomAlbumLibrary()
+        PlaybackQueue().use { queue ->
+            withAdditionLibrary(removeFromQueue = { queue.update(QueueEvent.RemoveAdded(it)) },
+                libraryBytes = bytes) { library, _, _ ->
+                val releases = library.views.value.releases.associateBy { it.feedGuid }
+                fun addAlbum(): List<QueueItem> {
+                    var appended = emptyList<QueueItem>()
+                    library.addRandomAlbum(queue::feedGuids) { tracks, place ->
+                        assertEquals(UpNextPlace.END, place)
+                        appended = tracks.map { queueItem(it, "queued-${it.trackGuid}") }
+                        assertEquals(QueueResult.None, queue.update(QueueEvent.AddToQueue(appended)))
+                        appended.map { it.id }
+                    }
+                    runCurrent()
+                    val release = releases.getValue(appended.first().feedGuid)
+                    assertEquals(release.tracks.map { it.trackGuid }, appended.map { it.trackGuid })
+                    val pill = requireNotNull(library.pill.value)
+                    assertEquals("Added \"${release.title}\" to Queue", pill.text)
+                    assertEquals(pill.undo to EntityCoverArt.Image(
+                        Cover(requireNotNull(release.artworkUrl), keyCoverSource(release.feedGuid))),
+                        library.pillArtwork.value)
+                    assertNotNull(pill.undo)
+                    return appended
+                }
+
+                assertTrue(library.canAddRandomAlbum(queue.feedGuids()))
+                val first = addAlbum()
+                assertNull(queue.view().current)
+                assertTrue(library.canAddRandomAlbum(queue.feedGuids()))
+                val second = addAlbum()
+                assertEquals(setOf(1, 2), setOf(first.size, second.size))
+                assertEquals(first + second, queue.view().upNext)
+                assertFalse(library.canAddRandomAlbum(queue.feedGuids()))
+                library.addRandomAlbum(queue::feedGuids) { _, _ -> error("No album was available") }
+                runCurrent()
+
+                library.undo(requireNotNull(library.pill.value?.undo))
+                runCurrent()
+                assertEquals(first, queue.view().upNext)
+                assertNull(library.pillArtwork.value)
+
+                addAlbum()
+                val item = first.first().copy(id = "ordinary")
+                queue.update(QueueEvent.AddToQueue(listOf(item)))
+                library.addedToUpNext(UpNextPlace.END, listOf(item.id))
+                runCurrent()
+                assertEquals("Added to Queue", library.pill.value?.text)
+                assertNull(library.pillArtwork.value)
+                assertFalse(library.canAddRandomAlbum(queue.feedGuids()))
+                queue.update(QueueEvent.ClearUpNext)
+                assertTrue(library.canAddRandomAlbum(queue.feedGuids()))
+            }
+        }
+    }
+
+    private fun randomAlbumLibrary(): ByteArray {
+        val file = File(requireNotNull(System.getProperty("musicindex.iphoneLibrary")))
+        val contents = JSONObject(file.readText())
+        val releases = contents.getJSONArray("releases")
+        val album = releases.getJSONObject(0)
+        val ep = JSONObject(album.toString()).apply {
+            put("feedGuid", "fixture-ep")
+            put("title", "Example EP")
+            put("releaseKind", "ep")
+            put("typeWord", "EP")
+            put("trackCount", 1)
+            put("artworkURL", "https://example.org/ep.jpg")
+            val track = getJSONArray("tracks").getJSONObject(0).apply {
+                put("feedGuid", "fixture-ep")
+                put("trackGuid", "fixture-ep-track")
+                put("releaseTitle", "Example EP")
+                put("releaseKind", "ep")
+                put("typeWord", "EP")
+                put("trackCount", 1)
+            }
+            put("tracks", JSONArray().put(track))
+        }
+        releases.put(ep)
+        return contents.toString().toByteArray()
     }
 
     @Test fun backgroundKeepsTheAddedTracksAndEndsUndo() = runTest {

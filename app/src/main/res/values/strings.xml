@@ -154,6 +154,7 @@
     <string name="queue_next">Next</string>
     <string name="history">History</string>
     <string name="queue_empty">Play Next and Add to Queue put a track here.</string>
+    <string name="add_random_album">Add a Random Album</string>
     <string name="queue_actions">Actions</string>
     <string name="done">Done</string>
     <string name="reorder">Reorder</string>
@@ -173,6 +174,8 @@
     </plurals>
     <string name="queue_end_action">At end of queue</string>
     <string name="queue_end_help">What plays after the last track of the queue.</string>
+    <string name="play_button">Play button</string>
+    <string name="play_button_help">Sets what a tap on the large button of a page does. Press and hold the button to choose Play, Play Next or Add to Queue.</string>
     <string name="playback_log">Playback log</string>
     <string name="no_events">No events yet.</string>
     <string name="share">Share</string>

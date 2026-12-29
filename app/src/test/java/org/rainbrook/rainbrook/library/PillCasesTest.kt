@@ -33,6 +33,7 @@ class PillCasesTest {
                 "downloads" -> AddedTo.Downloads
                 "playlist" -> AddedTo.Playlist(to.getString("title"))
                 "up_next" -> AddedTo.UpNext(UpNextPlace.valueOf(to.getString("place").uppercase()))
+                "up_next_album" -> AddedTo.UpNextAlbum(to.getString("title"))
                 else -> error("Unknown addition destination")
             }
             PillEvent.Added(v.unsigned("undo"),

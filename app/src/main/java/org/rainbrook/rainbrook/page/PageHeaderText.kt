@@ -12,6 +12,7 @@ import uniffi.musicindex_ffi.PageDatePart
 import uniffi.musicindex_ffi.PageKind
 import uniffi.musicindex_ffi.PageMenuItem
 import uniffi.musicindex_ffi.PageMetadataLine
+import uniffi.musicindex_ffi.ShuffleKey
 import uniffi.musicindex_ffi.SpanDay
 import uniffi.musicindex_ffi.StartTime
 import uniffi.musicindex_ffi.pageMetadataText
@@ -104,4 +105,4 @@ fun rowOrder(kind: PageKind, count: Int, reversed: Boolean): List<Int> =
 
 /** Shuffle plays the page one time in the sequence of the crate (musicindex ADR 0166 "Open Points" item 1). */
 fun List<FeedPageItem>.inShuffleOrder(seed: Long): List<FeedPageItem> =
-    shuffleOrder(size.toUInt(), seed.toULong()).map { this[it.toInt()] }
+    shuffleOrder(map { ShuffleKey(artist = it.artist, release = it.feedGuid) }, seed.toULong()).map { this[it.toInt()] }

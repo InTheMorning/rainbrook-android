@@ -2,6 +2,11 @@ package org.rainbrook.rainbrook.library
 
 import org.rainbrook.rainbrook.download.DownloadCenter
 import org.rainbrook.rainbrook.player.QueueSettingsStore
+import org.rainbrook.rainbrook.cover.Cover
+import org.rainbrook.rainbrook.cover.EntityCoverArt
+import org.rainbrook.rainbrook.cover.keyCoverSource
+import org.rainbrook.rainbrook.page.playItem
+import kotlin.random.Random
 import java.util.UUID
 import java.io.IOException
 import android.annotation.SuppressLint
@@ -129,6 +134,8 @@ class LibraryContent(
     private val pillModel = PillModel()
     private val pillState = MutableStateFlow<Pill?>(null)
     val pill: StateFlow<Pill?> = pillState.asStateFlow()
+    private val pillArtworkState = MutableStateFlow<Pair<ULong, EntityCoverArt>?>(null)
+    internal val pillArtwork = pillArtworkState.asStateFlow()
     private sealed interface Kept {
         data class Library(val items: LibraryBeforeRemoval) : Kept
         data class Heard(val rowId: String) : Kept
@@ -470,9 +477,10 @@ class LibraryContent(
         removalUndo = undo
     }
 
-    private fun added(undo: ULong, addition: Addition, value: KeptAddition) {
+    private fun added(undo: ULong, addition: Addition, value: KeptAddition, artwork: EntityCoverArt? = null) {
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
-        updatePill(PillEvent.Added(undo, addition, undoTime(), clock().toULong()), views.value)
+        updatePill(PillEvent.Added(undo, addition, undoTime(), clock().toULong()), views.value,
+            artwork?.let { undo to it } ?: pillArtworkState.value)
         if (pillState.value?.undo == undo) keptAddition = undo to value
     }
 
@@ -493,7 +501,8 @@ class LibraryContent(
         }
     }
 
-    private fun updatePill(event: PillEvent, now: LibraryView): List<LibraryEvent> {
+    private fun updatePill(event: PillEvent, now: LibraryView,
+        artwork: Pair<ULong, EntityCoverArt>? = pillArtworkState.value): List<LibraryEvent> {
         val restore = mutableListOf<LibraryEvent>()
         for (end in pillModel.update(event)) {
             val undo = when (end) {
@@ -532,7 +541,9 @@ class LibraryContent(
                 removalUndo = null
             }
         }
-        pillState.value = pillModel.view(language.value).pill
+        val visible = pillModel.view(language.value).pill
+        pillArtworkState.value = artwork?.takeIf { it.first == visible?.undo }
+        pillState.value = visible
         pillTimer?.cancel()
         pillTimer = pillState.value?.endsAtMs?.let { at ->
             viewModelScope.launch(events) {
@@ -576,13 +587,43 @@ class LibraryContent(
         }
     }
 
-    fun addedToUpNext(place: UpNextPlace, ids: List<String>, selected: Int = ids.size) {
+    internal suspend fun canAddRandomAlbum(queueFeedGuids: List<String>): Boolean =
+        randomAlbum(queueFeedGuids, 0uL) != null
+
+    private suspend fun randomAlbum(queueFeedGuids: List<String>, seed: ULong): LibraryRelease? =
+        runner.read { model.randomAlbum(queueFeedGuids, seed) }
+
+    internal fun addRandomAlbum(queueFeedGuids: () -> List<String>,
+        addToUpNext: (List<FeedPageItem>, UpNextPlace) -> List<String>) {
+        viewModelScope.launch {
+            loaded.await()
+            val seed = Random.nextLong().toULong()
+            var guids: List<String>
+            var album: LibraryRelease?
+            // The queue can change during the Library read.
+            do {
+                guids = queueFeedGuids()
+                album = randomAlbum(guids, seed)
+            } while (guids != queueFeedGuids())
+            if (album == null) return@launch
+            val ids = addToUpNext(album.tracks.map { it.playItem() }, UpNextPlace.END)
+            val artwork = album.artworkUrl?.let { EntityCoverArt.Image(Cover(it, keyCoverSource(album.feedGuid))) }
+                ?: EntityCoverArt.Placeholder
+            showQueueAddition(AddedTo.UpNextAlbum(album.title), ids, ids.size, artwork)
+        }
+    }
+
+    fun addedToUpNext(place: UpNextPlace, ids: List<String>, selected: Int = ids.size) =
+        showQueueAddition(AddedTo.UpNext(place), ids, selected)
+
+    private fun showQueueAddition(destination: AddedTo, ids: List<String>, selected: Int,
+        artwork: EntityCoverArt? = null) {
         if (ids.isEmpty()) return
         viewModelScope.launch {
             loaded.await()
             runner.send({ emptyList() }) { _, _ ->
-                added(++undoNumber, Addition(AddedTo.UpNext(place), selected.toUInt(), ids.size.toUInt()),
-                    KeptAddition.UpNext(ids))
+                added(++undoNumber, Addition(destination, selected.toUInt(), ids.size.toUInt()),
+                    KeptAddition.UpNext(ids), artwork)
             }
         }
     }

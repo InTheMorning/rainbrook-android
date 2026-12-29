@@ -27,6 +27,7 @@ import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageScreenState
+import org.rainbrook.rainbrook.page.pageQueueAction
 import org.rainbrook.rainbrook.page.rowOrder
 import org.rainbrook.rainbrook.push.PushCenter
 import org.rainbrook.rainbrook.search.open
@@ -151,7 +152,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 onCredit = header.subtitle?.link?.let { link -> { link.open(onOpen, onSearch) } },
                 metadata = header.metadataLine?.let { PageDates.metadataText(it, locale, stringResource(R.string.language_tag)) },
                 play = actions?.play ?: PagePlay.NOT_AVAILABLE,
-                onPlay = { state.queueFromStart()?.let(onPlay) },
+                onPlay = { action -> state.queueFromStart()?.copy(action = action.pageQueueAction())?.let(onPlay) },
                 onShuffle = { state.shuffledQueue(Random.nextLong())?.let(onPlay) },
                 right = when (header.actions.right) {
                     PageRightIcon.LIBRARY -> if (libraryGuid != null) { {

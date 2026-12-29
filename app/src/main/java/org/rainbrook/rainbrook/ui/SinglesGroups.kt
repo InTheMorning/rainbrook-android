@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
@@ -26,7 +27,10 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.navigation.atSingles
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageQueue
+import org.rainbrook.rainbrook.page.PageQueueAction
 import org.rainbrook.rainbrook.page.SinglesPageModel
+import org.rainbrook.rainbrook.page.inShuffleOrder
+import org.rainbrook.rainbrook.page.isPlayable
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
 
@@ -113,6 +117,21 @@ internal fun SinglesScreen(page: Page.Singles, model: SinglesPageModel, onBack: 
     var reading by remember { mutableStateOf(false) }
     val language = stringResource(R.string.language_tag)
     val locale = labelLocale()
+    fun playSingles(rows: List<RecentFeedRow>, artist: String, shuffle: Boolean) {
+        if (reading) return
+        reading = true
+        scope.launch {
+            try {
+                val tracks = playItems(rows).filter(FeedPageItem::isPlayable)
+                if (tracks.isNotEmpty()) {
+                    val items = if (shuffle) tracks.inShuffleOrder(Random.nextLong()) else tracks
+                    onPlay(PageQueue(items, 0, CoverSource.Index, artist, PageQueueAction.PLAY))
+                }
+            } finally {
+                reading = false
+            }
+        }
+    }
     val shown = view
     val artwork = remember(shown?.rows) { EntityArtworkInput.namedArtist(shown?.rows.orEmpty().map { it.imageUrl }).resolve() }
     PageScaffold(page.artist, null, onBack, menu = null,
@@ -124,18 +143,8 @@ internal fun SinglesScreen(page: Page.Singles, model: SinglesPageModel, onBack: 
                 metadata = PageDates.span(shown.oldestDate, shown.newestDate, locale, language),
                 play = if (reading) PagePlay.NOT_AVAILABLE else PagePlay.AVAILABLE,
                 playLabel = shown.playLabel,
-                onPlay = {
-                    if (!reading) {
-                        reading = true
-                        scope.launch {
-                            try {
-                                playItems(shown.rows).takeIf { it.isNotEmpty() }
-                                    ?.let { onPlay(PageQueue(it, 0, CoverSource.Index, shown.artist)) }
-                            } finally { reading = false }
-                        }
-                    }
-                },
-                onShuffle = null,
+                onPlay = { playSingles(shown.rows, shown.artist, shuffle = false) },
+                onShuffle = { playSingles(shown.rows, shown.artist, shuffle = true) },
                 below = {
                     TextButton(onClick = { shown.allTarget.open({ onPage(it.atSingles()) }, onSearch) },
                         modifier = Modifier.heightIn(min = 48.dp)) { Text(shown.allLabel) }

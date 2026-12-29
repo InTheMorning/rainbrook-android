@@ -21,7 +21,10 @@ import org.rainbrook.rainbrook.page.ArtistNamePageModel
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
+import org.rainbrook.rainbrook.page.PageQueueAction
 import org.rainbrook.rainbrook.page.inShuffleOrder
+import org.rainbrook.rainbrook.page.isPlayable
+import org.rainbrook.rainbrook.page.pageQueueAction
 import org.rainbrook.rainbrook.search.shownNote
 import uniffi.musicindex_ffi.*
 
@@ -92,8 +95,11 @@ fun ArtistNameScreen(
                 title = page.name,
                 metadata = metadata,
                 play = if (reading) PagePlay.NOT_AVAILABLE else actions.play,
-                onPlay = { withItems { onPlay(PageQueue(it, 0, CoverSource.Index, page.name)) } },
-                onShuffle = { withItems { onPlay(PageQueue(it.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, page.name)) } },
+                onPlay = { action -> withItems { onPlay(PageQueue(it, 0, CoverSource.Index, page.name, action.pageQueueAction())) } },
+                onShuffle = { withItems { items ->
+                    val shuffled = items.filter(FeedPageItem::isPlayable).inShuffleOrder(Random.nextLong())
+                    onPlay(PageQueue(shuffled, 0, CoverSource.Index, page.name, PageQueueAction.PLAY))
+                } },
                 right = { FollowCircleButton(Follow(FollowKind.ARTIST_NAME, page.key, page.name), library) },
                 below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel()) })
         }, list = listState, earlyRows = remember(view.rows, view.sections) { recentFeedEarlyRows(view.sections.shownRows(view.rows)) }) {

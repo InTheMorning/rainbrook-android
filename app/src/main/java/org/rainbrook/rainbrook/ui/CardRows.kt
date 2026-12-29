@@ -19,6 +19,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -191,7 +193,10 @@ internal fun <T> CardMenuRow(
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val stack = LocalDensity.current.fontScale >= 1.8f
+    val density = LocalDensity.current
+    val valueWidth = rememberTextMeasurer().measure(choiceLabel(value), LocalTextStyle.current, softWrap = false).size.width
+    // A value that does not fit on one line goes below the help text, because it makes the text column too narrow.
+    val stack = density.fontScale >= 1.8f || valueWidth > with(density) { ROW_VALUE_WIDTH.toPx() }
     val colors = MaterialTheme.colorScheme
     val foreground = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)
     val secondary = if (enabled) colors.onSurfaceVariant else foreground

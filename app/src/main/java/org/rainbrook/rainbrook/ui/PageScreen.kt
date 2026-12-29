@@ -33,12 +33,15 @@ import org.rainbrook.rainbrook.cover.EntityArtworkInput
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
-import org.rainbrook.rainbrook.page.playItem
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
-import org.rainbrook.rainbrook.page.rowOrder
+import org.rainbrook.rainbrook.page.PageQueueAction
 import org.rainbrook.rainbrook.page.inShuffleOrder
+import org.rainbrook.rainbrook.page.isPlayable
+import org.rainbrook.rainbrook.page.pageQueueAction
+import org.rainbrook.rainbrook.page.playItem
+import org.rainbrook.rainbrook.page.rowOrder
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
 
@@ -105,7 +108,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val tracks = privateReleaseTracks(view, page.feedGuid)
     val items = tracks.map(LibraryTrack::playItem)
     val title = release?.title ?: page.title
-    fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title))
+    fun play(index: Int, action: PageQueueAction = PageQueueAction.TRACK) =
+        onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title, action))
     library.downloads?.revision?.collectAsState()?.value
     val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
         complete = tracks.isNotEmpty())
@@ -139,8 +143,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 metadata = releaseMetadataLine(release?.typeWord?.takeIf { it.isNotBlank() }?.let { storedTypeWordText(it, language) }, release?.releaseDate)
                     ?.let { PageDates.metadataText(it, locale, language) },
                 play = actions.play,
-                onPlay = { play(0) },
-                onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.PrivateFeed, title)) },
+                onPlay = { play(0, it.pageQueueAction()) },
+                onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.PrivateFeed, title, PageQueueAction.PLAY)) },
                 right = if (release != null) { {
                     ReleaseStateButton(true, false, {}, { library.removeRelease(release.feedGuid) },
                         org.rainbrook.rainbrook.library.LibraryItem.Release(release.feedGuid, release.group), library)
@@ -187,7 +191,8 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
         tracks.map(LibraryTrack::playItem)
     }
     val title = show?.title ?: page.title
-    fun play(index: Int) = onPlay(PageQueue(items, index, CoverSource.Index, title))
+    fun play(index: Int, action: PageQueueAction = PageQueueAction.TRACK) =
+        onPlay(PageQueue(items, index, CoverSource.Index, title, action))
     val rowModel = LocalLibraryRows.current
     val release = LibraryItem.Release(page.feedGuid, MediumGroup.PODCAST)
     library.downloads?.revision?.collectAsState()?.value
@@ -232,8 +237,8 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                 isExplicit = show?.isExplicit == true,
                 credit = show?.artist?.takeIf { it.isNotBlank() },
                 play = actions.play,
-                onPlay = { play(0) },
-                onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, title)) },
+                onPlay = { play(0, it.pageQueueAction()) },
+                onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, title, PageQueueAction.PLAY)) },
                 right = { ReleaseStateButton(show?.isSavedShow == true, rowModel != null,
                     { rowModel?.add(release) }, { library.removeRelease(page.feedGuid) }, release, library) },
                 below = { RowFailureText(release, 0.dp) })
@@ -348,8 +353,11 @@ fun PublisherPageScreen(
                 isExplicit = header.isExplicit,
                 metadata = header.metadataLine?.let { PageDates.metadataText(it, locale, stringResource(R.string.language_tag)) },
                 play = if (reading) PagePlay.NOT_AVAILABLE else header.actions.play,
-                onPlay = { withItems { onPlay(PageQueue(it, 0, CoverSource.Index, header.title)) } },
-                onShuffle = { withItems { onPlay(PageQueue(it.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, header.title)) } },
+                onPlay = { action -> withItems { onPlay(PageQueue(it, 0, CoverSource.Index, header.title, action.pageQueueAction())) } },
+                onShuffle = { withItems { items ->
+                    val shuffled = items.filter(FeedPageItem::isPlayable).inShuffleOrder(Random.nextLong())
+                    onPlay(PageQueue(shuffled, 0, CoverSource.Index, header.title, PageQueueAction.PLAY))
+                } },
                 right = if (view.isWithheld) null else { { FollowCircleButton(follow, library) } },
                 description = header.description,
                 below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel()) })

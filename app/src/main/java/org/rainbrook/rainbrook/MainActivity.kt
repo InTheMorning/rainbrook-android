@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
                         onLiveRow = ::playLiveRow,
                         onMainAction = { onMainAction(screen.control) },
                         onPlayQueue = ::playQueue,
+                        playbackState = state,
                         onPlayQueueItem = ::playQueueItem,
                         liveItem = liveItem,
                         atLiveOffset = liveAtOffset,
@@ -382,11 +383,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun playQueue(queue: PageQueue) {
-        if (controller == null) return
-        // StartContext gives QueueResult.None. The app plays the current item of the queue view.
-        PlaybackCenter.queue(QueueEvent.StartContext(PlaybackCenter.newItems(queue.items), queue.start.toUInt(), queue.title))
+    private fun playQueue(queue: PageQueue): QueueResult {
+        if (controller == null) return QueueResult.None
+        val result = PlaybackCenter.queue(queue.startContext(PlaybackCenter.newItems(queue.items)))
         PlaybackCenter.queue.value.current?.let(::playQueueItem)
+        return result
     }
 
     private fun playQueueItem(item: QueueItem) {

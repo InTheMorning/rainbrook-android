@@ -70,6 +70,25 @@ class QueueSettingsStoreTest {
         assertEquals(StreamPlaySettings(StreamQuality.LOW, 90), store.streamPlaySettings())
     }
 
+    @Test fun thePlayButtonDefaultsToPlayAndKeepsEachSetting() {
+        val context = RuntimeEnvironment.getApplication()
+        val preferences = context.getSharedPreferences("rainbrook", Context.MODE_PRIVATE)
+        val key = "rainbrook.queue.playButton"
+        preferences.edit().remove(key).commit()
+        assertEquals(PlayButtonAction.PLAY, QueueSettingsStore(context).playButtonAction())
+        preferences.edit().putString(key, "unknown").commit()
+        assertEquals(PlayButtonAction.PLAY, QueueSettingsStore(context).playButtonAction())
+        preferences.edit().putInt(key, 7).commit()
+        assertEquals(PlayButtonAction.PLAY, QueueSettingsStore(context).playButtonAction())
+        val values = mapOf(PlayButtonAction.PLAY to "play", PlayButtonAction.PLAY_NEXT to "playNext",
+            PlayButtonAction.ADD_TO_QUEUE to "addToQueue")
+        for ((action, value) in values) {
+            QueueSettingsStore(context).setPlayButtonAction(action)
+            assertEquals(value, preferences.getString(key, null))
+            assertEquals(action, QueueSettingsStore(context).playButtonAction())
+        }
+    }
+
     @Test fun eachActionStaysAfterTheStoreRestarts() {
         val context = RuntimeEnvironment.getApplication()
         QueueEndAction.entries.forEach { action ->

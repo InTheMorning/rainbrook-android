@@ -144,6 +144,7 @@
     <string name="queue_next">À suivre</string>
     <string name="history">Historique</string>
     <string name="queue_empty">Lire ensuite et Ajouter à la file d’attente placent une piste ici.</string>
+    <string name="add_random_album">Ajouter un album au hasard</string>
     <string name="queue_actions">Actions</string>
     <string name="done">Terminé</string>
     <string name="reorder">Réorganiser</string>
@@ -164,6 +165,8 @@
     </plurals>
     <string name="queue_end_action">À la fin de la file d’attente</string>
     <string name="queue_end_help">Ce qui est lu après la dernière piste de la file d’attente.</string>
+    <string name="play_button">Bouton de lecture</string>
+    <string name="play_button_help">Définit l’action du grand bouton d’une page. Maintenez le bouton appuyé pour choisir Lire, Lire ensuite ou Ajouter à la file d’attente.</string>
     <string name="playback_log">Journal de lecture</string>
     <string name="no_events">Aucun événement pour le moment.</string>
     <string name="share">Partager</string>

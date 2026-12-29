@@ -51,6 +51,7 @@ import org.rainbrook.rainbrook.node.NodeSettingsModel
 import org.rainbrook.rainbrook.node.NodeStore
 import org.rainbrook.rainbrook.node.NodeValues
 import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.player.PlayButtonAction
 import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.player.StreamQuality
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
@@ -175,6 +176,7 @@ class SettingsCorrectionsUiTest {
         compose.runOnUiThread {
             PlaybackCenter.initialize(context)
             PlaybackCenter.setEndAction(QueueEndAction.STOP)
+            PlaybackCenter.setPlayButtonAction(PlayButtonAction.PLAY)
             settings.setStreamQuality(StreamQuality.MEDIUM)
             settings.setHlsBufferSeconds(30)
             settings.setChimeWhileConnecting(true)
@@ -199,7 +201,14 @@ class SettingsCorrectionsUiTest {
         menuEntry(action).assertIsNotSelected().performClick()
         queue.assert(hasText(action))
 
+        val playButton = compose.onNode(hasText("Play button") and role(Role.DropdownList))
         val quality = compose.onNode(hasText("Stream quality") and role(Role.DropdownList))
+        assertTrue(queue.fetchSemanticsNode().boundsInRoot.bottom <= playButton.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(playButton.fetchSemanticsNode().boundsInRoot.bottom <= quality.fetchSemanticsNode().boundsInRoot.top)
+        playButton.assert(hasText("Play")).performClick()
+        menuEntry("Play Next").performClick()
+        playButton.assert(hasText("Play Next"))
+
         quality.assert(hasText("Medium")).performClick()
         menuEntry("High").performClick()
         quality.assert(hasText("High"))
@@ -215,6 +224,7 @@ class SettingsCorrectionsUiTest {
         compose.onNodeWithText("High").assertExists()
         compose.runOnIdle {
             PlaybackCenter.setEndAction(QueueEndAction.STOP)
+            PlaybackCenter.setPlayButtonAction(PlayButtonAction.PLAY)
             settings.setStreamQuality(StreamQuality.MEDIUM)
         }
         compose.onNodeWithText("Medium").assertExists()

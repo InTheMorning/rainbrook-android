@@ -69,6 +69,8 @@ object PlaybackCenter {
     val log = logState.asStateFlow()
     private val actionState = MutableStateFlow(QueueEndAction.STOP)
     val endAction = actionState.asStateFlow()
+    private val playButtonActionState = MutableStateFlow(PlayButtonAction.PLAY)
+    val playButtonAction = playButtonActionState.asStateFlow()
     /** The source that the listener started last, from `last-source.json` (Rainbrook ADR 0034 §Persistence). */
     var lastSource: LastSource = LastSource.Queue
         private set
@@ -108,6 +110,7 @@ object PlaybackCenter {
         queueState.value = model.view()
         logState.value = playbackLog.view()
         actionState.value = settings.read()
+        playButtonActionState.value = settings.playButtonAction()
     }
 
     fun queue(event: QueueEvent): QueueResult {
@@ -127,11 +130,26 @@ object PlaybackCenter {
         }
     }
 
-    fun addToUpNext(tracks: List<FeedPageItem>, place: UpNextPlace): List<String> {
-        if (tracks.isEmpty()) return emptyList()
+    fun addToUpNext(tracks: List<FeedPageItem>, place: UpNextPlace): List<String> =
+        addToUpNext(tracks, place, startIfIdle = null).second
+
+    internal fun addToUpNext(tracks: List<FeedPageItem>, place: UpNextPlace,
+        startIfIdle: PlaybackState?): Pair<QueueResult, List<String>> {
+        if (tracks.isEmpty()) return QueueResult.None to emptyList()
         val items = newItems(tracks)
-        queue(if (place == UpNextPlace.NEXT) QueueEvent.PlayNext(items) else QueueEvent.AddToQueue(items))
-        return items.map { it.id }
+        val event = if (place == UpNextPlace.NEXT) QueueEvent.PlayNext(items, startIfIdle)
+            else QueueEvent.AddToQueue(items, startIfIdle)
+        return queue(event) to items.map { it.id }
+    }
+
+    fun feedGuids(): List<String> {
+        checkMainThread()
+        return model.feedGuids()
+    }
+
+    fun canShuffleUpNext(): Boolean {
+        checkMainThread()
+        return model.canShuffleUpNext()
     }
 
     fun queueRows(): List<QueueRow> {
@@ -175,6 +193,12 @@ object PlaybackCenter {
         checkMainThread()
         settings.set(action)
         actionState.value = action
+    }
+
+    fun setPlayButtonAction(action: PlayButtonAction) {
+        checkMainThread()
+        settings.setPlayButtonAction(action)
+        playButtonActionState.value = action
     }
 
     fun newItems(items: List<FeedPageItem>): List<QueueItem> {

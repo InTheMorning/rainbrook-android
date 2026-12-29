@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.player.PlayButtonAction
 import uniffi.musicindex_ffi.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -329,6 +330,7 @@ fun LibrarySettingsScreen(onBack: () -> Unit) {
 @Composable
 fun PlaybackSettingsScreen(onBack: () -> Unit) {
     val endAction by PlaybackCenter.endAction.collectAsState()
+    val playButtonAction by PlaybackCenter.playButtonAction.collectAsState()
     val context = LocalContext.current
     val language = stringResource(R.string.language_tag)
     val settings = remember(context) { QueueSettingsStore(context) }
@@ -350,6 +352,11 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
                     CardMenuRow(stringResource(R.string.queue_end_action), endAction, QueueEndAction.entries,
                         choiceLabel = { queueEndActionLabel(it, language) },
                         help = stringResource(R.string.queue_end_help), onSelect = PlaybackCenter::setEndAction)
+                }
+                CardRow(first = false, last = false) {
+                    CardMenuRow(stringResource(R.string.play_button), playButtonAction, PlayButtonAction.entries,
+                        choiceLabel = { it.label() }, help = stringResource(R.string.play_button_help),
+                        onSelect = PlaybackCenter::setPlayButtonAction)
                 }
                 CardRow(first = false, last = false) {
                     CardMenuRow(stringResource(R.string.playback_stream_quality), quality, StreamQuality.entries,

@@ -32,11 +32,13 @@ import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
 import androidx.compose.foundation.isSystemInDarkTheme
 import org.rainbrook.rainbrook.navigation.Page
-import org.rainbrook.rainbrook.page.playItem
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
+import org.rainbrook.rainbrook.page.PageQueueAction
 import org.rainbrook.rainbrook.page.inShuffleOrder
+import org.rainbrook.rainbrook.page.pageQueueAction
+import org.rainbrook.rainbrook.page.playItem
 import uniffi.musicindex_ffi.*
 
 val LocalPlaylistContent = compositionLocalOf<LibraryContent?> { null }
@@ -216,8 +218,8 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 title = title,
                 metadata = PageDates.metadataText(playlistMetadataLine(null, language), labelLocale(), language),
                 play = actions.play,
-                onPlay = { play(0) },
-                onShuffle = { queue(items.inShuffleOrder(Random.nextLong()), 0)?.let(onPlay) })
+                onPlay = { action -> queue(items, 0)?.copy(action = action.pageQueueAction())?.let(onPlay) },
+                onShuffle = { queue(items.inShuffleOrder(Random.nextLong()), 0)?.copy(action = PageQueueAction.PLAY)?.let(onPlay) })
         }, list = list) {
         item(key = "playlist-error") { PlaylistError(library) }
         if (playlist == null) item(key = "playlist-deleted") { Text(stringResource(R.string.playlist_deleted), Modifier.padding(16.dp)) }

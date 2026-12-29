@@ -383,7 +383,7 @@ class LibraryPodcastsUiTest {
                             }
                         }
                         library.pill.collectAsState().value?.let {
-                            Box(Modifier.align(Alignment.BottomCenter)) { UndoPill(it, library::undo) }
+                            Box(Modifier.align(Alignment.BottomCenter)) { UndoPill(it, onUndo = library::undo) }
                         }
                     }
                 }

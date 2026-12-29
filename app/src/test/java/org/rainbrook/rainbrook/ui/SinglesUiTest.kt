@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -37,6 +38,8 @@ import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
+import org.rainbrook.rainbrook.page.PageQueue
+import org.rainbrook.rainbrook.page.PageQueueAction
 import org.rainbrook.rainbrook.page.SinglesPageModel
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -115,6 +118,29 @@ class SinglesUiTest {
         compose.waitForIdle()
         // R-SINGLES-6 item 4: the artist page opens at its section of singles.
         assertEquals(listOf<Page>(Page.ArtistName("ada", "Ada", singles = true)), opened)
+    }
+
+    @Test fun shuffleReadsEverySingleAndStartsThePage() {
+        val model = SinglesPageModel("singles:a", { id, tag -> list.singlesPage(id, null, tag) }, scope, MutableStateFlow("en"))
+        val played = mutableListOf<PageQueue>()
+        var reads = 0
+        show { SinglesScreen(Page.Singles("singles:a", "Ada"), model, {}, {}, {}, { played.add(it) }) { rows ->
+            reads++
+            rows.map {
+                FeedPageItem(group = MediumGroup.MUSIC, feedGuid = it.feedGuid, trackGuid = it.feedGuid,
+                    title = it.title, audioUrl = "https://audio.example/${it.feedGuid}", isExplicit = false,
+                    artist = null, imageUrl = null, candidates = emptyList(), versions = emptyList(), durationSecs = null)
+            }
+        } }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasContentDescription("Shuffle")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Shuffle").performClick()
+        compose.runOnIdle {
+            assertEquals(1, reads)
+            val queue = played.single()
+            assertEquals(PageQueueAction.PLAY, queue.action)
+            assertEquals(0, queue.start)
+            assertEquals(listOf("a", "b", "c"), queue.items.map { it.feedGuid }.sorted())
+        }
     }
 
     @Test fun theSectionsHaveAHeadingWithTheCount() {

@@ -21,6 +21,38 @@ class PageQueueTest {
                 title = null, bitrate = null, height = null, lang = null, codecs = null, rel = null))))
     }
 
+    @Test fun playingThePageClearsQueueAndUndoKeepsTheNewContext() = PlaybackQueue().use { queue ->
+        val queued = listOf(queueItem(row(1u, 0u).item!!, "one"), queueItem(row(2u, 1u).item!!, "two"))
+        queue.update(QueueEvent.AddToQueue(queued))
+        val tracks = listOf(row(3u, 0u).item!!, row(4u, 1u).item!!)
+        val page = PageQueue(tracks, 0, CoverSource.Index, "Release", PageQueueAction.PLAY)
+        val context = tracks.map { queueItem(it, it.trackGuid) }
+
+        val removed = queue.update(page.startContext(context)) as QueueResult.Removed
+        assertTrue(queue.view().upNext.isEmpty())
+        assertEquals(queued, removed.items.map { it.item })
+        assertEquals(context.first(), queue.view().current)
+
+        queue.update(QueueEvent.RestoreUpNext(removed.items))
+        assertEquals(queued, queue.view().upNext)
+        assertEquals(context.first(), queue.view().current)
+        assertEquals(context, queue.view().context)
+        assertEquals(0u, queue.view().contextPosition)
+        assertEquals("Release", queue.view().contextTitle)
+    }
+
+    @Test fun aRowTapKeepsQueue() = PlaybackQueue().use { queue ->
+        val queued = queueItem(row(1u, 0u).item!!, "queued")
+        queue.update(QueueEvent.AddToQueue(listOf(queued)))
+        val tracks = listOf(row(2u, 0u).item!!, row(3u, 1u).item!!)
+        val page = PageQueue(tracks, 1, CoverSource.Index, "Release")
+        val context = tracks.map { queueItem(it, it.trackGuid) }
+
+        assertEquals(QueueResult.None, queue.update(page.startContext(context)))
+        assertEquals(listOf(queued), queue.view().upNext)
+        assertEquals(context[1], queue.view().current)
+    }
+
     @Test fun queueUsesBindingOrderAndRejectsUnresolvedRows() {
         val second = row(7u, 1u)
         val first = row(8u, 0u)
@@ -54,6 +86,7 @@ class PageQueueTest {
         assertEquals(view.queue().toSet(), shuffled.items.toSet())
         assertEquals(10, shuffled.items.size)
         assertEquals(0, shuffled.start)
+        assertEquals(PageQueueAction.PLAY, shuffled.action)
         assertEquals(shuffled, view.screenState(CoverSource.Index).shuffledQueue(7))
     }
 

@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.ui
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -30,7 +32,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +57,8 @@ import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.library.LibraryContent
 import uniffi.musicindex_ffi.LibraryItemState
 import org.rainbrook.rainbrook.page.pageBarTitle
+import org.rainbrook.rainbrook.player.PlayButtonAction
+import org.rainbrook.rainbrook.player.PlaybackCenter
 import uniffi.musicindex_ffi.*
 
 /** True for the actions of a header with a glow. Their buttons then have a tint plate (musicindex ADR 0131 R-ACT-14 item 1). */
@@ -272,10 +278,10 @@ internal fun PageHeaderContent(
     creditState: uniffi.musicindex_ffi.LinkState? = null,
     metadata: String? = null,
     play: PagePlay,
-    onPlay: () -> Unit,
+    onPlay: (PlayButtonAction) -> Unit,
     onShuffle: (() -> Unit)?,
     right: (@Composable () -> Unit)? = null,
-    playLabel: String = stringResource(R.string.action_play),
+    playLabel: String? = null,
     description: String? = null,
     below: @Composable () -> Unit = {},
     isExplicit: Boolean = false,
@@ -315,27 +321,88 @@ internal fun PageHeaderContent(
     }
 }
 
+@Composable
+internal fun PlayButtonAction.label(): String = stringResource(when (this) {
+    PlayButtonAction.PLAY -> R.string.action_play
+    PlayButtonAction.PLAY_NEXT -> R.string.play_next
+    PlayButtonAction.ADD_TO_QUEUE -> R.string.add_to_queue
+})
+
+private fun PlayButtonAction.glyph(): Int = when (this) {
+    PlayButtonAction.PLAY -> R.drawable.play_arrow_fill1
+    PlayButtonAction.PLAY_NEXT -> requireNotNull(PageMenuItem.PLAY_NEXT.menuGlyph())
+    PlayButtonAction.ADD_TO_QUEUE -> requireNotNull(PageMenuItem.ADD_TO_QUEUE.menuGlyph())
+}
+
 /**
- * The action row (R-PAGEHEADER-3): Shuffle at the left, a large Play in the center and one circular button at the
- * right. Play stays in the center when the page has no right button. A page that cannot play shows Play and Shuffle
- * as not available (item 4). The page of a group of singles has no Shuffle (musicindex ADR 0169 R-SINGLES-6).
+ * The action row (musicindex ADR 0166 R-PAGEHEADER-3): Shuffle at the left, the large Play button in the center and one
+ * circular button at the right. The two sides have equal width, of 48 dp or more, so Play stays in the center. A page that
+ * cannot play shows Play and Shuffle as not available (item 4). [playLabel] is the text of "Play N Singles". That button
+ * has no menu, and the setting **Play button** does not change it (musicindex ADR 0169 R-SINGLES-6).
  */
 @Composable
-private fun PageActionRow(play: PagePlay, playLabel: String, onPlay: () -> Unit, onShuffle: (() -> Unit)?, right: (@Composable () -> Unit)?) {
+internal fun PageActionRow(play: PagePlay, playLabel: String?, onPlay: (PlayButtonAction) -> Unit,
+    onShuffle: (() -> Unit)?, right: (@Composable () -> Unit)?) {
     if (play == PagePlay.NONE && right == null) return
     val enabled = play == PagePlay.AVAILABLE
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            if (play != PagePlay.NONE && onShuffle != null) CircleButton(R.drawable.shuffle_default, stringResource(R.string.shuffle), enabled,
-                onShuffle)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val centerWidth = (maxWidth - 96.dp).coerceAtLeast(0.dp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (play != PagePlay.NONE && onShuffle != null) CircleButton(
+                    R.drawable.shuffle_default, stringResource(R.string.shuffle), enabled, onShuffle)
+            }
+            if (play != PagePlay.NONE) {
+                val modifier = Modifier.widthIn(max = centerWidth).sizeIn(minWidth = 132.dp, minHeight = 48.dp)
+                PagePlayButton(playLabel, enabled, modifier, onPlay)
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { right?.invoke() }
         }
-        if (play != PagePlay.NONE) Button(onClick = onPlay, enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 132.dp)) {
-            Icon(painterResource(R.drawable.play_arrow_fill1), null)
-            Spacer(Modifier.width(8.dp))
-            Text(playLabel)
+    }
+}
+
+@Composable
+private fun PagePlayButton(playLabel: String?, enabled: Boolean, modifier: Modifier, onPlay: (PlayButtonAction) -> Unit) {
+    val selected by PlaybackCenter.playButtonAction.collectAsState()
+    val action = if (playLabel == null) selected else PlayButtonAction.PLAY
+    val label = playLabel ?: action.label()
+    val actions = if (enabled && playLabel == null) PlayButtonAction.entries.map { it to it.label() } else emptyList()
+    var expanded by remember(enabled, playLabel) { mutableStateOf(false) }
+    val more = stringResource(R.string.more)
+    val menuActions = if (actions.isEmpty()) Modifier else Modifier.semantics {
+        customActions = actions.map { (choice, text) -> CustomAccessibilityAction(text) { onPlay(choice); true } }
+    }
+    val colors = ButtonDefaults.buttonColors()
+    Box {
+        Surface(
+            modifier = modifier.clip(ButtonDefaults.shape).combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onLongClickLabel = more.takeIf { actions.isNotEmpty() },
+                onLongClick = if (actions.isEmpty()) null else { { expanded = true } },
+                onClick = { onPlay(action) },
+            ).then(menuActions),
+            shape = ButtonDefaults.shape,
+            color = if (enabled) colors.containerColor else colors.disabledContainerColor,
+            contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
+        ) {
+            Row(Modifier.padding(ButtonDefaults.ContentPadding), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(action.glyph()), null)
+                Spacer(Modifier.width(8.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { right?.invoke() }
+        if (actions.isNotEmpty()) DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            actions.forEach { (choice, text) ->
+                DropdownMenuItem(
+                    text = { Text(text) },
+                    leadingIcon = { Icon(painterResource(choice.glyph()), null) },
+                    onClick = { expanded = false; onPlay(choice) },
+                )
+            }
+        }
     }
 }
 

@@ -1,11 +1,18 @@
 package org.rainbrook.rainbrook.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.activity.ComponentDialog
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -28,8 +35,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -39,19 +49,135 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import org.rainbrook.rainbrook.cover.EntityCoverArt
+import uniffi.musicindex_ffi.AddedTo
+import uniffi.musicindex_ffi.Addition
 import uniffi.musicindex_ffi.MediumGroup
+import uniffi.musicindex_ffi.Pill
+import uniffi.musicindex_ffi.PillEvent
+import uniffi.musicindex_ffi.PillModel
 import uniffi.musicindex_ffi.PlaybackQueue
 import uniffi.musicindex_ffi.QueueEndAction
 import uniffi.musicindex_ffi.QueueEvent
 import uniffi.musicindex_ffi.QueueItem
 import uniffi.musicindex_ffi.QueueResult
 import uniffi.musicindex_ffi.QueueView
+import uniffi.musicindex_ffi.UndoPillTime
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "en-w411dp-h891dp")
 class UpNextSheetTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun randomAlbumBarKeepsItsPosition() = checkRandomAlbumBar("en", "Add a Random Album", "Undo")
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "fr-w360dp-h891dp")
+    fun randomAlbumBarKeepsItsPositionInFrench() =
+        checkRandomAlbumBar("fr", "Ajouter un album au hasard", "Annuler")
+
+    private fun checkRandomAlbumBar(language: String, buttonText: String, undoText: String): Unit =
+        PlaybackQueue().use { queue ->
+            PillModel().use { pills ->
+                val view = mutableStateOf(queue.view())
+                val pill = mutableStateOf<Pill?>(null)
+                val albums = listOf("First Album", "Second Album")
+                val cover = EntityCoverArt.Placeholder
+                var taps = 0
+                show(queue, view = view, canAddRandomAlbum = { view.value.upNext.size < albums.size },
+                    onAddRandomAlbum = {
+                        val title = albums[taps++]
+                        queue.update(QueueEvent.AddToQueue(listOf(track("Track $taps"))))
+                        view.value = queue.view()
+                        pills.update(PillEvent.Added(taps.toULong(), Addition(AddedTo.UpNextAlbum(title), 1u, 1u),
+                            UndoPillTime.Usual, taps.toULong()))
+                        pill.value = pills.view(language).pill
+                    }, pill = { modifier ->
+                        pill.value?.let {
+                            Box(modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = 480.dp)) {
+                                UndoPill(it, cover) {}
+                            }
+                        }
+                    })
+
+                val button = compose.onNodeWithText(buttonText).assertIsDisplayed().assertIsEnabled()
+                val bar = compose.onNodeWithTag("queue-random-album-bar")
+                val originalBounds = button.fetchSemanticsNode().boundsInRoot
+                button.performClick()
+                button.assertIsEnabled()
+                compose.onNodeWithText("Track 1").assertIsDisplayed()
+                assertEquals(originalBounds, button.fetchSemanticsNode().boundsInRoot)
+                button.performClick()
+                button.assertIsNotEnabled()
+                compose.onNodeWithText("Track 2").assertIsDisplayed()
+                compose.onNodeWithText(requireNotNull(pill.value).text).assertIsDisplayed()
+                assertEquals(originalBounds, button.fetchSemanticsNode().boundsInRoot)
+                val barTop = bar.fetchSemanticsNode().boundsInRoot.top
+                val artBounds = compose.onNodeWithTag("pill-artwork").fetchSemanticsNode().boundsInRoot
+                assertTrue(artBounds.bottom <= barTop)
+                assertTrue(compose.onNodeWithText(undoText).fetchSemanticsNode().boundsInRoot.bottom <= barTop)
+                button.performTouchInput { click() }
+                compose.runOnIdle { assertEquals(2, taps) }
+
+                val folder = File("build/shots/play-button-task-002").apply { mkdirs() }
+                val screenshot = compose.runOnIdle {
+                    val sheet = requireNotNull(ShadowDialog.getLatestDialog().window).decorView
+                    Bitmap.createBitmap(sheet.width, sheet.height, Bitmap.Config.ARGB_8888).also {
+                        sheet.draw(Canvas(it))
+                    }
+                }
+                File(folder, "random-album-$language.png").outputStream().use {
+                    assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+
+                compose.onNodeWithText(if (language == "fr") "Sélectionner" else "Select").performClick()
+                bar.assertDoesNotExist()
+                button.assertDoesNotExist()
+                compose.onNodeWithTag("queue-selection-bar").assertIsDisplayed()
+            }
+        }
+
+    @Test fun shuffleAppearsNextToClearAndHidesInSelectMode(): Unit = PlaybackQueue().use { queue ->
+        seed(queue)
+        queue.update(QueueEvent.AddToQueue(listOf(track("Second queued"))))
+        val events = mutableListOf<QueueEvent>()
+        show(queue, events)
+
+        val shuffle = compose.onNodeWithText("Shuffle").assertIsDisplayed().assertIsEnabled()
+        val clear = compose.onNodeWithText("Clear").assertIsDisplayed()
+        val shuffleBounds = shuffle.fetchSemanticsNode().boundsInRoot
+        val clearBounds = clear.fetchSemanticsNode().boundsInRoot
+        assertTrue(shuffleBounds.right <= clearBounds.left)
+        assertEquals(shuffleBounds.center.y, clearBounds.center.y, 0.5f)
+        shuffle.performClick()
+        compose.runOnIdle { assertTrue(events.single() is QueueEvent.ShuffleUpNext) }
+
+        compose.onNodeWithText("Select").performClick()
+        shuffle.assertDoesNotExist()
+        clear.assertDoesNotExist()
+    }
+
+    @Test fun shuffleIsInactiveWithOneItemAndHiddenWithNoItems(): Unit = PlaybackQueue().use { queue ->
+        seed(queue)
+        show(queue)
+        compose.onNodeWithText("Shuffle").assertIsNotEnabled()
+        compose.onNodeWithText("Clear").performClick()
+        compose.onNodeWithText("Shuffle").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "fr-rFR-w360dp-h891dp", fontScale = 2f)
+    fun shuffleAndClearAreBelowTheHeadingWithLargeFrenchText(): Unit = PlaybackQueue().use { queue ->
+        seed(queue)
+        show(queue)
+        val heading = compose.onAllNodesWithText("File d’attente").onLast().fetchSemanticsNode().boundsInRoot
+        val shuffle = compose.onNodeWithText("Aléatoire").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val clear = compose.onNodeWithText("Effacer").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(heading.bottom <= shuffle.top)
+        assertTrue(shuffle.right <= clear.left)
+    }
 
     @Test fun aTapInQueuePlaysThatRow() = checkPlay("Queued track")
 
@@ -301,7 +427,9 @@ class UpNextSheetTest {
     }
 
     private fun show(queue: PlaybackQueue, events: MutableList<QueueEvent> = mutableListOf(),
-        view: MutableState<QueueView> = mutableStateOf(queue.view())): List<QueueResult> {
+        view: MutableState<QueueView> = mutableStateOf(queue.view()),
+        canAddRandomAlbum: () -> Boolean = { false }, onAddRandomAlbum: () -> Unit = {},
+        pill: @Composable (Modifier) -> Unit = {}): List<QueueResult> {
         val results = mutableListOf<QueueResult>()
         compose.setContent {
             MaterialTheme {
@@ -310,7 +438,8 @@ class UpNextSheetTest {
                         events.add(event)
                         results.add(queue.update(event))
                         view.value = queue.view()
-                    }, pill = {})
+                    }, pill = pill, canShuffleUpNext = remember(view.value) { queue.canShuffleUpNext() },
+                    canAddRandomAlbum = canAddRandomAlbum(), onAddRandomAlbum = onAddRandomAlbum)
             }
         }
         return results

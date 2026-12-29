@@ -41,6 +41,7 @@ import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
+import kotlin.random.Random
 import uniffi.musicindex_ffi.*
 
 private const val CURRENT_QUEUE_KEY = "current"
@@ -57,7 +58,8 @@ private fun queueEarlyRow(key: String, item: QueueItem) = earlyCoverRow(key, 44.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<QueueSelectedRow>, String) -> QueueSelection,
-    onClose: () -> Unit, onEvent: (QueueEvent) -> Unit, pill: @Composable (Modifier) -> Unit) {
+    onClose: () -> Unit, onEvent: (QueueEvent) -> Unit, pill: @Composable (Modifier) -> Unit, canShuffleUpNext: Boolean,
+    canAddRandomAlbum: Boolean, onAddRandomAlbum: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val list = rememberLazyListState()
     val upNextRows = rows.filter { it.section == QueueSection.UP_NEXT }
@@ -160,16 +162,7 @@ fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<QueueSelec
                         }) {
                     queue.current?.let { item(key = CURRENT_QUEUE_KEY) { QueueItemRow(it) } }
                     item {
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.queue), Modifier.weight(1f).semantics { heading() },
-                                style = MaterialTheme.typography.titleSmall)
-                            if (selectedIds == null && upNextRows.isNotEmpty()) {
-                                TextButton(onClick = { onEvent(QueueEvent.ClearUpNext) }) {
-                                    Text(stringResource(R.string.clear))
-                                }
-                            }
-                        }
+                        UpNextHeader(selectedIds == null && upNextRows.isNotEmpty(), canShuffleUpNext, onEvent)
                     }
                     if (upNextRows.isEmpty()) item {
                         Text(stringResource(R.string.queue_empty), Modifier.padding(16.dp),
@@ -243,12 +236,41 @@ fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<QueueSelec
                 }
                 pill(Modifier.align(Alignment.BottomCenter))
             }
-            selection?.let {
-                QueueSelectionBar(it) { action ->
+            if (selection == null) {
+                RandomAlbumBar(canAddRandomAlbum, onAddRandomAlbum)
+            } else {
+                QueueSelectionBar(selection) { action ->
                     onEvent(QueueEvent.Batch(action, selectedRows, UUID.randomUUID().toString()))
                     selectedIds = null
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UpNextHeader(showActions: Boolean, canShuffle: Boolean, onEvent: (QueueEvent) -> Unit) {
+    val heading: @Composable (Modifier) -> Unit = { modifier ->
+        Text(stringResource(R.string.queue), modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+    }
+    val actions: @Composable () -> Unit = {
+        if (showActions) {
+            TextButton(enabled = canShuffle, onClick = { onEvent(QueueEvent.ShuffleUpNext(Random.nextLong().toULong())) }) {
+                Text(stringResource(R.string.shuffle))
+            }
+            TextButton(onClick = { onEvent(QueueEvent.ClearUpNext) }) { Text(stringResource(R.string.clear)) }
+        }
+    }
+    val modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp)
+    if (showActions && stacksBars()) {
+        Column(modifier.padding(top = 8.dp)) {
+            heading(Modifier)
+            Row(Modifier.align(Alignment.End)) { actions() }
+        }
+    } else {
+        Row(modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            heading(Modifier.weight(1f))
+            actions()
         }
     }
 }
@@ -310,9 +332,7 @@ private fun QueueSelectionBar(selection: QueueSelection, onAction: (QueueBatchAc
         Text(selection.countText, it.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center)
     }
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).navigationBarsPadding()
-        .testTag("queue-selection-bar")) {
-        HorizontalDivider()
+    QueueBottomBar(Modifier.testTag("queue-selection-bar")) {
         if (stacked) count(Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
@@ -320,6 +340,26 @@ private fun QueueSelectionBar(selection: QueueSelection, onAction: (QueueBatchAc
             if (!stacked) count(Modifier.weight(1f))
             actions()
         }
+    }
+}
+
+@Composable
+private fun RandomAlbumBar(enabled: Boolean, onClick: () -> Unit) {
+    QueueBottomBar(Modifier.testTag("queue-random-album-bar")) {
+        TextButton(onClick = onClick, enabled = enabled,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 4.dp).heightIn(min = 48.dp)) {
+            Icon(painterResource(R.drawable.add_default), null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.add_random_album), textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun QueueBottomBar(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).navigationBarsPadding()) {
+        HorizontalDivider()
+        content()
     }
 }
 

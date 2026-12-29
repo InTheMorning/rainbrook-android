@@ -39,7 +39,7 @@ data class PageScreenState(
     fun queue(): List<FeedPageItem> = pageQueue(rows, null)?.items.orEmpty()
     fun queueFrom(row: FeedPageRow): PageQueue? = rows.playbackQueue(row.id)?.withPage(coverSource, header?.title)
     fun queueFromStart(): PageQueue? = rows.playbackQueue()?.withPage(coverSource, header?.title)
-    fun shuffledQueue(seed: Long): PageQueue? = queueFromStart()?.let { it.copy(items = it.items.inShuffleOrder(seed)) }
+    fun shuffledQueue(seed: Long): PageQueue? = queueFromStart()?.let { it.copy(items = it.items.inShuffleOrder(seed), action = PageQueueAction.PLAY) }
 }
 
 fun FeedPageView.screenState(coverSource: CoverSource) = PageScreenState(coverSource, group, header, rows, state,

@@ -24,8 +24,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -88,6 +90,7 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.node.NodeSettingsModel
 import org.rainbrook.rainbrook.page.PageModels
 import org.rainbrook.rainbrook.page.PageQueue
+import org.rainbrook.rainbrook.page.PageQueueAction
 import org.rainbrook.rainbrook.page.isPlayable
 import org.rainbrook.rainbrook.page.screenState
 import org.rainbrook.rainbrook.relay.ShownTrack
@@ -160,7 +163,8 @@ fun AppFrame(
     onStation: (StationPlay) -> Unit,
     onLiveRow: (LiveTabRow) -> Unit,
     onMainAction: () -> Unit,
-    onPlayQueue: (PageQueue) -> Unit,
+    onPlayQueue: (PageQueue) -> QueueResult,
+    playbackState: PlaybackState,
     onPlayQueueItem: (QueueItem) -> Unit,
     liveItem: LiveTabRow? = null,
     atLiveOffset: Boolean = false,
@@ -258,6 +262,7 @@ fun AppFrame(
         if (nav.selected == Destination.Library) libraryContent.readFollowedFeeds()
     }
     val pill by libraryContent.pill.collectAsState()
+    val pillArtwork by libraryContent.pillArtwork.collectAsState()
     val view = LocalView.current
     val pushNoticeText = stringResource(R.string.notifications_not_ready)
     var pushNotice by remember { mutableStateOf<PushNotice?>(null) }
@@ -300,7 +305,23 @@ fun AppFrame(
         libraryContent.action()
         StationsModel.shared.play(it.id, onStation, select = true)
     }
-    val playQueue: (PageQueue) -> Unit = { dismissNoticeOnAction(); libraryContent.action(); onPlayQueue(it) }
+    val currentPlaybackState by rememberUpdatedState(playbackState)
+    val playQueue: (PageQueue) -> Unit = { pageQueue ->
+        dismissNoticeOnAction()
+        libraryContent.action()
+        when (pageQueue.action) {
+            PageQueueAction.TRACK, PageQueueAction.PLAY -> {
+                val result = onPlayQueue(pageQueue)
+                if (result is QueueResult.Removed) libraryContent.removedFromUpNext(result.items)
+            }
+            PageQueueAction.PLAY_NEXT, PageQueueAction.ADD_TO_QUEUE -> {
+                val place = if (pageQueue.action == PageQueueAction.PLAY_NEXT) UpNextPlace.NEXT else UpNextPlace.END
+                val (result, ids) = PlaybackCenter.addToUpNext(pageQueue.items, place, currentPlaybackState)
+                if (result is QueueResult.Play) onPlayQueueItem(result.item)
+                else libraryContent.addedToUpNext(place, ids)
+            }
+        }
+    }
     val pageModels: PageModels = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
         PageModels.create(searchModel.options, savedFilter, index, app.labelLanguage.tag, libraryContent, searchModel::singlesPage)
     } })
@@ -477,7 +498,9 @@ fun AppFrame(
                         nav = nav.openNotifications()
                     }
                 } else {
-                    pill?.let { UndoPill(it, libraryContent::undo) }
+                    pill?.let { visible ->
+                        UndoPill(visible, pillArtwork?.takeIf { it.first == visible.undo }?.second, libraryContent::undo)
+                    }
                 }
             }
         }
@@ -599,19 +622,36 @@ fun AppFrame(
             }
             BoostOverrideSheet(boosts)
             PlaylistPicker(libraryContent) { nav = nav.push(it) }
-            if (nav.playerOpen && upNextOpen) UpNextSheet(queue, remember(queue) { PlaybackCenter.queueRows() },
-                PlaybackCenter::queueSelection, { upNextOpen = false }, { event ->
-                when (val result = PlaybackCenter.queue(event)) {
-                    is QueueResult.Play -> {
-                        libraryContent.action()
-                        onPlayQueueItem(result.item)
-                    }
-                    is QueueResult.Removed -> libraryContent.removedFromUpNext(result.items)
-                    is QueueResult.Copied -> libraryContent.addedToUpNext(result.place, result.ids, result.tracks.toInt())
-                    is QueueResult.RunBatch -> rowModel.runBatch(result.action, result.items)
-                    else -> Unit
+            if (nav.playerOpen && upNextOpen) {
+                val queueFeedGuids = remember(queue) { PlaybackCenter.feedGuids() }
+                val canAddRandomAlbum by produceState(false, libraryView.releases, queueFeedGuids) {
+                    value = libraryContent.canAddRandomAlbum(queueFeedGuids)
                 }
-            }, noticePill)
+                UpNextSheet(
+                    queue = queue,
+                    rows = remember(queue) { PlaybackCenter.queueRows() },
+                    select = PlaybackCenter::queueSelection,
+                    onClose = { upNextOpen = false },
+                    onEvent = { event ->
+                        when (val result = PlaybackCenter.queue(event)) {
+                            is QueueResult.Play -> {
+                                libraryContent.action()
+                                onPlayQueueItem(result.item)
+                            }
+                            is QueueResult.Removed -> libraryContent.removedFromUpNext(result.items)
+                            is QueueResult.Copied -> libraryContent.addedToUpNext(result.place, result.ids, result.tracks.toInt())
+                            is QueueResult.RunBatch -> rowModel.runBatch(result.action, result.items)
+                            else -> Unit
+                        }
+                    },
+                    pill = noticePill,
+                    canShuffleUpNext = remember(queue) { PlaybackCenter.canShuffleUpNext() },
+                    canAddRandomAlbum = canAddRandomAlbum,
+                    onAddRandomAlbum = {
+                        libraryContent.addRandomAlbum(PlaybackCenter::feedGuids, PlaybackCenter::addToUpNext)
+                    },
+                )
+            }
             val information by pageModels.trackInformation.collectAsState()
             information?.let { model ->
                 val view by model.views.collectAsState()
