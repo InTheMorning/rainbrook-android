@@ -179,7 +179,7 @@ class SettingsCorrectionsUiTest {
             PlaybackCenter.initialize(context)
             PlaybackCenter.setEndAction(QueueEndAction.STOP)
             PlaybackCenter.setPlayButtonAction(PlayButtonAction.PLAY)
-            PlaybackCenter.setSeekBarStyle(SeekBarStyle.COLORS)
+            PlaybackCenter.setSeekBarStyle(SeekBarStyle.PLAIN)
             settings.setStreamQuality(StreamQuality.MEDIUM)
             settings.setHlsBufferSeconds(30)
             settings.setChimeWhileConnecting(true)
@@ -214,13 +214,13 @@ class SettingsCorrectionsUiTest {
         menuEntry("Play Next").performClick()
         playButton.assert(hasText("Play Next"))
 
-        seekBar.assert(hasText("Colors")).performClick()
-        menuEntry("Colors").assertIsSelected()
-        menuEntry("Plain").performClick()
-        seekBar.assert(hasText("Plain"))
+        seekBar.assert(hasText("Plain")).performClick()
+        menuEntry("Plain").assertIsSelected()
+        menuEntry("Colors").performClick()
+        seekBar.assert(hasText("Colors"))
         // Robolectric can keep PlaybackCenter between tests. Read its settings store.
         val playbackSettings = ReflectionHelpers.getField<QueueSettingsStore>(PlaybackCenter, "settings")
-        assertEquals(SeekBarStyle.PLAIN, playbackSettings.seekBarStyle())
+        assertEquals(SeekBarStyle.COLORS, playbackSettings.seekBarStyle())
 
         quality.assert(hasText("Medium")).performClick()
         menuEntry("High").performClick()
@@ -238,7 +238,7 @@ class SettingsCorrectionsUiTest {
         compose.runOnIdle {
             PlaybackCenter.setEndAction(QueueEndAction.STOP)
             PlaybackCenter.setPlayButtonAction(PlayButtonAction.PLAY)
-            PlaybackCenter.setSeekBarStyle(SeekBarStyle.COLORS)
+            PlaybackCenter.setSeekBarStyle(SeekBarStyle.PLAIN)
             settings.setStreamQuality(StreamQuality.MEDIUM)
         }
         compose.onNodeWithText("Medium").assertExists()

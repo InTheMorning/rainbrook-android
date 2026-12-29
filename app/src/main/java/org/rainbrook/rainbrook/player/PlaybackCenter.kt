@@ -71,7 +71,7 @@ object PlaybackCenter {
     val endAction = actionState.asStateFlow()
     private val playButtonActionState = MutableStateFlow(PlayButtonAction.PLAY)
     val playButtonAction = playButtonActionState.asStateFlow()
-    private val seekBarStyleState = MutableStateFlow(SeekBarStyle.COLORS)
+    private val seekBarStyleState = MutableStateFlow(SeekBarStyle.PLAIN)
     val seekBarStyle = seekBarStyleState.asStateFlow()
     /** The source that the listener started last, from `last-source.json` (Rainbrook ADR 0034 §Persistence). */
     var lastSource: LastSource = LastSource.Queue

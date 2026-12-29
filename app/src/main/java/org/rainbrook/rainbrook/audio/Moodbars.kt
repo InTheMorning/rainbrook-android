@@ -18,7 +18,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal class MoodbarColors(val mediaId: String, val parts: List<MoodbarPart>, val plain: Boolean)
 
-internal class Moodbars(private val cache: AudioCache, private val store: MoodbarStore) {
+/** With [enabled] false, no calculation runs and each record stays (musicindex ADR 0176 R-MOODBAR-4). */
+internal class Moodbars(private val cache: AudioCache, private val store: MoodbarStore,
+    private var enabled: Boolean = false) {
     private data class Source(val mediaId: String, val uri: Uri, val mimeType: String?)
 
     private class Selection(val source: Source) {
@@ -33,6 +35,7 @@ internal class Moodbars(private val cache: AudioCache, private val store: Moodba
     }
     private val pending = AtomicBoolean()
     private val selectionLock = Any()
+    private var itemSource: Source? = null
     @Volatile private var selected: Selection? = null
     private val state = MutableStateFlow<MoodbarColors?>(null)
     val colors: StateFlow<MoodbarColors?> = state
@@ -45,7 +48,16 @@ internal class Moodbars(private val cache: AudioCache, private val store: Moodba
         val source = if (!hasVideo && config != null && isSingleAudioFile(item)) {
             Source(item.mediaId, config.uri, config.mimeType)
         } else null
+        select(source, enabled)
+    }
+
+    fun setEnabled(value: Boolean) = select(itemSource, value)
+
+    private fun select(item: Source?, enabled: Boolean) {
         synchronized(selectionLock) {
+            itemSource = item
+            this.enabled = enabled
+            val source = item.takeIf { enabled }
             if (source == selected?.source) return
             selected = source?.let(::Selection)
             state.value = null

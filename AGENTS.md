@@ -497,8 +497,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   gives each pixel column of the bar and the lens the mean of its steps. A part with no colors stays gray. A file that
   the crate cannot read has the plain bar.
 
-  The setting **Seek bar** of the page **Playback** selects **Colors** or **Plain** (R-MOODBAR-4). **Plain** gives each
-  track the plain bar and does not stop the calculation of the colors.
+  The setting **Seek bar** of the page **Playback** selects **Colors** or **Plain**, with the default **Plain**
+  (R-MOODBAR-4). **Plain** gives each track the plain bar, and the app then calculates no colors. After a
+  change to **Colors**, it calculates the colors of the current track from the cache.
 
   During a drag on the bar of a track or an episode, a pull up opens the lens, a window of 30 seconds (R-SEEKZOOM-1).
   A return to the bar closes it. A release far below the bar gives no seek, and the time row then shows

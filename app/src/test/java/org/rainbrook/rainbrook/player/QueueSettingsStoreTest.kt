@@ -89,17 +89,17 @@ class QueueSettingsStoreTest {
         }
     }
 
-    @Test fun theSeekBarDefaultsToColorsAndKeepsEachSetting() {
+    @Test fun theSeekBarDefaultsToPlainAndKeepsEachSetting() {
         val context = RuntimeEnvironment.getApplication()
         val preferences = context.getSharedPreferences("rainbrook", Context.MODE_PRIVATE)
         val key = "rainbrook.player.seekBar"
         val store = QueueSettingsStore(context)
         preferences.edit().remove(key).commit()
-        assertEquals(SeekBarStyle.COLORS, store.seekBarStyle())
+        assertEquals(SeekBarStyle.PLAIN, store.seekBarStyle())
         preferences.edit().putString(key, "unknown").commit()
-        assertEquals(SeekBarStyle.COLORS, store.seekBarStyle())
+        assertEquals(SeekBarStyle.PLAIN, store.seekBarStyle())
         preferences.edit().putInt(key, 7).commit()
-        assertEquals(SeekBarStyle.COLORS, store.seekBarStyle())
+        assertEquals(SeekBarStyle.PLAIN, store.seekBarStyle())
 
         val values = mapOf(SeekBarStyle.COLORS to "colors", SeekBarStyle.PLAIN to "plain")
         for ((style, value) in values) {

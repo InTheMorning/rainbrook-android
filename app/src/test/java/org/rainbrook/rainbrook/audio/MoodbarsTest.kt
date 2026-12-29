@@ -19,6 +19,7 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.RainbrookApplication
 import org.rainbrook.rainbrook.awaitPlayback
 import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.player.SeekBarStyle
 import org.rainbrook.rainbrook.player.prepareTrialSource
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -85,6 +86,32 @@ class MoodbarsTest {
             awaitPlayback("stored colors") { offline.colors() == first && offline.moodbars.colors.value?.plain == false }
         } finally {
             offline.moodbars.setItem(null)
+        }
+    }
+
+    @Test fun plainCalculatesNothingAndColorsUsesTheCache() {
+        AudioServer(fixture("tones-cbr.mp3").readBytes()).use { server ->
+            val session = Session()
+            val item = item(server.url)
+            val record = AudioCache.name(server.url)
+            try {
+                session.moodbars.setEnabled(false)
+                session.start(item)
+                awaitPlayback("the full cache with Plain") { session.cache.isComplete(server.url) }
+                Thread.sleep(300)
+                assertNull(session.moodbars.colors.value)
+                assertNull(session.store.read(record, System.currentTimeMillis()))
+                val requests = server.sent.size
+                session.moodbars.setEnabled(true)
+                session.complete(item)
+                assertTrue(session.colors().isNotEmpty())
+                assertEquals(requests, server.sent.size)
+                session.moodbars.setEnabled(false)
+                assertNull(session.moodbars.colors.value)
+                assertNotNull(session.store.read(record, System.currentTimeMillis()))
+            } finally {
+                session.moodbars.setItem(null)
+            }
         }
     }
 
@@ -215,6 +242,7 @@ class MoodbarsTest {
             app.audioCache.setItems(null, server.url, false)
             awaitPlayback("cached restored item") { app.audioCache.isComplete(server.url) }
             PlaybackCenter.initialize(app)
+            PlaybackCenter.setSeekBarStyle(SeekBarStyle.COLORS)
             PlaybackCenter.setLastSource(LastSource.Queue)
             val track = QueueItem(id = "restored", feedGuid = "feed", trackGuid = "track",
                 group = MediumGroup.MUSIC, title = "Track", artist = null, imageUrl = null, audioUrl = server.url,
@@ -236,7 +264,13 @@ class MoodbarsTest {
                     record.isFile && colors.value?.mediaId == newSource.mediaId &&
                         colors.value?.parts.orEmpty().isNotEmpty()
                 }
+                PlaybackCenter.setSeekBarStyle(SeekBarStyle.PLAIN)
+                assertNull(colors.value)
+                assertTrue(record.isFile)
+                PlaybackCenter.setSeekBarStyle(SeekBarStyle.COLORS)
+                awaitPlayback("colors after a change of the setting") { colors.value?.parts.orEmpty().isNotEmpty() }
             } finally {
+                PlaybackCenter.setSeekBarStyle(SeekBarStyle.PLAIN)
                 service.destroy()
             }
             assertNull(colors.value)
@@ -246,7 +280,7 @@ class MoodbarsTest {
     private inner class Session(records: File = temporary.newFolder()) {
         val cache = AudioCache(temporary.newFolder())
         val store = MoodbarStore(records)
-        val moodbars = Moodbars(cache, store)
+        val moodbars = Moodbars(cache, store, enabled = true)
 
         fun start(item: MediaItem) {
             val uri = checkNotNull(item.localConfiguration).uri

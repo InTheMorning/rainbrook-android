@@ -184,6 +184,7 @@ class PlaybackService : MediaLibraryService() {
     private var pendingBoostText: String? = null
     private var session: MediaLibrarySession? = null
     private var libraryObserver: Job? = null
+    private var seekBarObserver: Job? = null
     private var buttonPreferences = emptyList<CommandButton>()
     private val handler = Handler(Looper.getMainLooper())
     private var adapter: EventStreamAdapter? = null
@@ -571,6 +572,9 @@ class PlaybackService : MediaLibraryService() {
         languageObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
             // The song texts of the screens have the language of the shown labels.
             (application as RainbrookApplication).labelLanguage.tag.collect { updateEpisodeSong() }
+        }
+        seekBarObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
+            PlaybackCenter.seekBarStyle.collect { moodbars.setEnabled(it == SeekBarStyle.COLORS) }
         }
         libraryObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
             (application as RainbrookApplication).libraryContent.views.collect {
@@ -1668,6 +1672,7 @@ class PlaybackService : MediaLibraryService() {
         stationObserver?.cancel()
         queueObserver?.cancel()
         libraryObserver?.cancel()
+        seekBarObserver?.cancel()
         languageObserver?.cancel()
         endSourceOrder()
         releaseEpisodeSongs()

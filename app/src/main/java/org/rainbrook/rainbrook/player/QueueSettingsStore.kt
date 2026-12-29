@@ -40,7 +40,7 @@ class QueueSettingsStore(context: Context) {
 
     fun seekBarStyle(): SeekBarStyle {
         val stored = preferences.all[SEEK_BAR_KEY]
-        return SeekBarStyle.entries.firstOrNull { it.key == stored } ?: SeekBarStyle.COLORS
+        return SeekBarStyle.entries.firstOrNull { it.key == stored } ?: SeekBarStyle.PLAIN
     }
 
     fun setSeekBarStyle(style: SeekBarStyle) {

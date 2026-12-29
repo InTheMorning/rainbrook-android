@@ -105,7 +105,7 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
     moodbar: MoodbarColors? = null,
     onArtist: (LibraryArtistRoute) -> Unit = {},
     onRelease: (PlayerReleaseRoute) -> Unit = {},
-    seekBarStyle: SeekBarStyle = SeekBarStyle.COLORS,
+    seekBarStyle: SeekBarStyle = SeekBarStyle.PLAIN,
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var savedFullScreen by rememberSaveable(stateSaver = listSaver({ it.saved() }, FullScreenState::restored)) {
