@@ -431,7 +431,8 @@ class PlayerSeekRowTest {
         pullUp()
         popup().assertDoesNotExist()
         bar().performTouchInput { up() }
-        assertTrue(activity.seeks.isEmpty())
+        assertEquals(listOf(SeekRequest("queue:one", 300.0)), activity.seeks)
+        activity.seeks.clear()
         bar().performTouchInput {
             down(center)
             moveBy(Offset(50f, 0f))
@@ -512,13 +513,14 @@ class PlayerSeekRowTest {
         assertEquals(1, activity.seeks.size)
     }
 
-    @Test fun aDownwardDragCanCloseThePlayerBeforeTheBarTakesTheTouch() = withPlayer(realPlayer = true) { activity ->
+    @Test fun aDownwardDragFromTheBarDoesNotCloseThePlayer() = withPlayer(realPlayer = true) { activity ->
         bar().performTouchInput {
             down(center)
-            moveBy(Offset(0f, 100f))
+            repeat(10) { moveBy(Offset(0f, 30f)) }
             up()
         }
-        assertEquals(1, activity.closes)
+        settle(300)
+        assertEquals(0, activity.closes)
         assertTrue(activity.seeks.isEmpty())
     }
 

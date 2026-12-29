@@ -502,7 +502,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   During a drag on the bar of a track or an episode, a pull up opens the lens, a window of 30 seconds (R-SEEKZOOM-1).
   A return to the bar closes it. A release far below the bar gives no seek, and the time row then shows
-  **Release: no seek**.
+  **Release: no seek**. A touch that starts on the bar does not close the player.
   `SeekGesture` has the rules of the touch, and `SeekLensPopup` draws the lens. A station and a live item have no lens.
   The touch keeps the media ID and the duration of its item. An item change closes the lens with no seek, and
   `MainActivity` does not seek a different item.

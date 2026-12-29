@@ -2,7 +2,6 @@ package org.rainbrook.rainbrook.ui
 
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.hypot
 import uniffi.musicindex_ffi.playTimeText
 
 data class SeekRequest(val mediaId: String?, val position: Double)
@@ -61,15 +60,13 @@ internal class SeekGesture {
 
     private class Press(
         val mediaId: String?,
-        val x: Double,
-        val y: Double,
+        x: Double,
         val width: Double,
         val height: Double,
         val range: ClosedFloatingPointRange<Double>,
         val lensPermitted: Boolean,
     ) {
         var lensX = x
-        var ownsTouch = false
 
         fun position(x: Double) = range.start +
             (x / width).coerceIn(0.0, 1.0) * (range.endInclusive - range.start)
@@ -79,31 +76,20 @@ internal class SeekGesture {
     var state: State = State.Idle
         private set
     val activeRange: ClosedFloatingPointRange<Double>? get() = press?.range
-    val holdsParent: Boolean get() = press?.ownsTouch == true
+    /** A touch that starts on the bar stays with the bar in each direction (musicindex ADR 0176 R-SEEKZOOM-1). */
+    val holdsParent: Boolean get() = press != null
 
-    fun down(mediaId: String?, x: Double, y: Double, width: Double, height: Double,
+    fun down(mediaId: String?, x: Double, width: Double, height: Double,
         range: ClosedFloatingPointRange<Double>, lensPermitted: Boolean) {
         if (press != null || width <= 0 || !width.isFinite() || height <= 0 || !height.isFinite() ||
             !range.start.isFinite() || !range.endInclusive.isFinite() || range.endInclusive <= range.start) return
-        val touch = Press(mediaId, x, y, width, height, range, lensPermitted)
+        val touch = Press(mediaId, x, width, height, range, lensPermitted)
         press = touch
         state = State.Drag(touch.position(x))
     }
 
-    fun move(x: Double, y: Double, touchSlop: Double, playbackPosition: Double) {
+    fun move(x: Double, y: Double, playbackPosition: Double) {
         val touch = press ?: return
-        if (!touch.ownsTouch) {
-            val dx = abs(x - touch.x)
-            val dy = y - touch.y
-            if (hypot(dx, dy) > touchSlop) {
-                if (dx < abs(dy) && (dy > 0 || !touch.lensPermitted)) {
-                    cancel()
-                    return
-                }
-                touch.ownsTouch = true
-            }
-        }
-
         val current = state
         state = when {
             y > touch.height + CANCEL_BELOW_DP -> State.NoSeek
@@ -112,7 +98,6 @@ internal class SeekGesture {
                 current.copy(position = position.coerceIn(touch.range))
             }
             current is State.Drag && touch.lensPermitted && y < -OPEN_ABOVE_DP -> {
-                touch.ownsTouch = true
                 touch.lensX = x
                 val position = touch.position(x)
                 State.Lens(position, position, playbackPosition, touch.range.endInclusive)

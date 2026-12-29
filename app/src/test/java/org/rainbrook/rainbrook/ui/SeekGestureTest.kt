@@ -8,10 +8,10 @@ import org.junit.Test
 
 class SeekGestureTest {
     private fun press(x: Double = 150.0) = SeekGesture().apply {
-        down("queue:one", x, 20.0, 300.0, 48.0, 0.0..600.0, true)
+        down("queue:one", x, 300.0, 48.0, 0.0..600.0, true)
     }
 
-    private fun SeekGesture.move(x: Double, y: Double = 20.0) = move(x, y, touchSlop = 8.0, playbackPosition = 300.0)
+    private fun SeekGesture.move(x: Double, y: Double = 20.0) = move(x, y, playbackPosition = 300.0)
 
     @Test fun tapAndDragUseTheFullTrack() {
         assertEquals(SeekRequest("queue:one", 300.0), press().release())
@@ -27,7 +27,6 @@ class SeekGestureTest {
     @Test fun aPressStartsTheDragAndTimeAloneDoesNotChangeIt() {
         val touch = press()
         assertEquals(SeekGesture.State.Drag(300.0), touch.state)
-        assertFalse(touch.holdsParent)
         assertEquals(SeekRequest("queue:one", 300.0), touch.release())
     }
 
@@ -38,7 +37,7 @@ class SeekGestureTest {
         assertTrue(touch.holdsParent)
         touch.move(170.0, -28.0)
         assertEquals(SeekGesture.State.Drag(340.0), touch.state)
-        touch.move(180.0, -28.1, touchSlop = 8.0, playbackPosition = 305.0)
+        touch.move(180.0, -28.1, playbackPosition = 305.0)
         assertEquals(SeekGesture.State.Lens(360.0, 360.0, 305.0, 600.0), touch.state)
         touch.move(190.0, -6.1)
         assertEquals(SeekGesture.State.Lens(361.0, 360.0, 305.0, 600.0), touch.state)
@@ -79,24 +78,15 @@ class SeekGestureTest {
         assertEquals(SeekGesture.State.Idle, touch.state)
     }
 
-    @Test fun directionChoosesTheOwnerAfterTouchSlop() {
-        val horizontal = press()
-        horizontal.move(157.0, 23.0)
-        assertFalse(horizontal.holdsParent)
-        horizontal.move(157.0, 25.0)
-        assertTrue(horizontal.holdsParent)
-        horizontal.move(157.0, 80.0)
-        assertEquals(SeekRequest("queue:one", 314.0), horizontal.release())
-
-        val upward = press()
-        upward.move(155.0, 13.0)
-        assertTrue(upward.holdsParent)
-        assertEquals(310.0, (upward.state as SeekGesture.State.Drag).position, 0.000_1)
-
-        val downward = press()
-        downward.move(155.0, 27.0)
-        assertFalse(downward.holdsParent)
-        assertNull(downward.release())
+    @Test fun aTouchStaysWithTheBarInEachDirection() {
+        for ((x, y) in listOf(157.0 to 20.0, 150.0 to 0.0, 150.0 to 60.0)) {
+            val touch = press()
+            assertTrue(touch.holdsParent)
+            touch.move(x, y)
+            assertTrue(touch.holdsParent)
+            assertEquals(SeekRequest("queue:one", x * 2), touch.release())
+            assertFalse(touch.holdsParent)
+        }
     }
 
     @Test fun lensPositionStaysInTheTrack() {
@@ -113,7 +103,7 @@ class SeekGestureTest {
     @Test fun invalidRangeOrWidthTakesNoPress() {
         val touch = SeekGesture()
         for ((width, end) in listOf(300.0 to 0.0, 300.0 to Double.POSITIVE_INFINITY, 0.0 to 60.0)) {
-            touch.down("queue:one", 10.0, 0.0, width, 48.0, 0.0..end, true)
+            touch.down("queue:one", 10.0, width, 48.0, 0.0..end, true)
             assertNull(touch.release())
         }
     }
@@ -121,7 +111,7 @@ class SeekGestureTest {
     @Test fun aSecondPressDoesNotChangeTheTouchedItemOrDuration() {
         val touch = press(270.0)
         assertFalse(touch.state is SeekGesture.State.Lens)
-        touch.down("queue:two", 20.0, 20.0, 300.0, 48.0, 0.0..12.0, true)
+        touch.down("queue:two", 20.0, 300.0, 48.0, 0.0..12.0, true)
         touch.move(270.0, -30.0)
         val lens = touch.state as SeekGesture.State.Lens
         assertEquals(SeekGesture.State.Lens(540.0, 540.0, 300.0, 600.0), lens)
@@ -179,12 +169,11 @@ class SeekGestureTest {
 
     @Test fun aStationWindowKeepsTheFullScaleAndCanCancel() {
         fun window() = SeekGesture().apply {
-            down("station", 150.0, 20.0, 300.0, 48.0, 60.0..360.0, false)
+            down("station", 150.0, 300.0, 48.0, 60.0..360.0, false)
         }
         val upward = window()
         upward.move(150.0, -30.0)
-        assertFalse(upward.holdsParent)
-        assertNull(upward.release())
+        assertEquals(SeekRequest("station", 210.0), upward.release())
 
         val drag = window()
         drag.move(180.0)

@@ -35,13 +35,8 @@ All distances are in dp from the edge of the touch area, 12 dp outside the visib
    (or the time text of a station): `R.string.seek_no_seek`, "Release: no seek", French "Relâcher : position inchangée" (the
    glossary). The row keeps its height. The text also replaces the Songs button between the times. Do not add a live
    region: TalkBack stays the same.
-7. The parent (scroll and sheet dismissal):
-   - Above the touch slop, a mostly horizontal movement takes the touch, as now.
-   - With `lensPermitted`, a mostly upward movement above the slop also takes the touch. A horizontal move first is not
-     necessary.
-   - A mostly downward movement before the touch is taken cancels it, so the sheet can close, as now. With no lens, a
-     mostly upward movement also cancels it, as now.
-   - After the touch is taken, no direction cancels it, and the parent gets none of it.
+7. The parent (scroll and sheet dismissal) gets no part of a touch that starts on the bar, in each direction.
+   A downward movement does not close the player. This is a choice of the orchestrator, open for the operator.
 8. One haptic signal at each opening of the lens, and none when it closes.
 9. The thin bar does not change.
 

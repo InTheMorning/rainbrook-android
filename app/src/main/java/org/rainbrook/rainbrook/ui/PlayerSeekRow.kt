@@ -300,14 +300,13 @@ private fun SliderWithTallBar(
             // The limits of the pull start 12 dp outside the visible bar (musicindex ADR 0176 R-SEEKZOOM-1 item 2).
             val touchHeight = BAR_HEIGHT.value + 24.0
             fun barY(px: Float) = y(px - size.height / 2f) + touchHeight / 2
-            val touchSlop = y(viewConfiguration.touchSlop)
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val touchedId = currentId
                 if (!touch.matches(touchedId)) return@awaitEachGesture
                 touch.blocksParent = false
-                gesture.down(touchedId, x(down.position.x), barY(down.position.y),
-                    y(size.width.toFloat()), touchHeight, currentRange, currentLensPermitted)
+                gesture.down(touchedId, x(down.position.x), y(size.width.toFloat()), touchHeight,
+                    currentRange, currentLensPermitted)
                 touch.publish()
                 try {
                     while (true) {
@@ -321,7 +320,7 @@ private fun SliderWithTallBar(
                         if (change.isConsumed) break
                         if (change.position != change.previousPosition) {
                             val hadLens = touch.lens != null
-                            gesture.move(x(change.position.x), barY(change.position.y), touchSlop, currentPlaybackPosition)
+                            gesture.move(x(change.position.x), barY(change.position.y), currentPlaybackPosition)
                             touch.publish()
                             if (!hadLens && touch.lens != null) {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
