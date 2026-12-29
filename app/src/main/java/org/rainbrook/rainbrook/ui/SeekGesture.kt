@@ -10,8 +10,14 @@ data class SeekRequest(val mediaId: String?, val position: Double)
 internal class SeekGesture {
     sealed interface State {
         data object Idle : State
+        data object NoSeek : State
         data class Drag(val position: Double) : State
-        data class Lens(val position: Double, val start: Double, val duration: Double) : State {
+        data class Lens(
+            val position: Double,
+            val dragStart: Double,
+            val playbackStart: Double,
+            val duration: Double,
+        ) : State {
             val windowStart: Double get() = position - WINDOW_SECONDS / 2
             val frameStart: Double get() = (windowStart / duration).coerceAtLeast(0.0)
             val frameEnd: Double get() = ((windowStart + WINDOW_SECONDS) / duration).coerceAtMost(1.0)
@@ -43,7 +49,7 @@ internal class SeekGesture {
             }
 
             fun changeValue(decimalSeparator: Char): String {
-                val change = tenths(position) - tenths(start)
+                val change = tenths(position) - tenths(playbackStart)
                 val sign = if (change < 0) "−" else "+"
                 val size = abs(change)
                 return "$sign${size / 10}$decimalSeparator${size % 10}"
@@ -57,15 +63,13 @@ internal class SeekGesture {
         val mediaId: String?,
         val x: Double,
         val y: Double,
-        val time: Long,
         val width: Double,
+        val height: Double,
         val range: ClosedFloatingPointRange<Double>,
         val lensPermitted: Boolean,
     ) {
-        var currentX = x
         var lensX = x
-        var movedTooFar = false
-        var horizontalDrag = false
+        var ownsTouch = false
 
         fun position(x: Double) = range.start +
             (x / width).coerceIn(0.0, 1.0) * (range.endInclusive - range.start)
@@ -75,56 +79,57 @@ internal class SeekGesture {
     var state: State = State.Idle
         private set
     val activeRange: ClosedFloatingPointRange<Double>? get() = press?.range
-    val holdsParent: Boolean get() = state is State.Lens || press?.horizontalDrag == true
+    val holdsParent: Boolean get() = press?.ownsTouch == true
 
-    fun down(mediaId: String?, x: Double, y: Double, time: Long, width: Double,
+    fun down(mediaId: String?, x: Double, y: Double, width: Double, height: Double,
         range: ClosedFloatingPointRange<Double>, lensPermitted: Boolean) {
-        if (press != null || width <= 0 || !width.isFinite() ||
+        if (press != null || width <= 0 || !width.isFinite() || height <= 0 || !height.isFinite() ||
             !range.start.isFinite() || !range.endInclusive.isFinite() || range.endInclusive <= range.start) return
-        val touch = Press(mediaId, x, y, time, width, range, lensPermitted)
+        val touch = Press(mediaId, x, y, width, height, range, lensPermitted)
         press = touch
         state = State.Drag(touch.position(x))
     }
 
-    fun move(x: Double, y: Double, time: Long, touchSlop: Double) {
+    fun move(x: Double, y: Double, touchSlop: Double, playbackPosition: Double) {
         val touch = press ?: return
-        hold(time)
-        val lens = state as? State.Lens
-        if (lens != null) {
-            val position = lens.start + (x - touch.lensX) / touch.width * WINDOW_SECONDS
-            state = lens.copy(position = position.coerceIn(touch.range))
-            return
+        if (!touch.ownsTouch) {
+            val dx = abs(x - touch.x)
+            val dy = y - touch.y
+            if (hypot(dx, dy) > touchSlop) {
+                if (dx < abs(dy) && (dy > 0 || !touch.lensPermitted)) {
+                    cancel()
+                    return
+                }
+                touch.ownsTouch = true
+            }
         }
-        val dx = abs(x - touch.x)
-        val dy = abs(y - touch.y)
-        val distance = hypot(dx, dy)
-        if (!touch.horizontalDrag && distance > touchSlop && dy > dx) {
-            cancel()
-            return
-        }
-        if (distance > minOf(touchSlop, MOVE_LIMIT_DP) && dx >= dy) touch.horizontalDrag = true
-        if (distance > MOVE_LIMIT_DP) touch.movedTooFar = true
-        touch.currentX = x
-        state = State.Drag(touch.position(x))
-    }
 
-    fun hold(time: Long) {
-        val touch = press ?: return
-        val drag = state as? State.Drag ?: return
-        if (!touch.lensPermitted || touch.movedTooFar || time - touch.time < HOLD_MS) return
-        touch.lensX = touch.currentX
-        state = State.Lens(drag.position, drag.position, touch.range.endInclusive)
+        val current = state
+        state = when {
+            y > touch.height + CANCEL_BELOW_DP -> State.NoSeek
+            current is State.Lens && y <= -CLOSE_ABOVE_DP -> {
+                val position = current.dragStart + (x - touch.lensX) / touch.width * WINDOW_SECONDS
+                current.copy(position = position.coerceIn(touch.range))
+            }
+            current is State.Drag && touch.lensPermitted && y < -OPEN_ABOVE_DP -> {
+                touch.ownsTouch = true
+                touch.lensX = x
+                val position = touch.position(x)
+                State.Lens(position, position, playbackPosition, touch.range.endInclusive)
+            }
+            else -> State.Drag(touch.position(x))
+        }
     }
 
     fun release(): SeekRequest? {
         val touch = press ?: return null
         val position = when (val current = state) {
-            State.Idle -> return null
+            State.Idle, State.NoSeek -> null
             is State.Drag -> current.position
             is State.Lens -> current.position
         }
         cancel()
-        return SeekRequest(touch.mediaId, position)
+        return position?.let { SeekRequest(touch.mediaId, it) }
     }
 
     fun cancel() {
@@ -133,8 +138,9 @@ internal class SeekGesture {
     }
 
     companion object {
-        const val HOLD_MS = 400L
-        const val MOVE_LIMIT_DP = 8.0
+        private const val OPEN_ABOVE_DP = 28.0
+        private const val CLOSE_ABOVE_DP = 6.0
+        private const val CANCEL_BELOW_DP = 60.0
         const val WINDOW_SECONDS = 30.0
     }
 }

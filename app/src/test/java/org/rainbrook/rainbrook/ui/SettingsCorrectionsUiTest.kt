@@ -53,6 +53,7 @@ import org.rainbrook.rainbrook.node.NodeValues
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.PlayButtonAction
 import org.rainbrook.rainbrook.player.QueueSettingsStore
+import org.rainbrook.rainbrook.player.SeekBarStyle
 import org.rainbrook.rainbrook.player.StreamQuality
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.MemorySavedFilterValues
@@ -61,6 +62,7 @@ import org.rainbrook.rainbrook.search.SavedFilterStore
 import org.rainbrook.rainbrook.wallet.WalletState
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import uniffi.musicindex_ffi.BoostOverride
 import uniffi.musicindex_ffi.BoostOverrideChoice
 import uniffi.musicindex_ffi.BoostOverrideTarget
@@ -177,6 +179,7 @@ class SettingsCorrectionsUiTest {
             PlaybackCenter.initialize(context)
             PlaybackCenter.setEndAction(QueueEndAction.STOP)
             PlaybackCenter.setPlayButtonAction(PlayButtonAction.PLAY)
+            PlaybackCenter.setSeekBarStyle(SeekBarStyle.COLORS)
             settings.setStreamQuality(StreamQuality.MEDIUM)
             settings.setHlsBufferSeconds(30)
             settings.setChimeWhileConnecting(true)
@@ -202,12 +205,22 @@ class SettingsCorrectionsUiTest {
         queue.assert(hasText(action))
 
         val playButton = compose.onNode(hasText("Play button") and role(Role.DropdownList))
+        val seekBar = compose.onNode(hasText("Seek bar") and role(Role.DropdownList))
         val quality = compose.onNode(hasText("Stream quality") and role(Role.DropdownList))
         assertTrue(queue.fetchSemanticsNode().boundsInRoot.bottom <= playButton.fetchSemanticsNode().boundsInRoot.top)
-        assertTrue(playButton.fetchSemanticsNode().boundsInRoot.bottom <= quality.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(playButton.fetchSemanticsNode().boundsInRoot.bottom <= seekBar.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(seekBar.fetchSemanticsNode().boundsInRoot.bottom <= quality.fetchSemanticsNode().boundsInRoot.top)
         playButton.assert(hasText("Play")).performClick()
         menuEntry("Play Next").performClick()
         playButton.assert(hasText("Play Next"))
+
+        seekBar.assert(hasText("Colors")).performClick()
+        menuEntry("Colors").assertIsSelected()
+        menuEntry("Plain").performClick()
+        seekBar.assert(hasText("Plain"))
+        // Robolectric can keep PlaybackCenter between tests. Read its settings store.
+        val playbackSettings = ReflectionHelpers.getField<QueueSettingsStore>(PlaybackCenter, "settings")
+        assertEquals(SeekBarStyle.PLAIN, playbackSettings.seekBarStyle())
 
         quality.assert(hasText("Medium")).performClick()
         menuEntry("High").performClick()
@@ -215,7 +228,7 @@ class SettingsCorrectionsUiTest {
         assertEquals(StreamQuality.HIGH, settings.streamQuality())
 
         val buffer = compose.onNode(hasText("HLS buffer") and role(Role.DropdownList))
-        buffer.assert(hasText("30 seconds")).performClick()
+        buffer.performScrollTo().assert(hasText("30 seconds")).performClick()
         menuEntry("90 seconds").performClick()
         buffer.assert(hasText("90 seconds"))
         assertEquals(90, settings.hlsBufferSeconds())
@@ -225,6 +238,7 @@ class SettingsCorrectionsUiTest {
         compose.runOnIdle {
             PlaybackCenter.setEndAction(QueueEndAction.STOP)
             PlaybackCenter.setPlayButtonAction(PlayButtonAction.PLAY)
+            PlaybackCenter.setSeekBarStyle(SeekBarStyle.COLORS)
             settings.setStreamQuality(StreamQuality.MEDIUM)
         }
         compose.onNodeWithText("Medium").assertExists()

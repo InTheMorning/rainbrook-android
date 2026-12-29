@@ -71,6 +71,8 @@ object PlaybackCenter {
     val endAction = actionState.asStateFlow()
     private val playButtonActionState = MutableStateFlow(PlayButtonAction.PLAY)
     val playButtonAction = playButtonActionState.asStateFlow()
+    private val seekBarStyleState = MutableStateFlow(SeekBarStyle.COLORS)
+    val seekBarStyle = seekBarStyleState.asStateFlow()
     /** The source that the listener started last, from `last-source.json` (Rainbrook ADR 0034 §Persistence). */
     var lastSource: LastSource = LastSource.Queue
         private set
@@ -111,6 +113,7 @@ object PlaybackCenter {
         logState.value = playbackLog.view()
         actionState.value = settings.read()
         playButtonActionState.value = settings.playButtonAction()
+        seekBarStyleState.value = settings.seekBarStyle()
     }
 
     fun queue(event: QueueEvent): QueueResult {
@@ -199,6 +202,12 @@ object PlaybackCenter {
         checkMainThread()
         settings.setPlayButtonAction(action)
         playButtonActionState.value = action
+    }
+
+    fun setSeekBarStyle(style: SeekBarStyle) {
+        checkMainThread()
+        settings.setSeekBarStyle(style)
+        seekBarStyleState.value = style
     }
 
     fun newItems(items: List<FeedPageItem>): List<QueueItem> {

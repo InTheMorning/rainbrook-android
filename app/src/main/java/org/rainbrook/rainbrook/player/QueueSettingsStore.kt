@@ -11,6 +11,11 @@ enum class PlayButtonAction(internal val key: String) {
     ADD_TO_QUEUE("addToQueue"),
 }
 
+enum class SeekBarStyle(internal val key: String) {
+    COLORS("colors"),
+    PLAIN("plain"),
+}
+
 class QueueSettingsStore(context: Context) {
     private val preferences = context.getSharedPreferences("rainbrook", Context.MODE_PRIVATE)
     // api task 025 names this key. The pinned binding does not export it.
@@ -31,6 +36,15 @@ class QueueSettingsStore(context: Context) {
 
     fun setPlayButtonAction(action: PlayButtonAction) {
         preferences.edit { putString(PLAY_BUTTON_KEY, action.key) }
+    }
+
+    fun seekBarStyle(): SeekBarStyle {
+        val stored = preferences.all[SEEK_BAR_KEY]
+        return SeekBarStyle.entries.firstOrNull { it.key == stored } ?: SeekBarStyle.COLORS
+    }
+
+    fun setSeekBarStyle(style: SeekBarStyle) {
+        preferences.edit { putString(SEEK_BAR_KEY, style.key) }
     }
 
     fun downloadWhatYouAdd(): Boolean = preferences.getBoolean(downloadWhatYouAddKey(), downloadWhatYouAddDefault())
@@ -74,6 +88,7 @@ class QueueSettingsStore(context: Context) {
     companion object {
         const val CHIME_KEY = "rainbrook.chimeWhileConnecting"
         internal const val PLAY_BUTTON_KEY = "rainbrook.queue.playButton"
+        private const val SEEK_BAR_KEY = "rainbrook.player.seekBar"
         const val END_ACTION_KEY = "rainbrook.queue.endAction"
         internal const val STREAM_QUALITY_KEY = "rainbrook.streamQuality"
         internal const val HLS_BUFFER_KEY = "rainbrook.hlsBufferSeconds"

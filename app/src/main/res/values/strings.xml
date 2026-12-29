@@ -175,6 +175,10 @@
     <string name="queue_end_action">At end of queue</string>
     <string name="queue_end_help">What plays after the last track of the queue.</string>
     <string name="play_button">Play button</string>
+    <string name="seek_bar">Seek bar</string>
+    <string name="seek_bar_colors">Colors</string>
+    <string name="seek_bar_plain">Plain</string>
+    <string name="seek_bar_help">Colors shows the sound of the track in the seek bar.</string>
     <string name="play_button_help">Sets what a tap on the large button of a page does. Press and hold the button to choose Play, Play Next or Add to Queue.</string>
     <string name="playback_log">Playback log</string>
     <string name="no_events">No events yet.</string>
@@ -350,4 +354,5 @@
     <string name="push_live_title">%1$s is live</string>
     <string name="push_live_now">Live now</string>
     <string name="seek_lens_change">%1$s s</string>
+    <string name="seek_no_seek">Release: no seek</string>
 </resources>

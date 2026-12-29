@@ -497,7 +497,12 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   gives each pixel column of the bar and the lens the mean of its steps. A part with no colors stays gray. A file that
   the crate cannot read has the plain bar.
 
-  A hold of 0.4 seconds on the bar of a track or an episode opens the lens, a window of 30 seconds (R-SEEKZOOM-1).
+  The setting **Seek bar** of the page **Playback** selects **Colors** or **Plain** (R-MOODBAR-4). **Plain** gives each
+  track the plain bar and does not stop the calculation of the colors.
+
+  During a drag on the bar of a track or an episode, a pull up opens the lens, a window of 30 seconds (R-SEEKZOOM-1).
+  A return to the bar closes it. A release far below the bar gives no seek, and the time row then shows
+  **Release: no seek**.
   `SeekGesture` has the rules of the touch, and `SeekLensPopup` draws the lens. A station and a live item have no lens.
   The touch keeps the media ID and the duration of its item. An item change closes the lens with no seek, and
   `MainActivity` does not seek a different item.

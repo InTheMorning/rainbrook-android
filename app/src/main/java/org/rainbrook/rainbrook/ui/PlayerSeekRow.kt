@@ -10,7 +10,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -30,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -55,15 +55,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import org.rainbrook.rainbrook.R
 import uniffi.musicindex_ffi.MoodbarPart
@@ -114,13 +117,20 @@ internal fun PlayerSeekRow(
     val endSeconds = windowRow?.latestPosition ?: duration ?: 0.0
     val start = startSeconds.toFloat()
     val end = endSeconds.toFloat()
-    val position = windowRow?.barPosition?.toFloat() ?: ((seekRow?.fraction ?: 0.0) * (duration ?: 0.0)).toFloat()
+    val playbackPosition = windowRow?.barPosition ?: (seekRow?.fraction ?: 0.0) * (duration ?: 0.0)
+    val position = playbackPosition.toFloat()
     val seekable = hasRange && (seekRow != null || windowRow != null) && end > start && end.isFinite()
     var draft by remember(mediaId, seekable) { mutableStateOf<Float?>(null) }
     val interaction = touch ?: remember { SeekTouch() }
     val eligible = seekable && look != SeekLook.THIN
     SideEffect { interaction.update(mediaId, eligible) }
-    val preview = interaction.lens?.takeIf { eligible && interaction.matches(mediaId) }
+    val active = interaction.state.takeIf { eligible && interaction.matches(mediaId) }
+    val preview = when (active) {
+        is SeekGesture.State.Drag -> active.position
+        is SeekGesture.State.Lens -> active.position
+        else -> null
+    }
+    val noSeek = if (active == SeekGesture.State.NoSeek) stringResource(R.string.seek_no_seek) else null
     val slider = if (seekable) {
         remember(mediaId, start, end) { SliderState((draft ?: position).coerceIn(start, end), trackRange = start..end) }
     } else null
@@ -140,11 +150,7 @@ internal fun PlayerSeekRow(
     val positionLabel = stringResource(R.string.position)
     Column(modifier.fillMaxWidth().heightIn(min = if (keepsSlot) seekSlotHeight() else 0.dp)) {
         if (slider != null) {
-            val touchPosition = when (val active = interaction.state.takeIf { eligible && interaction.matches(mediaId) }) {
-                is SeekGesture.State.Drag -> active.position.toFloat()
-                is SeekGesture.State.Lens -> active.position.toFloat()
-                else -> null
-            }
+            val touchPosition = preview?.toFloat() ?: position.takeIf { active == SeekGesture.State.NoSeek }
             SideEffect { slider.value = (touchPosition ?: draft ?: position).coerceIn(start, end) }
             val semantics = Modifier.fillMaxWidth().height(48.dp).semantics {
                 contentDescription = positionLabel
@@ -175,7 +181,7 @@ internal fun PlayerSeekRow(
                 } else {
                     SliderWithTallBar(
                         slider, semantics, look, colors, marks, mediaId,
-                        startSeconds..endSeconds,
+                        startSeconds..endSeconds, playbackPosition,
                         itemRange && !hasWindow && duration != null && duration.isFinite() && duration > 0,
                         interaction, onSeek, changeValue, finishChange, moodParts,
                     )
@@ -183,14 +189,18 @@ internal fun PlayerSeekRow(
             }
         } else Spacer(Modifier.height(48.dp))
         if (seekRow != null) {
-            val elapsed = preview?.let { playTimeText(it.position) } ?: seekRow.elapsed
-            val remaining = preview?.let { "-" + playTimeText(it.duration - it.position) } ?: seekRow.remaining
-            if (songsButton != null) SeekTimes(elapsed, remaining, textColor, songsButton)
+            val touchEnd = interaction.gesture.activeRange?.endInclusive ?: endSeconds
+            val elapsed = preview?.let { playTimeText(it) } ?: seekRow.elapsed
+            val remaining = preview?.let { "-" + playTimeText(touchEnd - it) } ?: seekRow.remaining
+            if (songsButton != null || noSeek != null) SeekTimes(elapsed, remaining, textColor, songsButton, noSeek)
             else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(elapsed, color = textColor)
                 Text(remaining, color = textColor)
             }
-        } else windowRow?.behindLive?.let { Text(it, color = textColor) }
+        } else windowRow?.behindLive?.let {
+            if (noSeek != null) SeekTimes(it, null, textColor, null, noSeek)
+            else Text(it, color = textColor)
+        }
     }
 }
 
@@ -234,6 +244,7 @@ private fun SliderWithTallBar(
     marks: List<Double>,
     mediaId: String?,
     range: ClosedFloatingPointRange<Double>,
+    playbackPosition: Double,
     lensPermitted: Boolean,
     touch: SeekTouch,
     onSeek: (SeekRequest) -> Unit,
@@ -247,6 +258,7 @@ private fun SliderWithTallBar(
     val haptics by rememberUpdatedState(LocalHapticFeedback.current)
     val currentId by rememberUpdatedState(mediaId)
     val currentRange by rememberUpdatedState(range)
+    val currentPlaybackPosition by rememberUpdatedState(playbackPosition)
     val currentLensPermitted by rememberUpdatedState(lensPermitted)
     val seek by rememberUpdatedState(onSeek)
     val frameColor = MaterialTheme.colorScheme.onSurface
@@ -260,7 +272,7 @@ private fun SliderWithTallBar(
     val frame = lens ?: lastLens?.takeIf { opacity > 0f && !reduceMotion }
     var width by remember { mutableStateOf(0) }
     var anchorTop by remember { mutableStateOf(0) }
-    val shownRange = touch.gesture.activeRange ?: range
+    val shownRange = touch.gesture.activeRange?.takeUnless { touch.state == SeekGesture.State.NoSeek } ?: range
     val parts = if (look == SeekLook.GRAY) moodParts else emptyList()
     val moodBand = rememberMoodBand(parts, shownRange.start, shownRange.endInclusive, width, barColors)
 
@@ -285,33 +297,22 @@ private fun SliderWithTallBar(
             val gesture = touch.gesture
             fun x(px: Float) = ((if (isRtl) size.width - px else px) / density.density).toDouble()
             fun y(px: Float) = (px / density.density).toDouble()
+            // The limits of the pull start 12 dp outside the visible bar (musicindex ADR 0176 R-SEEKZOOM-1 item 2).
+            val touchHeight = BAR_HEIGHT.value + 24.0
+            fun barY(px: Float) = y(px - size.height / 2f) + touchHeight / 2
             val touchSlop = y(viewConfiguration.touchSlop)
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val touchedId = currentId
                 if (!touch.matches(touchedId)) return@awaitEachGesture
                 touch.blocksParent = false
-                gesture.down(touchedId, x(down.position.x), y(down.position.y), down.uptimeMillis,
-                    y(size.width.toFloat()), currentRange, currentLensPermitted)
+                gesture.down(touchedId, x(down.position.x), barY(down.position.y),
+                    y(size.width.toFloat()), touchHeight, currentRange, currentLensPermitted)
                 touch.publish()
-                var waitingForHold = currentLensPermitted
-                var lastTime = down.uptimeMillis
                 try {
                     while (true) {
-                        val event = if (waitingForHold) {
-                            withTimeoutOrNull((SeekGesture.HOLD_MS - (lastTime - down.uptimeMillis)).coerceAtLeast(1)) {
-                                awaitPointerEvent()
-                            }
-                        } else awaitPointerEvent()
-                        if (event == null) {
-                            waitingForHold = false
-                            gesture.hold(down.uptimeMillis + SeekGesture.HOLD_MS)
-                            touch.publish()
-                            if (touch.lens != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            continue
-                        }
+                        val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        lastTime = change.uptimeMillis
                         if (!touch.matches(touchedId) || gesture.state == SeekGesture.State.Idle) {
                             change.consume()
                             if (!change.pressed) break
@@ -320,10 +321,9 @@ private fun SliderWithTallBar(
                         if (change.isConsumed) break
                         if (change.position != change.previousPosition) {
                             val hadLens = touch.lens != null
-                            gesture.move(x(change.position.x), y(change.position.y), lastTime, touchSlop)
+                            gesture.move(x(change.position.x), barY(change.position.y), touchSlop, currentPlaybackPosition)
                             touch.publish()
                             if (!hadLens && touch.lens != null) {
-                                waitingForHold = false
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
                         }
@@ -340,11 +340,12 @@ private fun SliderWithTallBar(
                 }
             }
         }) {
-            val height = 28.dp.toPx()
+            val height = BAR_HEIGHT.toPx()
             val top = (size.height - height) / 2
             val position = when (val state = touch.state) {
                 is SeekGesture.State.Lens -> state.position
                 is SeekGesture.State.Drag -> state.position
+                SeekGesture.State.NoSeek -> playbackPosition
                 SeekGesture.State.Idle -> slider.value.toDouble()
             }
             val fraction = ((position - shownRange.start) / (shownRange.endInclusive - shownRange.start))
@@ -378,6 +379,9 @@ internal data class SeekColors(val played: Color, val rest: Color, val knob: Col
 private val KNOB = DpSize(37.dp, 24.dp)
 private val TRACK = 6.dp
 
+/** The visible height of the tall bar. */
+private val BAR_HEIGHT = 28.dp
+
 /**
  * The thin track, with one mark at the start of each song (Rainbrook ADR 0035 §The songs of an episode item 7).
  *
@@ -409,14 +413,24 @@ private fun SeekTrack(marks: List<Double>, colors: SeekColors, played: () -> Flo
 /**
  * The two times with [button] between them. The line keeps the height of the times, and the target of the button
  * goes above and below it. When a large text leaves no room, the button is below the times.
+ * [noSeek] replaces the line of the times for the time of a touch.
  */
 @Composable
-private fun SeekTimes(elapsed: String, remaining: String, textColor: Color, button: @Composable () -> Unit) {
+private fun SeekTimes(
+    elapsed: String, remaining: String?, textColor: Color, button: (@Composable () -> Unit)?, noSeek: String?,
+) {
     Layout({
-        Text(elapsed, color = textColor)
-        Text(remaining, color = textColor)
-        Box { button() }
-    }, Modifier.fillMaxWidth()) { (first, last, middle), constraints ->
+        val timeSemantics = if (noSeek != null) Modifier.clearAndSetSemantics {} else Modifier
+        Box(timeSemantics) { Text(elapsed, color = textColor) }
+        Box(timeSemantics) { if (remaining != null) Text(remaining, color = textColor) }
+        Box { button?.invoke() }
+        if (noSeek != null) {
+            val fontSize = LocalTextStyle.current.fontSize
+            Text(noSeek, color = textColor, autoSize = TextAutoSize.StepBased(minOf(8f, fontSize.value).sp, fontSize),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }, Modifier.fillMaxWidth()) { children, constraints ->
+        val (first, last, middle) = children
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val start = first.measure(loose)
         val end = last.measure(loose)
@@ -425,10 +439,15 @@ private fun SeekTimes(elapsed: String, remaining: String, textColor: Color, butt
         val room = constraints.maxWidth - 2 * maxOf(start.width, end.width)
         val between = middle.maxIntrinsicWidth(Constraints.Infinity) <= room
         val center = middle.measure(if (between) loose.copy(maxWidth = room) else loose)
+        val notice = children.getOrNull(3)?.measure(loose.copy(maxHeight = times))
         layout(constraints.maxWidth, if (between) times else times + center.height) {
-            start.placeRelative(0, 0)
-            end.placeRelative(constraints.maxWidth - end.width, 0)
-            center.placeRelative((constraints.maxWidth - center.width) / 2,
+            if (notice != null) {
+                notice.placeRelative((constraints.maxWidth - notice.width) / 2, (times - notice.height) / 2)
+            } else {
+                start.placeRelative(0, 0)
+                end.placeRelative(constraints.maxWidth - end.width, 0)
+            }
+            if (notice == null || !between) center.placeRelative((constraints.maxWidth - center.width) / 2,
                 if (between) (times - center.height) / 2 else times)
         }
     }

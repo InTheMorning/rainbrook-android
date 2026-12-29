@@ -166,6 +166,10 @@
     <string name="queue_end_action">À la fin de la file d’attente</string>
     <string name="queue_end_help">Ce qui est lu après la dernière piste de la file d’attente.</string>
     <string name="play_button">Bouton de lecture</string>
+    <string name="seek_bar">Barre de lecture</string>
+    <string name="seek_bar_colors">Couleurs</string>
+    <string name="seek_bar_plain">Simple</string>
+    <string name="seek_bar_help">Couleurs montre le son de la piste dans la barre de lecture.</string>
     <string name="play_button_help">Définit l’action du grand bouton d’une page. Maintenez le bouton appuyé pour choisir Lire, Lire ensuite ou Ajouter à la file d’attente.</string>
     <string name="playback_log">Journal de lecture</string>
     <string name="no_events">Aucun événement pour le moment.</string>
@@ -340,4 +344,5 @@
     <string name="push_live_title">%1$s est en direct</string>
     <string name="push_live_now">En direct</string>
     <string name="seek_lens_change">%1$s s</string>
+    <string name="seek_no_seek">Relâcher : position inchangée</string>
 </resources>

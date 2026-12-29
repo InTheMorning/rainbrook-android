@@ -76,6 +76,7 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.boost.EpisodeSongList
 import org.rainbrook.rainbrook.player.PlayerVideoState
 import org.rainbrook.rainbrook.player.PlayingSource
+import org.rainbrook.rainbrook.player.SeekBarStyle
 import org.rainbrook.rainbrook.relay.ShownTrack
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,6 +105,7 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
     moodbar: MoodbarColors? = null,
     onArtist: (LibraryArtistRoute) -> Unit = {},
     onRelease: (PlayerReleaseRoute) -> Unit = {},
+    seekBarStyle: SeekBarStyle = SeekBarStyle.COLORS,
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var savedFullScreen by rememberSaveable(stateSaver = listSaver({ it.saved() }, FullScreenState::restored)) {
@@ -245,7 +247,8 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
                 @Composable
                 fun Seek() {
                     val currentMoodbar = moodbar?.takeIf { it.mediaId == mediaId }
-                    val look = if (singleAudioFile && video?.hasPictureTrack != true && currentMoodbar?.plain != true) {
+                    val look = if (seekBarStyle == SeekBarStyle.COLORS && singleAudioFile &&
+                        video?.hasPictureTrack != true && currentMoodbar?.plain != true) {
                         SeekLook.GRAY
                     } else SeekLook.PLAIN
                     PlayerSeekRow(state, source, duration, mediaId, onSeek, marks = songs.marks,

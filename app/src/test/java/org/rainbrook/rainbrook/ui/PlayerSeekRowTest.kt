@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -37,11 +38,13 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
@@ -57,6 +60,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.audio.MoodbarColors
 import org.rainbrook.rainbrook.player.PlaybackCenter
+import org.rainbrook.rainbrook.player.SeekBarStyle
 import org.rainbrook.rainbrook.seekForMediaItem
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -82,6 +86,7 @@ class PlayerSeekRowTest {
         var source by mutableStateOf(TransportSource.TRACK)
         internal var look by mutableStateOf(SeekLook.GRAY)
         internal var moodbar by mutableStateOf<MoodbarColors?>(null)
+        var seekBarStyle by mutableStateOf(SeekBarStyle.COLORS)
         internal var lensSample by mutableStateOf<SeekGesture.State.Lens?>(null)
         var direction by mutableStateOf(LayoutDirection.Ltr)
         var playedGray = Color.Unspecified
@@ -92,6 +97,8 @@ class PlayerSeekRowTest {
         var playerHeight = 350.dp
         var barPadding = 240.dp
         var closes = 0
+        var showsSongs by mutableStateOf(false)
+        var fraction by mutableStateOf(0.5)
         val seeks = mutableListOf<SeekRequest>()
         val haptics = mutableListOf<HapticFeedbackType>()
         private val hapticFeedback = object : HapticFeedback {
@@ -119,7 +126,7 @@ class PlayerSeekRowTest {
             val screen = PlayerScreenView(null, MainControl.PLAY, true, false,
                 WindowRow(0.0, 600.0, 300.0, 300.0, "5:00 behind live", "5 minutes behind live", true)
                     .takeIf { source == TransportSource.HLS_STATION },
-                SeekRow("5:00", "-5:00", "5 minutes of 10 minutes", 0.5)
+                SeekRow("5:00", "-5:00", "5 minutes of 10 minutes", fraction)
                     .takeIf { source == TransportSource.TRACK })
             val lens = lensSample
             if (lens != null) {
@@ -131,12 +138,13 @@ class PlayerSeekRowTest {
                 Box(Modifier.height(playerHeight)) {
                     PlayerScreen("Station", screen, null, { closes++ }, {}, false,
                         source, duration, mediaId, { seeks.add(it) }, {}, {}, false, {},
-                        singleAudioFile = true, moodbar = moodbar)
+                        singleAudioFile = true, moodbar = moodbar, seekBarStyle = seekBarStyle)
                 }
             } else {
                 Box(Modifier.padding(top = barPadding).width(300.dp).background(Color.White)) {
                     PlayerSeekRow(screen, source, duration, mediaId, { seeks.add(it) },
-                        modifier = Modifier.testTag("seek slot"), look = look, moodParts = moodbar?.parts.orEmpty())
+                        modifier = Modifier.testTag("seek slot"), look = look, moodParts = moodbar?.parts.orEmpty(),
+                        songsButton = if (showsSongs) ({ Text("Songs") }) else null)
                 }
             }
         }
@@ -165,7 +173,7 @@ class PlayerSeekRowTest {
 
     @Test fun theLensShowsTheStepsOfItsWindow() = withPlayer { activity ->
         update {
-            activity.lensSample = SeekGesture.State.Lens(position = 300.0, start = 300.0, duration = 600.0)
+            activity.lensSample = SeekGesture.State.Lens(position = 300.0, dragStart = 300.0, playbackStart = 300.0, duration = 600.0)
             activity.moodbar = MoodbarColors(activity.mediaId, listOf(
                 solidPart(285, 10, 0, 255, 0), solidPart(305, 10, 0, 0, 255),
             ), plain = false)
@@ -196,45 +204,100 @@ class PlayerSeekRowTest {
                     listOf(solidPart(0, 600, 0, 0, 255)), plain = false)
             }
             assertPixel(Color.Blue, played())
+            update { activity.seekBarStyle = SeekBarStyle.PLAIN }
+            assertPixel(activity.plainPlayed, played())
+            pullUp()
+            popup().assertExists()
+            bar().performTouchInput { cancel() }
+            update { activity.seekBarStyle = SeekBarStyle.COLORS }
+            assertPixel(Color.Blue, played())
             update { activity.moodbar = MoodbarColors(activity.mediaId, parts, plain = true) }
             assertPixel(activity.plainPlayed, played())
         }
 
-    @Test fun holdOpensTheLensAndReleaseSeeksOnce() = withPlayer { activity ->
-        pressAndHold()
+    @Test fun aPullUpOpensTheLensAndReleaseSeeksOnce() = withPlayer { activity ->
+        pullUp()
         popup().assertExists()
         bar().performTouchInput { moveBy(Offset(10f, 0f)) }
         assertTrue(activity.seeks.isEmpty())
         bar().performTouchInput { up() }
-        compose.mainClock.advanceTimeBy(250)
+        settle(250)
         popup().assertDoesNotExist()
         assertEquals(listOf(SeekRequest("queue:one", 301.0)), activity.seeks)
     }
 
     @Test fun cancelClosesTheLensWithoutASeek() = withPlayer { activity ->
-        pressAndHold()
+        pullUp()
         popup().assertExists()
         bar().performTouchInput { cancel() }
-        compose.mainClock.advanceTimeBy(250)
+        settle(250)
         popup().assertDoesNotExist()
         assertTrue(activity.seeks.isEmpty())
     }
 
-    @Test fun aMoveThatOpensTheLensGivesOneHapticSignal() = withPlayer { activity ->
-        bar().performTouchInput {
-            down(center)
-            moveBy(Offset(4f, 0f), delayMillis = 405)
-        }
-        compose.mainClock.advanceTimeBy(100)
-        popup().assertExists()
-        assertEquals(listOf(HapticFeedbackType.LongPress), activity.haptics)
-        compose.mainClock.advanceTimeBy(450)
-        assertEquals(listOf(HapticFeedbackType.LongPress), activity.haptics)
+    @Test fun anUnmovingPressStaysInDrag() = withPlayer { activity ->
+        bar().performTouchInput { down(center + Offset(25f, 0f)) }
+        settle(600)
+        popup().assertDoesNotExist()
+        assertPosition(350f)
+        assertTrue(activity.haptics.isEmpty())
+        assertTrue(activity.seeks.isEmpty())
         bar().performTouchInput { up() }
-        assertEquals(listOf(SeekRequest("queue:one", 300.4)), activity.seeks)
+        assertEquals(listOf(SeekRequest("queue:one", 350.0)), activity.seeks)
     }
 
-    @Test fun aHeldArrowKeySeeksOnlyOnRelease() = withPlayer { activity ->
+    @Test fun theLimitsStart12DpOutsideTheVisibleBar() = withPlayer { activity ->
+        bar().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -53.5f))
+        }
+        assertTrue(activity.haptics.isEmpty())
+        bar().performTouchInput { moveBy(Offset(0f, -1f)) }
+        assertEquals(1, activity.haptics.size)
+        val notice = compose.onNodeWithText("Release: no seek")
+        bar().performTouchInput { moveBy(Offset(0f, 54.5f + 85.5f)) }
+        settle(100)
+        notice.assertDoesNotExist()
+        bar().performTouchInput { moveBy(Offset(0f, 1f)) }
+        settle(100)
+        notice.assertExists()
+        bar().performTouchInput { up() }
+        assertTrue(activity.seeks.isEmpty())
+    }
+
+    @Test fun eachLensOpeningGivesOneHapticSignal() = withPlayer { activity ->
+        pullUp()
+        popup().assertExists()
+        assertEquals(listOf(HapticFeedbackType.LongPress), activity.haptics)
+        bar().performTouchInput { moveBy(Offset(30f, 55f)) }
+        settle(250)
+        popup().assertDoesNotExist()
+        assertPosition(360f)
+        assertEquals(listOf(HapticFeedbackType.LongPress), activity.haptics)
+        bar().performTouchInput { moveBy(Offset(0f, -55f)) }
+        settle(100)
+        popup().assertExists()
+        assertEquals(List(2) { HapticFeedbackType.LongPress }, activity.haptics)
+        bar().performTouchInput { up() }
+        assertEquals(listOf(SeekRequest("queue:one", 360.0)), activity.seeks)
+    }
+
+    @Test fun theLensShowsTheChangeFromPlaybackAtOpening() = withPlayer { activity ->
+        bar().performTouchInput {
+            down(center)
+            moveBy(Offset(25f, 0f))
+        }
+        update { activity.fraction = 0.55 }
+        bar().performTouchInput { moveBy(Offset(25f, -55f)) }
+        settle(200)
+        popup().assertExists()
+        compose.onNodeWithText("+70.0 s", useUnmergedTree = true).assertExists()
+        update { activity.fraction = 0.6 }
+        compose.onNodeWithText("+70.0 s", useUnmergedTree = true).assertExists()
+        bar().performTouchInput { cancel() }
+    }
+
+    @Test fun repeatedArrowKeyPressesSeekOnlyOnRelease() = withPlayer { activity ->
         bar().performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
         val start = SystemClock.uptimeMillis()
         for (repeat in 0..2) {
@@ -242,7 +305,7 @@ class PlayerSeekRowTest {
                 activity.dispatchKeyEvent(KeyEvent(start, start + repeat * 100, KeyEvent.ACTION_DOWN,
                     KeyEvent.KEYCODE_DPAD_RIGHT, repeat))
             }
-            compose.mainClock.advanceTimeBy(100)
+            settle(100)
             assertTrue(activity.seeks.isEmpty())
         }
         val position = bar().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
@@ -262,15 +325,15 @@ class PlayerSeekRowTest {
             down(center)
             moveBy(Offset(50f, 0f))
         }
-        compose.mainClock.advanceTimeBy(100)
+        settle(100)
         checkPosition(400f)
         bar().performTouchInput { cancel() }
-        pressAndHold()
+        pullUp()
         bar().performTouchInput { moveBy(Offset(10f, 0f)) }
-        compose.mainClock.advanceTimeBy(100)
+        settle(100)
         checkPosition(301f)
         bar().performTouchInput { cancel() }
-        compose.mainClock.advanceTimeBy(100)
+        settle(100)
         checkPosition(300f)
     }
 
@@ -281,7 +344,7 @@ class PlayerSeekRowTest {
             moveBy(Offset(20f, 0f))
             moveBy(Offset(50f, 0f))
         }
-        compose.mainClock.advanceTimeBy(100)
+        settle(100)
         val draft = bar().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
         assertTrue("Draft position: $draft", draft > 300f)
         update { activity.source = TransportSource.ICECAST_STATION }
@@ -293,8 +356,8 @@ class PlayerSeekRowTest {
     }
 
     @Test fun thePopupFitsAboveABarNearTheTop() = withPlayer(barPadding = 35.dp) {
-        pressAndHold()
-        compose.mainClock.advanceTimeBy(200)
+        pullUp()
+        settle(200)
         fun screenTop(node: SemanticsNodeInteraction): Float {
             val semantics = node.fetchSemanticsNode()
             val origin = IntArray(2)
@@ -316,22 +379,75 @@ class PlayerSeekRowTest {
             moveBy(Offset(50f, 0f))
         }
         assertEquals(1, activity.seeks.size)
+        settle(100)
+        compose.onNodeWithText("6:40").assertExists()
+        compose.onNodeWithText("-3:20").assertExists()
         bar().performTouchInput { up() }
         assertEquals(listOf(SeekRequest("queue:one", 300.0), SeekRequest("queue:one", 400.0)), activity.seeks)
     }
 
-    @Test fun windowAndThinBarDoNotOpenTheLens() = withPlayer { activity ->
+    @Test fun noSeekRestoresPlaybackAndReplacesTheLineOfTheTimes() = withPlayer { activity ->
+        update { activity.showsSongs = true }
+        val songs = compose.onNodeWithText("Songs")
+        val songsBounds = songs.getBoundsInRoot()
+        val slot = compose.onNodeWithTag("seek slot")
+        val slotBounds = slot.getBoundsInRoot()
+        val notice = compose.onNodeWithText("Release: no seek")
+        bar().performTouchInput {
+            down(center)
+            moveBy(Offset(25f, 0f))
+            moveBy(Offset(0f, 90f))
+        }
+        settle(100)
+        notice.assertExists()
+        compose.onNodeWithText("5:00").assertDoesNotExist()
+        compose.onNodeWithText("-5:00").assertDoesNotExist()
+        songs.assertIsNotDisplayed()
+        assertEquals(slotBounds, slot.getBoundsInRoot())
+        assertPosition(300f)
+        update { activity.fraction = 0.55 }
+        assertPosition(330f)
+        bar().performTouchInput { moveBy(Offset(25f, -30f)) }
+        settle(100)
+        notice.assertDoesNotExist()
+        assertEquals(songsBounds, songs.getBoundsInRoot())
+        assertPosition(400f)
+        bar().performTouchInput { up() }
+        assertEquals(listOf(SeekRequest("queue:one", 400.0)), activity.seeks)
+        pullUp()
+        bar().performTouchInput { moveBy(Offset(0f, 145f)) }
+        settle(250)
+        popup().assertDoesNotExist()
+        notice.assertExists()
+        bar().performTouchInput { up() }
+        settle(100)
+        notice.assertDoesNotExist()
+        assertEquals(listOf(SeekRequest("queue:one", 400.0)), activity.seeks)
+    }
+
+    @Test fun aStationWindowHasNoLensAndCanCancelASeek() = withPlayer { activity ->
         update { activity.source = TransportSource.HLS_STATION }
         bar().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "5 minutes behind live"))
-        pressAndHold()
+        pullUp()
         popup().assertDoesNotExist()
         bar().performTouchInput { up() }
-        assertEquals(listOf(SeekRequest("queue:one", 300.0)), activity.seeks)
-        update {
-            activity.source = TransportSource.TRACK
-            activity.look = SeekLook.THIN
+        assertTrue(activity.seeks.isEmpty())
+        bar().performTouchInput {
+            down(center)
+            moveBy(Offset(50f, 0f))
+            moveBy(Offset(0f, 90f))
         }
-        pressAndHold()
+        settle(100)
+        compose.onNodeWithText("Release: no seek").assertExists()
+        compose.onNodeWithText("5:00 behind live").assertDoesNotExist()
+        assertPosition(300f)
+        bar().performTouchInput { up() }
+        assertTrue(activity.seeks.isEmpty())
+    }
+
+    @Test fun aThinBarDoesNotOpenTheLens() = withPlayer { activity ->
+        update { activity.look = SeekLook.THIN }
+        pullUp()
         popup().assertDoesNotExist()
         bar().performTouchInput { up() }
     }
@@ -355,10 +471,11 @@ class PlayerSeekRowTest {
 
     @Test fun verticalMotionInTheLensDoesNotCloseOrScrollThePlayer() = withPlayer(realPlayer = true) { activity ->
         val originalTop = bar().getBoundsInRoot().top
-        pressAndHold()
+        pullUp()
         popup().assertExists()
-        bar().performTouchInput { moveBy(Offset(0f, 100f)) }
-        popup().assertExists()
+        bar().performTouchInput { moveBy(Offset(0f, 110f)) }
+        settle(250)
+        popup().assertDoesNotExist()
         bar().performTouchInput { up() }
         assertEquals(0, activity.closes)
         assertEquals(originalTop, bar().getBoundsInRoot().top)
@@ -369,10 +486,10 @@ class PlayerSeekRowTest {
         val scroller = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
         val axis = scroller.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
         scroller.performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, axis.maxValue() / 2)) }
-        compose.mainClock.advanceTimeBy(500)
+        settle(500)
         val initial = axis.value()
         assertTrue("Scroll position: $initial of ${axis.maxValue()}", initial > 0f && initial < axis.maxValue())
-        pressAndHold()
+        pullUp()
         popup().assertExists()
         bar().performTouchInput { moveBy(Offset(0f, -100f)) }
         assertEquals(initial, axis.value(), 0f)
@@ -380,22 +497,22 @@ class PlayerSeekRowTest {
         assertEquals(initial, axis.value(), 0f)
         bar().performTouchInput { up() }
         assertEquals(1, activity.seeks.size)
-        pressAndHold()
+        pullUp()
         popup().assertExists()
         update { activity.source = TransportSource.ICECAST_STATION }
-        compose.mainClock.advanceTimeBy(200)
+        settle(200)
         popup().assertDoesNotExist()
         scroller.performTouchInput {
             moveBy(Offset(0f, -100f))
             up()
         }
-        compose.mainClock.advanceTimeBy(300)
+        settle(300)
         assertEquals(initial, axis.value(), 0f)
         assertEquals(0, activity.closes)
         assertEquals(1, activity.seeks.size)
     }
 
-    @Test fun verticalMotionBeforeTheHoldCanCloseThePlayer() = withPlayer(realPlayer = true) { activity ->
+    @Test fun aDownwardDragCanCloseThePlayerBeforeTheBarTakesTheTouch() = withPlayer(realPlayer = true) { activity ->
         bar().performTouchInput {
             down(center)
             moveBy(Offset(0f, 100f))
@@ -406,10 +523,10 @@ class PlayerSeekRowTest {
     }
 
     @Test fun lossOfTheRangeCancelsTheTouch() = withPlayer { activity ->
-        pressAndHold()
+        pullUp()
         popup().assertExists()
         update { activity.source = TransportSource.ICECAST_STATION }
-        compose.mainClock.advanceTimeBy(250)
+        settle(250)
         popup().assertDoesNotExist()
         compose.onNodeWithTag("seek slot").performTouchInput {
             moveBy(Offset(30f, 0f))
@@ -419,13 +536,13 @@ class PlayerSeekRowTest {
     }
 
     @Test fun itemChangeCancelsTheLensAndTheDrag() = withPlayer { activity ->
-        pressAndHold()
+        pullUp()
         popup().assertExists()
         update {
             activity.mediaId = "queue:two"
             activity.duration = 10.0
         }
-        compose.mainClock.advanceTimeBy(250)
+        settle(250)
         popup().assertDoesNotExist()
         bar().performTouchInput {
             moveBy(Offset(30f, 0f))
@@ -437,7 +554,7 @@ class PlayerSeekRowTest {
             activity.mediaId = "queue:three"
             activity.duration = 5.0
         }
-        compose.mainClock.advanceTimeBy(100)
+        settle(100)
         bar().performTouchInput {
             moveBy(Offset(30f, 0f))
             up()
@@ -477,16 +594,27 @@ class PlayerSeekRowTest {
     }
 
     private fun update(change: () -> Unit) {
-        compose.runOnIdle {
-            change()
-            Snapshot.sendApplyNotifications()
-        }
-        compose.mainClock.advanceTimeBy(100)
+        compose.runOnIdle(change)
+        settle(100)
     }
 
-    private fun pressAndHold() {
-        bar().performTouchInput { down(center) }
-        compose.mainClock.advanceTimeBy(450)
+    /** The test clock is stopped, so a state that a touch changed needs this signal before the next frame. */
+    private fun settle(millis: Long) {
+        compose.runOnIdle { Snapshot.sendApplyNotifications() }
+        compose.mainClock.advanceTimeBy(millis)
+    }
+
+    private fun assertPosition(position: Float) {
+        bar().assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo,
+            ProgressBarRangeInfo(position, 0f..600f, 0)))
+    }
+
+    private fun pullUp() {
+        bar().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -55f))
+        }
+        settle(200)
     }
 
     private fun withPlayer(realPlayer: Boolean = false, barPadding: Dp = 240.dp, playerHeight: Dp = 350.dp,
@@ -498,7 +626,7 @@ class PlayerSeekRowTest {
         controller.get().playerHeight = playerHeight
         controller.setup()
         try {
-            compose.mainClock.advanceTimeBy(100)
+            settle(100)
             test(controller.get())
         } finally {
             controller.closeComposeActivity()

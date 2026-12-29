@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.PlayButtonAction
+import org.rainbrook.rainbrook.player.SeekBarStyle
 import uniffi.musicindex_ffi.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -331,6 +332,7 @@ fun LibrarySettingsScreen(onBack: () -> Unit) {
 fun PlaybackSettingsScreen(onBack: () -> Unit) {
     val endAction by PlaybackCenter.endAction.collectAsState()
     val playButtonAction by PlaybackCenter.playButtonAction.collectAsState()
+    val seekBarStyle by PlaybackCenter.seekBarStyle.collectAsState()
     val context = LocalContext.current
     val language = stringResource(R.string.language_tag)
     val settings = remember(context) { QueueSettingsStore(context) }
@@ -359,6 +361,11 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
                         onSelect = PlaybackCenter::setPlayButtonAction)
                 }
                 CardRow(first = false, last = false) {
+                    CardMenuRow(stringResource(R.string.seek_bar), seekBarStyle, SeekBarStyle.entries,
+                        choiceLabel = { seekBarStyleLabel(it) }, help = stringResource(R.string.seek_bar_help),
+                        onSelect = PlaybackCenter::setSeekBarStyle)
+                }
+                CardRow(first = false, last = false) {
                     CardMenuRow(stringResource(R.string.playback_stream_quality), quality, StreamQuality.entries,
                         choiceLabel = { streamQualityLabel(it) }, help = stringResource(R.string.playback_stream_quality_help),
                         onSelect = settings::setStreamQuality)
@@ -375,6 +382,12 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun seekBarStyleLabel(style: SeekBarStyle): String = stringResource(when (style) {
+    SeekBarStyle.COLORS -> R.string.seek_bar_colors
+    SeekBarStyle.PLAIN -> R.string.seek_bar_plain
+})
 
 @Composable
 private fun selectedStreamQuality(settings: QueueSettingsStore): StreamQuality {
