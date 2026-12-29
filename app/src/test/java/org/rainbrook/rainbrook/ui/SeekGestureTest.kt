@@ -136,6 +136,15 @@ class SeekGestureTest {
         assertEquals(1.0, short.frameEnd, 0.0)
     }
 
+    @Test fun shownMarksUseTheSmallestStepThatFitsTheLabels() {
+        val lens = SeekGesture.State.Lens(27.5, 27.5, 60.0)
+        assertEquals(listOf("0:15", "0:20", "0:25", "0:30", "0:35", "0:40"),
+            lens.shownMarks(0.095, 0.015).map { it.text })
+        assertEquals(listOf(20L, 30L), lens.shownMarks(0.17, 0.015).map { it.seconds })
+        val edge = lens.copy(position = 25.0)
+        assertEquals(listOf(15L, 20L, 25L, 30L, 35L), edge.shownMarks(0.095, 0.015).map { it.seconds })
+    }
+
     @Test fun cancelClearsEachStateWithoutASeek() {
         val idle = SeekGesture()
         val drag = press().apply { move(200.0) }

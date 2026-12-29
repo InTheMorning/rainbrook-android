@@ -6,7 +6,6 @@ import android.os.Build
 import android.view.WindowManager.LayoutParams
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +37,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -169,7 +167,7 @@ internal fun SeekLensPopup(
                 }
                 SubcomposeLayout(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)) {
                     val item = Constraints(maxWidth = it.maxWidth)
-                    val marks = subcompose("marks") { Column { LensMarks(lens.marks, hint) } }.single().measure(item)
+                    val marks = subcompose("marks") { LensMarks(lens, hint) }.single().measure(item)
                     val fullHeader = subcompose("time") { header(1f) }.single().measure(item)
                     val maxBand = 64.dp.roundToPx()
                     val minBand = 24.dp.roundToPx()
@@ -221,31 +219,35 @@ internal fun SeekLensPopup(
 }
 
 @Composable
-private fun LensMarks(marks: List<SeekGesture.State.Lens.Mark>, color: Color) {
-    Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-        for (mark in marks) {
-            val fraction = if (layoutDirection == LayoutDirection.Rtl) 1 - mark.fraction else mark.fraction
-            val x = (size.width * fraction).toFloat()
-            drawLine(color, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-        }
-    }
-    Layout(content = {
-        marks.forEach {
-            Text(it.text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = color, maxLines = 1)
-        }
-    }, Modifier.fillMaxWidth()) { measurables, constraints ->
-        val labels = measurables.map { it.measure(Constraints(maxWidth = constraints.maxWidth)) }
+private fun LensMarks(lens: SeekGesture.State.Lens, color: Color) {
+    SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
+        val marks = lens.marks
+        val labels = subcompose("labels") {
+            marks.forEach {
+                Text(it.text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = color, maxLines = 1)
+            }
+        }.map { it.measure(Constraints()) }
         val width = constraints.maxWidth
-        layout(width, labels.maxOfOrNull { it.height } ?: 0) {
-            var next = 0
-            for ((index, label) in labels.withIndex()) {
-                val x = (marks[index].fraction * width - label.width / 2.0).roundToInt()
-                    .coerceIn(0, width - label.width)
-                if (x >= next) {
-                    label.placeRelative(x, 0)
-                    next = x + label.width + 4.dp.roundToPx()
+        val labelWidth = labels.maxOfOrNull { it.width } ?: 0
+        val shown = if (width > 0) lens.shownMarks(labelWidth.toDouble() / width, 4.dp.toPx().toDouble() / width)
+            else emptyList()
+        val placements = shown.map { mark ->
+            val label = labels[marks.indexOf(mark)]
+            val left = (mark.fraction * width - label.width / 2.0).roundToInt()
+            label to left
+        }
+        val ticks = subcompose("ticks") {
+            Canvas(Modifier) {
+                for ((label, left) in placements) {
+                    val center = left + label.width / 2f
+                    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - center else center
+                    drawLine(color, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
                 }
             }
+        }.single().measure(Constraints.fixed(width, 3.dp.roundToPx()))
+        layout(width, ticks.height + (labels.maxOfOrNull { it.height } ?: 0)) {
+            ticks.place(0, 0)
+            for ((label, left) in placements) label.placeRelative(left, ticks.height)
         }
     }
 }

@@ -16,17 +16,26 @@ internal class SeekGesture {
             val frameStart: Double get() = (windowStart / duration).coerceAtLeast(0.0)
             val frameEnd: Double get() = ((windowStart + WINDOW_SECONDS) / duration).coerceAtMost(1.0)
 
-            data class Mark(val text: String, val fraction: Double)
+            data class Mark(val text: String, val fraction: Double, val seconds: Long)
 
-            val marks: List<Mark>
-                get() {
-                    val first = ceil(windowStart.coerceAtLeast(0.0) / 5).toLong()
-                    val last = (minOf(duration, windowStart + WINDOW_SECONDS) / 5).toLong()
-                    return (first..last).map {
-                        val seconds = it * 5.0
-                        Mark(playTimeText(seconds), (seconds - windowStart) / WINDOW_SECONDS)
-                    }
+            val marks: List<Mark> by lazy(LazyThreadSafetyMode.NONE) {
+                val first = ceil(windowStart.coerceAtLeast(0.0) / 5).toLong()
+                val last = (minOf(duration, windowStart + WINDOW_SECONDS) / 5).toLong()
+                (first..last).map {
+                    val seconds = it * 5
+                    Mark(playTimeText(seconds.toDouble()), (seconds - windowStart) / WINDOW_SECONDS, seconds)
                 }
+            }
+
+            fun shownMarks(labelWidth: Double, gap: Double): List<Mark> {
+                val step = listOf(5L, 10L, 15L, 30L).firstOrNull {
+                    labelWidth + gap <= it / WINDOW_SECONDS
+                } ?: 30L
+                val halfLabel = labelWidth / 2
+                return marks.filter {
+                    it.seconds % step == 0L && it.fraction - halfLabel >= 0 && it.fraction + halfLabel <= 1
+                }
+            }
 
             fun timeText(decimalSeparator: Char): String {
                 val tenths = tenths(position)

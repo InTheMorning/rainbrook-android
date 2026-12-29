@@ -10,7 +10,8 @@
   rules are in the crate), musicindex ADR 0176 R-AUDIOCACHE-4 (the early load), ADR 0018 (the audio cache).
 - Operator request, 2026-12-29: "rainbrook should also preload playlist songs in advance to avoid stalling between each
   track". The session selected the mechanism and the values.
-- Task: [preload-001](../tasks/preload-task-001.md)
+- Tasks: [preload-001](../tasks/preload-task-001.md), [seek-bar-003](../tasks/seek-bar-task-003.md) for the second try
+  (R-PRELOAD-3 item 3, request of the orchestrator session, 2026-12-29)
 
 ## Context
 
@@ -51,13 +52,18 @@ Media3 has two methods:
 
 1. A preload changes no queue, resume position, play count, playback log, boost state or library state. The audio cache
    keeps no play time for it.
-2. A preload loads the first source of the crate sequence. When it fails, the app removes it and does not try that item
-   again before a queue change. The track change then loads the first source again, and `SourceOrder` operates as
-   before (musicindex ADR 0150 R-SOURCEORDER-2).
+2. A preload loads the first source of the crate sequence. When it fails, the app removes it. The track change then
+   loads the first source again, and `SourceOrder` operates as before (musicindex ADR 0150 R-SOURCEORDER-2).
+3. The app tries a failed preload again one time. The first of these conditions starts the second try:
+   - The network returns.
+   - 60 seconds of the current item remain, and the phone has a network. This condition applies only after a failure with
+     more than 60 seconds remaining.
+4. After a second failure, the app does not try that item again before a queue change or the track change.
 
 ## Acceptance Criteria
 
-Mechanical: `NextTrackPreloadTest`, and `QueueEndTest` for the track change in the service.
+Mechanical: `NextTrackPreloadTest`, `QueueEndTest` for the track change in the service, and `AudioCachePlaybackTest` for
+the second try.
 
 Emulator, by an agent: the time from the end of a track to the sound of the next track, with and without the preload.
 

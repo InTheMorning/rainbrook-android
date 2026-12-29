@@ -64,7 +64,7 @@ class NextTrackPreloadTest {
         }
     }
 
-    @Test fun a404RemovesThePreloadAndPreventsASecondAttemptForTheSameItem() {
+    @Test fun a404RemovesThePreloadAndAllowsOneRetryAfterEachReset() {
         val requests = AtomicInteger()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/missing.wav") { exchange ->
@@ -76,12 +76,30 @@ class NextTrackPreloadTest {
         try {
             withPlayer(playedPhase = true) { _, preload, _ ->
                 val item = item(server, "missing.wav")
+                val start = "Preload start: queue:missing.wav"
+                val error = "Preload error: queue:missing.wav"
                 preload.update(item)
-                awaitPlayback("preload error") { messages().contains("Preload error: queue:missing.wav") }
+                awaitPlayback("first preload error") { messages().count { it == error } == 1 }
                 assertTrue(requests.get() > 0)
                 preload.update(item)
                 assertNull(preload.take(item))
-                assertEquals(1, messages().count { it == "Preload start: queue:missing.wav" })
+                assertEquals(1, messages().count { it == start })
+
+                preload.retryFailure()
+                preload.update(item)
+                awaitPlayback("second preload error") { messages().count { it == error } == 2 }
+                preload.retryFailure()
+                preload.update(item)
+                assertNull(preload.pendingItem)
+                assertEquals(2, messages().count { it == start })
+
+                preload.resetFailure()
+                preload.update(item)
+                awaitPlayback("preload error after reset") { messages().count { it == error } == 3 }
+                preload.retryFailure()
+                preload.update(item)
+                awaitPlayback("retry error after reset") { messages().count { it == error } == 4 }
+                assertEquals(4, messages().count { it == start })
             }
         } finally {
             server.stop(0)

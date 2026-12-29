@@ -230,7 +230,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   gives the first item, and the service shows it at 0:00, paused (Rainbrook ADR 0034 §The end of the queue).
   `NextTrackPreload` holds the first 30 seconds of the next queue item outside the engine (ADR 0017). It starts when the
   current item is loaded to its end or when 60 seconds of it remain. A copy of the `PlaybackQueue` gives the item, and a queue change replaces the
-  preload. A preload is not a play. When its source fails, the usual source order runs at the track change.
+  preload. A preload is not a play. A failed preload gets one second try, when the network returns or when 60 seconds
+  remain. If that also fails, the usual source order runs at the track change.
   `transportOnDemandSource` gives the source of a queue item: a track or an episode. An episode has **Back 15 seconds**
   and **Forward 30 seconds** on the player, in the notification and on the lock screen (Rainbrook ADR 0035 §The
   sources and §The lock screen). An item with no audio that the app can play sends no request and shows the reason.

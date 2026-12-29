@@ -2,6 +2,8 @@
 
 package org.rainbrook.rainbrook.audio
 
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
@@ -26,8 +28,11 @@ import org.rainbrook.rainbrook.player.NextTrackPreload
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.audioFileChanged
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.shadows.ShadowNetwork
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import uniffi.musicindex_ffi.LastSource
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.QueueEvent
@@ -123,7 +128,7 @@ class AudioCachePlaybackTest {
         val app = RuntimeEnvironment.getApplication() as RainbrookApplication
         AudioServer(silentWav(8_000)).use { first ->
             AudioServer(silentWav(8_000)).use { next ->
-                withService(listOf(track("first", first), track("next", next))) { player, engine, _ ->
+                withService(listOf(track("first", first), track("next", next))) { player, engine, _, _ ->
                     player.play()
                     awaitPlayback("the first track plays") { engine.isPlaying && engine.currentPosition > 0 }
                     awaitPlayback("the first track is complete") { app.audioCache.isComplete(first.url) }
@@ -149,7 +154,7 @@ class AudioCachePlaybackTest {
                 val release = CountDownLatch(1)
                 first.beforeChunk = { if (it >= 2 * MIB) check(release.await(10, SECONDS)) }
                 try {
-                    withService(listOf(track("first", first), track("next", next))) { player, engine, preload ->
+                    withService(listOf(track("first", first), track("next", next))) { player, engine, preload, _ ->
                         player.play()
                         awaitPlayback("the first track plays") { engine.isPlaying }
                         assertTrue(engine.duration - engine.currentPosition > 60_000L)
@@ -163,6 +168,54 @@ class AudioCachePlaybackTest {
                         assertFalse(engine.isPlaying)
                     }
                 } finally { release.countDown() }
+            }
+        }
+    }
+
+    @Test fun theServiceRetriesAFailedPreloadWhenTheNetworkReturns() {
+        withFailedPreload { engine, preload, service, next ->
+            val callback = ReflectionHelpers.getField<ConnectivityManager.NetworkCallback>(service, "networkCallback")
+            val network = ShadowNetwork.newInstance(123)
+            callback.onLost(network)
+            next.status = 200
+            callback.onAvailable(network)
+            val capabilities = ShadowNetworkCapabilities.newInstance()
+            shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            callback.onCapabilitiesChanged(network, capabilities)
+            awaitPlayback("the preload reads audio after the network returns") {
+                preload.pendingItem?.mediaId == "queue:next" && next.sent.isNotEmpty()
+            }
+            assertEquals("queue:first", engine.currentMediaItem?.mediaId)
+        }
+    }
+
+    @Test fun theServiceRetriesAnEarlyPreloadFailureWhenSixtySecondsRemain() {
+        withFailedPreload { engine, preload, _, next ->
+            assertTrue(engine.duration - engine.currentPosition > 60_000L)
+            next.status = 200
+            assertEquals(1, ShadowLog.getLogsForTag("Rainbrook").count { it.msg == "Preload start: queue:next" })
+            assertNull(preload.pendingItem)
+            engine.seekTo(engine.duration - 50_000L)
+            awaitPlayback("the preload reads audio after the seek") {
+                preload.pendingItem?.mediaId == "queue:next" && next.sent.isNotEmpty()
+            }
+        }
+    }
+
+    private fun withFailedPreload(test: (ExoPlayer, NextTrackPreload, PlaybackService, AudioServer) -> Unit) {
+        AudioServer(silentWav(8_000)).use { first ->
+            AudioServer(silentWav()).use { next ->
+                next.status = 404
+                withService(listOf(track("first", first), track("next", next))) { player, engine, preload, service ->
+                    ReflectionHelpers.setField(service, "networkPathSatisfied", true)
+                    player.play()
+                    awaitPlayback("the first track plays") { engine.isPlaying }
+                    player.pause()
+                    awaitPlayback("the next track preload fails") {
+                        ShadowLog.getLogsForTag("Rainbrook").any { it.msg == "Preload error: queue:next" }
+                    }
+                    test(engine, preload, service, next)
+                }
             }
         }
     }
@@ -213,7 +266,7 @@ class AudioCachePlaybackTest {
                 next.beforeResponse = {
                     if (next.requests.size == 1) check(folder.resolve(AudioCache.name(next.url)).resolve("0").mkdirs())
                 }
-                withService(listOf(track("first", first), track("next", next))) { player, engine, _ ->
+                withService(listOf(track("first", first), track("next", next))) { player, engine, _, _ ->
                     player.play()
                     awaitPlayback("the preload tries the cache and continues directly") {
                         app.audioCache.isRefused(next.url) && next.requests.size == 2
@@ -232,7 +285,7 @@ class AudioCachePlaybackTest {
         }
     }
 
-    private fun withService(items: List<QueueItem>, test: (Player, ExoPlayer, NextTrackPreload) -> Unit) {
+    private fun withService(items: List<QueueItem>, test: (Player, ExoPlayer, NextTrackPreload, PlaybackService) -> Unit) {
         PlaybackCenter.initialize(RuntimeEnvironment.getApplication())
         PlaybackCenter.setLastSource(LastSource.Queue)
         PlaybackCenter.queue(QueueEvent.StartContext(items, 0u, "Playlist"))
@@ -240,7 +293,7 @@ class AudioCachePlaybackTest {
         try {
             test(ReflectionHelpers.getField<MediaSession>(service.get(), "session").player,
                 ReflectionHelpers.getField(service.get(), "engine"),
-                ReflectionHelpers.getField(service.get(), "nextTrackPreload"))
+                ReflectionHelpers.getField(service.get(), "nextTrackPreload"), service.get())
         } finally { service.destroy() }
     }
 

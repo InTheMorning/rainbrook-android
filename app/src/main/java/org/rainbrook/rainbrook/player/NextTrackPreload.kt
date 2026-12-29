@@ -27,7 +27,7 @@ internal class NextTrackPreload(
     private val factory: (DropRetryPolicy) -> MediaSource.Factory = {
         DefaultMediaSourceFactory(context).setLoadErrorHandlingPolicy(it)
     },
-    private val onFailure: () -> Unit = {},
+    private val onFailure: (MediaItem) -> Unit = {},
     private val playedPhase: () -> Boolean,
 ) {
     private class Entry(val source: PreloadMediaSource, private val taken: AtomicBoolean) {
@@ -39,6 +39,8 @@ internal class NextTrackPreload(
     private val renderers = DefaultRendererCapabilitiesList.Factory(context).createRendererCapabilitiesList()
     private var held: Entry? = null
     private var failed: MediaItem? = null
+    private enum class Retry { NONE, REQUESTED, STARTED }
+    private var retry = Retry.NONE
     private var used: PreloadMediaSource? = null
 
     val pendingItem: MediaItem? get() = held?.source?.mediaItem
@@ -58,7 +60,7 @@ internal class NextTrackPreload(
                 if (held?.source !== source) return@post
                 failed = source.mediaItem
                 releaseHeld()
-                onFailure()
+                onFailure(source.mediaItem)
                 Log.i(tag, "Preload error: ${source.mediaItem.mediaId}")
             }
         }
@@ -67,12 +69,12 @@ internal class NextTrackPreload(
     fun update(item: MediaItem?, beforeCreate: (MediaItem) -> Unit = {}) {
         if (item == null) {
             releaseHeld()
-            failed = null
+            resetFailure()
             return
         }
-        if (item == held?.source?.mediaItem || item == failed) return
+        if (item == pendingItem || (item == failed && retry != Retry.REQUESTED)) return
         releaseHeld()
-        failed = null
+        if (item == failed) retry = Retry.STARTED else resetFailure()
         beforeCreate(item)
         val taken = AtomicBoolean()
         val mediaFactory = factory(DropRetryPolicy { taken.get() && playedPhase() })
@@ -91,6 +93,7 @@ internal class NextTrackPreload(
             return null
         }
         held = null
+        resetFailure()
         return entry.take().also {
             used = it
             Log.i(tag, "Preload use: ${item.mediaId}")
@@ -101,11 +104,16 @@ internal class NextTrackPreload(
 
     fun discardUnless(item: MediaItem?) {
         if (held?.source?.mediaItem != item) releaseHeld()
-        if (failed != item) failed = null
+        if (failed != item) resetFailure()
+    }
+
+    fun retryFailure() {
+        if (failed != null && retry == Retry.NONE) retry = Retry.REQUESTED
     }
 
     fun resetFailure() {
         failed = null
+        retry = Retry.NONE
     }
 
     fun releaseUsed() {
@@ -120,7 +128,7 @@ internal class NextTrackPreload(
 
     fun clear() {
         releaseHeld()
-        failed = null
+        resetFailure()
         releaseUsed()
     }
 
