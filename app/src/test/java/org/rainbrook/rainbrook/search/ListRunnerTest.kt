@@ -402,6 +402,7 @@ class ListRunnerTest {
             .put("unknown", view.explicitUnknown).put("hidden_count", view.hiddenCount.toLong())
             .put("header_mark", view.header?.isExplicit ?: JSONObject.NULL)
             .put("release_mark", view.release?.isExplicit ?: JSONObject.NULL)
+            .put("has_information", view.header?.information != null)
             .put("row_marks", org.json.JSONArray(view.rows.map { it.isExplicit }))
             .put("item_marks", org.json.JSONArray(view.rows.mapNotNull { it.item?.isExplicit }))
             .put("row_blocks", JSONArray(view.rows.map { it.playBlock?.name?.lowercase() ?: JSONObject.NULL }))

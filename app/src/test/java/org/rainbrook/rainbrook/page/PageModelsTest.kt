@@ -56,6 +56,60 @@ class PageModelsTest {
         }
     }
 
+    /** musicindex ADR 0164 R-EXPLICIT-3 item 5: each open page shows its explicit tracks after a save. */
+    @Test fun eachOpenPageUsesTheSavedItemsAfterALibraryChange() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner()
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val cases = org.json.JSONObject(java.io.File(requireNotNull(System.getProperty("musicindex.feedPageCases"))).readText())
+            .getJSONArray("cases")
+        val steps = (0 until cases.length()).map { cases.getJSONObject(it) }
+            .single { it.getString("name") == "Saving a release reads its hidden track and keeps its other track" }.getJSONArray("steps")
+        val urls = mutableListOf<String>()
+        var saved = SavedItems(emptyList(), emptyMap())
+        val changes = MutableStateFlow(0)
+        val holder = PageModels({ url, _, _ ->
+            urls.add(url)
+            val step = if (url.contains("/tracks/a")) 4 else if (url.contains("/tracks/b")) 2 else 1
+            val guid = url.substringAfter("/feeds/").substringBefore("/").substringBefore("?")
+            HttpResult(200, steps.getJSONObject(step).getJSONObject("event").getJSONObject("body").toString()
+                .replace("\"feed_guid\":\"f\"", "\"feed_guid\":\"$guid\"").toByteArray())
+        }, MutableStateFlow(nodeOptions(200u, "{}".toByteArray())), MutableStateFlow(""), { false },
+            { testScheduler.currentTime }, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"),
+            savedItems = { saved }, libraryChanges = changes)
+        val store = ViewModelStore().apply { put("pages", holder) }
+        try {
+            val pages = listOf(holder.model(Page.Release("f", "Album")), holder.model(Page.Release("g", "Album")))
+            runCurrent()
+            assertEquals(listOf(1, 1), pages.map { it.views.value.rows.size })
+            assertEquals(4, urls.size)
+
+            saved = SavedItems(listOf("f", "g"), emptyMap())
+            changes.value++
+            runCurrent()
+            pages.forEach { page ->
+                assertEquals(listOf(PlayBlock.EXPLICIT_SETTING, null), page.views.value.rows.map { it.playBlock })
+            }
+            assertEquals(6, urls.size)
+            assertTrue(urls.takeLast(2).all { it.contains("/tracks/a") })
+
+            changes.value++
+            runCurrent()
+            assertEquals(6, urls.size)
+
+            saved = SavedItems(listOf("g"), emptyMap())
+            changes.value++
+            runCurrent()
+            assertEquals(listOf(1, 2), pages.map { it.views.value.rows.size })
+            assertEquals(6, urls.size)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     /** musicindex ADR 0149 R-PODSEARCH-1 item 5: a show page and an episode page read the group podcast. */
     @Test fun podcastPagesReadThePodcastGroup() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

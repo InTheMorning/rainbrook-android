@@ -13,8 +13,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import uniffi.musicindex_ffi.FeedPageView
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.navigation.Page
@@ -59,6 +61,7 @@ class PageModels(
     private val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
     private val awaitLibrary: suspend () -> Unit = {},
     private val readSingles: suspend (String, String) -> SinglesPage? = { _, _ -> null },
+    private val libraryChanges: Flow<*> = emptyFlow<Unit>(),
 ) : ViewModel() {
     companion object {
         fun create(
@@ -72,7 +75,8 @@ class PageModels(
             val transport = HttpUrlConnectionTransport()
             return PageModels(listHttp(transport), options, savedFilter.text, NodeOptions::artistNewest,
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, index, language, library::savedItems, savedFilter.showExplicit, library::awaitLoaded, readSingles)
+                ProcessLifecycleOwner.get().lifecycle, index, language, library::savedItems, savedFilter.showExplicit, library::awaitLoaded, readSingles,
+                library.views)
         }
     }
 
@@ -121,7 +125,7 @@ class PageModels(
         } ?: error("This page has no feed model")
         FeedPageModel(open, http, options, clock, viewModelScope, events, io,
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, savedItems = savedItems,
-            showExplicit = showExplicit, awaitLibrary = awaitLibrary)
+            showExplicit = showExplicit, awaitLibrary = awaitLibrary, libraryChanges = libraryChanges)
     } as FeedPageModel
 
     suspend fun readRelease(feedGuid: String, group: MediumGroup, showAll: Boolean = false, ready: (FeedPageView) -> Boolean): FeedPageView =

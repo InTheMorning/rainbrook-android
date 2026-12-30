@@ -4,10 +4,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.search.FeedPageBinding
 import org.rainbrook.rainbrook.search.ListHttp
@@ -28,6 +31,7 @@ class FeedPageModel(
     private val savedItems: () -> SavedItems = { SavedItems(emptyList(), emptyMap()) },
     private val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
     awaitLibrary: suspend () -> Unit = {},
+    libraryChanges: Flow<*> = emptyFlow<Unit>(),
 ) : OpenPage {
     constructor(kind: FeedPageKind, feedGuid: String, http: ListHttp, options: StateFlow<NodeOptions?>, clock: () -> Long,
         scope: CoroutineScope, events: CoroutineDispatcher, io: CoroutineDispatcher, language: StateFlow<String>, initiallyPaused: Boolean = false) :
@@ -49,14 +53,9 @@ class FeedPageModel(
 
     private val explicitUpdates = scope.launch(events) {
         awaitLibrary()
-        var shown = showExplicit.value
-        runner.dispatch { listOf(explicitItems(shown), open) }
-        showExplicit.collect { show ->
-            if (show != shown) {
-                runner.dispatch { listOf(explicitItems(show)) }
-                shown = show
-            }
-        }
+        runner.dispatch { listOf(explicitItems(showExplicit.value), open) }
+        // The binding ignores an equal setting with equal items (musicindex ADR 0164 R-EXPLICIT-3 item 5).
+        merge(showExplicit, libraryChanges).collect { runner.dispatch { listOf(explicitItems(showExplicit.value)) } }
     }
 
     private fun explicitItems(show: Boolean) = FeedPageEvent.ExplicitItems(show, savedItems())

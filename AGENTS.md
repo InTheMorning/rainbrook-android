@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `bef4e18b350a5964d802960912c301bb52c7b6b8`.
+  The binding is at musicindex-lib `e9d63cfcf3b8cfbabfeb5a38237fbed70394ace0`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -57,6 +57,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   pill position, and a pending undo pill then comes back (musicindex ADR 0148 R-UICHECK-8 and ADR 0174 R-NOTICE-8).
   `PlaybackCenter.playBlocks` gives each reason of the queue to `AppFrame`. **Play** of a page is not active when each
   track is blocked. **Add** of a release page saves each track, also a hidden one (`docs/tasks/explicit-task-002.md`).
+  After each Library change, each open feed page gets the current saved items, so its rows agree with the Library.
 - `ExplicitTitle` shows a boxed **E** after a title with the explicit flag. TalkBack reads **Explicit** after the
   title. The Library tiles also have the mark. A withheld page uses the binding header and actions.
   It shows the title, the mark and the binding note. The page has no artwork area.

@@ -150,5 +150,16 @@ The walk used the debug app, "The Heycitizen Experience" and the light and the d
 - A change of the switch to off during track 17 started track 18.
 - History showed the gray row, and a tap showed the same notice.
 
-A page that is open during **Add** does not read its tracks again. Its explicit tracks stay hidden until the page closes.
-The lib operated in this way before this task. This point is open for the orchestrator.
+## Addition: an open page uses the current saved items
+
+- Owner: musicindex ADR 0164 R-EXPLICIT-3 item 5
+- Lib task: `../musicindex-lib/docs/tasks/explicit-task-007.md`
+
+A page that was open during **Add** continued to hide its explicit tracks until it closed. `PageModels` now gives the
+flow of `LibraryContent.views` to each open `FeedPageModel`. After each change, the model sends
+`FeedPageEvent.ExplicitItems` with the current saved items. The binding ignores equal items.
+
+- Mechanical: `eachOpenPageUsesTheSavedItemsAfterALibraryChange` saves and removes with two open pages.
+- Session choice: a short read for Play or for an add keeps the saved items of its start, because it is not an open page.
+- Emulator walk, setting off: **Add** on the open page showed the gray row of track 17 with no close of the page. The page
+  under Search and the page under the Library agreed. A removal hid the row again, and **Undo** showed it again.
