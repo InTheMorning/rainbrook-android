@@ -177,6 +177,44 @@ class LibraryRowModelTest {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
     }
 
+    @Test fun addingAReleaseReadsAndSavesItsHiddenTrack() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":[]}""".encodeToByteArray()))
+        val fixture = JSONObject(File(requireNotNull(System.getProperty("musicindex.feedPageCases"))).readText())
+        val cases = fixture.getJSONArray("cases")
+        val steps = (0 until cases.length()).map(cases::getJSONObject)
+            .single { it.getString("name") == "A saved release keeps the blocked row and indexes only playable tracks" }.getJSONArray("steps")
+        val bodies = (0 until steps.length()).map { steps.getJSONObject(it).getJSONObject("event") }
+            .filter { it.getString("type") == "response" }.map { it.getJSONObject("body").toString().encodeToByteArray() }
+        var requests = 0
+        val pages = PageModels({ _, _, _ -> HttpResult(200, bodies[requests++]) }, options,
+            MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher, lifecycle,
+            language = MutableStateFlow("en"))
+        val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> error("Unexpected Library request") },
+            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, lifecycle,
+            MutableStateFlow(""), options, language = MutableStateFlow("en"))
+        val row = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue action") }
+        val store = ViewModelStore().apply { put("pages", pages); put("library", library); put("row", row) }
+        try {
+            val item = LibraryItem.Release("f", MediumGroup.MUSIC)
+            row.add(item)
+            row.add(item)
+            assertEquals(setOf(item), row.addingItems.value)
+            runCurrent()
+            assertEquals(3, requests)
+            assertTrue(row.addingItems.value.isEmpty())
+            assertNull(row.failure.value)
+            assertEquals(mapOf("a" to true, "b" to false),
+                library.views.value.releases.single().tracks.associate { it.trackGuid to it.isExplicit })
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun answer(index: Int): ByteArray {
         val cases = JSONObject(File(requireNotNull(System.getProperty("musicindex.feedPageCases"))).readText()).getJSONArray("cases")
         val steps = (0 until cases.length()).map { cases.getJSONObject(it) }
@@ -720,8 +758,7 @@ class LibraryRowModelTest {
         assertEquals(requests.toString(), 2, requests.size)
     }
 
-    /** The Download entry of a page with a hidden track must not add that track (musicindex ADR 0164). */
-    @Test fun downloadOfAPageWithAHiddenTrackAddsTheReleaseWithTheShownTracks() = runTest {
+    @Test fun downloadOfAPageWithAHiddenTrackAddsTheCompleteRelease() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val owner = Owner()
@@ -749,7 +786,8 @@ class LibraryRowModelTest {
             runCurrent()
             assertNull(row.failure.value)
             assertEquals(listOf("f"), library.views.value.releases.map { it.feedGuid })
-            assertEquals(listOf("b"), library.views.value.allTracks.map { it.trackGuid })
+            assertEquals(mapOf("a" to true, "b" to false),
+                library.views.value.allTracks.associate { it.trackGuid to it.isExplicit })
         } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
     }
 

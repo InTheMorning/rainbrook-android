@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.media3.common.Player
 import uniffi.musicindex_ffi.LimitsAction
 import uniffi.musicindex_ffi.PlaybackState
+import uniffi.musicindex_ffi.PlayBlock
+import uniffi.musicindex_ffi.playBlockText
 import uniffi.musicindex_ffi.StreamStartError
 import uniffi.musicindex_ffi.streamStartErrorMessage
 
@@ -35,7 +37,7 @@ internal fun playbackHasSound(player: Player, state: PlaybackState = playbackSta
 internal fun playbackErrorText(context: Context, code: String?, language: String): String? = when (code) {
     PLAYBACK_ERROR_COULD_NOT_PLAY -> streamStartErrorMessage(StreamStartError.CouldNotPlay, language)
     PlaybackService.LOAD_ERROR_UNPLAYABLE_ITEM -> context.getString(R.string.unplayable_queue_item)
-    else -> null
+    else -> PlayBlock.entries.find { it.name == code }?.let { playBlockText(it, language) }
 }
 
 internal fun relayActive(player: Player): Boolean =

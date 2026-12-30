@@ -520,7 +520,7 @@ class LibraryContentTest {
                     sources = listOf(url), title = null, bitrate = null, height = null, lang = null, codecs = null,
                     rel = null)),
                 durationSecs = 60, isExplicit = false, versions = emptyList())
-            FeedPageRow(feedGuid = null, trackGuid = null, id = index.toULong(), title = item.title,
+            FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = index.toULong(), title = item.title,
                 titleIsFallback = false, artist = null, artistIsFallback = false, durationSecs = 60,
                 imageUrl = null, pending = false, item = item, queueIndex = index.toULong(), isExplicit = false)
         }

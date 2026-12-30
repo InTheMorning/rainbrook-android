@@ -29,6 +29,33 @@ class PageQueuePlaybackTest {
         PlaybackCenter.queue(QueueEvent.StartContext(emptyList(), 0u, null, clearUpNext = true))
     }
 
+    @Test fun queueAndPreloadUseTheExplicitSetting() {
+        val clean = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "clean", title = "Clean",
+            audioUrl = "https://audio.example/clean", isExplicit = false, artist = null, imageUrl = null,
+            candidates = emptyList(), versions = emptyList(), durationSecs = null)
+        val explicit = clean.copy(trackGuid = "explicit", isExplicit = true)
+        val last = clean.copy(trackGuid = "last")
+        try {
+            for (show in listOf(true, false)) {
+                emptyQueue()
+                PlaybackCenter.updateExplicitItems(show)
+                PlaybackCenter.queue(QueueEvent.StartContext(PlaybackCenter.newItems(listOf(explicit, clean)), 0u, null))
+                assertEquals(if (show) "explicit" else "clean", PlaybackCenter.queue.value.current?.trackGuid)
+                PlaybackCenter.queue(QueueEvent.StartContext(
+                    PlaybackCenter.newItems(listOf(clean, explicit, last)), 0u, null))
+                assertEquals(if (show) "explicit" else "last", PlaybackCenter.nextItem()?.trackGuid)
+                val ids = PlaybackCenter.addToUpNext(listOf(explicit, last), UpNextPlace.END)
+                val accepted = PlaybackCenter.queue.value.upNext
+                assertEquals(accepted.map { it.id }, ids)
+                assertEquals(if (show) listOf("explicit", "last") else listOf("last"), accepted.map { it.trackGuid })
+            }
+            assertTrue(PlaybackCenter.addToUpNext(listOf(explicit), UpNextPlace.END).isEmpty())
+        } finally {
+            emptyQueue()
+            PlaybackCenter.updateExplicitItems(false)
+        }
+    }
+
     @Test fun onlyThePageButtonStartsWhenIdle() {
         val place = UpNextPlace.NEXT
         val tracks = listOf("one", "two").map { id ->

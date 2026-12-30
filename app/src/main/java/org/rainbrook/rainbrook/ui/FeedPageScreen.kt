@@ -81,12 +81,12 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
             val release = if (feedGuid != null && !episode && header?.kind == PageKind.RELEASE) {
                 LibraryItem.Release(feedGuid, rowGroup)
             } else null
-            rowModel.downloadPage(release, state.source, state.queue(), selected = tracks.size)
+            rowModel.downloadPage(release, state.source, tracks.filterNotNull(), selected = tracks.size)
         }
     }
     val actions = header?.let {
-        val downloads = library.pageDownloads(tracks.map { track ->
-            track?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
+        val downloads = library.pageDownloads(state.rows.map { row ->
+            row.item?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) } to row.playBlock
         }, complete)
         state.actions(downloads, stringResource(R.string.language_tag))
     }
@@ -157,10 +157,10 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 onShuffle = { state.shuffledQueue(Random.nextLong())?.let(onPlay) },
                 right = when (header.actions.right) {
                     PageRightIcon.LIBRARY -> if (libraryGuid != null) { {
-                        ReleaseStateButton(containsFeed, state.canAddRelease,
-                            { state.source?.let { library.add(LibraryAddTarget.ReleaseFeed(libraryGuid, state.group), it) } },
-                            { library.removeRelease(libraryGuid) },
-                            LibraryItem.Release(libraryGuid, rowGroup), library)
+                        val item = LibraryItem.Release(libraryGuid, state.group)
+                        val adding = rowModel?.addingItems?.collectAsState()?.value?.contains(item) == true
+                        ReleaseStateButton(containsFeed, state.canAddRelease && rowModel != null,
+                            { rowModel?.add(item) }, { library.removeRelease(libraryGuid) }, item, library, adding)
                     } } else null
                     PageRightIcon.FOLLOW -> follow?.let { { FollowCircleButton(it, library) } }
                     null -> null
@@ -173,6 +173,9 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                     }
                 })
         }) {
+        if (libraryGuid != null && header?.actions?.right == PageRightIcon.LIBRARY) {
+            item { RowFailureText(LibraryItem.Release(libraryGuid, state.group), 16.dp) }
+        }
         if (playlistFailed) item { Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp).politeLiveRegion(), color = MaterialTheme.colorScheme.error) }
         if (playlistLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().loadingLabel()) }
         if (state.state == ListState.Loading && state.rows.isEmpty()) {
@@ -204,6 +207,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 .joinToString(", ")
             PageSelectionRow(selection, selectable, row.id.toString(), selectionLabel) {
                 val controls = if (track != null && item != null) trackRowControls(item, playable = true, title = row.title,
+                    playBlock = row.playBlock,
                     upNext = { onUpNext(listOf(track), it) },
                     playlist = { onPlaylist(listOf(track), state.source) },
                     add = {
@@ -212,7 +216,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                     }) else null
                 val menuControls = controls ?: if (row.feedGuid?.isNotBlank() == true && row.trackGuid?.isNotBlank() == true) {
                     trackRowControls(LibraryItem.Track(requireNotNull(row.feedGuid), requireNotNull(row.trackGuid), state.group),
-                        playable = false, title = row.title)
+                        playable = false, title = row.title, playBlock = row.playBlock)
                 } else null
                 val more: @Composable () -> Unit = {
                     if (menuControls != null) LibraryTrackMenu(row.title, menuControls.actions,
@@ -221,10 +225,10 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 TrackRowSlide(controls?.actions, controls?.privateItem == true, { controls?.run?.invoke(it) }) { modifier ->
                     if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs, row.isExplicit),
                         row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
-                        enabled = track != null, isNew = isNew, more = more, modifier = modifier, onClick = play)
+                        enabled = track != null, isNew = isNew, playBlock = row.playBlock, more = more, modifier = modifier, onClick = play)
                     else ReleaseTrackRow(TrackRowText.release(index + 1, row.title, row.durationSecs, row.isExplicit, date), columnText, playing,
                         { edge -> PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, edge.value.toInt(), entity) },
-                        item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, isNew = isNew, more = more,
+                        item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, isNew = isNew, playBlock = row.playBlock, more = more,
                         modifier = modifier, onClick = play)
                 }
             }

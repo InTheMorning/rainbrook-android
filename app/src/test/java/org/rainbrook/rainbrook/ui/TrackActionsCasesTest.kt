@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.PlayBlock
 import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.TrackRowInput
 import uniffi.musicindex_ffi.TrackRowItem
@@ -23,6 +24,7 @@ class TrackActionsCasesTest {
             val input = case.getJSONObject("input")
             val expected = case.getJSONObject("expected")
             val actual = trackRowActions(TrackRowInput(
+                if (input.isNull("play_block")) null else PlayBlock.valueOf(input.getString("play_block").uppercase()),
                 TrackRowPlace.valueOf(input.getString("place").uppercase()),
                 readState(input.getJSONObject("state")),
                 input.getBoolean("selecting"),

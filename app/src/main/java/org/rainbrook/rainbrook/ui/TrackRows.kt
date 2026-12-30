@@ -4,7 +4,7 @@ import android.content.ClipData
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
 import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.TrackRowActions
@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
@@ -52,9 +53,38 @@ import org.rainbrook.rainbrook.page.PageDates
 import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.NewView
+import uniffi.musicindex_ffi.PlayBlock
+import uniffi.musicindex_ffi.playBlock
+import org.rainbrook.rainbrook.player.PlaybackCenter
 
 /** The feed GUID and the track GUID of the current queue item. */
 val LocalPlayingTrack = compositionLocalOf<Pair<String, String>?> { null }
+
+internal val LocalPlayBlockNotice = compositionLocalOf<(PlayBlock) -> Unit> { PlaybackCenter::showPlayBlock }
+
+@Composable
+internal fun trackPlayBlock(isExplicit: Boolean): PlayBlock? {
+    val library = LocalPlaylistContent.current
+    val show by (library?.showExplicit ?: PlaybackCenter.showExplicit).collectAsState()
+    return playBlock(isExplicit, show)
+}
+
+@Composable
+internal fun blockedTrackColor(): Color = SuiteColors.value("text-muted", androidx.compose.foundation.isSystemInDarkTheme())
+
+/** TalkBack removes the click action of a disabled row, so the row has only the state text. */
+@Composable
+internal fun Modifier.blockedTrackSemantics(block: PlayBlock?): Modifier {
+    if (block == null || LocalSelecting.current) return this
+    val unavailable = stringResource(R.string.queue_tool_unavailable)
+    return semantics { stateDescription = unavailable }
+}
+
+@Composable
+internal fun trackClick(block: PlayBlock?, onClick: () -> Unit): () -> Unit {
+    val show = LocalPlayBlockNotice.current
+    return if (block == null) onClick else ({ show(block) })
+}
 
 /** The publish date of an episode, or null for a music track (musicindex ADR 0175 R-EPISODEDATE-2). */
 @Composable
@@ -166,28 +196,33 @@ internal fun ReleaseTrackRow(
     loading: Boolean = false,
     enabled: Boolean = true,
     isNew: Boolean = false,
+    playBlock: PlayBlock? = null,
     more: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
     val wraps = wrapsRowText()
     val selecting = LocalSelecting.current
+    val click = trackClick(playBlock, onClick)
+    val muted = if (playBlock != null) blockedTrackColor() else null
+    val shownSecondary = muted ?: secondaryColor
     Column {
         Row(modifier.newTrackLabel(isNew, text, playing).fillMaxWidth().heightIn(min = 64.dp)
-            .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick))
+            .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled || playBlock != null, onClick = click))
+            .blockedTrackSemantics(playBlock)
             .padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clearNewTrackText(isNew)) { NumberColumn(text.number, columnText, playing, secondaryColor) }
+            Box(Modifier.clearNewTrackText(isNew)) { NumberColumn(text.number, columnText, playing, shownSecondary) }
             artwork(RELEASE_TRACK_COVER_SIZE)
             Column(Modifier.weight(1f).clearNewTrackText(isNew)) {
                 ExplicitTitle(text.title, text.isExplicit, style = MaterialTheme.typography.bodyLarge,
-                    color = if (playing) MaterialTheme.colorScheme.primary else titleColor,
+                    color = muted ?: if (playing) MaterialTheme.colorScheme.primary else titleColor,
                     maxLines = if (wraps) Int.MAX_VALUE else 2)
                 if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp).loadingLabel(), strokeWidth = 2.dp)
                 else if (!text.date.isNullOrBlank()) text.secondLine?.let { line ->
-                    WordWrapText(line, style = MaterialTheme.typography.bodySmall, color = secondaryColor,
+                    WordWrapText(line, style = MaterialTheme.typography.bodySmall, color = shownSecondary,
                         spoken = text.spokenSecondLine() ?: line)
                 }
-                else text.durationSeconds?.let { RowDuration(it, MaterialTheme.typography.bodySmall, secondaryColor) }
+                else text.durationSeconds?.let { RowDuration(it, MaterialTheme.typography.bodySmall, shownSecondary) }
             }
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
                 TrackStateIcon(item)
@@ -217,6 +252,7 @@ internal fun PlaylistTrackRow(
     titleColor: Color = Color.Unspecified,
     enabled: Boolean = true,
     isNew: Boolean = false,
+    playBlock: PlayBlock? = null,
     trailing: @Composable RowScope.() -> Unit = {},
     end: @Composable RowScope.() -> Unit = {},
     more: @Composable () -> Unit,
@@ -224,9 +260,13 @@ internal fun PlaylistTrackRow(
 ) {
     val wraps = wrapsRowText()
     val selecting = LocalSelecting.current
+    val click = trackClick(playBlock, onClick)
+    val muted = if (playBlock != null) blockedTrackColor() else null
+    val shownSecondary = muted ?: secondaryColor
     Column {
         Row(modifier.newTrackLabel(isNew, text, playing, privateMark).fillMaxWidth().heightIn(min = 64.dp)
-            .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick))
+            .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled || playBlock != null, onClick = click))
+            .blockedTrackSemantics(playBlock)
             .padding(start = 16.dp, end = if (selecting) 16.dp else 0.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.clearNewTrackText(isNew), contentAlignment = Alignment.Center) {
@@ -238,16 +278,16 @@ internal fun PlaylistTrackRow(
             Column(Modifier.weight(1f).clearNewTrackText(isNew)) {
                 // A line breaks only at a space, so the row with its controls does not cut a word.
                 val titleStyle = MaterialTheme.typography.bodyLarge
-                val shownColor = if (playing) MaterialTheme.colorScheme.primary else titleColor
+                val shownColor = muted ?: if (playing) MaterialTheme.colorScheme.primary else titleColor
                 val lines = if (wraps) Int.MAX_VALUE else 2
                 ExplicitTitle(text.title, text.isExplicit, style = titleStyle, color = shownColor, maxLines = lines) { titleModifier, onEnd ->
                     WordWrapText(text.title, titleModifier, style = titleStyle, color = shownColor, maxLines = lines,
                         onLastLineEnd = onEnd)
                 }
-                privateMark?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondaryColor) }
+                privateMark?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = shownSecondary) }
                 // A long second line wraps, and the duration stays in view (R-TRACKROW-3 item 1.2).
                 text.secondLine?.let { line ->
-                    WordWrapText(line, style = MaterialTheme.typography.bodyMedium, color = secondaryColor,
+                    WordWrapText(line, style = MaterialTheme.typography.bodyMedium, color = shownSecondary,
                         spoken = text.spokenSecondLine() ?: line)
                 }
             }
@@ -297,9 +337,10 @@ internal fun trackRowControls(
     download: () -> Unit = { control.model?.download(item) },
     removeFromPlace: () -> Unit = {},
     markHeard: () -> Unit = {},
+    playBlock: PlayBlock? = null,
 ): TrackRowControls {
     val privateFeed = keyCoverSource(item.feedGuid) == CoverSource.PrivateFeed
-    val actions = trackRowActions(TrackRowInput(place, requireNotNull(control.state), LocalSelecting.current,
+    val actions = trackRowActions(TrackRowInput(playBlock, place, requireNotNull(control.state), LocalSelecting.current,
         playable, privateFeed, item.feedGuid.isNotBlank() && item.trackGuid.isNotBlank()), stringResource(R.string.language_tag))
     val report = LocalReportContent.current
     val information = LocalTrackInformation.current

@@ -330,6 +330,11 @@ class MainActivity : ComponentActivity() {
             MainControl.PAUSE -> player.pause()
             MainControl.PLAY -> {
                 val current = player.currentMediaItem
+                val block = if (current == null) PlaybackCenter.queue.value.currentBlock else current.queuePlayBlock()
+                if (block != null) {
+                    PlaybackCenter.showPlayBlock(block)
+                    return
+                }
                 if (isLaunchItem(current) && isStationItem(current)) {
                     StationsModel.shared.play(requireNotNull(current).mediaId, ::play)
                 } else if (current != null) {
@@ -386,7 +391,12 @@ class MainActivity : ComponentActivity() {
     private fun playQueue(queue: PageQueue): QueueResult {
         if (controller == null) return QueueResult.None
         val result = PlaybackCenter.queue(queue.startContext(PlaybackCenter.newItems(queue.items)))
-        PlaybackCenter.queue.value.current?.let(::playQueueItem)
+        when (result) {
+            QueueResult.None, is QueueResult.Removed -> PlaybackCenter.queue.value.current?.let(::playQueueItem)
+            is QueueResult.Play -> playQueueItem(result.item)
+            is QueueResult.NotPlayable, is QueueResult.Cue, is QueueResult.Copied, is QueueResult.RunBatch,
+            QueueResult.Restart, QueueResult.PlayStation, QueueResult.EndOfQueue -> Unit
+        }
         return result
     }
 

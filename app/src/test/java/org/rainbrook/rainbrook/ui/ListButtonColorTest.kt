@@ -35,7 +35,7 @@ class ListButtonColorTest {
     @Composable
     private fun Buttons() {
         val actions = trackRowActions(
-            TrackRowInput(TrackRowPlace.LIST, LibraryItemState.NotInLibrary, false, true, false, true), "en")
+            TrackRowInput(null, TrackRowPlace.LIST, LibraryItemState.NotInLibrary, false, true, false, true), "en")
         Surface {
             Column {
                 Row {

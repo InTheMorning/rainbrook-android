@@ -48,6 +48,7 @@ import uniffi.musicindex_ffi.LinkState
 import uniffi.musicindex_ffi.LibraryArtistRow
 import uniffi.musicindex_ffi.LibraryFollowRow
 import uniffi.musicindex_ffi.PersonalPlaylist
+import uniffi.musicindex_ffi.PlayBlock
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.itemTypeWord
 import uniffi.musicindex_ffi.RowDotColor
@@ -91,6 +92,7 @@ internal fun LibraryTile(
     item: LibraryItem? = null,
     artwork: EntityCoverArt? = null,
     trackControls: TrackRowControls? = null,
+    playBlock: PlayBlock? = null,
     isExplicit: Boolean = false,
     lockedType: Boolean = false,
     typeFromHeading: Boolean = false,
@@ -102,18 +104,20 @@ internal fun LibraryTile(
     val shownTypeWord = typeWord?.takeIf { it.isNotEmpty() } ?: marker.word
     val showsDot = color != null && showsTypeDot(shownTypeWord, typeFromHeading)
     val lines = if (trackControls == null && wrapsRowText()) Int.MAX_VALUE else 2
-    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    val muted = if (playBlock != null) blockedTrackColor() else Color.Unspecified
+    val secondary = if (playBlock != null) muted else MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     val selecting = LocalSelecting.current
     val menuControls = trackControls?.takeIf { !selecting && it.actions.menu.isNotEmpty() }
     var expanded by remember(item, menuControls != null) { mutableStateOf(false) }
+    val click = trackClick(playBlock, onClick)
     val interaction = when {
         selecting -> Modifier
-        menuControls == null -> Modifier.clickable(onClick = onClick)
-        else -> Modifier.combinedClickable(onClick = onClick, onLongClick = { expanded = true })
+        menuControls == null -> Modifier.clickable(onClick = click)
+        else -> Modifier.combinedClickable(onClick = click, onLongClick = { expanded = true })
             .semantics { customActions = menuControls.actions.menu.accessibilityActions(menuControls.run) }
     }
-    Column(Modifier.fillMaxWidth().testTag("library-tile").then(interaction),
+    Column(Modifier.fillMaxWidth().testTag("library-tile").then(interaction).blockedTrackSemantics(playBlock),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val coverArt = artwork ?: cover?.let { EntityCoverArt.Image(it) } ?: EntityCoverArt.Placeholder
@@ -125,7 +129,7 @@ internal fun LibraryTile(
                 }
             }
         }
-        ExplicitTitle(title, isExplicit, style = MaterialTheme.typography.titleSmall, maxLines = lines)
+        ExplicitTitle(title, isExplicit, color = muted, style = MaterialTheme.typography.titleSmall, maxLines = lines)
         if (trackControls == null) privateMark?.let { Text(it, style = small, color = secondary) }
         subtitle?.takeIf { it.isNotEmpty() }?.let {
             Text(it, style = small, color = secondary, maxLines = if (trackControls == null) lines else 1,
@@ -144,13 +148,13 @@ internal fun LibraryTile(
                     if (durationSecs == null) {
                         Text(word, typeModifier, style = small, maxLines = if (trackControls == null) lines else 1,
                             overflow = TextOverflow.Ellipsis,
-                            color = if (typeWord == null) secondary else Color.Unspecified)
+                            color = if (typeWord == null) secondary else muted)
                     } else {
                         val seconds = durationSecs.toDouble()
                         val spoken = playTimeSpoken(seconds, stringResource(R.string.language_tag))
                         Text("$word · ${playTimeText(seconds)}",
                             typeModifier.semantics { contentDescription = "$word, $spoken" },
-                            style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            style = small, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (!selecting) stateIcon()
@@ -205,7 +209,8 @@ internal fun LibraryTrackTile(row: LibraryTrack, onClick: () -> Unit) {
     val text = privateTrackText(row, stringResource(R.string.language_tag))
     val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
     val playlists = LocalPlaylistContent.current
-    val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), title = row.title,
+    val block = trackPlayBlock(row.isExplicit)
+    val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), title = row.title, playBlock = block,
         playlist = { playlists?.selectPlaylist(listOf(row)) })
     val subtitle = listOfNotNull(storedTrackCredit(row, stringResource(R.string.language_tag)), row.releaseTitle)
         .filter { it.isNotBlank() }.joinToString(" · ")
@@ -213,5 +218,5 @@ internal fun LibraryTrackTile(row: LibraryTrack, onClick: () -> Unit) {
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.TRACK, false,
         itemTypeWord(row.medium, stringResource(R.string.language_tag)), onClick, privateMark = text?.mark,
         durationSecs = row.durationSeconds, item = item,
-        trackControls = controls, isExplicit = row.isExplicit)
+        trackControls = controls, playBlock = block, isExplicit = row.isExplicit)
 }

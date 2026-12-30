@@ -13,6 +13,8 @@ import org.robolectric.annotation.Config
 import org.rainbrook.rainbrook.library.performLibraryItemTap
 import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.player.queueMediaItem
+import org.rainbrook.rainbrook.player.isUnplayableQueueItem
+import org.rainbrook.rainbrook.player.queuePlayBlock
 import uniffi.musicindex_ffi.*
 
 @RunWith(RobolectricTestRunner::class)
@@ -32,16 +34,33 @@ class DownloadPlatformTest {
             artist = null, imageUrl = null, audioUrl = "https://example.com/audio.mp3", candidates = emptyList(),
             durationSeconds = null, isExplicit = false, versions = emptyList())
         files.store(files.temporary().apply { writeText("audio") }, downloadJobFrom(item))
-        val fileSource = downloadPlaybackSource(item, files.guids(), files)
+        val fileSource = downloadPlaybackSource(item, files.guids(), files, showExplicit = false)
         assertTrue(fileSource.candidates.isEmpty())
         val local = queueMediaItem(item, fileSource)
         assertEquals("file", local.localConfiguration!!.uri.scheme)
         assertEquals(files.file("track")!!.readText(), java.io.File(local.localConfiguration!!.uri.path!!).readText())
         files.delete(listOf("track"))
-        val stream = queueMediaItem(item, downloadPlaybackSource(item, files.guids(), files))
+        val stream = queueMediaItem(item, downloadPlaybackSource(item, files.guids(), files, showExplicit = false))
         assertEquals(item.audioUrl, stream.localConfiguration!!.uri.toString())
     }
-    private fun downloadJobFrom(item: QueueItem) = DownloadJob(item.feedGuid, item.trackGuid, item.audioUrl, emptyList(), 0u)
+    @Test fun anExplicitTrackWithTheSettingOffHasNoPlaybackAddress() {
+        val files = DownloadFiles(temporary.root)
+        val item = QueueItem(group = MediumGroup.MUSIC, id = "id", feedGuid = "feed", trackGuid = "track", title = "Track",
+            artist = null, imageUrl = null, audioUrl = "https://example.com/audio.mp3", candidates = emptyList(),
+            durationSeconds = null, isExplicit = true, versions = emptyList())
+        files.store(files.temporary().apply { writeText("audio") }, downloadJobFrom(item))
+        for (downloaded in listOf(files.guids(), emptyList())) {
+            val source = downloadPlaybackSource(item, downloaded, files, showExplicit = false)
+            assertEquals("", source.uri)
+            assertTrue(source.candidates.isEmpty())
+            val mediaItem = queueMediaItem(item, source)
+            assertTrue(mediaItem.isUnplayableQueueItem())
+            assertEquals(PlayBlock.EXPLICIT_SETTING, mediaItem.queuePlayBlock())
+        }
+        assertNotNull(files.file(item.trackGuid))
+    }
+
+    private fun downloadJobFrom(item: QueueItem) = DownloadJob(item.isExplicit, item.feedGuid, item.trackGuid, item.audioUrl, emptyList(), 0u)
 
     @Test fun dataSaverSelectsTheNetworkConstraint() {
         assertEquals(NetworkType.UNMETERED, downloadNetworkType(true))

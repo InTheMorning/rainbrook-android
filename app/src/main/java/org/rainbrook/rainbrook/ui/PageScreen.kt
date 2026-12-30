@@ -111,10 +111,13 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     fun play(index: Int, action: PageQueueAction = PageQueueAction.TRACK) =
         onPlay(PageQueue(items, index, CoverSource.PrivateFeed, title, action))
     library.downloads?.revision?.collectAsState()?.value
-    val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
+    val showExplicit by library.showExplicit.collectAsState()
+    val downloads = library.pageDownloads(tracks.map {
+        LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) to playBlock(it.isExplicit, showExplicit)
+    },
         complete = tracks.isNotEmpty())
     val trackCount = tracks.size.toUInt()
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, false, trackCount, downloads, privateFeed = true, language = language)
+    val actions = pageActions(PageKind.RELEASE, downloads.states.any { it.playBlock == null }, false, false, trackCount, downloads, privateFeed = true, language = language)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = (release?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl)?.let { Cover(it, CoverSource.PrivateFeed) }
@@ -157,7 +160,9 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
             val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
             val isNew = track.trackGuid in newTracks
             PageSelectionRow(selection, selectable, track.trackGuid, track.title.withExplicitLabel(track.isExplicit).withNewTrackLabel(isNew)) {
-                val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(), title = track.title,
+                val block = playBlock(track.isExplicit, showExplicit)
+                val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
+                    playBlock = block, title = track.title,
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.selectPlaylist(listOf(track)) })
                 TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
@@ -165,7 +170,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) },
                             CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
-                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, isNew = isNew,
+                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, isNew = isNew, playBlock = block,
                         more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
                             ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) { close(); play(index) }
                         } }, modifier = modifier) { play(index) }
@@ -195,10 +200,13 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val rowModel = LocalLibraryRows.current
     val release = LibraryItem.Release(page.feedGuid, MediumGroup.PODCAST)
     library.downloads?.revision?.collectAsState()?.value
-    val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
+    val showExplicit by library.showExplicit.collectAsState()
+    val downloads = library.pageDownloads(tracks.map {
+        LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) to playBlock(it.isExplicit, showExplicit)
+    },
         complete = episodes != null)
     val trackCount = tracks.size.toUInt()
-    val actions = pageActions(PageKind.RELEASE, tracks.isNotEmpty(), false, false, trackCount, downloads, privateFeed = false, language = language)
+    val actions = pageActions(PageKind.RELEASE, downloads.states.any { it.playBlock == null }, false, false, trackCount, downloads, privateFeed = false, language = language)
     val menu = PageMenu.shown(actions.menu)
     val cover = show?.artworkUrl?.let { Cover(it, CoverSource.Index) }
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
@@ -248,7 +256,9 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
             val date = episodeDate(track.group, track.pubDate)
             val selectionLabel = listOfNotNull(track.title.withExplicitLabel(track.isExplicit), date).joinToString(", ")
             PageSelectionRow(selection, selectable, track.trackGuid, selectionLabel) {
-                val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(), title = track.title,
+                val block = playBlock(track.isExplicit, showExplicit)
+                val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
+                    playBlock = block, title = track.title,
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.selectPlaylist(listOf(track)) })
                 TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
@@ -257,7 +267,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.Index) },
                             CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
                         item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
-                        more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) },
+                        playBlock = block, more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) },
                         modifier = modifier) { play(index) }
                 }
             }

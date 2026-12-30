@@ -170,10 +170,13 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     val tracks = entries.map { it.track }
     val newTracks = library.views.collectAsState().value.lists.new.trackGuids()
     library.downloads?.revision?.collectAsState()?.value
-    val downloads = library.pageDownloads(tracks.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) },
+    val showExplicit by library.showExplicit.collectAsState()
+    val downloads = library.pageDownloads(tracks.map {
+        LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) to playBlock(it.isExplicit, showExplicit)
+    },
         complete = playlist != null)
     val trackCount = entries.size.toUInt()
-    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, entries.isNotEmpty(), false, false, trackCount, downloads, privateFeed = false, language = language)
+    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, downloads.states.any { it.playBlock == null }, false, false, trackCount, downloads, privateFeed = false, language = language)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     val artwork = remember(playlist) {
@@ -237,7 +240,9 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                     val label = listOfNotNull(track.title.withExplicitLabel(track.isExplicit), storedTrackCredit(track, language), mark).joinToString(", ").withNewTrackLabel(isNew)
                     PageSelectionRow(selection, selectable, entry.id, label) {
                         val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
+                        val block = playBlock(track.isExplicit, showExplicit)
                         val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
+                            playBlock = block,
                             place = TrackRowPlace.PLAYLIST, title = track.title,
                             upNext = { onUpNext(listOf(items[index]), it) },
                             playlist = { library.selectPlaylist(listOf(track)) },
@@ -252,7 +257,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                                 PlaylistTrackRow(TrackRowText.playlist(track.title, storedTrackCredit(track, language), track.durationSeconds, track.isExplicit),
                                     track.artworkUrl, keyCoverSource(track.feedGuid),
                                     EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
-                                    playsNow(track.feedGuid, track.trackGuid), item, privateMark = mark, isNew = isNew,
+                                    playsNow(track.feedGuid, track.trackGuid), item, privateMark = mark, isNew = isNew, playBlock = block,
                                     more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
                                         ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) { close(); play(index) }
                                         ActionMenuItem(stringResource(R.string.move_up), R.drawable.arrow_upward_default, enabled = index > 0) {

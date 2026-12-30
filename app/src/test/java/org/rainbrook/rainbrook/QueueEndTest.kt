@@ -410,6 +410,36 @@ class QueueEndTest {
         }
     }
 
+    @Test fun turningExplicitContentOffLeavesThePlayingStationInPlace() {
+        val app = RuntimeEnvironment.getApplication() as RainbrookApplication
+        PlaybackCenter.initialize(app)
+        app.savedFilter.setShowExplicit(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        val explicit = playableItem().copy(isExplicit = true)
+        val clean = playableItem().copy(id = "clean", trackGuid = "clean")
+        PlaybackCenter.queue(QueueEvent.StartContext(listOf(explicit, clean), 0u, null))
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            val engine = ReflectionHelpers.getField<ExoPlayer>(service.get(), "engine")
+            val station = stationMediaItem(StationPlay("station", emptyList(), emptyList(), emptyList(), null, null),
+                "Station", "en").buildUpon().setUri(explicit.audioUrl).build()
+            engine.setMediaItem(station)
+            engine.prepare()
+            engine.play()
+            awaitPlayback("station playing") { engine.isPlaying }
+            val before = engine.currentMediaItem
+            app.savedFilter.setShowExplicit(false)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("clean", PlaybackCenter.queue.value.current?.trackGuid)
+            assertEquals(before, engine.currentMediaItem)
+            assertTrue(engine.isPlaying)
+        } finally {
+            service.destroy()
+            PlaybackCenter.setLastSource(LastSource.Queue)
+            app.savedFilter.setShowExplicit(false)
+        }
+    }
+
     private fun playableItem() = QueueItem(group = MediumGroup.MUSIC, id = "first", feedGuid = "feed", trackGuid = "first", title = "First track",
         artist = null, imageUrl = null, audioUrl = "android.resource://org.musicindex.rainbrook/${R.raw.chime}",
             candidates = emptyList(), durationSeconds = null, isExplicit = false, versions = emptyList())

@@ -71,6 +71,10 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     fun downloadPage(release: LibraryItem.Release?, source: FeedPageView?, shown: List<FeedPageItem>,
         selected: Int = shown.size) {
         clearFailure()
+        if (release != null && source != null && source.hiddenCount > 0u && library.tracks(release).isEmpty()) {
+            add(release, download = true, selected = selected)
+            return
+        }
         if (release == null || library.tracks(release).isNotEmpty() || source == null ||
             !library.add(release.addTarget, source, download = true, selected = selected)) {
             downloadTracks(shown, source, selected)
@@ -102,6 +106,8 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     private val mutableFailure = MutableStateFlow<RowFailure?>(null)
     val failure = mutableFailure.asStateFlow()
     private val adding = mutableMapOf<LibraryItem, Job>()
+    private val mutableAddingItems = MutableStateFlow(emptySet<LibraryItem>())
+    val addingItems = mutableAddingItems.asStateFlow()
 
     val playlistFailure = MutableStateFlow(false)
     val playlistLoading = MutableStateFlow(false)
@@ -305,7 +311,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
 
     fun clearFailure() { mutableFailure.value = null }
 
-    fun add(item: LibraryItem, download: Boolean = false) {
+    fun add(item: LibraryItem, download: Boolean = false, selected: Int? = null) {
         clearFailure()
         if (item in adding) return
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -313,15 +319,24 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                 val target = item.addTarget
                 val open = (runCatching { libraryAddPageOpen(target) }.getOrNull() as? FeedPageEvent.Open)
                     ?.takeUnless { hasNoPage(item.feedGuid, (item as? LibraryItem.Track)?.trackGuid) }
-                val page = open?.let { pages.read(it) { page -> page.canAdd(item) || loaded(page) } }
-                if (page == null || !page.canAdd(item) || !library.add(target, page, download)) {
+                val page = open?.let {
+                    when (item) {
+                        is LibraryItem.Release -> pages.readRelease(item.feedGuid, it.group, showAll = true, ready = ::loaded)
+                        is LibraryItem.Track -> pages.read(it, showAll = true) { page -> page.canAdd(item) || loaded(page) }
+                    }
+                }
+                if (page == null || !page.canAdd(item) || !library.add(target, page, download, selected)) {
                     mutableFailure.value = RowFailure(item, (page?.state as? ListState.Failed)?.text)
                 }
             } finally {
-                if (adding[item] == coroutineContext[Job]) adding.remove(item)
+                if (adding[item] == coroutineContext[Job]) {
+                    adding.remove(item)
+                    mutableAddingItems.value = adding.keys.toSet()
+                }
             }
         }
         adding[item] = job
+        mutableAddingItems.value = adding.keys.toSet()
         job.start()
     }
 

@@ -132,7 +132,7 @@ class PlayerStateMenuTest {
     }
 
     @Test fun privateTrackMenuShowsAnIconForRemoveDownloadOnlyAmongRemovals() {
-        val actions = trackRowActions(TrackRowInput(TrackRowPlace.LIST, LibraryItemState.Downloaded,
+        val actions = trackRowActions(TrackRowInput(null, TrackRowPlace.LIST, LibraryItemState.Downloaded,
             false, true, true, true), "en")
         compose.setContent {
             MaterialTheme {

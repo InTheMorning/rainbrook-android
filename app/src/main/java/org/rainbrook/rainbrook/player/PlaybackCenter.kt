@@ -11,7 +11,11 @@ import androidx.media3.common.MediaItem
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
@@ -40,8 +44,27 @@ object PlaybackCenter {
     internal fun libraryTrack(feedGuid: String, trackGuid: String): LibraryTrack? =
         libraryTracks().firstOrNull { it.feedGuid == feedGuid && it.trackGuid == trackGuid }
     private val serial = Executors.newSingleThreadExecutor()
-    private val queueState = MutableStateFlow(QueueView(emptyList(), null, null, emptyList(), emptyList(), null, null, 0.0))
+    private val queueState = MutableStateFlow(QueueView(null, emptyList(), null, null, emptyList(), emptyList(), null, null, 0.0))
     val queue = queueState.asStateFlow()
+    private val explicitState = MutableStateFlow(false)
+    internal val showExplicit = explicitState.asStateFlow()
+    private val blockReasons = MutableSharedFlow<PlayBlock>(extraBufferCapacity = 1)
+    val playBlocks = blockReasons.asSharedFlow()
+
+    fun showPlayBlock(reason: PlayBlock) {
+        blockReasons.tryEmit(reason)
+    }
+
+    internal var explicitItemsPlaying: (() -> Boolean)? = null
+    internal var explicitItemsHandler: ((QueueResult) -> Unit)? = null
+
+    internal fun updateExplicitItems(show: Boolean) {
+        if (show == showExplicit.value) return
+        explicitState.value = show
+        val result = queue(QueueEvent.ExplicitItems(show, explicitItemsPlaying?.invoke() == true))
+        explicitItemsHandler?.invoke(result)
+    }
+
     private val songsState = MutableStateFlow(EpisodeSongList())
     /** The songs of the queue item that plays. The service writes them, and an equal value gives no new state. */
     val episodeSongs = songsState.asStateFlow()
@@ -86,6 +109,13 @@ object PlaybackCenter {
         if (::model.isInitialized) return
         files = AtomicFiles(context.applicationContext.filesDir)
         model = read("queue.json")?.let { PlaybackQueue.read(it) } ?: PlaybackQueue()
+        val explicit = application?.savedFilter?.showExplicit
+        explicitState.value = explicit?.value == true
+        val restored = model.update(QueueEvent.ExplicitItems(showExplicit.value, false))
+        if (restored != QueueResult.None) save("queue.json", model.toJson())
+        if (explicit != null) CoroutineScope(Dispatchers.Main.immediate).launch {
+            explicit.collect(::updateExplicitItems)
+        }
         playbackLog = read("playback-log.json")?.let(::playbackLogRead) ?: PlaybackLog()
         plays = OnDemandPlays()
         val client = okhttp3.OkHttpClient()
@@ -122,6 +152,7 @@ object PlaybackCenter {
         val result = model.update(event)
         queueState.value = model.view()
         save("queue.json", model.toJson())
+        if (result is QueueResult.NotPlayable) showPlayBlock(result.reason)
         return result
     }
 
@@ -130,7 +161,9 @@ object PlaybackCenter {
     fun nextItem(): QueueItem? {
         checkMainThread()
         return PlaybackQueue.read(model.toJson()).use { copy ->
-            (copy.update(nextEvent()) as? QueueResult.Play)?.item
+            val setting = copy.update(QueueEvent.ExplicitItems(showExplicit.value, false))
+            if (setting is QueueResult.Cue) setting.item
+            else (copy.update(nextEvent()) as? QueueResult.Play)?.item
         }
     }
 
@@ -143,7 +176,10 @@ object PlaybackCenter {
         val items = newItems(tracks)
         val event = if (place == UpNextPlace.NEXT) QueueEvent.PlayNext(items, startIfIdle)
             else QueueEvent.AddToQueue(items, startIfIdle)
-        return queue(event) to items.map { it.id }
+        val result = queue(event)
+        val accepted = if (result is QueueResult.NotPlayable) emptyList()
+            else items.filter { playBlock(it.isExplicit, showExplicit.value) == null }.map { it.id }
+        return result to accepted
     }
 
     fun feedGuids(): List<String> {

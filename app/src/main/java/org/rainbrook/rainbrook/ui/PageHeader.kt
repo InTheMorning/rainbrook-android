@@ -438,12 +438,18 @@ internal fun CircleButton(icon: Int, label: String, enabled: Boolean = true, onC
  */
 @Composable
 internal fun ReleaseStateButton(contains: Boolean, canAdd: Boolean, add: () -> Unit, remove: () -> Unit,
-    item: org.rainbrook.rainbrook.library.LibraryItem? = null, library: LibraryContent? = null) {
+    item: org.rainbrook.rainbrook.library.LibraryItem? = null, library: LibraryContent? = null, adding: Boolean = false) {
     var expanded by remember { mutableStateOf(false) }
     library?.downloads?.revision?.collectAsState()?.value
     library?.views?.collectAsState()?.value
     val state = if (item != null && library != null) library.itemState(item)
         else uniffi.musicindex_ffi.trackItemState(contains, false, null, null)
+    if (adding) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp).loadingLabel(), strokeWidth = 2.dp)
+        }
+        return
+    }
     ReleaseStateControl(state, enabled = contains || canAdd, onClick = {
         org.rainbrook.rainbrook.library.performLibraryItemTap(uniffi.musicindex_ffi.libraryItemTap(state), add, { expanded = true },
             { if (item != null) library?.stopDownload(item) }, { if (item != null) library?.downloadStored(item) })

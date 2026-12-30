@@ -8,6 +8,7 @@ import org.junit.Assert.*
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.musicindex_ffi.*
+import org.rainbrook.rainbrook.search.catalogFilter
 
 private fun JSONObject.optional(key: String): Any? = if (isNull(key)) null else get(key)
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
@@ -395,16 +396,20 @@ class LibraryCasesTest {
                         .put("singleTracks", JSONArray())
                     model.update(LibraryEvent.Load(library.toString().encodeToByteArray(), null))
                 }
+                model.update(LibraryEvent.Filter(catalogFilter("", null, case.optBoolean("show_explicit"))))
                 val found = (0 until 200).mapNotNull { seed ->
                     when (val album = model.randomAlbum(queued, seed.toULong())) {
                         is RandomAlbum.Available -> {
                             assertNull(name, case.optional("reason"))
                             if (seed == 0) {
                                 assertEquals(name, case.getString("expected"), album.release.feedGuid)
-                                val stored = releases.single { it.getString("feedGuid") == album.release.feedGuid }
-                                val trackGuids = stored.getJSONArray("tracks").objects().map { it.getString("trackGuid") }
-                                assertEquals(name, trackGuids, album.release.tracks.map { it.trackGuid })
                             }
+                            val stored = releases.single { it.getString("feedGuid") == album.release.feedGuid }
+                            val trackGuids = case.optJSONArray("expected_tracks")?.objectsOfStrings()
+                                ?: stored.getJSONArray("tracks").objects()
+                                    .filter { it.optString("audioURL").isNotEmpty() || (it.optJSONArray("candidates")?.length() ?: 0) > 0 }
+                                    .map { it.getString("trackGuid") }
+                            assertEquals(name, trackGuids, album.release.tracks.map { it.trackGuid })
                             album.release.feedGuid
                         }
                         is RandomAlbum.NotAvailable -> {
@@ -427,7 +432,7 @@ class LibraryCasesTest {
             .put("singleTracks", JSONArray())
             .toString().encodeToByteArray()
         fun item(value: JSONObject) = QueueItem(
-            false, group(value), value.getString("id"), value.getString("feedGuid"), value.getString("trackGuid"),
+            value.optBoolean("isExplicit"), group(value), value.getString("id"), value.getString("feedGuid"), value.getString("trackGuid"),
             value.getString("title"), value.optional("artist") as? String, null, value.getString("audioURL"),
             emptyList(), emptyList(), null,
         )
@@ -438,7 +443,10 @@ class LibraryCasesTest {
             val name = case.getString("name")
             LibraryModel().use { model ->
                 if (case.optBoolean("load", true)) model.update(LibraryEvent.Load(library(case.words("saved")), null))
+                val show = case.optBoolean("show_explicit")
+                model.update(LibraryEvent.Filter(catalogFilter("", null, show)))
                 PlaybackQueue().use { queue ->
+                    queue.update(QueueEvent.ExplicitItems(show, false))
                     queue.update(QueueEvent.StartContext(case.getJSONArray("context").objects().map(::item),
                         case.optInt("context_index").toUInt(), null))
                     queue.update(QueueEvent.AddToQueue(case.getJSONArray("up_next").objects().map(::item)))
@@ -514,6 +522,7 @@ private fun obj(v: LibraryAddItems): JSONObject = when(v) {
 private fun pageOpen(script: JSONObject): FeedPageEvent =
     FeedPageEvent.Open(FeedPageKind.RELEASE, script.getString("feed_guid"), script.optional("track_guid") as? String, group(script))
 private fun page(script: JSONObject): FeedPageView = FeedPage("https://node.example").use { page ->
+    page.update(FeedPageEvent.ExplicitItems(script.optBoolean("show_explicit"), SavedItems(emptyList(), emptyMap())))
     var effects = page.update(pageOpen(script))
     for (response in script.getJSONArray("responses").objects()) {
         val request = effects.single() as ListEffect.Send
@@ -580,7 +589,8 @@ private fun runAdds(cases: List<JSONObject>) {
             val name = when(error) {
                 is LibraryAddException.UnplayableRelease -> "unplayable_release"
                 is LibraryAddException.UnresolvedTrack -> "unresolved_track"
-                else -> throw error
+                is LibraryAddException.HiddenTracks -> "hidden_tracks"
+                is LibraryAddException.InvalidJson -> throw error
             }
             check(name == c.getString("error")) { "Add error: $c" }
         }

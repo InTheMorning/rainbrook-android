@@ -67,7 +67,7 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
     onClose: () -> Unit, onEvent: (QueueEvent) -> Unit, pill: @Composable (Modifier) -> Unit, canShuffleUpNext: Boolean,
     randomAlbum: RandomAlbum, onAddRandomAlbum: () -> Unit,
     more: QueueMore, history: QueueHistory, readingAlbum: Boolean,
-    onMoreFrom: (QueueMoreAlbum?, (QueueAlbumFailure) -> Unit) -> Unit) {
+    onMoreFrom: (QueueMoreAlbum?, (QueueAlbumFailure) -> Unit) -> Unit, blockNoticeVisible: Boolean = false) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val list = rememberLazyListState()
     val upNextRows = rows.filter { it.section == QueueSection.UP_NEXT }
@@ -76,6 +76,7 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
     val listRows = upNextRows + contextRows
     var historyOpen by remember { mutableStateOf(false) }
     var reason by remember { mutableStateOf<QueueToolReason?>(null) }
+    LaunchedEffect(blockNoticeVisible) { if (blockNoticeVisible) reason = null }
     LaunchedEffect(reason) {
         if (reason != null) {
             delay(QUEUE_REASON_MILLIS)
@@ -178,7 +179,15 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
                                 insertion = null
                             }
                         }) {
-                    queue.current?.let { item(key = CURRENT_QUEUE_KEY) { QueueItemRow(it) } }
+                    queue.current?.let { current ->
+                        item(key = CURRENT_QUEUE_KEY) {
+                            val block = queue.currentBlock
+                            val modifier = if (block == null) Modifier else {
+                                Modifier.clickable(onClick = trackClick(block) {}).blockedTrackSemantics(block)
+                            }
+                            QueueItemRow(current, modifier, playBlock = block)
+                        }
+                    }
                     item {
                         UpNextHeader(selectedIds == null && upNextRows.isNotEmpty(), canShuffleUpNext, onEvent)
                     }
@@ -197,7 +206,7 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
                         }
                         val selected = selectedIds
                         if (selected != null) {
-                            QueueSelectRow(item, row.id in selected) { toggle(row.id) }
+                            QueueSelectRow(item, row.playBlock, row.id in selected) { toggle(row.id) }
                             return@items
                         }
                         val moveUp = stringResource(R.string.move_up)
@@ -215,7 +224,7 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
                         }
                         Box(Modifier.onGloballyPositioned { rowBounds[item.id] = it.boundsInRoot() }) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                QueueTrackRow(item, TrackRowPlace.UP_NEXT, Modifier.weight(1f), moves,
+                                QueueTrackRow(item, row.playBlock, TrackRowPlace.UP_NEXT, Modifier.weight(1f), moves,
                                     removeFromPlace = { onEvent(QueueEvent.RemoveUpNext(listOf(row.index))) },
                                     onPlay = { onEvent(QueueEvent.PlayRow(row.section, row.index)) })
                                 DisposableEffect(item.id) {
@@ -242,15 +251,15 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
                     }
                     items(contextRows, key = { it.id }) { row ->
                         val selected = selectedIds
-                        if (selected != null) QueueSelectRow(row.item, row.id in selected) { toggle(row.id) }
-                        else QueueTrackRow(row.item, TrackRowPlace.CONTEXT,
+                        if (selected != null) QueueSelectRow(row.item, row.playBlock, row.id in selected) { toggle(row.id) }
+                        else QueueTrackRow(row.item, row.playBlock, TrackRowPlace.CONTEXT,
                             onPlay = { onEvent(QueueEvent.PlayRow(row.section, row.index)) })
                     }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     val shownReason = reason
-                    if (shownReason != null && !historyOpen) {
+                    if (shownReason != null && !historyOpen && !blockNoticeVisible) {
                         Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = 480.dp)) {
                             MessagePill(queueToolReasonText(shownReason), action = null) {}
                         }
@@ -313,7 +322,7 @@ private fun QueueHistorySheet(rows: List<QueueRow>, onEvent: (QueueEvent) -> Uni
                 LazyColumn(state = list, contentPadding = PaddingValues(bottom = 88.dp),
                     modifier = Modifier.fillMaxSize()) {
                     items(rows, key = { it.id }) { row ->
-                        QueueTrackRow(row.item, TrackRowPlace.HISTORY,
+                        QueueTrackRow(row.item, row.playBlock, TrackRowPlace.HISTORY,
                             onPlay = { onEvent(QueueEvent.PlayRow(row.section, row.index)) })
                     }
                 }
@@ -554,15 +563,16 @@ private fun QueueBatchAction.rowAction() = when (this) {
 }
 
 @Composable
-private fun QueueSelectRow(item: QueueItem, selected: Boolean, toggle: () -> Unit) {
+private fun QueueSelectRow(item: QueueItem, block: PlayBlock?, selected: Boolean, toggle: () -> Unit) {
     val label = listOfNotNull(item.title.withExplicitLabel(item.isExplicit), privateRowMark(item.feedGuid), item.artist)
         .joinToString(", ")
-    SelectableRow(ItemSelect(selected, enabled = true, label, toggle)) { QueueItemRow(item) }
+    SelectableRow(ItemSelect(selected, enabled = true, label, toggle)) { QueueItemRow(item, playBlock = block) }
 }
 
 @Composable
 private fun QueueTrackRow(
     item: QueueItem,
+    block: PlayBlock?,
     place: TrackRowPlace,
     modifier: Modifier = Modifier,
     moves: List<CustomAccessibilityAction> = emptyList(),
@@ -573,13 +583,16 @@ private fun QueueTrackRow(
         LibraryItem.Track(item.feedGuid, item.trackGuid, item.group),
         playable = item.audioUrl.isNotBlank() || item.candidates.isNotEmpty(),
         place = place,
+        playBlock = block,
         title = item.title,
         removeFromPlace = removeFromPlace,
     )
+    val click = trackClick(block, onPlay)
     TrackRowSlide(controls.actions, controls.privateItem, controls.run, modifier, moves) { slideModifier ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             // The space around the icon of the More button is the space after the text.
-            QueueItemRow(item, slideModifier.weight(1f).clickable(role = Role.Button, onClick = onPlay),
+            QueueItemRow(item, slideModifier.weight(1f).clickable(role = Role.Button, onClick = click).blockedTrackSemantics(block),
+                playBlock = block,
                 endPadding = if (controls.actions.menu.isEmpty()) 16.dp else 0.dp)
             LibraryTrackMenu(item.title, controls.actions, controls.privateItem, controls.run)
         }
@@ -587,7 +600,8 @@ private fun QueueTrackRow(
 }
 
 @Composable
-internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, endPadding: Dp = 16.dp) {
+internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, endPadding: Dp = 16.dp, playBlock: PlayBlock? = null) {
+    val muted = if (playBlock != null) blockedTrackColor() else null
     val wraps = wrapsRowText()
     // The title and the artist are one focus stop for TalkBack.
     Row(modifier.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = 56.dp)
@@ -595,12 +609,12 @@ internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, endPad
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp)
         Column(Modifier.weight(1f)) {
-            ExplicitTitle(item.title, item.isExplicit, maxLines = if (wraps) Int.MAX_VALUE else 1)
+            ExplicitTitle(item.title, item.isExplicit, color = muted ?: androidx.compose.ui.graphics.Color.Unspecified, maxLines = if (wraps) Int.MAX_VALUE else 1)
             item.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = muted ?: MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis) }
             privateRowMark(item.feedGuid)?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                color = muted ?: MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -100,7 +101,14 @@ import org.rainbrook.rainbrook.relay.ShownTrack
 
 private enum class Layer { Frame, Player }
 
-private class PushNotice(val durationMillis: Long?)
+internal sealed interface PushNotice {
+    val durationMillis: Long?
+
+    class Notifications(override val durationMillis: Long?) : PushNotice
+    data class Blocked(val reason: PlayBlock) : PushNotice {
+        override val durationMillis = 3_000L
+    }
+}
 
 private class IndexModels : ViewModel() {
     private var index: String? = null
@@ -143,6 +151,44 @@ private fun Destination.icon(selected: Boolean): Int = when (this) {
 /** The station of the info menu. After an error or a stop there is none, as on the iPhone (Rainbrook ADR 0058 item 49). */
 internal fun playingStationId(mediaId: String?, stationSource: Boolean, sourcePlays: Boolean): String? =
     mediaId?.takeIf { sourcePlays && stationSource && !it.startsWith("live:") }
+
+@Composable
+internal fun rememberPushNotice(notificationsText: String): MutableState<PushNotice?> {
+    val state = remember { mutableStateOf<PushNotice?>(null) }
+    val notice = state.value
+    val view = LocalView.current
+    LaunchedEffect(notice) {
+        @Suppress("DEPRECATION")
+        if (notice is PushNotice.Notifications) view.announceForAccessibility(notificationsText)
+        notice?.durationMillis?.let {
+            delay(it)
+            state.value = null
+        }
+    }
+    return state
+}
+
+@Composable
+internal fun FrameNoticePill(
+    notice: PushNotice?,
+    notificationsText: String,
+    pill: Pill?,
+    artwork: Pair<ULong, EntityCoverArt>?,
+    modifier: Modifier,
+    onUndo: (ULong) -> Unit,
+    onNotifications: () -> Unit,
+) {
+    if (notice == null && pill == null) return
+    Box(modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = 480.dp)) {
+        when (notice) {
+            is PushNotice.Blocked ->
+                MessagePill(playBlockText(notice.reason, stringResource(R.string.language_tag)), action = null) {}
+            is PushNotice.Notifications -> MessagePill(notificationsText, stringResource(R.string.settings),
+                onAction = onNotifications)
+            null -> pill?.let { UndoPill(it, artwork?.takeIf { it.first == pill.undo }?.second, onUndo) }
+        }
+    }
+}
 
 @Composable
 fun AppFrame(
@@ -268,34 +314,36 @@ fun AppFrame(
     val pillArtwork by libraryContent.pillArtwork.collectAsState()
     val view = LocalView.current
     val pushNoticeText = stringResource(R.string.notifications_not_ready)
-    var pushNotice by remember { mutableStateOf<PushNotice?>(null) }
+    var pushNotice by rememberPushNotice(pushNoticeText)
     val showPushNotice: () -> Unit = {
-        if (pushNotice == null) pushNotice = PushNotice(noticeDurationMillis(context))
+        if (pushNotice == null) pushNotice = PushNotice.Notifications(noticeDurationMillis(context))
     }
+    val showPlayBlock: (PlayBlock) -> Unit = { reason -> pushNotice = PushNotice.Blocked(reason) }
+    LaunchedEffect(Unit) { PlaybackCenter.playBlocks.collect(showPlayBlock) }
     fun dismissNoticeOnAction() {
-        if (pushNotice?.durationMillis == null) pushNotice = null
+        val notice = pushNotice
+        if (notice is PushNotice.Notifications && notice.durationMillis == null) pushNotice = null
     }
     LaunchedEffect(nav) { dismissNoticeOnAction() }
     LaunchedEffect(pushState.needsSetup) {
-        if (!pushState.needsSetup) pushNotice = null
-    }
-    LaunchedEffect(pushNotice) {
-        val notice = pushNotice ?: return@LaunchedEffect
-        @Suppress("DEPRECATION")
-        view.announceForAccessibility(pushNoticeText)
-        notice.durationMillis?.let {
-            delay(it)
-            pushNotice = null
-        }
+        if (!pushState.needsSetup && pushNotice is PushNotice.Notifications) pushNotice = null
     }
     LaunchedEffect(pill?.number) {
-        if (pill != null) pushNotice = null
+        if (pill != null && pushNotice is PushNotice.Notifications) pushNotice = null
         @Suppress("DEPRECATION")
         pill?.takeIf { libraryContent.firstShow(it.number) }?.let {
             view.announceForAccessibility(it.text.ifEmpty { it.undoWord.orEmpty() })
         }
     }
-    val mainAction: () -> Unit = { dismissNoticeOnAction(); libraryContent.action(); onMainAction() }
+    val queue by PlaybackCenter.queue.collectAsState()
+    val currentBlock = queue.currentBlock.takeIf { mediaId != null && mediaId == queue.current?.let { "queue:" + it.id } }
+    val mainAction: () -> Unit = {
+        if (currentBlock == null) {
+            dismissNoticeOnAction()
+            libraryContent.action()
+        }
+        onMainAction()
+    }
     val playLive: (LiveTabRow) -> Unit = { dismissNoticeOnAction(); libraryContent.action(); onLiveRow(it) }
     val playingStation = playingStationId(mediaId, stationSource, playbackIsPlaying)?.let { id ->
         StationsModel.shared.views.collectAsState().value.rows.find { it.id == id }
@@ -311,15 +359,16 @@ fun AppFrame(
     val currentPlaybackState by rememberUpdatedState(playbackState)
     val playQueue: (PageQueue) -> Unit = { pageQueue ->
         dismissNoticeOnAction()
-        libraryContent.action()
         when (pageQueue.action) {
             PageQueueAction.TRACK, PageQueueAction.PLAY -> {
                 val result = onPlayQueue(pageQueue)
+                if (result !is QueueResult.NotPlayable) libraryContent.action()
                 if (result is QueueResult.Removed) libraryContent.removedFromUpNext(result.items)
             }
             PageQueueAction.PLAY_NEXT, PageQueueAction.ADD_TO_QUEUE -> {
                 val place = if (pageQueue.action == PageQueueAction.PLAY_NEXT) UpNextPlace.NEXT else UpNextPlace.END
                 val (result, ids) = PlaybackCenter.addToUpNext(pageQueue.items, place, currentPlaybackState)
+                if (result !is QueueResult.NotPlayable) libraryContent.action()
                 if (result is QueueResult.Play) onPlayQueueItem(result.item)
                 else libraryContent.addedToUpNext(place, ids)
             }
@@ -334,7 +383,6 @@ fun AppFrame(
     val artistUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { items, place ->
         upNext(items.filter(FeedPageItem::isPlayable), place)
     }
-    val queue by PlaybackCenter.queue.collectAsState()
     var upNextOpen by remember { mutableStateOf(false) }
     val rowModel: LibraryRowModel = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
         LibraryRowModel(libraryContent, pageModels, upNext)
@@ -503,19 +551,9 @@ fun AppFrame(
         if (nav.playerOpen) add(Layer.Player)
     }
     val noticePill: @Composable (Modifier) -> Unit = { modifier ->
-        if (pushNotice != null || pill != null) {
-            Box(modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = 480.dp)) {
-                if (pushNotice != null) {
-                    MessagePill(pushNoticeText, stringResource(R.string.settings)) {
-                        pushNotice = null
-                        nav = nav.openNotifications()
-                    }
-                } else {
-                    pill?.let { visible ->
-                        UndoPill(visible, pillArtwork?.takeIf { it.first == visible.undo }?.second, libraryContent::undo)
-                    }
-                }
-            }
+        FrameNoticePill(pushNotice, pushNoticeText, pill, pillArtwork, modifier, libraryContent::undo) {
+            pushNotice = null
+            nav = nav.openNotifications()
         }
     }
     val outerEntries = rememberDecoratedNavEntries(
@@ -561,7 +599,7 @@ fun AppFrame(
                         Column(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(1f)) {
                                 NavDisplay(entries = entries, onBack = onBack, modifier = Modifier.fillMaxSize())
-                                noticePill(Modifier.align(Alignment.BottomCenter))
+                                if (!nav.playerOpen) noticePill(Modifier.align(Alignment.BottomCenter))
                             }
                             if (sourceLoaded) MiniPlayer(station, state, track, { nav = nav.openPlayer() }, mainAction, stationSource, walletState.summary != null, canOpenManual, openBoost)
                         }
@@ -620,7 +658,7 @@ fun AppFrame(
                             onSelectSource = PlaybackCenter::selectSource, onSelectQuality = PlaybackCenter::selectQuality,
                             songs = songs, lines = lines, singleAudioFile = singleAudioFile, album = playInfo.albumText(track?.album),
                             moodbar = moodbar,
-                            seekBarStyle = seekBarStyle,
+                            seekBarStyle = seekBarStyle, playBlock = currentBlock,
                             onLineTarget = { openPlayerTarget(it) },
                             canOpenAppPage = { page, title -> appContextPage(page, title) != null },
                             onSourcePage = { page, title ->
@@ -632,7 +670,7 @@ fun AppFrame(
                             onRelease = { route ->
                                 nav = nav.openPlayerPage(libraryReleasePage(route.feedGuid, route.title, route.group))
                             })
-                        noticePill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+                        if (!upNextOpen) noticePill(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                     }
                 }
             }
@@ -642,6 +680,7 @@ fun AppFrame(
     ReportContent {
         CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent,
             LocalPushNotReady provides showPushNotice,
+            LocalPlayBlockNotice provides showPlayBlock,
             LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid },
             LocalTrackInformation provides pageModels::openTrackInformation,
             LocalInformationTarget provides openInformationTarget) {
@@ -663,8 +702,9 @@ fun AppFrame(
                     value = true
                 }
                 val libraryNotRead = QueueToolReason.LIBRARY_NOT_READ
+                val showExplicit by savedFilter.showExplicit.collectAsState()
                 val randomAlbum by produceState<RandomAlbum>(RandomAlbum.NotAvailable(libraryNotRead),
-                    libraryLoaded, libraryView.releases, queueFeedGuids) {
+                    libraryLoaded, libraryView.releases, queueFeedGuids, showExplicit) {
                     value = libraryContent.randomAlbum(queueFeedGuids)
                 }
                 val playInfo by PlaybackCenter.autoBoost.playInfo.collectAsState()
@@ -675,13 +715,13 @@ fun AppFrame(
                 }
                 val currentAlbum by rememberUpdatedState(current?.id to albumTitle)
                 val more by produceState<QueueMore>(QueueMore.NotAvailable(libraryNotRead),
-                    libraryLoaded, queue, libraryView.releases, albumTitle) {
+                    libraryLoaded, queue, libraryView.releases, albumTitle, showExplicit) {
                     value = PlaybackCenter.queueMore(libraryContent, albumTitle)
                 }
                 val readingAlbum by rowModel.queueAlbumLoading.collectAsState()
                 UpNextSheet(
                     queue = queue,
-                    rows = remember(queue) { PlaybackCenter.queueRows() },
+                    rows = remember(queue, showExplicit) { PlaybackCenter.queueRows() },
                     select = PlaybackCenter::queueSelection,
                     onClose = { upNextOpen = false },
                     onEvent = { event ->
@@ -697,9 +737,10 @@ fun AppFrame(
                         }
                     },
                     pill = noticePill,
+                    blockNoticeVisible = pushNotice is PushNotice.Blocked,
                     canShuffleUpNext = remember(queue) { PlaybackCenter.canShuffleUpNext() },
                     randomAlbum = randomAlbum,
-                    history = remember(queue) { PlaybackCenter.queueHistory() },
+                    history = remember(queue, showExplicit) { PlaybackCenter.queueHistory() },
                     onAddRandomAlbum = {
                         libraryContent.addRandomAlbum(PlaybackCenter::feedGuids, PlaybackCenter::addToUpNext)
                     },

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
@@ -70,6 +72,7 @@ import uniffi.musicindex_ffi.Pill
 import uniffi.musicindex_ffi.PillEvent
 import uniffi.musicindex_ffi.PillModel
 import uniffi.musicindex_ffi.PlaybackQueue
+import uniffi.musicindex_ffi.PlayBlock
 import uniffi.musicindex_ffi.QueueEndAction
 import uniffi.musicindex_ffi.QueueEvent
 import uniffi.musicindex_ffi.QueueItem
@@ -714,6 +717,32 @@ class UpNextSheetTest {
         compose.onNodeWithText("Done").assertIsDisplayed()
         compose.onNode(hasText(title) and SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
             .assertIsDisplayed()
+    }
+
+    @Test fun theUndoPillReturnsAfterTheBlockedTrackNotice() {
+        compose.setContent {
+            MaterialTheme {
+                var notice by rememberPushNotice("")
+                androidx.compose.foundation.layout.Column {
+                    androidx.compose.material3.TextButton(onClick = { notice = PushNotice.Blocked(PlayBlock.EXPLICIT_SETTING) }) {
+                        androidx.compose.material3.Text("Blocked track")
+                    }
+                    FrameNoticePill(notice, "", Pill(1uL, "Removed", 1uL, "Undo", null), null, Modifier, {}, {})
+                }
+            }
+        }
+        compose.onNodeWithText("Undo").assertIsDisplayed()
+        val blocked = compose.onNodeWithText("Blocked track")
+        val message = compose.onNodeWithText("Explicit content is off in Settings.")
+        blocked.performClick()
+        message.assertIsDisplayed().assertHasNoClickAction()
+        compose.onNodeWithText("Undo").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(1_500)
+        blocked.performClick()
+        compose.onAllNodesWithText("Explicit content is off in Settings.").assertCountEquals(1)
+        compose.mainClock.advanceTimeBy(1_600)
+        message.assertDoesNotExist()
+        compose.onNodeWithText("Undo").assertIsDisplayed()
     }
 
     private fun openHistory() = compose.onNode(hasText("History") and hasClickAction()).performClick()

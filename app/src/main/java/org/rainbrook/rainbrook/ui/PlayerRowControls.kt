@@ -15,6 +15,7 @@ import androidx.mediarouter.app.SystemOutputSwitcherDialogController
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.LibraryItem
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.PlayBlock
 import uniffi.musicindex_ffi.TrackRowPlace
 import uniffi.musicindex_ffi.playerItemTap
 
@@ -39,14 +40,15 @@ internal fun AudioOutputButton() {
  * The crate gives the tap and the entries. [title] is the shown title of the song.
  */
 @Composable
-internal fun PlayerLibraryState(item: LibraryItem.Track?, title: String) {
+internal fun PlayerLibraryState(item: LibraryItem.Track?, title: String, block: PlayBlock? = null) {
     val control = rememberRowState(item, ::playerItemTap)
     val state = control.state
     if (item == null || state == null || control.model == null) {
         LibraryStateIcon(LibraryItemState.NotInLibrary, null)
         return
     }
-    val controls = trackRowControls(item, playable = true, title = title, place = TrackRowPlace.PLAYER, control = control)
+    val controls = trackRowControls(item, playable = true, title = title, place = TrackRowPlace.PLAYER, control = control,
+        playBlock = block)
     Box {
         LibraryStateIcon(state, control.click, playerItemTap(state))
         TrackActionMenu(control.menu, { control.menu = false }, controls.actions, controls.privateItem, controls.run)

@@ -7,7 +7,7 @@ import uniffi.musicindex_ffi.*
 
 class PageScreenStateTest {
     @Test fun pendingRowsShowLoadingOnlyBeforeFailure() {
-        val row = FeedPageRow(feedGuid = null, trackGuid = null, id = 0u, title = "Track", titleIsFallback = false, artist = null, artistIsFallback = false,
+        val row = FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = "Track", titleIsFallback = false, artist = null, artistIsFallback = false,
             durationSecs = null, imageUrl = null, pending = true, item = null, queueIndex = null, isExplicit = false)
         val loading = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Loading,
             header = null, footer = null, release = null, rows = listOf(row), canPlay = false, isWithheld = false,
@@ -21,7 +21,7 @@ class PageScreenStateTest {
         val item = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "one", title = "One", artist = null,
             imageUrl = null, audioUrl = "https://audio.example/one.mp3", candidates = emptyList(), durationSecs = null,
             isExplicit = false, versions = emptyList())
-        val loaded = FeedPageRow(feedGuid = null, trackGuid = null, id = 0u, title = "One", titleIsFallback = false, artist = null, artistIsFallback = false,
+        val loaded = FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = "One", titleIsFallback = false, artist = null, artistIsFallback = false,
             durationSecs = null, imageUrl = null, pending = false, item = item, queueIndex = 0u, isExplicit = item.isExplicit)
         val partial = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle,
             header = null, footer = null, release = null, rows = listOf(loaded), canPlay = true, isWithheld = false,
@@ -52,7 +52,7 @@ class PageScreenStateTest {
             imageUrl = "https://image.example", fundingLinks = listOf(RelaySupportLink("https://support.example", "Support", "Support")),
             actions = pageActions(kind = PageKind.RELEASE, canPlay = false, hasFunding = true, hasInformation = false, trackCount = 0u,
                 downloads = null, language = "en", privateFeed = false), isExplicit = false)
-        val rows = listOf(FeedPageRow(feedGuid = null, trackGuid = null, id = 9u, title = "Bound row", titleIsFallback = true,
+        val rows = listOf(FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 9u, title = "Bound row", titleIsFallback = true,
             artist = "An unusual artist fallback", artistIsFallback = true, durationSecs = 89,
             imageUrl = "https://image.example/row", pending = false, item = null, queueIndex = null, isExplicit = false))
         val view = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE,

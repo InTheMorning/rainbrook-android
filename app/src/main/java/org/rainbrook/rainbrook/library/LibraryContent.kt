@@ -88,7 +88,7 @@ class LibraryContent(
     catalog: Flow<Pair<String, NodeOptions?>> = options.map { initialIndex to it },
     private val language: StateFlow<String>,
     publicPlaylists: StateFlow<Boolean> = MutableStateFlow(true),
-    showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
+    val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
     companion object {
         fun create(context: Context, savedFilter: SavedFilterStore, node: NodeCenter,
@@ -662,9 +662,11 @@ class LibraryContent(
                 tracks(item).map { DownloadTrack(it.trackGuid, true) }) ?: saved.value.state(item)
         }
     }
-    fun pageDownloads(tracks: List<LibraryItem.Track?>, complete: Boolean): PageDownloads {
+    fun pageDownloads(tracks: List<Pair<LibraryItem.Track?, PlayBlock?>>, complete: Boolean): PageDownloads {
         val ready = downloads?.ready?.let { it.isCompleted && !it.isCancelled } == true
-        return PageDownloads(complete, tracks.map { if (ready && it != null) itemState(it) else null })
+        return PageDownloads(complete, tracks.map { (item, block) ->
+            PageTrackDownload(if (ready && item != null) itemState(item) else null, block)
+        })
     }
     fun stopDownload(item: LibraryItem) { downloads?.send(DownloadEvent.Stop(tracks(item).map { it.trackGuid }, downloads.now())) }
     fun downloadStored(item: LibraryItem) = downloadTracks(tracks(item))
@@ -743,6 +745,13 @@ class LibraryContent(
         viewModelScope.launch {
             loaded.await()
             downloads?.ready?.await()
+            if (download && tracks.isNotEmpty()) {
+                val blocks = tracks.map { playBlock(it.isExplicit, showExplicit.value) }
+                if (blocks.all { it != null }) {
+                    org.rainbrook.rainbrook.player.PlaybackCenter.showPlayBlock(requireNotNull(blocks.first()))
+                    return@launch
+                }
+            }
             var undo = 0uL
             runner.send({ view ->
                 if (selected > 1) {

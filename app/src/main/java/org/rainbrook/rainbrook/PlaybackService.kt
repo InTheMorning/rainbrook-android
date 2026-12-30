@@ -138,7 +138,8 @@ class PlaybackService : MediaLibraryService() {
     private val moodbars get() = (application as RainbrookApplication).moodbars
     private lateinit var audioSources: AudioSourceFactory
     private lateinit var nextTrackPreload: NextTrackPreload
-    private data class NextTrackInputs(val queue: QueueView, val endAction: QueueEndAction, val stationId: String?)
+    private data class NextTrackInputs(val queue: QueueView, val endAction: QueueEndAction, val stationId: String?,
+        val showExplicit: Boolean)
     private var nextTrackInputs: NextTrackInputs? = null
     private var nextTrack: QueueItem? = null
     private var earlyPreloadFailure: MediaItem? = null
@@ -536,6 +537,12 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(listener)
         PlaybackCenter.sourceSelectionHandler = ::chooseSource
         PlaybackCenter.qualitySelectionHandler = ::chooseQuality
+        PlaybackCenter.explicitItemsPlaying = {
+            // An item that waits for data also plays.
+            engine.currentMediaItem?.mediaId?.startsWith("queue:") == true && engine.playWhenReady &&
+                (engine.playbackState == Player.STATE_READY || engine.playbackState == Player.STATE_BUFFERING)
+        }
+        PlaybackCenter.explicitItemsHandler = ::applyExplicitItems
         // The stored last source decides what the mini player shows. Playback does not start (Rainbrook ADR 0034 §Persistence).
         val saved = PlaybackCenter.queue.value
         val stations = StationsModel.shared.views.value.rows
@@ -565,9 +572,13 @@ class PlaybackService : MediaLibraryService() {
         }
         // The observer runs after the service applies the queue result.
         queueObserver = CoroutineScope(Dispatchers.Main).launch {
-            combine(PlaybackCenter.queue, PlaybackCenter.endAction) { _, _ -> Unit }.collect {
-                if (nextTrackPreload.hasPending) updateNextTrack(inputsChangedOnly = true)
-            }
+            var previousExplicit = PlaybackCenter.showExplicit.value
+            combine(PlaybackCenter.queue, PlaybackCenter.endAction, PlaybackCenter.showExplicit) { _, _, show -> show }
+                .collect { show ->
+                    val settingChanged = show != previousExplicit
+                    previousExplicit = show
+                    if (settingChanged || nextTrackPreload.hasPending) updateNextTrack(inputsChangedOnly = true)
+                }
         }
         languageObserver = CoroutineScope(Dispatchers.Main.immediate).launch {
             // The song texts of the screens have the language of the shown labels.
@@ -700,7 +711,7 @@ class PlaybackService : MediaLibraryService() {
             putBoolean(WAITING_FOR_NETWORK, waitingForNetwork(dropping, networkPathSatisfied))
             limitAction?.let { putString(LIMIT_ACTION, it.name) }
             val error = if (engine.currentMediaItem?.isUnplayableQueueItem() == true) {
-                LOAD_ERROR_UNPLAYABLE_ITEM
+                engine.currentMediaItem?.queuePlayBlock()?.name ?: LOAD_ERROR_UNPLAYABLE_ITEM
             } else loadError
             error?.let { putString(LOAD_ERROR, it) }
         })
@@ -887,7 +898,7 @@ class PlaybackService : MediaLibraryService() {
         }
         if (!canPreload && !nextTrackPreload.hasPending) return
         val inputs = NextTrackInputs(queue.copy(contextTitle = null, resumeSeconds = 0.0),
-            PlaybackCenter.endAction.value, StationsModel.shared.selected?.id)
+            PlaybackCenter.endAction.value, StationsModel.shared.selected?.id, PlaybackCenter.showExplicit.value)
         if (inputs != nextTrackInputs) {
             nextTrackInputs = inputs
             nextTrack = PlaybackCenter.nextItem()
@@ -922,6 +933,20 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun applyExplicitItems(result: QueueResult) {
+        val current = engine.currentMediaItem ?: return
+        if (!current.mediaId.startsWith("queue:")) return
+        when (result) {
+            is QueueResult.Play, is QueueResult.Cue, QueueResult.EndOfQueue -> applyQueue(result)
+            QueueResult.None -> if (current.queuePlayBlock() != null && PlaybackCenter.showExplicit.value) {
+                val queue = PlaybackCenter.queue.value
+                queue.current?.let { setQueueItem(it, (queue.resumeSeconds * 1000).toLong(), pause = true) }
+            }
+            is QueueResult.NotPlayable, is QueueResult.Removed, is QueueResult.Copied, is QueueResult.RunBatch,
+            QueueResult.Restart, QueueResult.PlayStation -> Unit
+        }
+    }
+
     private fun applyQueue(result: QueueResult) {
         when (result) {
             is QueueResult.Play -> {
@@ -948,12 +973,15 @@ class PlaybackService : MediaLibraryService() {
                 demand(OnDemandEvent.Leave(false))
                 saveResume()
                 engine.stop()
-                if (sources.selected != null) {
-                    val queue = PlaybackCenter.queue.value
-                    queue.current?.let { setQueueItem(it, (queue.resumeSeconds * 1000).toLong()) }
+                val queue = PlaybackCenter.queue.value
+                if (sources.selected != null || queue.currentBlock != null) {
+                    queue.current?.let {
+                        setQueueItem(it, (queue.resumeSeconds * 1000).toLong(), pause = queue.currentBlock != null)
+                    }
                 }
             }
-            else -> Unit
+            is QueueResult.NotPlayable, is QueueResult.Removed, is QueueResult.Copied, is QueueResult.RunBatch,
+            QueueResult.None -> Unit
         }
     }
 
@@ -1688,6 +1716,8 @@ class PlaybackService : MediaLibraryService() {
         demand(OnDemandEvent.Pause)
         PlaybackCenter.sourceSelectionHandler = null
         PlaybackCenter.qualitySelectionHandler = null
+        PlaybackCenter.explicitItemsPlaying = null
+        PlaybackCenter.explicitItemsHandler = null
         stationReload = null
         sources.clear()
         boost.currentPlay(null)

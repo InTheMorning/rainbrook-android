@@ -101,7 +101,7 @@ class InformationSheetTest {
     }
 
     @Test fun informationIsDirectlyBeforeReport() {
-        val actions = trackRowActions(TrackRowInput(TrackRowPlace.LIST, LibraryItemState.NotInLibrary, false, true, false, true), "en")
+        val actions = trackRowActions(TrackRowInput(null, TrackRowPlace.LIST, LibraryItemState.NotInLibrary, false, true, false, true), "en")
         val run = mutableListOf<TrackRowAction>()
         compose.setContent {
             MaterialTheme {
@@ -119,7 +119,7 @@ class InformationSheetTest {
     }
 
     @Test fun aPrivateTrackHasNoInformation() {
-        val actions = trackRowActions(TrackRowInput(TrackRowPlace.LIST, LibraryItemState.NotInLibrary, false, true, true, true), "en")
+        val actions = trackRowActions(TrackRowInput(null, TrackRowPlace.LIST, LibraryItemState.NotInLibrary, false, true, true, true), "en")
         assertTrue(actions.menu.none { it.action == TrackRowAction.INFORMATION })
     }
 

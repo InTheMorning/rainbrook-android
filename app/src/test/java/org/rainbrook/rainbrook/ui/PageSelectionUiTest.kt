@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -75,6 +78,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.*
+import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.boost.*
 import org.rainbrook.rainbrook.download.DownloadCenter
@@ -251,10 +255,10 @@ class PageSelectionUiTest {
             actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, hasInformation = true, trackCount = 10u,
                 downloads = null, language = "en", privateFeed = false), isExplicit = false)
         val state = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
-            FeedPageRow(feedGuid = null, trackGuid = null, id = 0u, title = "Playable", titleIsFallback = false, artist = "Artist", artistIsFallback = false,
+            FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = "Playable", titleIsFallback = false, artist = "Artist", artistIsFallback = false,
                 durationSecs = 30, imageUrl = null, pending = false, item = track, queueIndex = 0u,
                 isExplicit = track.isExplicit),
-            FeedPageRow(feedGuid = "feed", trackGuid = "two", id = 1u, title = "Unavailable", titleIsFallback = false, artist = null, artistIsFallback = false,
+            FeedPageRow(playBlock = null, feedGuid = "feed", trackGuid = "two", id = 1u, title = "Unavailable", titleIsFallback = false, artist = null, artistIsFallback = false,
                 durationSecs = null, imageUrl = null, pending = false, item = null, queueIndex = null,
                 isExplicit = false)), ListState.Idle, true, false)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -296,7 +300,7 @@ class PageSelectionUiTest {
             val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "t$number",
                 title = "Song $number", artist = "Artist", imageUrl = null, audioUrl = "https://audio.example/$number",
                 candidates = emptyList(), durationSecs = 30, isExplicit = false, versions = emptyList())
-            FeedPageRow(feedGuid = null, trackGuid = null, id = number.toULong(), title = "Song $number", titleIsFallback = false, artist = "Artist",
+            FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = number.toULong(), title = "Song $number", titleIsFallback = false, artist = "Artist",
                 artistIsFallback = false, durationSecs = 30, imageUrl = null, pending = false, item = track,
                 queueIndex = number.toULong(), isExplicit = track.isExplicit)
         }, ListState.Idle, true, false)
@@ -532,6 +536,68 @@ class PageSelectionUiTest {
         }
     }
 
+    @Test fun blockedReleaseTrackShowsTheReasonAndStaysOutOfPlayAndDownloads() {
+        val downloads = downloads()
+        val library = library(downloads = downloads.center, explicitTrack = true)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example Album" }
+        val blocked = release.tracks.single { it.isExplicit }
+        val allowed = release.tracks.filterNot { it.isExplicit }
+        val initial = feedState(PageKind.RELEASE, release.tracks)
+        val state = initial.copy(rows = initial.rows.map { row ->
+            row.copy(playBlock = playBlock(row.isExplicit, false))
+        })
+        val played = mutableListOf<PageQueue>()
+        lateinit var composeView: android.view.View
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
+            val pages = PageModels({ _, _, _ -> error("Unexpected request") }, MutableStateFlow(null),
+                MutableStateFlow(""), { false }, { 0L }, Dispatchers.Main, Dispatchers.Main, lifecycle,
+                language = MutableStateFlow("en"))
+            val rows = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue action") }
+            store.put("explicit pages", pages)
+            store.put("explicit rows", rows)
+            val boosts = boosts()
+            controller.get().setContent {
+                MaterialTheme {
+                    var notice by rememberPushNotice("")
+                    composeView = LocalView.current
+                    CompositionLocalProvider(LocalLibraryRows provides rows,
+                        LocalPlayBlockNotice provides { notice = PushNotice.Blocked(it) }) {
+                        Box {
+                            FeedPageScreen(state, {}, {}, {}, { played += it }, library, release.feedGuid,
+                                { _, _ -> }, { _, _ -> }, onSearch = {}, boosts = boosts)
+                            FrameNoticePill(notice, "", null, null, Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                                {}, {})
+                        }
+                    }
+                }
+            }
+            val row = compose.onNode(hasClickAction() and hasText("${blocked.title}, Explicit")).assertIsEnabled()
+            val id = row.fetchSemanticsNode().id
+            compose.runOnIdle {
+                val provider = requireNotNull(composeView.accessibilityNodeProvider)
+                val node = requireNotNull(provider.createAccessibilityNodeInfo(id))
+                assertEquals("Unavailable", node.stateDescription.toString())
+                assertTrue(provider.performAction(id, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+            }
+            compose.onNodeWithText("Explicit content is off in Settings.").assertExists()
+            assertTrue(played.isEmpty())
+            compose.onNodeWithText("Play").performClick()
+            assertEquals(allowed.map { it.trackGuid }, played.single().items.map { it.trackGuid })
+            openMenu()
+            compose.onNodeWithText("Download All").performClick()
+            for (track in allowed) {
+                await { downloads.jobs.any { it.trackGuid == track.trackGuid } }
+                downloads.finish(track)
+            }
+            assertTrue(downloads.jobs.none { it.trackGuid == blocked.trackGuid })
+        } finally {
+            controller.closeComposeActivity()
+        }
+    }
+
     private fun boosts() = RuntimeEnvironment.getApplication().let {
         BoostSettingsModel(BoostSettingsStore(it), SpendingLimitStore(it), BoostOverrideStore(it))
     }
@@ -545,7 +611,7 @@ class PageSelectionUiTest {
             val item = FeedPageItem(group = track.group, feedGuid = track.feedGuid, trackGuid = track.trackGuid, title = track.title, artist = track.artist,
                 imageUrl = null, audioUrl = track.audioUrl, candidates = track.candidates, durationSecs = track.durationSeconds,
                     isExplicit = track.isExplicit, versions = track.versions)
-            FeedPageRow(feedGuid = null, trackGuid = null, id = index.toULong(), title = track.title, titleIsFallback = false, artist = track.artist,
+            FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = index.toULong(), title = track.title, titleIsFallback = false, artist = track.artist,
                 artistIsFallback = false, durationSecs = track.durationSeconds,
                 imageUrl = null, pending = false, item = item, queueIndex = index.toULong(), isExplicit = item.isExplicit)
         }
@@ -598,7 +664,7 @@ class PageSelectionUiTest {
 
     /** Three releases: the fixture release, a copy with other keys, and a release with no tracks. */
     private fun library(privateRelease: Boolean = false, downloads: DownloadCenter? = null,
-        asPodcast: Boolean = false): LibraryContent {
+        asPodcast: Boolean = false, explicitTrack: Boolean = false): LibraryContent {
         val files = LibraryFiles(temporary.newFolder())
         LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty(if (privateRelease) "musicindex.iphonePrivateLibrary" else "musicindex.iphoneLibrary"))).readBytes(), null))
@@ -606,7 +672,9 @@ class PageSelectionUiTest {
             val release = seed.view("en").releases.first().let { release ->
                 val group = if (asPodcast) MediumGroup.PODCAST else release.group
                 release.copy(artworkUrl = null, group = group,
-                    tracks = release.tracks.map { it.copy(artworkUrl = null, group = group) })
+                    tracks = release.tracks.mapIndexed { index, track ->
+                        track.copy(artworkUrl = null, group = group, isExplicit = (explicitTrack && index == 0) || track.isExplicit)
+                    })
             }
             LibraryModel().use { model ->
                 LibraryBinding(model, files).update(listOf(

@@ -12,7 +12,7 @@ class PageQueueTest {
         val item = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "track$id", title = "Title$id",
             artist = null, imageUrl = null, audioUrl = "https://audio.example/$id", candidates = emptyList(), durationSecs = 10,
             isExplicit = false, versions = emptyList())
-        return FeedPageRow(feedGuid = null, trackGuid = null, id = id, title = item.title, titleIsFallback = false, artist = null, artistIsFallback = false,
+        return FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = id, title = item.title, titleIsFallback = false, artist = null, artistIsFallback = false,
             durationSecs = 10, imageUrl = null, pending = false, item = item, queueIndex = index, isExplicit = item.isExplicit)
     }
 
@@ -133,7 +133,7 @@ class PageQueueTest {
         assertNull(state.shuffledQueue(7))
         assertEquals(listOf(refused.item), state.queue())
         assertEquals(refused.item, state.queueFrom(refused)?.items?.single())
-        val actions = requireNotNull(state.actions(PageDownloads(true, listOf(LibraryItemState.InLibrary)), "en"))
+        val actions = requireNotNull(state.actions(PageDownloads(true, listOf(PageTrackDownload(LibraryItemState.InLibrary, null))), "en"))
         assertEquals(PagePlay.NOT_AVAILABLE, actions.play)
         assertFalse(PageMenuItem.PLAY_NEXT in actions.menu)
         assertFalse(PageMenuItem.ADD_TO_QUEUE in actions.menu)

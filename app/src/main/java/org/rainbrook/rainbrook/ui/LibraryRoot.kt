@@ -614,11 +614,14 @@ internal val LibraryLayout.title: Int get() = when (this) {
 @Composable
 internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: LibraryTrack?,
     onHeard: (String) -> Unit, onClick: () -> Unit) {
+    val block = if (row.kind == NewRowKind.TRACK) trackPlayBlock(row.isExplicit || track?.isExplicit == true) else null
+    val click = trackClick(block, onClick)
+    val titleColor = if (block != null) blockedTrackColor() else androidx.compose.ui.graphics.Color.Unspecified
     val controls = if (row.kind == NewRowKind.TRACK) {
         val item = LibraryItem.Track(open.feedGuid, requireNotNull(open.trackGuid), open.group)
         val playlists = LocalPlaylistContent.current
         trackRowControls(item, track?.let { it.audioUrl.isNotBlank() || it.candidates.isNotEmpty() } == true,
-            place = TrackRowPlace.NEW, title = row.title,
+            place = TrackRowPlace.NEW, title = row.title, playBlock = block,
             playlist = { if (track != null) playlists?.selectPlaylist(listOf(track)) },
             markHeard = { onHeard(row.id) })
     } else {
@@ -644,7 +647,7 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
     val spoken = row.accessibilityLabel.replaceFirst(row.title, row.title.withExplicitLabel(row.isExplicit))
     TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
         ListItem(
-            modifier = modifier.clickable(role = Role.Button, onClick = onClick)
+            modifier = modifier.clickable(role = Role.Button, onClick = click).blockedTrackSemantics(block)
                 .semantics { contentDescription = spoken },
             leadingContent = {
                 TrackArtwork(row.imageUrl?.let { Cover(it, CoverSource.Index) }, CoverUse.Page,
@@ -658,12 +661,12 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
             },
         ) {
             Column(Modifier.clearAndSetSemantics {}) {
-                ExplicitTitle(row.title, row.isExplicit, style = MaterialTheme.typography.bodyLarge, maxLines = 2) { titleModifier, onEnd ->
-                    WordWrapText(row.title, titleModifier, style = MaterialTheme.typography.bodyLarge, maxLines = 2,
+                ExplicitTitle(row.title, row.isExplicit, style = MaterialTheme.typography.bodyLarge, color = titleColor, maxLines = 2) { titleModifier, onEnd ->
+                    WordWrapText(row.title, titleModifier, style = MaterialTheme.typography.bodyLarge, color = titleColor, maxLines = 2,
                         onLastLineEnd = onEnd)
                 }
                 WordWrapText(row.subtitle, style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = if (block != null) titleColor else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

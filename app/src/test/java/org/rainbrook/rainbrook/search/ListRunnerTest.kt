@@ -404,6 +404,20 @@ class ListRunnerTest {
             .put("release_mark", view.release?.isExplicit ?: JSONObject.NULL)
             .put("row_marks", org.json.JSONArray(view.rows.map { it.isExplicit }))
             .put("item_marks", org.json.JSONArray(view.rows.mapNotNull { it.item?.isExplicit }))
+            .put("row_blocks", JSONArray(view.rows.map { it.playBlock?.name?.lowercase() ?: JSONObject.NULL }))
+            .put("queue_at_rows", JSONArray(view.rows.map { pageQueue(view.rows, it.id)?.start?.toLong() ?: JSONObject.NULL }))
+            .put("release_add", view.release?.let { release ->
+                try {
+                    val added = libraryAddItems(LibraryAddTarget.ReleaseFeed(release.feedGuid, view.group), view)
+                    (added as? LibraryAddItems.Release)?.release?.tracks?.let { tracks ->
+                        JSONObject().put("tracks", JSONArray(tracks.map { listOf(it.trackGuid, it.isExplicit) }))
+                    }
+                } catch (_: LibraryAddException.HiddenTracks) {
+                    JSONObject().put("error", "hidden_tracks")
+                } catch (_: LibraryAddException) {
+                    null
+                }
+            } ?: JSONObject.NULL)
             .put("queue", pageQueue(view.rows, null)?.let { queue ->
                 org.json.JSONArray(queue.items.map { it.trackGuid })
             } ?: JSONObject.NULL)

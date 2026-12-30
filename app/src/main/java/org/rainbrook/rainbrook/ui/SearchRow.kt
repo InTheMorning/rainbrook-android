@@ -38,6 +38,7 @@ import org.rainbrook.rainbrook.navigation.Page
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.LibraryView
 import uniffi.musicindex_ffi.MediumGroup
+import uniffi.musicindex_ffi.PlayBlock
 import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.SearchListRow
@@ -95,7 +96,10 @@ fun EntityRow(
     onClick: (() -> Unit)?,
 ) {
     val control = rememberRowState(item)
-    val controls = (item as? LibraryItem.Track)?.let { trackRowControls(it, playable, control = control, title = title) }
+    val block = (item as? LibraryItem.Track)?.let { trackPlayBlock(isExplicit) }
+    val controls = (item as? LibraryItem.Track)?.let {
+        trackRowControls(it, playable, control = control, title = title, playBlock = block)
+    }
     TrackRowSlide(controls?.actions, controls?.privateItem == true, { controls?.run?.invoke(it) }) { modifier ->
         Column {
             EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs,
@@ -104,7 +108,7 @@ fun EntityRow(
                 privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord, typeFromHeading = typeFromHeading,
                 more = controls?.let { { LibraryTrackMenu(title, it.actions, it.privateItem, it.run) } },
                 artwork = artwork, titleMaxLines = titleMaxLines, isExplicit = isExplicit,
-                subtitleMaxLines = subtitleMaxLines, onClick = onClick)
+                subtitleMaxLines = subtitleMaxLines, playBlock = block, onClick = onClick)
             RowFailureText(item, 80.dp)
         }
     }
@@ -217,8 +221,11 @@ internal fun EntityRowContent(
     titleMaxLines: Int? = null,
     isExplicit: Boolean = false,
     subtitleMaxLines: Int = 1,
+    playBlock: PlayBlock? = null,
     onClick: (() -> Unit)?,
 ) {
+    val click = trackClick(playBlock) { onClick?.invoke() }
+    val muted = if (playBlock != null) blockedTrackColor() else Color.Unspecified
     val selecting = LocalSelecting.current
     val state = state.takeUnless { selecting }
     val rowMore = more.takeUnless { selecting }
@@ -227,14 +234,21 @@ internal fun EntityRowContent(
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
     val wraps = wrapsRowText()
     val lines = if (wraps) Int.MAX_VALUE else 1
-    val subtitleColor = if (subtitleIsFallback) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant
-    val duration: @Composable (() -> Unit)? = durationSecs?.let { { RowDuration(it, MaterialTheme.typography.labelSmall) } }
+    val subtitleColor = if (playBlock != null) muted else if (subtitleIsFallback) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant
+    val typeColor = when {
+        playBlock != null -> muted
+        typeWord == null -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> Color.Unspecified
+    }
+    val duration: @Composable (() -> Unit)? =
+        durationSecs?.let { { RowDuration(it, MaterialTheme.typography.labelSmall, muted) } }
     val columnText = LocalDurationColumn.current
     val style = MaterialTheme.typography.labelSmall
     val measurer = rememberTextMeasurer()
     val columnWidth = columnText?.let { with(LocalDensity.current) { measurer.measure(it, style).size.width.toDp() } }
     ListItem(
-        modifier = if (selecting || onClick == null) modifier else modifier.clickable(onClick = onClick),
+        modifier = if (selecting || (onClick == null && playBlock == null)) modifier
+            else modifier.clickable(onClick = click).blockedTrackSemantics(playBlock),
         leadingContent = {
             val coverArt = artwork ?: imageUrl?.let { EntityCoverArt.Image(Cover(it, coverSource)) } ?: EntityCoverArt.Placeholder
             EntityArtworkView(coverArt, 48.dp,
@@ -245,7 +259,7 @@ internal fun EntityRowContent(
         },
         supportingContent = {
             Column {
-                privateMark?.let { Text(it) }
+                privateMark?.let { Text(it, color = muted) }
                 val rowDot: @Composable (Modifier) -> Unit = { modifier ->
                     val presentation = linkMarkerPresentation(linkState, dot?.second, hasStateWord, language)
                     // With hasStateWord and no type word, the subtitle has the word.
@@ -257,7 +271,7 @@ internal fun EntityRowContent(
                         val rise = with(LocalDensity.current) { DOT_RISE.roundToPx() }
                         rowDot(Modifier.alignBy { it.measuredHeight / 2 + rise })
                         if (shownTypeWord != null || !subtitle.isNullOrEmpty()) Text(buildAnnotatedString {
-                            shownTypeWord?.let { if (typeWord == null) withStyle(SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant)) { append(it) } else append(it) }
+                            shownTypeWord?.let { if (typeColor != Color.Unspecified) withStyle(SpanStyle(typeColor)) { append(it) } else append(it) }
                             subtitle?.takeIf { it.isNotEmpty() }?.let { withStyle(SpanStyle(subtitleColor)) { append((if (shownTypeWord != null) " · " else "") + it) } }
                         }, Modifier.alignByBaseline(), maxLines = if (wraps) Int.MAX_VALUE else subtitleMaxLines,
                             overflow = if (wraps) TextOverflow.Clip else TextOverflow.Ellipsis)
@@ -265,7 +279,7 @@ internal fun EntityRowContent(
                     if (wraps) duration?.invoke()
                 } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     rowDot(Modifier)
-                    shownTypeWord?.let { Text(it, maxLines = 1, color = if (typeWord == null) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified) }
+                    shownTypeWord?.let { Text(it, maxLines = 1, color = typeColor) }
                     // An empty credit, for example of a private feed with no author, shows no separator.
                     subtitle?.takeIf { it.isNotEmpty() }?.let {
                         Text((if (shownTypeWord != null) "· " else "") + it, color = subtitleColor,
@@ -286,7 +300,7 @@ internal fun EntityRowContent(
                 rowMore?.invoke()
             }
         } } else duration.takeUnless { wraps },
-    ) { ExplicitTitle(title, isExplicit, maxLines = titleMaxLines ?: lines) }
+    ) { ExplicitTitle(title, isExplicit, color = muted, maxLines = titleMaxLines ?: lines) }
 }
 
 /** The page of a Library record. A show of the group podcast opens the podcast page (musicindex ADR 0149 R-PODSEARCH-1). */
@@ -388,7 +402,8 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ((
     val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
     val title = text?.title ?: row.title
     val playlists = LocalPlaylistContent.current
-    val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), title = title,
+    val block = trackPlayBlock(row.isExplicit)
+    val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), title = title, playBlock = block,
         playlist = { playlists?.selectPlaylist(listOf(row)) })
     TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
         PlaylistTrackRow(TrackRowText.playlist(title, artist, row.durationSeconds, row.isExplicit,
@@ -396,7 +411,7 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ((
             keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
             playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
             more = { LibraryTrackMenu(title, controls.actions, controls.privateItem, controls.run) }, modifier = modifier,
-            enabled = onClick != null, onClick = { onClick?.invoke() })
+            enabled = onClick != null, playBlock = block, onClick = { onClick?.invoke() })
     }
 }
 

@@ -39,7 +39,8 @@ class WorkDownloadTasks(private val context: Context) : DownloadTasks {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val dataSaver = connectivity.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf("feed" to job.feedGuid, "track" to job.trackGuid, "audio" to job.audioUrl))
+            .setInputData(workDataOf("feed" to job.feedGuid, "track" to job.trackGuid, "audio" to job.audioUrl,
+                "isExplicit" to job.isExplicit))
             .addTag("download").addTag(job.trackGuid)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(downloadNetworkType(dataSaver)).build()).build()
         suspended[request.id.toString()] = request
@@ -177,7 +178,7 @@ class DownloadHttp(client: okhttp3.OkHttpClient = mediaHttpClient()) {
 
 class DownloadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     // The crate sets audioUrl to the current source of the job. The worker downloads that one address.
-    private val job get() = DownloadJob(inputData.getString("feed").orEmpty(),
+    private val job get() = DownloadJob(inputData.getBoolean("isExplicit", false), inputData.getString("feed").orEmpty(),
         inputData.getString("track").orEmpty(), inputData.getString("audio").orEmpty(), emptyList(), 0u)
     private fun foreground(fraction: Double? = null): ForegroundInfo {
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
@@ -241,7 +242,7 @@ internal suspend fun completeDownloadTask(
     var outcome: DownloadOutcome = DownloadOutcome.Failed(null, null)
     try {
         center.ready.await()
-        outcome = transfer { stored.set(true) }
+        if (center.mayTransfer(job, id)) outcome = transfer { stored.set(true) }
         if (stored.get()) outcome = DownloadOutcome.Stored
         return outcome
     } finally {

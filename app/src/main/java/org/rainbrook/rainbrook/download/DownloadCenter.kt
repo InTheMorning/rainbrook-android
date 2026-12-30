@@ -7,6 +7,8 @@ import java.net.URI
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.rainbrook.rainbrook.RainbrookApplication
 import kotlinx.coroutines.flow.asStateFlow
 import org.rainbrook.rainbrook.player.ItemSource
 import org.rainbrook.rainbrook.player.streamSource
@@ -25,29 +27,35 @@ class DownloadCenter(
     val files: DownloadFiles,
     private val tasks: DownloadTasks,
     private val scope: CoroutineScope,
+    private val explicit: StateFlow<Boolean> = MutableStateFlow(false),
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     companion object {
         @Volatile private var instance: DownloadCenter? = null
         fun get(context: Context): DownloadCenter = instance ?: synchronized(this) {
             instance ?: DownloadCenter(DownloadFiles(File(context.applicationContext.noBackupFilesDir, "downloads")),
-                WorkDownloadTasks(context.applicationContext), CoroutineScope(SupervisorJob() + Dispatchers.IO))
+                WorkDownloadTasks(context.applicationContext), CoroutineScope(SupervisorJob() + Dispatchers.IO),
+                explicit = (context.applicationContext as RainbrookApplication).savedFilter.showExplicit)
                 .also { instance = it; it.start() }
         }
     }
     private val model = DownloadModel()
     private val lock = Any()
     private var wake: Job? = null
+    private var showExplicit = false
     private val mutableRevision = MutableStateFlow(0L)
     val revision = mutableRevision.asStateFlow()
     val ready = CompletableDeferred<Unit>()
 
     fun start() {
+        send(DownloadEvent.ExplicitItems(explicit.value, now()))
         send(DownloadEvent.Launch(files.read("queue.json"), files.read("pending-deletions.json"), files.guids()))
+        scope.launch { explicit.collect { synchronized(lock) { syncExplicitItems() } } }
         scope.launch {
             try {
                 val recovered = tasks.recovered()
                 synchronized(lock) {
+                    syncExplicitItems()
                     run(model.update(DownloadEvent.Recovered(recovered, now())))
                     ready.complete(Unit)
                     mutableRevision.value++
@@ -56,7 +64,16 @@ class DownloadCenter(
         }
     }
     fun now() = clock().toULong()
+    private fun syncExplicitItems() {
+        val show = explicit.value
+        if (show == showExplicit) return
+        showExplicit = show
+        run(model.update(DownloadEvent.ExplicitItems(show, now())))
+        mutableRevision.value++
+    }
+
     fun send(event: DownloadEvent) = synchronized(lock) {
+        if (event is DownloadEvent.ExplicitItems) showExplicit = event.show else syncExplicitItems()
         val input = when (event) {
             is DownloadEvent.Enqueue -> event.copy(jobs = event.jobs.map(::playableJob))
             is DownloadEvent.EnqueueBatch -> event.copy(jobs = event.jobs.map(::playableJob))
@@ -110,16 +127,25 @@ class DownloadCenter(
     fun releaseState(member: Boolean, tracks: List<DownloadTrack>) = synchronized(lock) { model.releaseState(member, tracks) }
     fun hasDownload(guid: String) = synchronized(lock) { model.hasDownload(guid) }
     fun canDownload(guid: String) = synchronized(lock) { model.canDownload(guid) }
+    internal fun mayTransfer(job: DownloadJob, id: String): Boolean = synchronized(lock) {
+        syncExplicitItems()
+        playBlock(job.isExplicit, showExplicit) == null && model.mayStore(job.trackGuid, id)
+    }
+
     fun store(temporary: File, job: DownloadJob, id: String): Boolean = synchronized(lock) {
-        if (!model.mayStore(job.trackGuid, id)) false else { files.store(temporary, job); true }
+        syncExplicitItems()
+        if (playBlock(job.isExplicit, showExplicit) != null || !model.mayStore(job.trackGuid, id)) false
+        else { files.store(temporary, job); true }
     }
     fun source(item: QueueItem): ItemSource = synchronized(lock) {
-        downloadPlaybackSource(item, files.guids().filter { model.playsFromFile(it) }, files)
+        downloadPlaybackSource(item, files.guids().filter { model.playsFromFile(it) }, files, explicit.value)
     }
 }
 
-fun downloadPlaybackSource(item: QueueItem, downloaded: List<String>, files: DownloadFiles): ItemSource =
-    when (val source = playbackSource(item, downloaded)) {
+fun downloadPlaybackSource(item: QueueItem, downloaded: List<String>, files: DownloadFiles,
+    showExplicit: Boolean): ItemSource =
+    when (val source = playbackSource(item, downloaded, showExplicit)) {
+        is PlaybackSource.NotPlayable -> ItemSource("", emptyList(), source.reason)
         is PlaybackSource.File -> ItemSource(requireNotNull(files.file(source.trackGuid)).toURI().toString(), emptyList())
         is PlaybackSource.Stream -> streamSource(source.candidates, item.audioUrl)
     }

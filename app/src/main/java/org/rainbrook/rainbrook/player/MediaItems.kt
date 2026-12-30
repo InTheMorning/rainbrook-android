@@ -27,12 +27,13 @@ import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.coverExtras
 import org.rainbrook.rainbrook.cover.coverSource
 import org.rainbrook.rainbrook.cover.keyCoverSource
+import uniffi.musicindex_ffi.PlayBlock
 import uniffi.musicindex_ffi.QueueItem
 import uniffi.musicindex_ffi.TrackLines
 import uniffi.musicindex_ffi.trackLinesDefaultNowPlayingArtist
 
 /** The address to play first and the candidates of one item. A downloaded file has no candidates. */
-data class ItemSource(val uri: String, val candidates: List<MediaCandidate>)
+data class ItemSource(val uri: String, val candidates: List<MediaCandidate>, val block: PlayBlock? = null)
 
 /** The item starts at the first playable source of the crate sequence (musicindex ADR 0150 R-SOURCEORDER-1). */
 fun streamSource(candidates: List<MediaCandidate>, fallback: String): ItemSource =
@@ -54,7 +55,8 @@ internal fun streamMediaItem(item: MediaItem, stream: PlaybackStream, bufferSeco
 }
 
 fun queueMediaItem(item: QueueItem, source: ItemSource = streamSource(item.candidates, item.audioUrl)): MediaItem {
-    val unplayable = source.candidates.isNotEmpty() && playableCandidates(source.candidates).isEmpty()
+    val unplayable = source.block != null ||
+        (source.candidates.isNotEmpty() && playableCandidates(source.candidates).isEmpty())
     val uri = if (unplayable) Uri.EMPTY else source.uri.toUri()
     return MediaItem.Builder()
         .setMediaId("queue:" + item.id)
@@ -67,6 +69,7 @@ fun queueMediaItem(item: QueueItem, source: ItemSource = streamSource(item.candi
                 putString(QUEUE_GROUP, item.group.name)
                 putString(QUEUE_TRACK_GUID, item.trackGuid)
                 if (unplayable) putBoolean(QUEUE_UNPLAYABLE, true)
+                source.block?.let { putString(QUEUE_PLAY_BLOCK, it.name) }
                 putCandidates(source.candidates)
                 putVersions(item.versions)
             }).build())
@@ -121,6 +124,11 @@ internal fun MediaItem.queueGroup(): MediumGroup {
 
 internal fun MediaItem.isUnplayableQueueItem(): Boolean =
     mediaId.startsWith("queue:") && mediaMetadata.extras?.getBoolean(QUEUE_UNPLAYABLE) == true
+
+private const val QUEUE_PLAY_BLOCK = "org.rainbrook.rainbrook.QUEUE_PLAY_BLOCK"
+
+internal fun MediaItem.queuePlayBlock(): PlayBlock? =
+    mediaMetadata.extras?.getString(QUEUE_PLAY_BLOCK)?.let { name -> PlayBlock.entries.find { it.name == name } }
 
 internal const val TRIAL_SOURCE_URI = "org.rainbrook.rainbrook.TRIAL_SOURCE_URI"
 internal const val TRIAL_SOURCE_MIME_TYPE = "org.rainbrook.rainbrook.TRIAL_SOURCE_MIME_TYPE"

@@ -117,7 +117,7 @@ class TrackRowSlideTest {
             TrackRowPlace.PLAYLIST to LibraryItemState.InLibrary,
             TrackRowPlace.UP_NEXT to LibraryItemState.InLibrary,
         ).flatMap { (place, state) ->
-            val actions = trackRowActions(TrackRowInput(place, state, false, true, false, false), "en")
+            val actions = trackRowActions(TrackRowInput(null, place, state, false, true, false, false), "en")
             actions.leading + actions.trailing
         }.distinctBy { it.action }
 
@@ -145,7 +145,7 @@ class TrackRowSlideTest {
     fun privateRemovalShowsTheFullFrenchLabel() = checkPrivateRemoval("fr")
 
     private fun checkPrivateRemoval(language: String) {
-        val actions = trackRowActions(TrackRowInput(TrackRowPlace.LIST, LibraryItemState.InLibrary,
+        val actions = trackRowActions(TrackRowInput(null, TrackRowPlace.LIST, LibraryItemState.InLibrary,
             false, true, true, true), language)
         val label = actions.trailing.single { it.action == TrackRowAction.REMOVE_FROM_LIBRARY }.label
         showSlide(actions, privateItem = true)
@@ -167,7 +167,7 @@ class TrackRowSlideTest {
     }
 
     @Test fun publicRemovalShowsItsImage() {
-        val actions = trackRowActions(TrackRowInput(TrackRowPlace.LIST, LibraryItemState.InLibrary,
+        val actions = trackRowActions(TrackRowInput(null, TrackRowPlace.LIST, LibraryItemState.InLibrary,
             false, true, false, true), "en")
         showSlide(actions, privateItem = false)
         compose.onNodeWithTag("track").performTouchInput { swipeLeft() }
@@ -200,7 +200,7 @@ class TrackRowSlideTest {
     }
 
     private fun show(place: TrackRowPlace = TrackRowPlace.LIST, selecting: Boolean = false) {
-        val actions = trackRowActions(TrackRowInput(place, LibraryItemState.NotInLibrary, selecting, true, false, false), "en")
+        val actions = trackRowActions(TrackRowInput(null, place, LibraryItemState.NotInLibrary, selecting, true, false, false), "en")
         showSlide(actions, privateItem = false)
     }
 

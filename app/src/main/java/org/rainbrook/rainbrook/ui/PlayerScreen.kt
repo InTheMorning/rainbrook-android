@@ -112,6 +112,7 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
     canOpenAppPage: (QueuePage.App, String) -> Boolean = { _, _ -> false },
     onRelease: (PlayerReleaseRoute) -> Unit = {},
     seekBarStyle: SeekBarStyle = SeekBarStyle.PLAIN,
+    playBlock: uniffi.musicindex_ffi.PlayBlock? = null,
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var savedFullScreen by rememberSaveable(stateSaver = listSaver({ it.saved() }, FullScreenState::restored)) {
@@ -304,7 +305,7 @@ internal fun PlayerScreen(station: String, state: PlayerScreenView, track: Shown
                         AudioOutputButton()
                         PlayerInfoMenu(infoMenu, onInfoAction)
                         transport?.invoke()
-                        PlayerLibraryState(libraryItem, itemTitle ?: track?.title ?: station)
+                        PlayerLibraryState(libraryItem, itemTitle ?: track?.title ?: station, playBlock)
                         AutoBoostHeart(onBoost)
                     }
                     // The add of the Library state control gives its failure here, as a Search row does below the row.

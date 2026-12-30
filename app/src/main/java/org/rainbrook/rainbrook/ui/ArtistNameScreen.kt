@@ -26,6 +26,7 @@ import org.rainbrook.rainbrook.page.inShuffleOrder
 import org.rainbrook.rainbrook.page.isPlayable
 import org.rainbrook.rainbrook.page.pageQueueAction
 import org.rainbrook.rainbrook.search.shownNote
+import uniffi.musicindex_ffi.playBlock
 import uniffi.musicindex_ffi.*
 
 /**
@@ -121,12 +122,15 @@ internal fun artistPageDownloads(
     library.downloads?.revision?.collectAsState()?.value
     val releases = feedGuids.mapNotNull { guid -> view.releases.find { it.feedGuid == guid } }
     val tracks = artistPageTracks(view, feedGuids)
+    val showExplicit by library.showExplicit.collectAsState()
     val hasAllTracks = complete && releases.size == feedGuids.size &&
         releases.all { it.trackCount == it.tracks.size.toLong() }
-    return ArtistPageDownloads(tracks.map { it.trackGuid }, library.pageDownloads(tracks, hasAllTracks))
+    return ArtistPageDownloads(tracks.map { it.trackGuid }, library.pageDownloads(tracks.map { item ->
+        LibraryItem.Track(item.feedGuid, item.trackGuid, item.group) to playBlock(item.isExplicit, showExplicit)
+    }, hasAllTracks))
 }
 
-internal fun artistPageTracks(view: LibraryView, feedGuids: List<String>): List<LibraryItem.Track> {
+internal fun artistPageTracks(view: LibraryView, feedGuids: List<String>): List<uniffi.musicindex_ffi.LibraryTrack> {
     val listed = feedGuids.toSet()
-    return view.allTracks.filter { it.feedGuid in listed }.map { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) }
+    return view.allTracks.filter { it.feedGuid in listed }
 }
