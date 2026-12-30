@@ -22,14 +22,15 @@ data class PageScreenState(
     /** The items of ⋯ that this app shows (musicindex ADR 0166 R-PAGEHEADER-1 item 3). */
     val menu: List<PageMenuItem> get() = PageMenu.shown(header?.actions?.menu.orEmpty())
 
-    fun actions(downloads: PageDownloads, language: String): PageActions? = header?.let {
+    /** [library] has the Library facts of a public release page, and null for each other page. */
+    fun actions(downloads: PageDownloads, language: String, library: PageLibrary? = null): PageActions? = header?.let {
         if (source?.isWithheld == true) return it.actions
         val hasItems = rows.any { row -> row.item != null }
         val count = rows.size.toUInt()
         val hasFunding = it.fundingLinks.isNotEmpty()
-        val actions = pageActions(it.kind, hasItems, hasFunding, it.information != null, count, downloads, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
+        val actions = pageActions(it.kind, hasItems, hasFunding, it.information != null, count, downloads, library, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
         if (canPlay == hasItems) actions else {
-            val playback = pageActions(it.kind, canPlay, hasFunding, it.information != null, count, downloads, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
+            val playback = pageActions(it.kind, canPlay, hasFunding, it.information != null, count, downloads, library, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
             actions.copy(play = playback.play, menu = actions.menu.filterNot { item ->
                 item == PageMenuItem.PLAY_NEXT || item == PageMenuItem.ADD_TO_QUEUE
             })

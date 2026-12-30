@@ -81,7 +81,7 @@ class PageQueueTest {
         val header = FeedPageHeader(information = null, kind = PageKind.RELEASE, title = "Release title", typeWord = null, metadataLine = null,
             description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
             actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, hasInformation = false, trackCount = 0u,
-                downloads = null, language = "en", privateFeed = false), isExplicit = false)
+                downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         val second = row(7u, 1u)
         val view = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle, header = header,
             footer = null, release = null, rows = listOf(row(8u, 0u), second), canPlay = true, isWithheld = false,
@@ -124,7 +124,7 @@ class PageQueueTest {
         val header = FeedPageHeader(information = null, kind = PageKind.RELEASE, title = "Release", typeWord = null, metadataLine = null,
             description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
             actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, hasInformation = false, trackCount = 1u,
-                downloads = null, language = "en", privateFeed = false), isExplicit = false)
+                downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         val view = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle, header = header, footer = null, release = null,
             rows = listOf(refused), canPlay = true, isWithheld = false, explicitNote = null, hiddenCount = 0u, explicitUnknown = false)
         val state = view.screenState(CoverSource.Index)

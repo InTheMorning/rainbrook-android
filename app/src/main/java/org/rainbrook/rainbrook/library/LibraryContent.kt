@@ -668,7 +668,9 @@ class LibraryContent(
             PageTrackDownload(if (ready && item != null) itemState(item) else null, block)
         })
     }
-    fun stopDownload(item: LibraryItem) { downloads?.send(DownloadEvent.Stop(tracks(item).map { it.trackGuid }, downloads.now())) }
+    fun stopDownload(item: LibraryItem) = stopDownloads(tracks(item).map { it.trackGuid })
+    /** Stops the downloads that wait or run, and keeps the complete files. */
+    fun stopDownloads(trackGuids: List<String>) { downloads?.send(DownloadEvent.Stop(trackGuids, downloads.now())) }
     fun downloadStored(item: LibraryItem) = downloadTracks(tracks(item))
     fun removeDownload(item: LibraryItem) {
         viewModelScope.launch {

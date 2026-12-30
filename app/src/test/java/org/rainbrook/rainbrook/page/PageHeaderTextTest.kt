@@ -61,7 +61,7 @@ class PageHeaderTextTest {
             PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.ADD_TO_PLAYLIST, PageMenuItem.FOLLOW,
             PageMenuItem.AUTO_BOOST, PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.REPORT),
             PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = true, hasInformation = false, trackCount = 8u,
-                downloads = null, language = "en", privateFeed = false).menu))
+                downloads = null, library = null, language = "en", privateFeed = false).menu))
     }
 
     /**
@@ -70,11 +70,11 @@ class PageHeaderTextTest {
      */
     @Test fun theMenuKeepsTheReverseOfTheCrate() {
         assertTrue(PageMenuItem.REVERSE_ORDER in PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true,
-            hasFunding = true, hasInformation = false, trackCount = 8u, downloads = null, language = "en", privateFeed = false).menu))
+            hasFunding = true, hasInformation = false, trackCount = 8u, downloads = null, library = null, language = "en", privateFeed = false).menu))
         assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true,
-            hasFunding = true, hasInformation = false, trackCount = 7u, downloads = null, language = "en", privateFeed = false).menu))
+            hasFunding = true, hasInformation = false, trackCount = 7u, downloads = null, library = null, language = "en", privateFeed = false).menu))
         assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.PERSONAL_PLAYLIST, canPlay = true,
-            hasFunding = true, hasInformation = false, trackCount = 30u, downloads = null, language = "en", privateFeed = false).menu))
+            hasFunding = true, hasInformation = false, trackCount = 30u, downloads = null, library = null, language = "en", privateFeed = false).menu))
         assertEquals((7 downTo 0).toList(), rowOrder(PageKind.RELEASE, 8, true))
         assertEquals((0 until 8).toList(), rowOrder(PageKind.RELEASE, 8, false))
     }

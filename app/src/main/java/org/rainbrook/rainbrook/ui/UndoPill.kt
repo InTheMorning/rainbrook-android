@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.cover.EntityCoverArt
 import uniffi.musicindex_ffi.Pill
@@ -28,7 +30,7 @@ fun UndoPill(pill: Pill, artwork: EntityCoverArt? = null, onUndo: (ULong) -> Uni
 }
 
 @Composable
-internal fun MessagePill(text: String, action: String?, artwork: EntityCoverArt? = null, onAction: () -> Unit) {
+internal fun MessagePill(text: String, action: String?, artwork: EntityCoverArt? = null, spoken: String = text, onAction: () -> Unit) {
     val wraps = wrapsRowText()
     Surface(
         shape = if (wraps) RoundedCornerShape(24.dp) else RoundedCornerShape(28.dp),
@@ -50,7 +52,8 @@ internal fun MessagePill(text: String, action: String?, artwork: EntityCoverArt?
                 }
             }
             if (text.isNotEmpty()) {
-                Text(text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp).politeLiveRegion())
+                Text(text, Modifier.weight(1f, fill = false).padding(vertical = 12.dp).politeLiveRegion()
+                    .then(if (spoken == text) Modifier else Modifier.semantics { contentDescription = spoken }))
             }
             if (action != null) {
                 TextButton(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) {

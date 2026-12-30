@@ -360,7 +360,7 @@ class LibraryPodcastsUiTest {
                                 val header = FeedPageHeader(information = null, kind = PageKind.RELEASE, title = page.title, typeWord = null,
                                     metadataLine = null, description = null, subtitle = null, imageUrl = null,
                                     fundingLinks = emptyList(), actions = pageActions(kind = PageKind.RELEASE, canPlay = true,
-                                        hasFunding = false, hasInformation = false, trackCount = 1u, downloads = null, language = "en",
+                                        hasFunding = false, hasInformation = false, trackCount = 1u, downloads = null, library = null, language = "en",
                                         privateFeed = false), isExplicit = false)
                                 val pageState = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
                                     FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = track.title, titleIsFallback = false, artist = "Ada",

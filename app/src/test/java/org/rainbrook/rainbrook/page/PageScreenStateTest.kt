@@ -51,7 +51,7 @@ class PageScreenStateTest {
             metadataLine = null, description = null, subtitle = subtitle,
             imageUrl = "https://image.example", fundingLinks = listOf(RelaySupportLink("https://support.example", "Support", "Support")),
             actions = pageActions(kind = PageKind.RELEASE, canPlay = false, hasFunding = true, hasInformation = false, trackCount = 0u,
-                downloads = null, language = "en", privateFeed = false), isExplicit = false)
+                downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         val rows = listOf(FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 9u, title = "Bound row", titleIsFallback = true,
             artist = "An unusual artist fallback", artistIsFallback = true, durationSecs = 89,
             imageUrl = "https://image.example/row", pending = false, item = null, queueIndex = null, isExplicit = false))
@@ -71,7 +71,7 @@ class PageScreenStateTest {
         // musicindex ADR 0166 R-PAGEHEADER-1 item 3: the app shows only the items of ⋯ that it has.
         assertEquals(listOf(PageMenuItem.FOLLOW, PageMenuItem.AUTO_BOOST, PageMenuItem.REPORT), screen.menu)
 
-        val withheldActions = PageActions(false, PagePlay.NONE, null, listOf(PageMenuItem.SHARE, PageMenuItem.REPORT), null, null)
+        val withheldActions = PageActions(false, PagePlay.NONE, null, listOf(PageMenuItem.SHARE, PageMenuItem.REPORT), null, null, null)
         val withheld = view.copy(isWithheld = true, rows = emptyList(),
             header = header.copy(isExplicit = true, actions = withheldActions)).screenState(CoverSource.Index)
         assertEquals(withheldActions, withheld.actions(PageDownloads(true, emptyList()), "en"))

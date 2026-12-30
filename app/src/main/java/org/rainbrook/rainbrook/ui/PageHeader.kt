@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -32,6 +33,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -55,6 +57,7 @@ import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryItem
 import uniffi.musicindex_ffi.LibraryItemState
 import org.rainbrook.rainbrook.page.pageBarTitle
 import org.rainbrook.rainbrook.player.PlayButtonAction
@@ -163,7 +166,9 @@ private fun PageMoreButton(items: @Composable ColumnScope.(close: () -> Unit) ->
 internal fun PageMenuItem.menuGlyph(following: Boolean = false): Int? = when (this) {
     PageMenuItem.PLAY_NEXT -> TrackRowAction.PLAY_NEXT.glyph().drawable
     PageMenuItem.ADD_TO_QUEUE -> TrackRowAction.ADD_TO_QUEUE.glyph().drawable
+    PageMenuItem.ADD_TO_LIBRARY -> TrackRowAction.ADD_TO_LIBRARY.glyph().drawable
     PageMenuItem.DOWNLOAD -> TrackRowAction.DOWNLOAD.glyph().drawable
+    PageMenuItem.STOP_DOWNLOADS -> R.drawable.stop_fill1
     PageMenuItem.REMOVE_DOWNLOADS -> TrackRowAction.REMOVE_DOWNLOAD.glyph().drawable
     PageMenuItem.ADD_TO_PLAYLIST -> TrackRowAction.ADD_TO_PLAYLIST.glyph().drawable
     PageMenuItem.AUTO_BOOST -> R.drawable.bolt_default
@@ -171,6 +176,8 @@ internal fun PageMenuItem.menuGlyph(following: Boolean = false): Int? = when (th
     PageMenuItem.SELECT -> R.drawable.check_circle_default
     PageMenuItem.REVERSE_ORDER -> R.drawable.swap_vert_default
     PageMenuItem.FOLLOW -> if (following) R.drawable.check_default else R.drawable.add_default
+    // Only a public release page has this item, so it has the symbol of a public item (ADR 0154 R-SLIDEICON-1).
+    PageMenuItem.REMOVE_FROM_LIBRARY -> Removal.LIBRARY.drawable()
     PageMenuItem.REPORT -> TrackRowAction.REPORT.glyph().drawable
     PageMenuItem.SHARE -> null
 }
@@ -186,6 +193,8 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
     onAutoBoost: (() -> Unit)? = null, autoBoostLabel: String = stringResource(R.string.auto_boost), onSelect: (() -> Unit)? = null,
     reverse: PageReverseItem? = null, onReverse: (() -> Unit)? = null,
     downloadWord: String? = null, removeDownloadsWord: String? = null, onRemoveDownloads: (() -> Unit)? = null,
+    stopDownloadsWord: String? = null, onStopDownloads: (() -> Unit)? = null,
+    onAddToLibrary: (() -> Unit)? = null, onRemoveFromLibrary: (() -> Unit)? = null,
     follow: Follow? = null, library: LibraryContent? = null, report: ReportSubject? = null) {
     val reportContent = LocalReportContent.current
     val language = stringResource(R.string.language_tag)
@@ -235,6 +244,14 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
                 onClick = { close(); onDownload() })
             PageMenuItem.REMOVE_DOWNLOADS -> if (onRemoveDownloads != null && removeDownloadsWord != null) DropdownMenuItem(
                 text = { Text(removeDownloadsWord) }, leadingIcon = leadingIcon, onClick = { close(); onRemoveDownloads() })
+            PageMenuItem.STOP_DOWNLOADS -> if (onStopDownloads != null && stopDownloadsWord != null) DropdownMenuItem(
+                text = { Text(stopDownloadsWord) }, leadingIcon = leadingIcon, onClick = { close(); onStopDownloads() })
+            PageMenuItem.ADD_TO_LIBRARY -> if (onAddToLibrary != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.library_add)) }, leadingIcon = leadingIcon,
+                onClick = { close(); onAddToLibrary() })
+            PageMenuItem.REMOVE_FROM_LIBRARY -> if (onRemoveFromLibrary != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.library_remove)) }, leadingIcon = leadingIcon,
+                onClick = { close(); onRemoveFromLibrary() })
             PageMenuItem.ADD_TO_PLAYLIST -> {
                 DropdownMenuItem(text = { Text(stringResource(R.string.add_to_playlist)) },
                     leadingIcon = leadingIcon,
@@ -433,30 +450,57 @@ internal fun CircleButton(icon: Int, label: String, enabled: Boolean = true, onC
     }
 }
 
+/** Shows the text of the state icon of a public release page in the pill (musicindex ADR 0174 R-NOTICE-8 item 5). */
+internal val LocalReleaseStateNotice = compositionLocalOf<(ReleaseStateText) -> Unit> { {} }
+
 /**
- * The right button of a release page (R-PAGEHEADER-3): the symbol of the Library state of the track row in a circular
- * button (musicindex ADR 0126 R-LIBRARY-2). Its accessibility label is the label of that state (R-LIBRARY-3).
+ * The state icon of a public release page (musicindex ADR 0126 R-LIBRARY-7). It changes nothing and opens no menu. A tap
+ * shows the text of the state. [menu] has the items that ⋯ of the page shows. It has no round button shape, because a
+ * plus in a round button looks like an action (ADR 0126 open point 5).
  */
 @Composable
-internal fun ReleaseStateButton(contains: Boolean, canAdd: Boolean, add: () -> Unit, remove: () -> Unit,
-    item: org.rainbrook.rainbrook.library.LibraryItem? = null, library: LibraryContent? = null, adding: Boolean = false) {
-    var expanded by remember { mutableStateOf(false) }
-    library?.downloads?.revision?.collectAsState()?.value
-    library?.views?.collectAsState()?.value
-    val state = if (item != null && library != null) library.itemState(item)
-        else uniffi.musicindex_ffi.trackItemState(contains, false, null, null)
+internal fun ReleaseStatusIcon(state: LibraryItemState, trackCount: UInt, menu: List<PageMenuItem>, adding: Boolean = false) {
     if (adding) {
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp).loadingLabel(), strokeWidth = 2.dp)
         }
         return
     }
-    ReleaseStateControl(state, enabled = contains || canAdd, onClick = {
-        org.rainbrook.rainbrook.library.performLibraryItemTap(uniffi.musicindex_ffi.libraryItemTap(state), add, { expanded = true },
-            { if (item != null) library?.stopDownload(item) }, { if (item != null) library?.downloadStored(item) })
+    val label = libraryStateLabel(state)
+    val language = stringResource(R.string.language_tag)
+    val show = LocalReleaseStateNotice.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(48.dp).clip(CircleShape)
+            .clickable { show(releaseStateText(state, trackCount, menu, language)) }
+            .semantics { contentDescription = label }.testTag("release-state-icon"), contentAlignment = Alignment.Center) {
+            LibraryStateSymbol(state, Modifier.size(24.dp))
+        }
+        LibraryPartlyCount(state)
+    }
+}
+
+/** The state of [item], which follows each change of the Library and of the downloads. */
+@Composable
+internal fun releaseItemState(item: LibraryItem, library: LibraryContent): LibraryItemState {
+    library.downloads?.revision?.collectAsState()?.value
+    library.views.collectAsState().value
+    return library.itemState(item)
+}
+
+/**
+ * The right button of a private release page: the symbol of the Library state in a circular button with the taps of
+ * musicindex ADR 0126 R-LIBRARY-2. Its accessibility label is the label of that state (R-LIBRARY-3).
+ */
+@Composable
+internal fun ReleaseStateButton(item: LibraryItem, library: LibraryContent, remove: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val state = releaseItemState(item, library)
+    ReleaseStateControl(state, enabled = true, onClick = {
+        org.rainbrook.rainbrook.library.performLibraryItemTap(uniffi.musicindex_ffi.libraryItemTap(state), {}, { expanded = true },
+            { library.stopDownload(item) }, { library.downloadStored(item) })
     }) {
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            if (item != null) DownloadMenuItems(item) { expanded = false }
+            DownloadMenuItems(item) { expanded = false }
             LibraryRemoveMenuItem(item) {
                 expanded = false
                 remove()
@@ -540,7 +584,7 @@ internal fun PageHeaderArtwork(cover: Cover?, placeholder: Color, circle: Boolea
 internal fun PageHeaderArtwork(artwork: EntityCoverArt, placeholder: Color, circle: Boolean = false) {
     val edge = 200.dp
     EntityArtworkView(artwork, edge,
-        shape = if (circle) androidx.compose.foundation.shape.CircleShape else artShape(edge),
+        shape = if (circle) CircleShape else artShape(edge),
         color = placeholder) {
         MarkPlaceholder(placeholder)
     }

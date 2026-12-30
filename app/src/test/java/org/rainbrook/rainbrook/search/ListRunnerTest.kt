@@ -391,7 +391,10 @@ class ListRunnerTest {
                 .put("image_url", value.imageUrl ?: JSONObject.NULL).put("type_word", value.typeWord ?: JSONObject.NULL)
                 .put("metadata_line", value.metadataLine?.let { JSONObject().put("words", it.words) } ?: JSONObject.NULL)
                 .put("description", value.description ?: JSONObject.NULL)
-                .put("subtitle", value.subtitle?.let { JSONObject().put("text", it.text) } ?: JSONObject.NULL)
+                .put("subtitle", value.subtitle?.let { subtitle ->
+                    caseObject("text" to subtitle.text, "is_fallback" to subtitle.isFallback,
+                        "state" to subtitle.state?.name?.lowercase(), "link" to subtitle.link?.let(::targetJson))
+                } ?: JSONObject.NULL)
                 .put("funding_links", org.json.JSONArray(value.fundingLinks.map { JSONObject().put("url", it.url) }))
                 .put("actions", JSONObject().put("play", value.actions.play.name.lowercase())
                     .put("right", value.actions.right?.name?.lowercase() ?: JSONObject.NULL)
@@ -656,27 +659,28 @@ class ListRunnerTest {
         is ListEffect.WakeAt -> caseObject("type" to "wake_at", "at_ms" to effect.atMs.toLong())
     }
 
+    private fun targetJson(value: SearchListRowTarget): JSONObject = when (value) {
+        is SearchListRowTarget.Release -> caseObject("kind" to "release", "feed_guid" to value.feedGuid, "title" to value.title)
+        is SearchListRowTarget.Track -> caseObject("kind" to "track", "feed_guid" to value.feedGuid,
+            "track_guid" to value.trackGuid, "title" to value.title)
+        is SearchListRowTarget.Playlist -> caseObject("kind" to "playlist", "feed_guid" to value.feedGuid, "title" to value.title)
+        is SearchListRowTarget.Curator -> caseObject("kind" to "curator", "feed_guid" to value.feedGuid, "name" to value.name)
+        is SearchListRowTarget.ArtistPublisher ->
+            caseObject("kind" to "artist_publisher", "feed_guid" to value.feedGuid, "name" to value.name)
+        is SearchListRowTarget.ArtistName ->
+            caseObject("kind" to "artist_name", "artist_key" to value.artistKey, "name" to value.name)
+        is SearchListRowTarget.Show -> caseObject("kind" to "show", "feed_guid" to value.feedGuid, "title" to value.title)
+        is SearchListRowTarget.Episode -> caseObject("kind" to "episode", "feed_guid" to value.feedGuid,
+            "track_guid" to value.trackGuid, "title" to value.title)
+        is SearchListRowTarget.Search -> caseObject("kind" to "search", "query" to value.query)
+    }
+
     private fun searchRow(row: SearchListRow): JSONObject {
-        val target = when (val value = row.target) {
-            is SearchListRowTarget.Release -> caseObject("kind" to "release", "feed_guid" to value.feedGuid, "title" to value.title)
-            is SearchListRowTarget.Track -> caseObject("kind" to "track", "feed_guid" to value.feedGuid,
-                "track_guid" to value.trackGuid, "title" to value.title)
-            is SearchListRowTarget.Playlist -> caseObject("kind" to "playlist", "feed_guid" to value.feedGuid, "title" to value.title)
-            is SearchListRowTarget.Curator -> caseObject("kind" to "curator", "feed_guid" to value.feedGuid, "name" to value.name)
-            is SearchListRowTarget.ArtistPublisher ->
-                caseObject("kind" to "artist_publisher", "feed_guid" to value.feedGuid, "name" to value.name)
-            is SearchListRowTarget.ArtistName ->
-                caseObject("kind" to "artist_name", "artist_key" to value.artistKey, "name" to value.name)
-            is SearchListRowTarget.Show -> caseObject("kind" to "show", "feed_guid" to value.feedGuid, "title" to value.title)
-            is SearchListRowTarget.Episode -> caseObject("kind" to "episode", "feed_guid" to value.feedGuid,
-                "track_guid" to value.trackGuid, "title" to value.title)
-            is SearchListRowTarget.Search -> error("Unexpected search target.")
-        }
         return caseObject(
             "entity" to row.entity.name.lowercase(), "entity_id" to row.entityId, "feed_guid" to row.feedGuid,
             "feed_title" to row.feedTitle, "title" to row.title, "type_word" to row.typeWord, "dot" to row.dot.name.lowercase(),
             "hollow" to row.hollow, "subtitle" to row.subtitle, "subtitle_is_fallback" to row.subtitleIsFallback,
-            "image_url" to row.imageUrl, "pub_date" to row.pubDate, "duration_secs" to row.durationSecs, "target" to target,
+            "image_url" to row.imageUrl, "pub_date" to row.pubDate, "duration_secs" to row.durationSecs, "target" to targetJson(row.target),
             "cover_image_urls" to JSONArray(row.coverImageUrls), "link_state" to row.linkState?.name?.lowercase(),
         )
     }

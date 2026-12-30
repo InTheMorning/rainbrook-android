@@ -17,12 +17,15 @@ class PageMenuGlyphTest {
         assertEquals(R.drawable.link_default, PageMenuItem.SUPPORT_LINKS.menuGlyph())
         assertEquals(R.drawable.check_circle_default, PageMenuItem.SELECT.menuGlyph())
         assertEquals(R.drawable.swap_vert_default, PageMenuItem.REVERSE_ORDER.menuGlyph())
+        assertEquals(R.drawable.stop_fill1, PageMenuItem.STOP_DOWNLOADS.menuGlyph())
+        assertEquals(Removal.LIBRARY.drawable(), PageMenuItem.REMOVE_FROM_LIBRARY.menuGlyph())
     }
 
     @Test fun sharedActionsUseTheTrackRowGlyphs() {
         val shared = mapOf(
             PageMenuItem.PLAY_NEXT to TrackRowAction.PLAY_NEXT,
             PageMenuItem.ADD_TO_QUEUE to TrackRowAction.ADD_TO_QUEUE,
+            PageMenuItem.ADD_TO_LIBRARY to TrackRowAction.ADD_TO_LIBRARY,
             PageMenuItem.DOWNLOAD to TrackRowAction.DOWNLOAD,
             PageMenuItem.REMOVE_DOWNLOADS to TrackRowAction.REMOVE_DOWNLOAD,
             PageMenuItem.ADD_TO_PLAYLIST to TrackRowAction.ADD_TO_PLAYLIST,

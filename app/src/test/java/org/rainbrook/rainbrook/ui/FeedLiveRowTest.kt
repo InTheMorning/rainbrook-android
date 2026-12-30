@@ -34,7 +34,7 @@ class FeedLiveRowTest {
     private val header = FeedPageHeader(
         information = null, isExplicit = false, kind = PageKind.RELEASE, title = "Feed title", typeWord = null,
         metadataLine = null, description = "Feed description", subtitle = null, imageUrl = "https://feed.example/cover",
-        fundingLinks = emptyList(), actions = PageActions(false, PagePlay.AVAILABLE, null, emptyList(), null, null),
+        fundingLinks = emptyList(), actions = PageActions(false, PagePlay.AVAILABLE, null, emptyList(), null, null, null),
     )
     private val audio = MediaCandidate(MediaCandidateKind.ENCLOSURE, "audio/mpeg",
         listOf("https://feed.example/stream.mp3"), null, null, null, null, null, null)

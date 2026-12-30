@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `e9d63cfcf3b8cfbabfeb5a38237fbed70394ace0`.
+  The binding is at musicindex-lib `31177c7f2e37078950eebede1cee03470bf149ca`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -400,6 +400,11 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - Each release row and track row of Search and the Library shows its library state icon in a fixed column (ADR 0006,
   musicindex ADR 0126). The binding gives the item state, tap, word and color role (ADR 0010 R-DOWNLOAD-1). A
   tap on the plus reads the release page through `PageModels.readRelease` and adds the item (`LibraryRowModel`).
+- The state icon in the header of a public release page has no action and no round shape (musicindex ADR 0126
+  R-LIBRARY-7, ADR 0006 R-STATE-3). A tap shows the text of `releaseStateText` in the pill position for 3 seconds, and a
+  pending undo pill then comes back. The saved show page of the Library has the same icon. ⋯ of these pages has Add to
+  Library, Stop Downloads and Remove from Library from the binding (`docs/tasks/release-page-menu-task-001.md`). The
+  private release page keeps its round button with a menu.
 - The release page and the private release page show the tracks of one release with `ReleaseTrackRow`. The public
   playlist page, the personal playlist page and the Library **Tracks** segment show tracks from many releases with
   `PlaylistTrackRow` (musicindex ADR 0141 R-TRACKROW-1 to R-TRACKROW-4). `TrackRowText` and `numberColumnText` give
@@ -408,7 +413,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   musicindex ADR 0166 through `PageScaffold` and `PageHeaderContent`. The crate gives the action row, the items of ⋯,
   the words of the metadata line, the total time and the plain description. `PageDates` formats each date in the
   language and the time zone of the reader (R-PAGEHEADER-5 item 4). ⋯ shows only the items that the app has: Play
-  Next, Add to Queue, Add to Playlist, Download, Remove Downloads and Auto-boost. Support links is in ⋯ only on a page
+  Next, Add to Queue, Add to Library, Add to Playlist, Download, Stop Downloads, Remove Downloads, Remove from Library
+  and Auto-boost. Support links is in ⋯ only on a page
   with no Information button (R-PAGEHEADER-1 item 3).
   The app has no Share. Reverse order shows from 8 tracks on a release page, a public playlist page and a private
   release page, and reverses all rows (musicindex ADR 0054 R-LIST-14, Rainbrook ADR 0048 item 35). A personal

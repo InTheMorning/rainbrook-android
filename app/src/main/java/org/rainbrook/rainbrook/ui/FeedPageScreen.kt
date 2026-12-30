@@ -84,11 +84,15 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
             rowModel.downloadPage(release, state.source, tracks.filterNotNull(), selected = tracks.size)
         }
     }
+    val releaseItem = libraryGuid?.takeIf { header?.kind == PageKind.RELEASE && !withheld }?.let { LibraryItem.Release(it, state.group) }
+    val adding = releaseItem != null && rowModel?.addingItems?.collectAsState()?.value?.contains(releaseItem) == true
+    // musicindex ADR 0126 R-LIBRARY-7: ⋯ has the Library actions, and the state icon has none.
+    val libraryFacts = releaseItem?.let { PageLibrary(containsFeed, state.canAddRelease && rowModel != null && !adding) }
     val actions = header?.let {
         val downloads = library.pageDownloads(state.rows.map { row ->
             row.item?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) } to row.playBlock
         }, complete)
-        state.actions(downloads, stringResource(R.string.language_tag))
+        state.actions(downloads, stringResource(R.string.language_tag), libraryFacts)
     }
     val menu = PageMenu.shown(actions?.menu.orEmpty())
     val releaseFollow = if (!podcast && feedGuid != null && header?.kind == PageKind.RELEASE)
@@ -133,6 +137,10 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 onRemoveDownloads = {
                     library.removePageDownloads(tracks.mapNotNull { it?.trackGuid }, header?.title.orEmpty(), all = trackCount != 1u)
                 },
+                stopDownloadsWord = actions?.stopDownloadsWord,
+                onStopDownloads = { library.stopDownloads(tracks.mapNotNull { it?.trackGuid }) },
+                onAddToLibrary = releaseItem?.let { item -> { rowModel?.add(item) } },
+                onRemoveFromLibrary = releaseItem?.let { item -> { library.removeRelease(item.feedGuid) } },
                 onAutoBoost = if (target != null && header?.kind == PageKind.RELEASE) {
                     { boosts.openOverride(target, header.title) }
                 } else null,
@@ -156,12 +164,9 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 onPlay = { action -> state.queueFromStart()?.copy(action = action.pageQueueAction())?.let(onPlay) },
                 onShuffle = { state.shuffledQueue(Random.nextLong())?.let(onPlay) },
                 right = when (header.actions.right) {
-                    PageRightIcon.LIBRARY -> if (libraryGuid != null) { {
-                        val item = LibraryItem.Release(libraryGuid, state.group)
-                        val adding = rowModel?.addingItems?.collectAsState()?.value?.contains(item) == true
-                        ReleaseStateButton(containsFeed, state.canAddRelease && rowModel != null,
-                            { rowModel?.add(item) }, { library.removeRelease(libraryGuid) }, item, library, adding)
-                    } } else null
+                    PageRightIcon.LIBRARY -> releaseItem?.let { item ->
+                        { ReleaseStatusIcon(releaseItemState(item, library), trackCount, menu, adding) }
+                    }
                     PageRightIcon.FOLLOW -> follow?.let { { FollowCircleButton(it, library) } }
                     null -> null
                 },

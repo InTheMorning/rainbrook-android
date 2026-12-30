@@ -57,6 +57,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.library.PlaylistSelection
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibraryRowModel
 import org.rainbrook.rainbrook.library.LibraryLayout
@@ -253,7 +254,7 @@ class PageSelectionUiTest {
         val header = FeedPageHeader(information = information, kind = PageKind.RELEASE, title = "Release", typeWord = null, metadataLine = null,
             description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
             actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, hasInformation = true, trackCount = 10u,
-                downloads = null, language = "en", privateFeed = false), isExplicit = false)
+                downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         val state = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
             FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = "Playable", titleIsFallback = false, artist = "Artist", artistIsFallback = false,
                 durationSecs = 30, imageUrl = null, pending = false, item = track, queueIndex = 0u,
@@ -295,7 +296,7 @@ class PageSelectionUiTest {
         fun header(count: Int) = FeedPageHeader(information = null, kind = PageKind.PUBLIC_PLAYLIST, title = "Mix", typeWord = null,
             metadataLine = null, description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
             actions = pageActions(kind = PageKind.PUBLIC_PLAYLIST, canPlay = true, hasFunding = false, hasInformation = false,
-                trackCount = count.toUInt(), downloads = null, language = "en", privateFeed = false), isExplicit = false)
+                trackCount = count.toUInt(), downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         fun state(count: Int) = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header(count), (1..count).map { number ->
             val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "t$number",
                 title = "Song $number", artist = "Artist", imageUrl = null, audioUrl = "https://audio.example/$number",
@@ -598,6 +599,129 @@ class PageSelectionUiTest {
         }
     }
 
+    /**
+     * musicindex ADR 0126 R-LIBRARY-7: a tap on the state icon of a public release page gives only the text of the
+     * state, in each state.
+     */
+    @Test fun theStateIconOfAReleasePageChangesNothingInEachState() {
+        val menu = listOf(PageMenuItem.ADD_TO_LIBRARY, PageMenuItem.DOWNLOAD, PageMenuItem.STOP_DOWNLOADS,
+            PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.REMOVE_FROM_LIBRARY)
+        val states = listOf(LibraryItemState.NotInLibrary, LibraryItemState.InLibrary, LibraryItemState.Queued,
+            LibraryItemState.Downloading(0.5), LibraryItemState.Partly(2u, 3u), LibraryItemState.Downloaded,
+            LibraryItemState.Failed)
+        val shown = mutableListOf<ReleaseStateText>()
+        var state by mutableStateOf(states.first())
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            controller.get().setContent { MaterialTheme {
+                CompositionLocalProvider(LocalReleaseStateNotice provides { shown += it }) {
+                    Box(Modifier.testTag("state-icon")) { ReleaseStatusIcon(state, 3u, menu) }
+                }
+            } }
+            states.forEach {
+                state = it
+                compose.waitForIdle()
+                compose.onNode(hasClickAction()).performClick()
+                compose.waitForIdle()
+            }
+            assertEquals(states.map { releaseStateText(it, 3u, menu, "en") }, shown)
+            assertEquals(states.size, shown.map { it.text }.distinct().size)
+        } finally { controller.closeComposeActivity() }
+    }
+
+    @Test fun theReleasePageHasItsLibraryActionsOnlyInTheMenu() {
+        val downloads = downloads()
+        val library = library(downloads = downloads.center)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example Album" }
+        val (first, second) = release.tracks
+        val state = feedState(PageKind.RELEASE, release.tracks)
+        val boosts = boosts()
+        var pending by mutableStateOf<Pill?>(null)
+        fun saved() = library.views.value.releases.map { it.feedGuid to it.tracks.map { track -> track.trackGuid } }
+        fun stored() = release.tracks.map { library.itemState(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
+
+        /** Taps the icon with [label], and proves the pill and that nothing changed. */
+        fun tapIcon(label: String, text: String, spoken: String) {
+            val before = Triple(saved(), stored(), downloads.jobs.toList())
+            compose.onNode(hasContentDescription(label) and hasClickAction() and hasTestTag("release-state-icon")).performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText(text).assertExists()
+            compose.onNodeWithContentDescription(spoken).assertExists()
+            compose.onNodeWithText("Undo").assertDoesNotExist()
+            assertEquals(before, Triple(saved(), stored(), downloads.jobs.toList()))
+            compose.mainClock.advanceTimeBy(3_100)
+            compose.waitForIdle()
+            compose.onNodeWithText(text).assertDoesNotExist()
+        }
+        showMenu(library) {
+            var notice by rememberPushNotice("")
+            CompositionLocalProvider(LocalReleaseStateNotice provides { notice = PushNotice.ReleaseState(it) }) {
+                Box {
+                    FeedPageScreen(state, {}, {}, {}, {}, library, release.feedGuid, { _, _ -> }, { _, _ -> },
+                        onSearch = {}, boosts = boosts)
+                    FrameNoticePill(notice, "", pending, null, Modifier.align(androidx.compose.ui.Alignment.BottomCenter), {}, {})
+                }
+            }
+        }.use {
+            compose.onNodeWithText("Add to Library").assertDoesNotExist()
+            compose.onNodeWithText("Stop Downloads").assertDoesNotExist()
+            compose.onNodeWithText("Remove from Library").assertExists()
+            compose.onNodeWithText("Download All").performClick()
+            await { downloads.jobs.any { it.trackGuid == first.trackGuid } && stored().none { it == LibraryItemState.InLibrary } }
+
+            openMenu()
+            compose.onNodeWithText("Stop Downloads").performClick()
+            await { stored().all { it == LibraryItemState.InLibrary } }
+            pending = Pill(1uL, "Removed", 1uL, "Undo", null)
+            tapIcon("In Library", "In your Library. Use ⋯ to download or remove it.",
+                "In your Library. Use More to download or remove it.")
+            compose.onNodeWithText("Undo").assertExists()
+
+            downloads.finish(first)
+            compose.waitForIdle()
+            tapIcon("1 of 2 downloaded", "1 of 2 tracks downloaded. Use ⋯ to download the rest.",
+                "1 of 2 tracks downloaded. Use More to download the rest.")
+            downloads.finish(second)
+            compose.waitForIdle()
+            tapIcon("Downloaded", "Downloaded. Use ⋯ to remove the downloads.",
+                "Downloaded. Use More to remove the downloads.")
+
+            pending = null
+            openMenu()
+            compose.onNodeWithText("Remove from Library").performClick()
+            await { library.views.value.releases.none { it.feedGuid == release.feedGuid } }
+            val pill = requireNotNull(library.pill.value)
+            assertEquals("Undo", pill.undoWord)
+            library.undo(requireNotNull(pill.undo))
+            await { library.views.value.releases.any { it.feedGuid == release.feedGuid } }
+        }
+    }
+
+    @Test fun aReleaseOutsideTheLibraryHasAddToLibraryInTheMenu() {
+        val library = library()
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example Album" }
+        library.removeRelease(release.feedGuid)
+        await { library.views.value.releases.none { it.feedGuid == release.feedGuid } }
+        val state = feedState(PageKind.RELEASE, release.tracks).copy(canAddRelease = true)
+        val shown = mutableListOf<ReleaseStateText>()
+        val boosts = boosts()
+        showMenu(library) {
+            CompositionLocalProvider(LocalReleaseStateNotice provides { shown += it }) {
+                FeedPageScreen(state, {}, {}, {}, {}, library, release.feedGuid, { _, _ -> }, { _, _ -> },
+                    onSearch = {}, boosts = boosts)
+            }
+        }.use {
+            compose.onNodeWithText("Add to Library").assertExists()
+            compose.onNodeWithText("Remove from Library").assertDoesNotExist()
+            compose.onNodeWithTag("release-state-icon").performClick()
+            compose.waitForIdle()
+            assertEquals("Not in your Library. Use ⋯ to add it.", shown.single().text)
+            assertTrue(library.views.value.releases.none { it.feedGuid == release.feedGuid })
+        }
+    }
+
     private fun boosts() = RuntimeEnvironment.getApplication().let {
         BoostSettingsModel(BoostSettingsStore(it), SpendingLimitStore(it), BoostOverrideStore(it))
     }
@@ -606,7 +730,7 @@ class PageSelectionUiTest {
         val header = FeedPageHeader(information = null, kind = kind, title = "Feed page", typeWord = null, metadataLine = null, description = null,
             subtitle = null, imageUrl = null, fundingLinks = emptyList(),
             actions = pageActions(kind = kind, canPlay = true, hasFunding = false, hasInformation = false, trackCount = tracks.size.toUInt(),
-                downloads = null, language = "en", privateFeed = false), isExplicit = false)
+                downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         val rows = tracks.mapIndexed { index, track ->
             val item = FeedPageItem(group = track.group, feedGuid = track.feedGuid, trackGuid = track.trackGuid, title = track.title, artist = track.artist,
                 imageUrl = null, audioUrl = track.audioUrl, candidates = track.candidates, durationSecs = track.durationSeconds,
@@ -656,7 +780,7 @@ class PageSelectionUiTest {
         fun finish(track: LibraryTrack) {
             val job = downloadJob(track)
             center.send(DownloadEvent.Enqueue(listOf(job), center.now()))
-            val id = jobs.indexOf(job).toString()
+            val id = jobs.lastIndexOf(job).toString()
             check(center.store(files.temporary().apply { writeText("audio") }, job, id))
             center.send(DownloadEvent.Completed(track.trackGuid, id, DownloadOutcome.Stored, center.now()))
         }
