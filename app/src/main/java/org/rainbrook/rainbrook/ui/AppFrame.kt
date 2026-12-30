@@ -96,6 +96,7 @@ import org.rainbrook.rainbrook.page.PageModels
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageQueueAction
 import org.rainbrook.rainbrook.page.isPlayable
+import org.rainbrook.rainbrook.page.releaseState
 import org.rainbrook.rainbrook.page.screenState
 import org.rainbrook.rainbrook.relay.ShownTrack
 
@@ -489,7 +490,9 @@ fun AppFrame(
                                 is Page.Release -> page.feedGuid
                                 is Page.Playlist -> page.feedGuid
                             }
-                            FeedPageScreen(view.screenState(CoverSource.Index), onBack, model::retry,
+                            val saved by libraryContent.views.collectAsState()
+                            val stored = saved.releases.find { page is Page.Release && page.trackGuid == null && it.feedGuid == feedGuid }
+                            FeedPageScreen(view.releaseState(stored, showExplicit, stringResource(R.string.language_tag)), onBack, model::retry,
                                 { nav = nav.push(it) }, onPlay, libraryContent, feedGuid, upNext, rowModel::playlist,
                                 (page as? Page.Playlist)?.let { Follow(FollowKind.PLAYLIST, it.feedGuid, it.title) }, search, boosts,
                                 push = app.push, onNotifications = { nav = nav.openNotifications() },

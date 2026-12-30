@@ -106,6 +106,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val view by library.views.collectAsState()
     val newTracks = view.lists.new.trackGuids()
     val release = view.releases.find { it.feedGuid == page.feedGuid }
+    ClosePageAfterRemoval(page.feedGuid, release != null, library, onBack)
     val locale = labelLocale()
     val tracks = privateReleaseTracks(view, page.feedGuid)
     val items = tracks.map(LibraryTrack::playItem)
@@ -183,6 +184,26 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
         // musicindex ADR 0166 R-PAGEHEADER-4: the date, the count and the total time under the last row.
         if (tracks.isNotEmpty()) pageFooter(release?.releaseDate?.let { PageDates.date(it, locale) },
             pageTotalText(tracks.map { it.durationSeconds }, language = language))
+    }
+}
+
+/**
+ * Closes the page of a private release after the release leaves the Library (Rainbrook ADR 0045 item 18). A private show
+ * uses the same page. A page that opens before the Library loads stays.
+ */
+@Composable
+private fun ClosePageAfterRemoval(feedGuid: String, inLibrary: Boolean, library: LibraryContent, onBack: () -> Unit) {
+    var wasInLibrary by rememberSaveable(feedGuid) { mutableStateOf(false) }
+    val close by rememberUpdatedState(onBack)
+    LaunchedEffect(feedGuid, inLibrary) {
+        if (inLibrary) wasInLibrary = true
+        else if (wasInLibrary) {
+            library.awaitLoaded()
+            if (library.views.value.releases.none { it.feedGuid == feedGuid }) {
+                wasInLibrary = false
+                close()
+            }
+        }
     }
 }
 

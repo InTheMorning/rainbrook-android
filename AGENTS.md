@@ -406,6 +406,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   R-PAGEHEADER-3 item 4). The saved show page of the Library has the same icon. ⋯ of these pages has Add to Library,
   Stop Downloads and Remove from Library from the binding (`docs/tasks/release-page-menu-task-001.md`). The private
   release page keeps its round button with a menu.
+- A public release of the Library with no index answer shows its stored header and tracks, with the error and **Try Again**.
+  `releaseState` makes this state, and the binding gives its Play button and ⋯ (Rainbrook ADR 0044 §The Library item 4,
+  `docs/tasks/release-page-stored-task-001.md`). The page of a private release or a private show closes after its
+  removal (Rainbrook ADR 0045 item 18).
 - The release page and the private release page show the tracks of one release with `ReleaseTrackRow`. The public
   playlist page, the personal playlist page and the Library **Tracks** segment show tracks from many releases with
   `PlaylistTrackRow` (musicindex ADR 0141 R-TRACKROW-1 to R-TRACKROW-4). `TrackRowText` and `numberColumnText` give

@@ -56,6 +56,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.rainbrook.rainbrook.page.releaseState
 import org.rainbrook.rainbrook.library.PlaylistSelection
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
@@ -341,6 +342,52 @@ class PageSelectionUiTest {
             compose.onNodeWithContentDescription("Add to Library").assertDoesNotExist()
             compose.onAllNodesWithTag("library-select-item").assertCountEquals(release.tracks.size)
         } finally { controller.closeComposeActivity() }
+    }
+
+    @Test fun aLibraryReleaseWithNoIndexAnswerHasItsMenuAndTryAgain() {
+        val downloads = downloads()
+        val library = library(downloads = downloads.center)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example Album" }
+        val view = FeedPageView(group = release.group, kind = FeedPageKind.RELEASE, state = ListState.Failed("No answer"),
+            header = null, footer = null, release = null, rows = emptyList(), canPlay = false, isWithheld = false,
+            explicitNote = null, hiddenCount = 0u, explicitUnknown = false)
+        val state = view.releaseState(release, showExplicit = true, language = "en")
+        val added = mutableListOf<FeedPageItem>()
+        val boosts = boosts()
+        showMenu(library) {
+            FeedPageScreen(state, {}, {}, {}, {}, library, release.feedGuid, { items, _ -> added += items }, { _, _ -> },
+                onSearch = {}, boosts = boosts)
+        }.use {
+            compose.onNodeWithText("Play Next").assertExists()
+            compose.onNodeWithText("Download All").assertExists()
+            compose.onNodeWithText("Remove All Downloads").assertDoesNotExist()
+            compose.onNodeWithText("Remove from Library").assertExists()
+            compose.onNodeWithText("Add to Queue").performClick()
+            compose.waitForIdle()
+            assertEquals(release.tracks.map { it.trackGuid }, added.map { it.trackGuid })
+            compose.onNodeWithText("Try Again").assertExists()
+        }
+    }
+
+    // Rainbrook ADR 0045 item 18. A private show uses the same page.
+    @Test fun thePrivateReleasePageClosesOneTimeAfterItsRemoval() {
+        val library = library(privateRelease = true)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example show" }
+        var closed = 0
+        showMenu(library) {
+            PrivateReleaseScreen(Page.PrivateRelease(release.feedGuid, release.title), library, { closed++ }, {}, { _, _ -> })
+        }.use {
+            compose.waitForIdle()
+            assertEquals(0, closed)
+            library.removeRelease(release.feedGuid)
+            await { compose.waitForIdle(); closed == 1 }
+            library.undo(requireNotNull(library.pill.value?.undo))
+            await { library.views.value.releases.any { it.feedGuid == release.feedGuid } }
+            compose.waitForIdle()
+            assertEquals(1, closed)
+        }
     }
 
     @Test fun publicReleaseDownloadMenuUpdatesAndRemovesWithOneUndo() {

@@ -74,7 +74,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
     library.downloads?.revision?.collectAsState()?.value
     val trackCount = state.rows.size.toUInt()
     val hiddenCount = state.source?.hiddenCount ?: 0u
-    val complete = state.state == ListState.Idle && tracks.all { it != null } &&
+    val complete = state.isStored || state.state == ListState.Idle && tracks.all { it != null } &&
         (state.source?.release?.trackCount ?: trackCount.toULong()) == trackCount.toULong() + hiddenCount.toULong()
     val download: (() -> Unit)? = if (rowModel == null) null else {
         {

@@ -76,4 +76,54 @@ class PageScreenStateTest {
             header = header.copy(isExplicit = true, actions = withheldActions)).screenState(CoverSource.Index)
         assertEquals(withheldActions, withheld.actions(PageDownloads(true, emptyList()), "en"))
     }
+
+    // Rainbrook ADR 0044 §The Library item 4: a Library release has its data with no network.
+    @Test fun aStoredReleaseWithNoIndexAnswerHasThePlayAndDownloadEntries() {
+        val release = storedRelease()
+        val failed = noAnswer()
+        assertNull(failed.releaseState(null, showExplicit = false, language = "en").header)
+
+        val screen = failed.releaseState(release, showExplicit = false, language = "en")
+        assertEquals("Stored album", screen.header?.title)
+        assertEquals(failed.state, screen.state)
+        assertTrue(screen.canPlay)
+        val states = PageDownloads(true, screen.rows.map { PageTrackDownload(LibraryItemState.InLibrary, it.playBlock) })
+        val actions = requireNotNull(screen.actions(states, "en", PageLibrary(inLibrary = true, canAdd = false)))
+        val menu = PageMenu.shown(actions.menu)
+        assertTrue(menu.toString(), menu.containsAll(listOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE,
+            PageMenuItem.ADD_TO_PLAYLIST, PageMenuItem.DOWNLOAD, PageMenuItem.REMOVE_FROM_LIBRARY)))
+        assertEquals(listOf("one", "two"), screen.queueFromStart()?.items?.map { it.trackGuid })
+    }
+
+    @Test fun aStoredReleaseWithEachTrackBlockedCannotPlay() {
+        val release = storedRelease().let { it.copy(tracks = it.tracks.map { track -> track.copy(isExplicit = true) }) }
+        val hidden = noAnswer().releaseState(release, showExplicit = false, language = "en")
+        assertFalse(hidden.canPlay)
+        assertNull(hidden.queueFromStart())
+        val menu = requireNotNull(hidden.actions(PageDownloads(true, hidden.rows.map { PageTrackDownload(LibraryItemState.InLibrary, it.playBlock) }), "en")).menu
+        assertFalse(PageMenuItem.ADD_TO_QUEUE in menu)
+        assertTrue(noAnswer().releaseState(release, showExplicit = true, language = "en").canPlay)
+    }
+
+    @Test fun theIndexAnswerAndAWithheldPageReplaceTheStoredRelease() {
+        val withheld = noAnswer().copy(isWithheld = true).releaseState(storedRelease(), showExplicit = false, language = "en")
+        assertNull(withheld.header)
+        assertTrue(withheld.rows.isEmpty())
+        val stored = noAnswer().releaseState(storedRelease(), showExplicit = false, language = "en")
+        val answer = noAnswer().copy(state = ListState.Idle, header = stored.header?.copy(title = "Index album"))
+        val screen = answer.releaseState(storedRelease(), showExplicit = false, language = "en")
+        assertEquals("Index album", screen.header?.title)
+        assertFalse(screen.isStored)
+    }
+
+    private fun noAnswer() = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Failed("Failed"),
+        header = null, footer = null, release = null, rows = emptyList(), canPlay = false, isWithheld = false,
+        explicitNote = null, hiddenCount = 0u, explicitUnknown = false)
+
+    private fun storedRelease(): LibraryRelease = LibraryModel().use { model ->
+        model.update(LibraryEvent.Load(java.io.File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
+        val release = model.view("en").releases.first()
+        val track = release.tracks.first().copy(isExplicit = false)
+        release.copy(title = "Stored album", tracks = listOf("one", "two").map { track.copy(trackGuid = it, title = it) })
+    }
 }
