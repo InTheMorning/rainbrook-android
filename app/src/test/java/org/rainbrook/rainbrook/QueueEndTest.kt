@@ -148,7 +148,10 @@ class QueueEndTest {
             val playEnds = PlaybackCenter.log.value.count { it.text.startsWith("Play end:") }
             shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
             assertEquals(listOf("queue:next"), preloadStarts())
-            assertEquals(play.current?.playId, PlaybackCenter.plays.view().current?.playId)
+            // The item and the log tell which start replaced the play when the two IDs are different.
+            val later = PlaybackCenter.plays.view().current
+            assertEquals("${later?.itemId}, ${PlaybackCenter.log.value.joinToString { it.text }}",
+                play.current?.playId, later?.playId)
             assertEquals(resumeSeconds, PlaybackCenter.queue.value.resumeSeconds, 0.0)
             assertEquals("first", PlaybackCenter.queue.value.current?.id)
 
