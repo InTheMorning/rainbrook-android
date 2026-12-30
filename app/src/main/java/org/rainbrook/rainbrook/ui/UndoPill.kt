@@ -36,7 +36,10 @@ internal fun MessagePill(text: String, action: String?, artwork: EntityCoverArt?
         shadowElevation = 6.dp,
     ) {
         Row(
-            Modifier.padding(start = if (text.isEmpty() || artwork != null) 8.dp else 20.dp, end = 8.dp),
+            Modifier.padding(
+                start = if (text.isEmpty() || artwork != null) 8.dp else 20.dp,
+                end = if (action == null) 20.dp else 8.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

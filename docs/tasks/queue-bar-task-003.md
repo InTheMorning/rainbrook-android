@@ -96,6 +96,8 @@ After that, do steps 2 and 3 of the Library walk again. The three tracks of The 
 - **Random Album** put 19 of the 20 tracks of The Heycitizen Experience in **Queue**. The three `mp3` tracks are in the
   19. Track 17, "Pay The Bills", has the explicit flag. The lib hides an explicit track until the release is in the
   Library, so the add stored 19 tracks. **Play** on the page of the saved release gives 20.
+- A pill with no button had a margin of 20 dp at the start and 8 dp at the end. `MessagePill` now gives it 20 dp at each
+  side. The pill of **Play Next** for one track has the same correction. `LivePushUiTest` compares the two margins.
 
 ## Open
 

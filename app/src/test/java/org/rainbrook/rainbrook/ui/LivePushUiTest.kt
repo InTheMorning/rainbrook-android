@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -212,6 +213,19 @@ class LivePushUiTest {
             val action = all.single { "Settings" in it.texts() && SemanticsActions.OnClick in it.config }
             assertTrue(action.config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(1, opened)
+        }
+    }
+
+    @Test fun aPillWithNoActionHasEqualMargins() {
+        val message = "Your history is empty."
+        withContent({
+            Box(Modifier.testTag("pill")) { MessagePill(message, action = null) {} }
+        }) { nodes ->
+            val all = nodes()
+            val pill = all.single { it.config.getOrNull(SemanticsProperties.TestTag) == "pill" }.boundsInRoot
+            val text = all.single { message in it.texts() }.boundsInRoot
+            assertTrue(text.left > pill.left)
+            assertEquals(text.left - pill.left, pill.right - text.right, 1f)
         }
     }
 
