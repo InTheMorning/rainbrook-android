@@ -402,9 +402,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   tap on the plus reads the release page through `PageModels.readRelease` and adds the item (`LibraryRowModel`).
 - The state icon in the header of a public release page has no action and no round shape (musicindex ADR 0126
   R-LIBRARY-7, ADR 0006 R-STATE-3). A tap shows the text of `releaseStateText` in the pill position for 3 seconds, and a
-  pending undo pill then comes back. The saved show page of the Library has the same icon. ⋯ of these pages has Add to
-  Library, Stop Downloads and Remove from Library from the binding (`docs/tasks/release-page-menu-task-001.md`). The
-  private release page keeps its round button with a menu.
+  pending undo pill then comes back. The icon has no stop square, and the count is inside its 48 dp (musicindex ADR 0166
+  R-PAGEHEADER-3 item 4). The saved show page of the Library has the same icon. ⋯ of these pages has Add to Library,
+  Stop Downloads and Remove from Library from the binding (`docs/tasks/release-page-menu-task-001.md`). The private
+  release page keeps its round button with a menu.
 - The release page and the private release page show the tracks of one release with `ReleaseTrackRow`. The public
   playlist page, the personal playlist page and the Library **Tracks** segment show tracks from many releases with
   `PlaylistTrackRow` (musicindex ADR 0141 R-TRACKROW-1 to R-TRACKROW-4). `TrackRowText` and `numberColumnText` give

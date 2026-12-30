@@ -1,26 +1,24 @@
 package org.rainbrook.rainbrook.ui
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.PagePlay
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "en-rUS")
@@ -35,30 +34,53 @@ import uniffi.musicindex_ffi.LibraryItemState
 class ReleaseStateControlTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun partlyDownloadedReleaseShowsCountBelowButton() {
+    private val states = listOf(LibraryItemState.NotInLibrary, LibraryItemState.InLibrary, LibraryItemState.Queued,
+        LibraryItemState.Downloading(0.5), LibraryItemState.Partly(1u, 20u), LibraryItemState.Downloaded,
+        LibraryItemState.Failed)
+
+    /** musicindex ADR 0166 mechanical check 8, on the public and on the private release page. */
+    @Test fun theActionRowHasOneHeightInEachState() {
+        var state by mutableStateOf(states.first())
+        var private by mutableStateOf(false)
+        var scale by mutableStateOf(1f)
         compose.setContent {
-            MaterialTheme {
-                Column(Modifier.background(Color.White)) {
-                    Box(Modifier.testTag("header-control")) {
-                        ReleaseStateControl(LibraryItemState.Partly(2u, 3u), enabled = true, onClick = {})
-                    }
-                    Column(Modifier.testTag("reference-column"), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Spacer(Modifier.size(48.dp))
-                        Text("2 of 3", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                MaterialTheme {
+                    Box(Modifier.testTag("row")) {
+                        PageActionRow(PagePlay.AVAILABLE, null, {}, onShuffle = {}, right = {
+                            if (private) ReleaseStateControl(state, enabled = true, onClick = {})
+                            else ReleaseStatusIcon(state, 20u, emptyList())
+                        })
                     }
                 }
             }
         }
+        for (large in listOf(1f, 2f)) for (page in listOf(false, true)) {
+            scale = large
+            private = page
+            val heights = states.map {
+                state = it
+                compose.waitForIdle()
+                compose.onNodeWithTag("row").fetchSemanticsNode().size.height
+            }
+            assertEquals("musicindex ADR 0166 R-PAGEHEADER-3 item 4: the action row has one height in each state. Keep " +
+                "the count inside the button (scale $large, private $page).", List(states.size) { heights.first() }, heights)
+        }
+    }
 
-        compose.onNodeWithContentDescription("2 of 3 downloaded").assertIsDisplayed()
-        val actual = compose.onNodeWithTag("header-control").captureToImage().asAndroidBitmap()
-        val reference = compose.onNodeWithTag("reference-column").captureToImage().asAndroidBitmap()
-        assertEquals(reference.width, actual.width)
-        assertEquals(reference.height, actual.height)
-        // The part below the button holds the count text, at the same pixels as the reference.
-        val top = with(compose.density) { 48.dp.roundToPx() }
-        val expectedCount = Bitmap.createBitmap(reference, 0, top, reference.width, reference.height - top)
-        val actualCount = Bitmap.createBitmap(actual, 0, top, actual.width, actual.height - top)
-        assertTrue("The header must show 2 of 3 below the button.", expectedCount.sameAs(actualCount))
+    /** musicindex ADR 0126 R-LIBRARY-7 item 1: only an icon that stops the download has the square. */
+    @Test fun theDownloadRingHasASquareOnlyWhenATapStopsTheDownload() {
+        val downloading = LibraryItemState.Downloading(0.5)
+        compose.setContent {
+            MaterialTheme {
+                Column {
+                    Box(Modifier.background(Color.White).testTag("page")) { ReleaseStatusIcon(downloading, 3u, emptyList()) }
+                    Box(Modifier.background(Color.White).testTag("list")) { LibraryStateIcon(downloading, {}) }
+                }
+            }
+        }
+        fun center(tag: String) = compose.onNodeWithTag(tag).captureToImage().toPixelMap().let { it[it.width / 2, it.height / 2] }
+        assertEquals(Color.White, center("page"))
+        assertNotEquals(Color.White, center("list"))
     }
 }

@@ -83,9 +83,12 @@ internal fun libraryStateDrawable(state: LibraryItemState): Int? = when (state) 
     LibraryItemState.Queued, is LibraryItemState.Downloading, is LibraryItemState.Partly -> null
 }
 
-/** The symbol of a state (musicindex ADR 0154 R-GLYPH-2), with no label. */
+/**
+ * The symbol of a state (musicindex ADR 0154 R-GLYPH-2), with no label. An icon whose tap does not stop a download has
+ * no [stopMark] (musicindex ADR 0126 R-LIBRARY-7 item 1).
+ */
 @Composable
-internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier) {
+internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier, stopMark: Boolean = true) {
     val color = when (uniffi.musicindex_ffi.libraryItemColorRole(state)) {
         uniffi.musicindex_ffi.ItemColorRole.SECONDARY -> MaterialTheme.colorScheme.onSurfaceVariant
         uniffi.musicindex_ffi.ItemColorRole.WARNING -> SuiteColors.warning(isSystemInDarkTheme())
@@ -108,8 +111,10 @@ internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier) {
             is LibraryItemState.Downloading -> {
                 drawCircle(color.copy(alpha = .25f), diameter / 2, style = Stroke(stroke))
                 drawArc(color, -90f, state.fraction.progress() * 360f, false, start, ring, style = Stroke(stroke))
-                val side = 6.dp.toPx()
-                drawRect(color, Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side))
+                if (stopMark) {
+                    val side = 6.dp.toPx()
+                    drawRect(color, Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side))
+                }
             }
             else -> drawCircle(color, diameter / 2, style = Stroke(stroke))
         }

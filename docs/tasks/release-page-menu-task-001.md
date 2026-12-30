@@ -26,6 +26,10 @@ action.
 3. A pending undo stays, and its pill comes back after 3 seconds.
 4. The menu of the icon is not in the app now. Only the private release page keeps its button with a menu.
 5. Remove from Library shows its undo pill and has the symbol of a public removal.
+6. In the state Downloading, the ring of the icon has no square. The row icons keep the square.
+7. The count is inside the 48 dp of the icon, so the action row has one height in each state (musicindex ADR 0166
+   R-PAGEHEADER-3 item 4). The private release page has the same layout on its round button, and its ring keeps the
+   square because the button keeps its action (musicindex ADR 0126 R-LIBRARY-7 item 1).
 
 ## Session choices, open for the operator
 
@@ -41,7 +45,9 @@ action.
    comes back.
 3. `PageSelectionUiTest` proves the three entries of ⋯ and the undo of Remove from Library.
 4. `PageMenuGlyphTest` proves the glyph of each entry.
-5. The gate passes.
+5. `ReleaseStateControlTest` proves one height of the action row in each state, at the font scales 1 and 2. It examines
+   the public and the private release page. It also proves that the ring of the icon has no square.
+6. The gate passes.
 
 ## Acceptance criteria, visual
 

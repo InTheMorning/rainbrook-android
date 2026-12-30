@@ -469,12 +469,23 @@ internal fun ReleaseStatusIcon(state: LibraryItemState, trackCount: UInt, menu: 
     val label = libraryStateLabel(state)
     val language = stringResource(R.string.language_tag)
     val show = LocalReleaseStateNotice.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(48.dp).clip(CircleShape)
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().clip(CircleShape)
             .clickable { show(releaseStateText(state, trackCount, menu, language)) }
-            .semantics { contentDescription = label }.testTag("release-state-icon"), contentAlignment = Alignment.Center) {
-            LibraryStateSymbol(state, Modifier.size(24.dp))
-        }
+            .semantics { contentDescription = label }.testTag("release-state-icon"))
+        ReleaseStateContent(state, stopMark = false)
+    }
+}
+
+/**
+ * The symbol of a release state, with the count below it. It has no effect on the size of its parent, so the action row
+ * has one height in each state (musicindex ADR 0166 R-PAGEHEADER-3 item 4).
+ */
+@Composable
+private fun ReleaseStateContent(state: LibraryItemState, stopMark: Boolean, modifier: Modifier = Modifier) {
+    // The place is on the button and not in it, so the circle does not clip a wide count or a large text.
+    Column(modifier.wrapContentSize(unbounded = true), horizontalAlignment = Alignment.CenterHorizontally) {
+        LibraryStateSymbol(state, Modifier.size(24.dp), stopMark)
         LibraryPartlyCount(state)
     }
 }
@@ -517,16 +528,11 @@ internal fun ReleaseStateControl(
     menu: @Composable () -> Unit = {},
 ) {
     val label = libraryStateLabel(state)
-    // The side slot of the action row is narrower than the count and the button together, so the count is below.
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box {
-            FilledTonalIconButton(onClick = onClick, enabled = enabled, colors = headerIconButtonColors(),
-                modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
-                LibraryStateSymbol(state, Modifier.size(24.dp).alpha(if (enabled) 1f else .38f))
-            }
-            menu()
-        }
-        LibraryPartlyCount(state)
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        FilledTonalIconButton(onClick = onClick, enabled = enabled, colors = headerIconButtonColors(),
+            modifier = Modifier.fillMaxSize().semantics { contentDescription = label }) {}
+        ReleaseStateContent(state, stopMark = true, Modifier.alpha(if (enabled) 1f else .38f))
+        menu()
     }
 }
 
