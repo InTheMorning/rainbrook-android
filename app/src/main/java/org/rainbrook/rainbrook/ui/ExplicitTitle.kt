@@ -13,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
@@ -38,8 +37,8 @@ internal fun String.withExplicitLabel(isExplicit: Boolean): String =
 /**
  * A title and the mark of an explicit item (musicindex ADR 0164 R-EXPLICIT-5). The mark follows the last line of the
  * title and has its own space, so a long title gets its ellipsis before the mark. TalkBack reads the word, not the
- * letter. A blocked row gives its gray as [markColor]. [titleText] draws the title with the given modifier and gives
- * the end of its last line in pixels.
+ * letter. The letter and the box always have the muted text color, also in a blocked row. [titleText] draws the title
+ * with the given modifier and gives the end of its last line in pixels.
  */
 @Composable
 internal fun ExplicitTitle(
@@ -48,7 +47,6 @@ internal fun ExplicitTitle(
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
     color: Color = Color.Unspecified,
-    markColor: Color = Color.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
     fontWeight: FontWeight? = null,
     textAlign: TextAlign? = null,
@@ -67,9 +65,9 @@ internal fun ExplicitTitle(
     Layout(
         content = {
             titleText(Modifier) { lastLineEnd = it }
-            Text("E", Modifier.border(1.dp, markColor.takeOrElse { MaterialTheme.colorScheme.outline }, RoundedCornerShape(3.dp))
-                .padding(horizontal = 3.dp), style = MaterialTheme.typography.labelSmall,
-                color = markColor.takeOrElse { MaterialTheme.colorScheme.onSurface }, maxLines = 1)
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            Text("E", Modifier.border(1.dp, muted, RoundedCornerShape(3.dp)).padding(horizontal = 3.dp),
+                style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1)
         },
         modifier = modifier.clearAndSetSemantics { text = AnnotatedString(label) },
     ) { measurables, constraints ->

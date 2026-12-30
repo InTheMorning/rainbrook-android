@@ -49,23 +49,16 @@ class ExplicitTitleTest {
         assertTrue(height("Two lines of words for a long title") > line * 1.5f)
     }
 
-    @Test fun theMarkOfABlockedRowHasTheGrayOfItsTitle() {
-        val gray = Color(0xFF808080)
+    @Test fun theMarkHasTheMutedColor() {
         compose.setContent {
-            MaterialTheme(lightColorScheme(onSurface = Color.Red, outline = Color.Red)) {
-                Column(Modifier.background(Color.White)) {
-                    ExplicitTitle("Open", true, color = gray)
-                    ExplicitTitle("Blocked", true, color = gray, markColor = gray)
-                }
+            MaterialTheme(lightColorScheme(onSurface = Color.Red, outline = Color.Red, onSurfaceVariant = Color.Blue)) {
+                Column(Modifier.background(Color.White)) { ExplicitTitle("Open", true, color = Color.Gray) }
             }
         }
-        fun redPixels(title: String): Int {
-            val pixels = compose.onNodeWithText("$title, Explicit").captureToImage().toPixelMap()
-            return (0 until pixels.height).sumOf { y ->
-                (0 until pixels.width).count { x -> pixels[x, y].let { it.red > 0.9f && it.green < 0.5f && it.blue < 0.5f } }
-            }
-        }
-        assertTrue(redPixels("Open") > 0)
-        assertEquals(0, redPixels("Blocked"))
+        val pixels = compose.onNodeWithText("Open, Explicit").captureToImage().toPixelMap()
+        fun count(matches: (Color) -> Boolean) =
+            (0 until pixels.height).sumOf { y -> (0 until pixels.width).count { x -> matches(pixels[x, y]) } }
+        assertEquals(0, count { it.red > 0.9f && it.green < 0.5f && it.blue < 0.5f })
+        assertTrue(count { it.blue > 0.9f && it.green < 0.5f && it.red < 0.5f } > 0)
     }
 }

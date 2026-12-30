@@ -300,7 +300,7 @@ internal fun EntityRowContent(
                 rowMore?.invoke()
             }
         } } else duration.takeUnless { wraps },
-    ) { ExplicitTitle(title, isExplicit, color = muted, markColor = muted, maxLines = titleMaxLines ?: lines) }
+    ) { ExplicitTitle(title, isExplicit, color = muted, maxLines = titleMaxLines ?: lines) }
 }
 
 /** The page of a Library record. A show of the group podcast opens the podcast page (musicindex ADR 0149 R-PODSEARCH-1). */

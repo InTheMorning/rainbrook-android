@@ -89,7 +89,8 @@ The queue model and the download model start with the setting off, and they do n
     personal playlist page, the private release page, the private show page and the player row controls.
     A release or an artist row does not become gray.
 14. A blocked row is gray (the text, as the current unavailable rows) and keeps its position, its mark and ⋯. The
-    letter and the box of the mark have the same gray. The cover does not change. A tap shows the reason. It does
+    letter and the box of the mark have the same gray. The mark of a track that can play also has this gray, as on the
+    iPhone (operator choice, 2026-12-30). The cover does not change. A tap shows the reason. It does
     not send `StartContext`, because `StartContext` starts at the next playable item. TalkBack says that the row is
     not available, as `QueueTool` does, and the click action stays.
 15. The **Play** button of a page is not active when each track is blocked. A page that uses the crate value
