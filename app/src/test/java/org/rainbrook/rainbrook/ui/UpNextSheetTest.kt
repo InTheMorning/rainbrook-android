@@ -665,6 +665,13 @@ class UpNextSheetTest {
         compose.onNodeWithText("Next").assertIsDisplayed()
     }
 
+    @Test fun theContextHeadingIsHiddenWithNoContextRow(): Unit = PlaybackQueue().use { queue ->
+        queue.update(QueueEvent.StartContext(listOf(track("Current track")), 0u, "Album"))
+        show(queue)
+        compose.onNodeWithText("Current track").assertIsDisplayed()
+        compose.onNodeWithText("Next from: Album").assertDoesNotExist()
+    }
+
     @Test fun aHoldAtTheOldHandlePositionInSelectModeDoesNotMoveARow(): Unit = PlaybackQueue().use { queue ->
         seed(queue)
         queue.update(QueueEvent.AddToQueue(listOf(track("Second queued"))))

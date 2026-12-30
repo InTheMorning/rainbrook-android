@@ -167,8 +167,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                             CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
                         item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, isNew = isNew,
                         more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
-                            DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) },
-                                onClick = { close(); play(index) })
+                            ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) { close(); play(index) }
                         } }, modifier = modifier) { play(index) }
                 }
             }

@@ -473,7 +473,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   headers and Library rows have **Play Next** and **Add to Queue** in their menus. **Settings** has the page
   **Playback**, and **Diagnostics** has the page **Playback log**.
   The sheet has the current row, then the sections **Queue** and **Next from: TITLE** (musicindex ADR 0171).
-  With no title, the second heading is **Next**. A tap on a row sends `QueueEvent.PlayRow`, and the crate gives the item
+  With no title, the second heading is **Next**. With no row in the section, the heading does not show (session choice in
+  `docs/tasks/queue-bar-task-003.md`). A tap on a row sends `QueueEvent.PlayRow`, and the crate gives the item
   to play (musicindex ADR 0170). A row of **Next from** and **History** has the slides and ⋯ of the places `CONTEXT` and
   `HISTORY`. The current row has no tap, slide or ⋯. No row has a duration or a state icon. The handle of a **Queue** row
   is at its end.

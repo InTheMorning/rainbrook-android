@@ -101,4 +101,5 @@ After that, do steps 2 and 3 of the Library walk again. The three tracks of The 
 
 - The page of a saved release shows an explicit track that the Library record of the release does not have. This is the
   behavior of the lib.
-- With no more context items, the sheet shows the heading "Next from: TITLE" with no rows.
+- With no more context items, the sheet does not show the heading "Next from: TITLE". This is a choice of the
+  orchestrator on 2026-12-29, and it is open for the operator. ADR 0171 has no rule for it.

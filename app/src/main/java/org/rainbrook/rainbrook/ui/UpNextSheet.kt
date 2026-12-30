@@ -233,7 +233,7 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
                                     color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    item {
+                    if (contextRows.isNotEmpty()) item {
                         val heading = queue.contextTitle?.let { stringResource(R.string.next_from, it) }
                             ?: stringResource(R.string.queue_next)
                         Text(heading, Modifier.fillMaxWidth().padding(16.dp).semantics { heading() },

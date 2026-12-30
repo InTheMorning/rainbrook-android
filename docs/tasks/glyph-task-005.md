@@ -74,3 +74,4 @@ The removal of a private track is thus a deletion, and it shows text only. The i
 - `queue_off.xml` had a small piece at the lower right that is not part of the symbol. It is removed.
 - In the same commit, **Play**, **Move up** and **Move down** of a personal playlist row got their icons (operator,
   2026-12-29): `play_arrow_default.xml`, `arrow_upward_default.xml` and `arrow_downward_default.xml`.
+- **Play** in ⋯ of a track row of a private release page got the same icon in a subsequent commit.
