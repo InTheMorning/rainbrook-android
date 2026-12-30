@@ -51,8 +51,8 @@ class SuiteColorsTest {
     }
     @Test fun groupedColorsHaveTheValuesOfAdr0012() {
         val expected = listOf(
-            true to listOf(0xFF000000, 0xFF1C1C1E, 0xFF2C2C2E, 0xFFFFFFFF, 0x99EBEBF5, 0xA6545458),
-            false to listOf(0xFFF2F2F7, 0xFFFFFFFF, 0xFFF2F2F7, 0xFF000000, 0x993C3C43, 0x4A3C3C43),
+            true to listOf(0xFF000000, 0xFF1C1C1E, 0xFF2C2C2E, 0xFFFFFFFF, 0xFFA1A1A6, 0xA6545458),
+            false to listOf(0xFFF2F2F7, 0xFFFFFFFF, 0xFFF2F2F7, 0xFF000000, 0xFF5C5C62, 0x4A3C3C43),
         )
         expected.forEach { (dark, values) ->
             val colors = SuiteColors.grouped(dark)

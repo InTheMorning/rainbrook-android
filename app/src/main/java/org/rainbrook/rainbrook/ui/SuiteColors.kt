@@ -30,10 +30,10 @@ object SuiteColors {
 
     fun grouped(dark: Boolean): GroupedColors = if (dark) GroupedColors(
         Color(0xFF000000), Color(0xFF1C1C1E), Color(0xFF2C2C2E),
-        Color(0xFFFFFFFF), Color(0x99EBEBF5), Color(0xA6545458),
+        Color(0xFFFFFFFF), value("text-muted", dark), Color(0xA6545458),
     ) else GroupedColors(
         Color(0xFFF2F2F7), Color(0xFFFFFFFF), Color(0xFFF2F2F7),
-        Color(0xFF000000), Color(0x993C3C43), Color(0x4A3C3C43),
+        Color(0xFF000000), value("text-muted", dark), Color(0x4A3C3C43),
     )
 
     const val WARNING_DARK = 0xFFFF9F0AL

@@ -36,6 +36,9 @@
 - Revised: 2026-12-28, R-LOOK-2 item 9. A row of **Podcasts** gets the form of musicindex ADR 0140 R-LIVETAB-5.
 - Revised: 2026-12-28, R-LOOK-2 item 9 and R-LOOK-8 item 1. A station row gets the form of musicindex ADR 0140
   R-STATION-5, with ⋯ in gray as in the accepted frame.
+- Revised: 2026-12-30, R-LOOK-1 items 1 and 4. The secondary text gets the color `text-muted`. Operator choice,
+  2026-12-30, as the orchestrator session relayed. The earlier light value had a contrast of 3.17:1 to 3.44:1 on the
+  examined screens, below 4.5:1. The new value has 5.44:1 or more there.
 - Owner: operator
 - Bar: opposite choice by mistake. ADR 0004 named Material 3 components for the segmented control and the player
   screen. An agent can keep a Material default where the iPhone has a different look.
@@ -90,18 +93,20 @@ look, with the Android behavior.
    | Card | `#1C1C1E` | `#FFFFFF` |
    | Raised fill in a card | `#2C2C2E` | `#F2F2F7` |
    | Text | `#FFFFFF` | `#000000` |
-   | Secondary text | `#EBEBF5` at 60 % | `#3C3C43` at 60 % |
+   | Secondary text | `#A1A1A6` | `#5C5C62` |
    | Separator | `#545458` at 65 % | `#3C3C43` at 29 % |
 
    The page and the card values come from the iPhone shots. The text and separator values are the documented iOS
    label and separator colors. That is an inference from the iOS documentation, and the shots do not prove it.
+   The secondary text is `text-muted` of `tokens.json`. The icons that use the secondary text color have it also,
+   for example the icons of the destinations that are not selected.
 2. Each page draws the page color. The color scheme gives the page color to `background` and `surface`. Thus
    a top bar and the rows of a plain list are on the page. The scheme gives the card color to `surfaceContainer`, so
    the navigation bar, a menu and a sheet have the card color. A card draws the card color itself (R-LOOK-2 item 1).
 3. The app keeps the accent, the danger, the tint, the selected and the fill colors of `tokens.json`. Rainbrook ADR
    0041 items 1 to 5 also keep them on the iPhone.
-4. The app does not change `tokens.json` (musicindex ADR 0032 R-DOT-2). The grouped colors are platform values of this
-   app, in the same way as on the iPhone.
+4. The app does not change `tokens.json` (musicindex ADR 0032 R-DOT-2). The other grouped colors are platform
+   values of this app, in the same way as on the iPhone.
 
 ### R-LOOK-2: The pages and the lists
 
