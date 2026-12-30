@@ -49,11 +49,15 @@ import org.rainbrook.rainbrook.relay.HttpResult
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.NodeOptions
 import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.TrackRowActions
+import uniffi.musicindex_ffi.TrackRowInput
 import uniffi.musicindex_ffi.TrackRowItem
+import uniffi.musicindex_ffi.TrackRowPlace
 import uniffi.musicindex_ffi.nodeOptions
+import uniffi.musicindex_ffi.trackRowActions
 
 /** The state icon of the player opens a menu, and the tap alone does no action (musicindex ADR 0126 R-LIBRARY-6). */
 @RunWith(RobolectricTestRunner::class)
@@ -127,6 +131,26 @@ class PlayerStateMenuTest {
         icon.assertDoesNotExist()
     }
 
+    @Test fun privateTrackMenuShowsAnIconForRemoveDownloadOnlyAmongRemovals() {
+        val actions = trackRowActions(TrackRowInput(TrackRowPlace.LIST, LibraryItemState.Downloaded,
+            false, true, true, true), "en")
+        compose.setContent {
+            MaterialTheme {
+                LibraryTrackMenu("Song", actions, privateItem = true, onAction = {})
+            }
+        }
+        compose.onNodeWithContentDescription("More, Song").performClick()
+        val remove = "Remove from Library"
+        val removeDownload = "Remove Download"
+        compose.onNodeWithText(remove).assertIsDisplayed()
+        compose.onNodeWithText(removeDownload).assertIsDisplayed()
+        fun icon(label: String) = compose.onNode(
+            hasTestTag("action-menu-icon") and hasAnyAncestor(hasClickAction() and hasAnyDescendant(hasText(label))),
+            useUnmergedTree = true)
+        icon(remove).assertDoesNotExist()
+        icon(removeDownload).assertIsDisplayed()
+    }
+
     /** The right edge of the menu window on a screen of 360 dp, with the icon at the position of the player row. */
     private fun menuRightEdge(label: String): Int =
         (compose.onNodeWithText(label).fetchSemanticsNode().root as ViewRootForTest).view.rootView.let {
@@ -142,7 +166,7 @@ class PlayerStateMenuTest {
             MaterialTheme {
                 Box(Modifier.padding(start = 192.dp, top = 600.dp).size(48.dp)) {
                     val item = TrackRowItem(TrackRowAction.ADD_TO_LIBRARY, label, false)
-                    TrackActionMenu(true, {}, TrackRowActions(listOf(item), emptyList(), null, emptyList(), null), {})
+                    TrackActionMenu(true, {}, TrackRowActions(listOf(item), emptyList(), null, emptyList(), null), false, {})
                 }
             }
         }

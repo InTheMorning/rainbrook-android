@@ -162,6 +162,17 @@
     <string name="more_from_this_album">More from This Album</string>
     <string name="more_from_artist">More from %1$s</string>
     <string name="release_no_other_tracks">This release has no other tracks.</string>
+    <string name="queue_reason_library_not_read">Your Library is still loading.</string>
+    <string name="queue_reason_no_album_in_library">Your Library has no albums or EPs.</string>
+    <string name="queue_reason_all_albums_in_queue">The queue already has tracks from every album and EP in your Library.</string>
+    <string name="queue_reason_no_current_item">Play a track first.</string>
+    <string name="queue_reason_episode">This works only with music.</string>
+    <string name="queue_reason_artist_releases_in_queue">The queue already has tracks from every release by this artist in your Library.</string>
+    <string name="queue_reason_album_in_queue">The queue already has this album, and your Library has no other release by this artist.</string>
+    <string name="queue_reason_nothing_to_add">There are no other tracks to add.</string>
+    <string name="queue_reason_history_empty">Your history is empty.</string>
+    <string name="queue_tool_unavailable">Unavailable</string>
+    <string name="release_all_tracks_in_queue">The queue already has all tracks of this release.</string>
     <string name="queue_actions">Actions</string>
     <string name="done">Done</string>
     <string name="reorder">Reorder</string>

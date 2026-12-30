@@ -66,6 +66,7 @@ import org.rainbrook.rainbrook.library.listIndex
 import uniffi.musicindex_ffi.LibraryArtistRoute
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.FollowKind
+import uniffi.musicindex_ffi.isPrivateKey
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import org.rainbrook.rainbrook.library.MenuEntry
@@ -544,6 +545,11 @@ private fun LibrarySelectionFooter(segment: LibrarySegment, rows: uniffi.musicin
     }
     val count = boostCountText(chosen.size.toLong(), unit, stringResource(R.string.language_tag))
     val downloads = content.downloads
+    val removesPrivate = when (segment) {
+        LibrarySegment.Artists -> artists.any { it.feedGuids.any(::isPrivateKey) }
+        LibrarySegment.Releases -> releases.any { isPrivateKey(it.feedGuid) }
+        else -> trackRows.any { isPrivateKey(it.feedGuid) }
+    }
     LibrarySelectionBar(count,
         canDownload = tracks.any { downloads?.canDownload(it.trackGuid) == true },
         canRemoveDownload = tracks.any { downloads?.hasDownload(it.trackGuid) == true },
@@ -551,7 +557,8 @@ private fun LibrarySelectionFooter(segment: LibrarySegment, rows: uniffi.musicin
         onDone = { content.action(); end() },
         onDownload = { end(); content.downloadTracks(tracks) },
         onRemoveDownload = { end(); content.removeSelectedDownloads(tracks, items.titles) },
-        onRemove = { end(); content.removeSelection(items) })
+        onRemove = { end(); content.removeSelection(items) },
+        removesPrivate = removesPrivate)
 }
 
 private fun openFollow(row: LibraryFollowRow, onPage: (Page) -> Unit) =
@@ -619,7 +626,8 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
         // A curator row is a new playlist of a followed curator, so its GUID is that of the playlist.
         val kind = if (row.kind == NewRowKind.RELEASE) ReportKind.RELEASE else ReportKind.PLAYLIST
         val slide = row.menu.filter { it.action == TrackRowAction.MARK_HEARD }
-        TrackRowControls(TrackRowActions(row.menu, emptyList(), null, slide, TrackRowAction.MARK_HEARD)) { action ->
+        TrackRowControls(TrackRowActions(row.menu, emptyList(), null, slide, TrackRowAction.MARK_HEARD),
+            privateItem = false) { action ->
             when (action) {
                 TrackRowAction.MARK_HEARD -> onHeard(row.id)
                 TrackRowAction.REPORT -> report(ReportSubject(kind, row.title, open.feedGuid, null))
@@ -634,7 +642,7 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
     }
     val placeholder = EntityColors.color(entity, isSystemInDarkTheme())
     val spoken = row.accessibilityLabel.replaceFirst(row.title, row.title.withExplicitLabel(row.isExplicit))
-    TrackRowSlide(controls.actions, controls.run) { modifier ->
+    TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
         ListItem(
             modifier = modifier.clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = spoken },
@@ -644,7 +652,7 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
             },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LibraryTrackMenu(row.title, controls.actions, controls.run)
+                    LibraryTrackMenu(row.title, controls.actions, controls.privateItem, controls.run)
                     NewTrackDot()
                 }
             },

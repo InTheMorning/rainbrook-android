@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `f342652ca3008fa0e4d71d4d00ca8c692348ce2e`.
+  The binding is at musicindex-lib `3e4b694a6efecf5245a1992cd32f27b15bf07be6`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -480,12 +480,15 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   The header of **Queue** has **Shuffle** and **Clear**. `QueueToolBar` at the lower edge has the tools
   **Random Album**, **More from…** and **History** (musicindex ADR 0171 R-QUEUELOOK-3). A tool that is not available
-  stays in its position and is not active. In Select mode, the selection bar replaces the bar.
+  stays in its position and is gray. A tap on it shows its reason above the bar for 3 seconds. The binding gives the
+  reason, and a pending undo pill then comes back (musicindex ADR 0148 R-UICHECK-8 and ADR 0174 R-NOTICE-8). In Select
+  mode, the selection bar replaces the bar.
 
   `randomAlbum` of the binding selects an album that is not in the queue. `queueMore` gives the album of the current
   track and the next release of its artist for the menu of **More from…** (Rainbrook ADR 0034 §Add more from the album or
   the artist). When the Library does not have the album, `LibraryRowModel` reads it, and `queueMoreTracks` gives the other
-  tracks. A read error and an album with no other tracks show a text above the tools. Each addition only adds. The pill
+  tracks. A read error and an album with no track to add show a text above the tools
+  (musicindex ADR 0171 R-QUEUELOOK-3 item 13). Each addition only adds. The pill
   shows above the bar with the cover and the title of the album (musicindex ADR 0174 R-NOTICE-6 item 15).
 
   **History** opens a second sheet with the rows of the history and no Select mode. While it is open, it shows the pill.
@@ -544,7 +547,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   selection mark of a row and the glyph of **Select** keep their circle. The other icons use the usual Material Symbol, for example `info` in the
   player (`docs/tasks/glyph-task-002.md`).
   The symbol of a removal is the symbol of its place with a slash. `RemovalSymbol.kt` gives it to each surface. A
-  deletion, and the removal of a private release or show, has text only (`docs/tasks/glyph-task-004.md`).
+  deletion has text only. The removal of a private release, show or track also has text only, because it deletes the
+  feed address (`docs/tasks/glyph-task-005.md`).
 - A tap on an artist name with no feed in the Library opens the page of that name (Rainbrook ADR 0050 item 19). The page
   reads `RecentFeedsList` with the artist key. Without the node capability `artist_newest`, it sends no request and
   shows "musicindex is not available".

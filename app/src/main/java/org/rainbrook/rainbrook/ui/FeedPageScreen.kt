@@ -215,10 +215,10 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                         playable = false, title = row.title)
                 } else null
                 val more: @Composable () -> Unit = {
-                    if (menuControls != null) LibraryTrackMenu(row.title, menuControls.actions, menuControls.run,
-                        tint = titleColor)
+                    if (menuControls != null) LibraryTrackMenu(row.title, menuControls.actions,
+                        menuControls.privateItem, menuControls.run, tint = titleColor)
                 }
-                TrackRowSlide(controls?.actions, { controls?.run?.invoke(it) }) { modifier ->
+                TrackRowSlide(controls?.actions, controls?.privateItem == true, { controls?.run?.invoke(it) }) { modifier ->
                     if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs, row.isExplicit),
                         row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
                         enabled = track != null, isNew = isNew, more = more, modifier = modifier, onClick = play)
@@ -246,6 +246,7 @@ private fun PageArtwork(cover: Cover?, edge: Int, entity: Color) {
 internal fun LibraryTrackMenu(
     title: String,
     actions: TrackRowActions,
+    privateItem: Boolean,
     onAction: (TrackRowAction) -> Unit,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     extraItems: @Composable (close: () -> Unit) -> Unit = {},
@@ -256,7 +257,7 @@ internal fun LibraryTrackMenu(
         AccentIconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title), tint = tint)
         }
-        TrackActionMenu(expanded, { expanded = false }, actions, onAction, extraItems)
+        TrackActionMenu(expanded, { expanded = false }, actions, privateItem, onAction, extraItems)
     }
 }
 
@@ -270,6 +271,7 @@ internal fun TrackActionMenu(
     expanded: Boolean,
     close: () -> Unit,
     actions: TrackRowActions,
+    privateItem: Boolean,
     onAction: (TrackRowAction) -> Unit,
     extraItems: @Composable (close: () -> Unit) -> Unit = {},
 ) {
@@ -282,7 +284,7 @@ internal fun TrackActionMenu(
                     it.action == TrackRowAction.INFORMATION || it.action == TrackRowAction.REPORT
                 }
                 val draw: @Composable (TrackRowItem) -> Unit = { item ->
-                    ActionMenuItem(item.label, item.action.glyph().drawable) {
+                    ActionMenuItem(item.label, item.action.glyph(privateItem).drawable) {
                         close()
                         onAction(item.action)
                     }

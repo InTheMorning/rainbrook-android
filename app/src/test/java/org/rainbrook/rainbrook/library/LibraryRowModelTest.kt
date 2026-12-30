@@ -276,16 +276,14 @@ class LibraryRowModelTest {
         Dispatchers.setMain(dispatcher)
         val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE) }
         val options = MutableStateFlow<NodeOptions?>(nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray()))
-        var onlyCurrent = false
+        var trackCount = 2
         var failRead = false
         val pages = PageModels({ url, body, _ ->
             if (failRead) HttpResult(500, byteArrayOf()) else {
                 val answer = JSONObject(String(musicAnswer(url, body)))
-                if (onlyCurrent) {
-                    val tracks = if (body == null) answer.getJSONObject("data").getJSONArray("tracks")
-                        else answer.getJSONArray("data")
-                    tracks.remove(1)
-                }
+                val tracks = if (body == null) answer.getJSONObject("data").getJSONArray("tracks")
+                    else answer.getJSONArray("data")
+                while (tracks.length() > trackCount) tracks.remove(tracks.length() - 1)
                 HttpResult(200, answer.toString().toByteArray())
             }
         }, options, MutableStateFlow(""), { false }, { testScheduler.currentTime }, dispatcher, dispatcher,
@@ -301,7 +299,7 @@ class LibraryRowModelTest {
             PlaybackQueue().use { queue ->
                 val current = QueueItem(false, MediumGroup.MUSIC, "current", "f", "a", "Current", null, null,
                     "https://audio.example/a", emptyList(), emptyList(), null)
-                val selected = QueueMoreAlbum("f", "a", null, null)
+                val selected = QueueMoreAlbum("f", null, null)
                 queue.update(QueueEvent.StartContext(listOf(current), 0u, null))
                 val view = MutableStateFlow(queue.view())
                 var reads = 0
@@ -313,7 +311,7 @@ class LibraryRowModelTest {
                     library.queueMore(queue, null).also {
                         if (reads == 2) assertEquals("g", item?.feedGuid)
                     }
-                }, { items, place ->
+                }, { queueMoreTracks(it, queue) }, { items, place ->
                     assertEquals(UpNextPlace.END, place)
                     items.map { it.trackGuid }.also(queued::addAll)
                 }, failures::add)
@@ -322,22 +320,34 @@ class LibraryRowModelTest {
                 assertEquals(2, reads)
                 assertTrue(row.queueAlbumLoading.value)
                 assertTrue(queued.isEmpty())
+                queue.update(QueueEvent.AddToQueue(listOf(current.copy(id = "queued-a"))))
+                view.value = queue.view()
                 owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
                 runCurrent()
                 assertFalse(row.queueAlbumLoading.value)
                 assertEquals(listOf("b"), queued)
                 assertTrue(failures.isEmpty())
 
-                onlyCurrent = true
+                for (count in listOf(1, 0)) {
+                    trackCount = count
+                    startRead()
+                    runCurrent()
+                    assertEquals(QueueAlbumFailure.NoOtherTracks, failures.last())
+                }
+                assertEquals(2, failures.size)
+
+                trackCount = 2
+                queue.update(QueueEvent.AddToQueue(listOf(current.copy(id = "queued-b", trackGuid = "b"))))
+                view.value = queue.view()
                 startRead()
                 runCurrent()
-                assertEquals(QueueAlbumFailure.NoOtherTracks, failures.single())
+                assertEquals(QueueAlbumFailure.AllTracksInQueue, failures.last())
 
                 failRead = true
                 startRead()
                 runCurrent()
                 assertTrue(failures.last() is QueueAlbumFailure.Read)
-                assertEquals(2, failures.size)
+                assertEquals(4, failures.size)
                 assertEquals(listOf("b"), queued)
                 assertNull(row.failure.value)
             }

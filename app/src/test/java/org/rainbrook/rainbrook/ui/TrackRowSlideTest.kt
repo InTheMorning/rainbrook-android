@@ -13,13 +13,25 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -30,8 +42,10 @@ import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.R
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.TrackRowAction
+import uniffi.musicindex_ffi.TrackRowActions
 import uniffi.musicindex_ffi.TrackRowInput
 import uniffi.musicindex_ffi.TrackRowPlace
 import uniffi.musicindex_ffi.trackRowActions
@@ -108,7 +122,7 @@ class TrackRowSlideTest {
         }.distinctBy { it.action }
 
         withContent({
-            SlideButtons(items, 48.dp, Modifier.heightIn(max = 64.dp), Arrangement.Start, open = true) {}
+            SlideButtons(items, false, 48.dp, Modifier.heightIn(max = 64.dp), Arrangement.Start, open = true) {}
         }, useUnmergedTree = true) { nodes ->
             val semantics = nodes()
             val buttons = semantics.filter { SemanticsActions.OnClick in it.config }.sortedBy { it.boundsInRoot.left }
@@ -120,6 +134,46 @@ class TrackRowSlideTest {
                 assertEquals(listOf(item.label), image.config[SemanticsProperties.ContentDescription])
             }
         }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-rUS-w360dp-h780dp", fontScale = 2f)
+    fun privateRemovalShowsTheFullEnglishLabel() = checkPrivateRemoval("en")
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "fr-rFR-w360dp-h780dp", fontScale = 2f)
+    fun privateRemovalShowsTheFullFrenchLabel() = checkPrivateRemoval("fr")
+
+    private fun checkPrivateRemoval(language: String) {
+        val actions = trackRowActions(TrackRowInput(TrackRowPlace.LIST, LibraryItemState.InLibrary,
+            false, true, true, true), language)
+        val label = actions.trailing.single { it.action == TrackRowAction.REMOVE_FROM_LIBRARY }.label
+        showSlide(actions, privateItem = true)
+        compose.onNodeWithTag("track").performTouchInput { swipeLeft() }
+        val button = compose.onNode(hasClickAction() and hasText(label))
+        button.assertIsDisplayed().assertWidthIsEqualTo(112.dp).assertHeightIsEqualTo(64.dp)
+        val config = button.fetchSemanticsNode().config
+        assertEquals(listOf(label), config[SemanticsProperties.Text].map { it.text })
+        assertNull(config.getOrNull(SemanticsProperties.ContentDescription))
+        val images = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Image)
+        compose.onAllNodes(images and hasAnyAncestor(hasClickAction() and hasAnyDescendant(hasText(label))),
+            useUnmergedTree = true).assertCountEquals(0)
+        val layouts = mutableListOf<TextLayoutResult>()
+        val layout = compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().config
+        assertTrue(layout[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
+        assertTrue(!layouts.single().hasVisualOverflow)
+        button.performClick()
+        assertEquals(listOf(TrackRowAction.REMOVE_FROM_LIBRARY), sent)
+    }
+
+    @Test fun publicRemovalShowsItsImage() {
+        val actions = trackRowActions(TrackRowInput(TrackRowPlace.LIST, LibraryItemState.InLibrary,
+            false, true, false, true), "en")
+        showSlide(actions, privateItem = false)
+        compose.onNodeWithTag("track").performTouchInput { swipeLeft() }
+        val image = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Image)
+        compose.onNode(image and hasContentDescription("Remove from Library"), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Remove from Library").assertDoesNotExist()
     }
 
     @Test fun slideActionsUseTheSixColors() {
@@ -147,9 +201,13 @@ class TrackRowSlideTest {
 
     private fun show(place: TrackRowPlace = TrackRowPlace.LIST, selecting: Boolean = false) {
         val actions = trackRowActions(TrackRowInput(place, LibraryItemState.NotInLibrary, selecting, true, false, false), "en")
+        showSlide(actions, privateItem = false)
+    }
+
+    private fun showSlide(actions: TrackRowActions, privateItem: Boolean) {
         compose.setContent {
             MaterialTheme {
-                TrackRowSlide(actions, { sent.add(it) }) { modifier ->
+                TrackRowSlide(actions, privateItem, { sent.add(it) }) { modifier ->
                     Text("Track", modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("track").clickable {})
                 }
             }

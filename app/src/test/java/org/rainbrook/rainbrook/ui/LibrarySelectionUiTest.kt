@@ -2,13 +2,17 @@ package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -27,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -65,6 +70,32 @@ class LibrarySelectionUiTest {
     @Test fun selectionInRows() = selection(LibraryLayout.Rows)
 
     @Test fun selectionInTiles() = selection(LibraryLayout.Tiles)
+
+    @Test @Config(qualifiers = "fr-rFR-w360dp-h780dp", fontScale = 2f)
+    fun privateSelectionShowsAllActionsWithLargeFrenchText() {
+        var removed = false
+        compose.setContent {
+            MaterialTheme {
+                LibrarySelectionBar("1 piste", canDownload = true, canRemoveDownload = true, canRemove = true,
+                    onDone = {}, onDownload = {}, onRemoveDownload = {}, onRemove = { removed = true },
+                    removesPrivate = true)
+            }
+        }
+        val remove = compose.onNodeWithText("Retirer de la bibliothèque").assertIsDisplayed()
+        val download = compose.onNodeWithContentDescription("Télécharger").assertIsDisplayed()
+        val removeDownload = compose.onNodeWithContentDescription("Supprimer le téléchargement").assertIsDisplayed()
+        val bar = compose.onNodeWithTag("library-selection-bar").getUnclippedBoundsInRoot()
+        for (action in listOf(download, removeDownload, remove)) {
+            val bounds = action.getUnclippedBoundsInRoot()
+            assertTrue(bounds.left >= bar.left && bounds.right <= bar.right)
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        val text = compose.onNodeWithText("Retirer de la bibliothèque", useUnmergedTree = true).fetchSemanticsNode().config
+        assertTrue(text[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
+        assertTrue(!layouts.single().hasVisualOverflow)
+        remove.performClick()
+        compose.runOnIdle { assertTrue(removed) }
+    }
 
     /**
      * Runs the main looper until the condition is true. The library model sends its views through the main looper,

@@ -278,7 +278,11 @@ internal fun ArtworkBars(description: String?) {
 internal fun privateRowMark(feedGuid: String): String? =
     if (keyCoverSource(feedGuid) == CoverSource.PrivateFeed) uniffi.musicindex_ffi.privateFeedRowMark(stringResource(R.string.language_tag)) else null
 
-internal class TrackRowControls(val actions: TrackRowActions, val run: (TrackRowAction) -> Unit)
+internal class TrackRowControls(
+    val actions: TrackRowActions,
+    val privateItem: Boolean,
+    val run: (TrackRowAction) -> Unit,
+)
 
 @Composable
 internal fun trackRowControls(
@@ -301,7 +305,7 @@ internal fun trackRowControls(
     val information = LocalTrackInformation.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    return TrackRowControls(actions) { action ->
+    return TrackRowControls(actions, privateFeed) { action ->
         when (action) {
             TrackRowAction.PLAY_NEXT -> upNext(UpNextPlace.NEXT)
             TrackRowAction.ADD_TO_QUEUE -> upNext(UpNextPlace.END)

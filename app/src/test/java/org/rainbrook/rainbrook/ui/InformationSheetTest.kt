@@ -105,7 +105,7 @@ class InformationSheetTest {
         val run = mutableListOf<TrackRowAction>()
         compose.setContent {
             MaterialTheme {
-                TrackActionMenu(true, {}, actions, { run += it }) {
+                TrackActionMenu(true, {}, actions, false, { run += it }) {
                     androidx.compose.material3.DropdownMenuItem({ androidx.compose.material3.Text("Extra") }, onClick = {})
                 }
             }

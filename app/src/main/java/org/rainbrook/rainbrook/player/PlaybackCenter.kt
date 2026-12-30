@@ -154,6 +154,16 @@ object PlaybackCenter {
     internal suspend fun queueMore(library: LibraryContent, albumTitle: String?): QueueMore =
         library.queueMore(model, albumTitle)
 
+    internal fun queueMoreTracks(tracks: List<LibraryTrack>): List<LibraryTrack> {
+        checkMainThread()
+        return uniffi.musicindex_ffi.queueMoreTracks(tracks, model)
+    }
+
+    internal fun queueHistory(): QueueHistory {
+        checkMainThread()
+        return model.history()
+    }
+
     fun canShuffleUpNext(): Boolean {
         checkMainThread()
         return model.canShuffleUpNext()

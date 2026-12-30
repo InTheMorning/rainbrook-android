@@ -587,14 +587,13 @@ class LibraryContent(
         }
     }
 
-    internal suspend fun canAddRandomAlbum(queueFeedGuids: List<String>): Boolean =
-        randomAlbum(queueFeedGuids, 0uL) != null
-
-    private suspend fun randomAlbum(queueFeedGuids: List<String>, seed: ULong): LibraryRelease? =
+    internal suspend fun randomAlbum(queueFeedGuids: List<String>, seed: ULong = 0uL): RandomAlbum =
         runner.read { model.randomAlbum(queueFeedGuids, seed) }
+            ?: RandomAlbum.NotAvailable(QueueToolReason.LIBRARY_NOT_READ)
 
     internal suspend fun queueMore(queue: PlaybackQueue, albumTitle: String?): QueueMore =
-        runner.read { model.queueMore(queue, albumTitle) } ?: QueueMore(null, null)
+        runner.read { model.queueMore(queue, albumTitle) }
+            ?: QueueMore.NotAvailable(QueueToolReason.LIBRARY_NOT_READ)
 
     internal fun addRandomAlbum(queueFeedGuids: () -> List<String>,
         addToUpNext: (List<FeedPageItem>, UpNextPlace) -> List<String>) {
@@ -606,7 +605,7 @@ class LibraryContent(
             // The queue can change during the Library read.
             do {
                 guids = queueFeedGuids()
-                album = randomAlbum(guids, seed)
+                album = (randomAlbum(guids, seed) as? RandomAlbum.Available)?.release
             } while (guids != queueFeedGuids())
             if (album == null) return@launch
             addAlbumToQueue(album, album.tracks, addToUpNext)

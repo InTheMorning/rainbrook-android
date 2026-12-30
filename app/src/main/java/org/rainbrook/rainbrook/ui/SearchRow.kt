@@ -96,13 +96,13 @@ fun EntityRow(
 ) {
     val control = rememberRowState(item)
     val controls = (item as? LibraryItem.Track)?.let { trackRowControls(it, playable, control = control, title = title) }
-    TrackRowSlide(controls?.actions, { controls?.run?.invoke(it) }) { modifier ->
+    TrackRowSlide(controls?.actions, controls?.privateItem == true, { controls?.run?.invoke(it) }) { modifier ->
         Column {
             EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs,
                 modifier = modifier, entity = entity, state = control.state,
                 stateClick = control.click, stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource,
                 privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord, typeFromHeading = typeFromHeading,
-                more = controls?.let { { LibraryTrackMenu(title, it.actions, it.run) } },
+                more = controls?.let { { LibraryTrackMenu(title, it.actions, it.privateItem, it.run) } },
                 artwork = artwork, titleMaxLines = titleMaxLines, isExplicit = isExplicit,
                 subtitleMaxLines = subtitleMaxLines, onClick = onClick)
             RowFailureText(item, 80.dp)
@@ -390,12 +390,12 @@ fun LibraryTracksSegmentRow(row: uniffi.musicindex_ffi.LibraryTrack, onClick: ((
     val playlists = LocalPlaylistContent.current
     val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), title = title,
         playlist = { playlists?.selectPlaylist(listOf(row)) })
-    TrackRowSlide(controls.actions, controls.run) { modifier ->
+    TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
         PlaylistTrackRow(TrackRowText.playlist(title, artist, row.durationSeconds, row.isExplicit,
             episodeDate(row.group, row.pubDate)), row.artworkUrl,
             keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
             playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
-            more = { LibraryTrackMenu(title, controls.actions, controls.run) }, modifier = modifier,
+            more = { LibraryTrackMenu(title, controls.actions, controls.privateItem, controls.run) }, modifier = modifier,
             enabled = onClick != null, onClick = { onClick?.invoke() })
     }
 }

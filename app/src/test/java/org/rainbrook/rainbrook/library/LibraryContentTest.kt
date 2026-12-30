@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -672,6 +673,33 @@ class LibraryContentTest {
         }
     }
 
+    @Test fun queueToolsReadAnEmptyLibraryAfterLoad() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val store = ViewModelStore()
+        try {
+            PlaybackQueue().use { queue ->
+                val track = QueueItem(false, MediumGroup.MUSIC, "current", "f", "a", "Track", null, null,
+                    "https://audio.example/a", emptyList(), emptyList(), null)
+                queue.update(QueueEvent.StartContext(listOf(track), 0u, null))
+                val (library, releases) = withContext(dispatcher) {
+                    val model = LibraryContent(LibraryFiles(temporary.root), { _, _, _ -> error("Unexpected request") },
+                        { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
+                        MutableStateFlow(""), language = MutableStateFlow("en"))
+                    store.put("library", model)
+                    assertEquals(RandomAlbum.NotAvailable(QueueToolReason.LIBRARY_NOT_READ), model.randomAlbum(emptyList()))
+                    assertEquals(QueueMore.NotAvailable(QueueToolReason.LIBRARY_NOT_READ), model.queueMore(queue, null))
+                    model to model.views.value.releases
+                }
+                library.awaitLoaded()
+                assertEquals(releases, library.views.value.releases)
+                assertEquals(RandomAlbum.NotAvailable(QueueToolReason.NO_ALBUM_IN_LIBRARY), library.randomAlbum(emptyList()))
+                assertTrue(library.queueMore(queue, null) is QueueMore.Album)
+            }
+        } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun randomAlbumsAppendInTrackOrderAndOnlyTheLastAlbumCanBeUndone() = runTest {
         val bytes = randomAlbumLibrary()
         PlaybackQueue().use { queue ->
@@ -698,14 +726,15 @@ class LibraryContentTest {
                     return appended
                 }
 
-                assertTrue(library.canAddRandomAlbum(queue.feedGuids()))
+                assertTrue(library.randomAlbum(queue.feedGuids()) is RandomAlbum.Available)
                 val first = addAlbum()
                 assertNull(queue.view().current)
-                assertTrue(library.canAddRandomAlbum(queue.feedGuids()))
+                assertTrue(library.randomAlbum(queue.feedGuids()) is RandomAlbum.Available)
                 val second = addAlbum()
                 assertEquals(setOf(1, 2), setOf(first.size, second.size))
                 assertEquals(first + second, queue.view().upNext)
-                assertFalse(library.canAddRandomAlbum(queue.feedGuids()))
+                assertEquals(RandomAlbum.NotAvailable(QueueToolReason.ALL_ALBUMS_IN_QUEUE),
+                    library.randomAlbum(queue.feedGuids()))
                 library.addRandomAlbum(queue::feedGuids) { _, _ -> error("No album was available") }
                 runCurrent()
 
@@ -721,9 +750,10 @@ class LibraryContentTest {
                 runCurrent()
                 assertEquals("Added to Queue", library.pill.value?.text)
                 assertNull(library.pillArtwork.value)
-                assertFalse(library.canAddRandomAlbum(queue.feedGuids()))
+                assertEquals(RandomAlbum.NotAvailable(QueueToolReason.ALL_ALBUMS_IN_QUEUE),
+                    library.randomAlbum(queue.feedGuids()))
                 queue.update(QueueEvent.ClearUpNext)
-                assertTrue(library.canAddRandomAlbum(queue.feedGuids()))
+                assertTrue(library.randomAlbum(queue.feedGuids()) is RandomAlbum.Available)
             }
         }
     }
@@ -745,7 +775,7 @@ class LibraryContentTest {
                     val view = MutableStateFlow(queue.view())
                     suspend fun readMore(item: QueueItem?) = library.queueMore(queue, item?.title)
                     fun tap(choice: QueueMoreAlbum?) {
-                        row.addMoreFrom(choice, view, ::readMore, { items, place ->
+                        row.addMoreFrom(choice, view, ::readMore, { queueMoreTracks(it, queue) }, { items, place ->
                             assertEquals(UpNextPlace.END, place)
                             val added = items.map { queueItem(it, "new-${it.trackGuid}") }
                             assertEquals(QueueResult.None, queue.update(QueueEvent.AddToQueue(added)))
@@ -754,8 +784,8 @@ class LibraryContentTest {
                         }, { error("Unexpected queue album failure: $it") })
                         runCurrent()
                     }
-                    val menu = readMore(view.value.current)
-                    tap(requireNotNull(menu.album))
+                    val menu = readMore(view.value.current) as QueueMore.Album
+                    tap(menu.album)
                     assertEquals(listOf(first.trackGuid) + album.tracks.drop(1).map { it.trackGuid },
                         view.value.upNext.map { it.trackGuid })
                     assertEquals("Added \"${album.title}\" to Queue", library.pill.value?.text)
@@ -764,12 +794,12 @@ class LibraryContentTest {
                     val firstRelease = requireNotNull(menu.artistRelease)
                     tap(null)
                     assertEquals(firstRelease.feedGuid, view.value.upNext.last().feedGuid)
-                    val nextRelease = requireNotNull(readMore(view.value.current).artistRelease)
+                    val nextRelease = (readMore(view.value.current) as QueueMore.Artist).release
                     assertNotEquals(firstRelease.feedGuid, nextRelease.feedGuid)
                     tap(null)
                     assertEquals(nextRelease.feedGuid, view.value.upNext.last().feedGuid)
                     assertEquals("Added \"${nextRelease.title}\" to Queue", library.pill.value?.text)
-                    assertNull(readMore(view.value.current).artistRelease)
+                    assertEquals(QueueMore.NotAvailable(QueueToolReason.ARTIST_RELEASES_IN_QUEUE), readMore(view.value.current))
                     assertEquals("current", view.value.current?.id)
                     assertEquals(view.value.upNext.size, view.value.upNext.map { it.id }.toSet().size)
                 } finally { store.clear(); runCurrent() }

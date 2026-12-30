@@ -160,13 +160,13 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(), title = track.title,
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.selectPlaylist(listOf(track)) })
-                TrackRowSlide(controls.actions, controls.run) { modifier ->
+                TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
                     ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit), columnText,
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) },
                             CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
                         item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, isNew = isNew,
-                        more = { LibraryTrackMenu(track.title, controls.actions, controls.run) { close ->
+                        more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
                             DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) },
                                 onClick = { close(); play(index) })
                         } }, modifier = modifier) { play(index) }
@@ -252,13 +252,13 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                 val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(), title = track.title,
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.selectPlaylist(listOf(track)) })
-                TrackRowSlide(controls.actions, controls.run) { modifier ->
+                TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
                     ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit, date), columnText,
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.Index) },
                             CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
                         item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
-                        more = { LibraryTrackMenu(track.title, controls.actions, controls.run) },
+                        more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) },
                         modifier = modifier) { play(index) }
                 }
             }

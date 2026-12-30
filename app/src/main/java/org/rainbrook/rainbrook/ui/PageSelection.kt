@@ -92,5 +92,6 @@ internal fun PageSelectionBar(selection: MutableState<LibrarySelection>, library
         } },
         canAdd = if (showsAdd) canAdd && missing else null,
         onAdd = { finish { add(false) } },
-        removesFromPlaylist = playlistId != null)
+        removesFromPlaylist = playlistId != null,
+        removesPrivate = removable.any { isPrivateKey(it.feedGuid) })
 }

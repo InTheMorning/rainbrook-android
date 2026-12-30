@@ -152,6 +152,17 @@
     <string name="more_from_this_album">Du même album</string>
     <string name="more_from_artist">Du même artiste\n%1$s</string>
     <string name="release_no_other_tracks">Cette sortie n’a pas d’autres pistes.</string>
+    <string name="queue_reason_library_not_read">Votre bibliothèque est en cours de chargement.</string>
+    <string name="queue_reason_no_album_in_library">Votre bibliothèque n’a ni album ni EP.</string>
+    <string name="queue_reason_all_albums_in_queue">La file d’attente a déjà des pistes de chaque album et EP de votre bibliothèque.</string>
+    <string name="queue_reason_no_current_item">Lancez d’abord une piste.</string>
+    <string name="queue_reason_episode">Cela fonctionne seulement avec la musique.</string>
+    <string name="queue_reason_artist_releases_in_queue">La file d’attente a déjà des pistes de chaque sortie de cet artiste dans votre bibliothèque.</string>
+    <string name="queue_reason_album_in_queue">La file d’attente a déjà cet album, et votre bibliothèque n’a pas d’autre sortie de cet artiste.</string>
+    <string name="queue_reason_nothing_to_add">Il n’y a pas d’autres pistes à ajouter.</string>
+    <string name="queue_reason_history_empty">Votre historique est vide.</string>
+    <string name="queue_tool_unavailable">Non disponible</string>
+    <string name="release_all_tracks_in_queue">La file d’attente a déjà toutes les pistes de cette sortie.</string>
     <string name="queue_actions">Actions</string>
     <string name="done">Terminé</string>
     <string name="reorder">Réorganiser</string>

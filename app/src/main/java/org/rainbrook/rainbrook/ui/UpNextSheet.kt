@@ -29,8 +29,11 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,6 +50,7 @@ import kotlin.random.Random
 import uniffi.musicindex_ffi.*
 
 private const val CURRENT_QUEUE_KEY = "current"
+private const val QUEUE_REASON_MILLIS = 3_000L
 
 /** From this font scale, "File d’attente" does not fit between the two buttons of the top bar at 360 dp. */
 private const val STACKED_BAR_SCALE = 1.3f
@@ -61,16 +65,23 @@ private fun queueEarlyRow(key: String, item: QueueItem) = earlyCoverRow(key, 44.
 @Composable
 internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<QueueSelectedRow>, String) -> QueueSelection,
     onClose: () -> Unit, onEvent: (QueueEvent) -> Unit, pill: @Composable (Modifier) -> Unit, canShuffleUpNext: Boolean,
-    canAddRandomAlbum: Boolean, onAddRandomAlbum: () -> Unit,
-    more: QueueMore, readingAlbum: Boolean,
+    randomAlbum: RandomAlbum, onAddRandomAlbum: () -> Unit,
+    more: QueueMore, history: QueueHistory, readingAlbum: Boolean,
     onMoreFrom: (QueueMoreAlbum?, (QueueAlbumFailure) -> Unit) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val list = rememberLazyListState()
     val upNextRows = rows.filter { it.section == QueueSection.UP_NEXT }
     val contextRows = rows.filter { it.section == QueueSection.CONTEXT }
-    val historyRows = rows.filter { it.section == QueueSection.HISTORY }
+    val historyRows = (history as? QueueHistory.Available)?.rows.orEmpty()
     val listRows = upNextRows + contextRows
     var historyOpen by remember { mutableStateOf(false) }
+    var reason by remember { mutableStateOf<QueueToolReason?>(null) }
+    LaunchedEffect(reason) {
+        if (reason != null) {
+            delay(QUEUE_REASON_MILLIS)
+            reason = null
+        }
+    }
     val failure = remember(queue.current?.id) { mutableStateOf<QueueAlbumFailure?>(null) }
     val earlyRows = remember(queue.current, listRows) {
         buildList {
@@ -238,26 +249,41 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (!historyOpen) pill(Modifier)
-                    if (selection == null) failure.value?.let { error ->
-                        val text = when (error) {
-                            is QueueAlbumFailure.Read -> error.text ?: stringResource(R.string.index_not_available)
-                            QueueAlbumFailure.NoOtherTracks -> stringResource(R.string.release_no_other_tracks)
+                    val shownReason = reason
+                    if (shownReason != null && !historyOpen) {
+                        Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = 480.dp)) {
+                            MessagePill(queueToolReasonText(shownReason), action = null) {}
                         }
-                        FailureText(text, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(horizontal = 16.dp, vertical = 8.dp))
+                    } else {
+                        if (!historyOpen) pill(Modifier)
+                        if (selection == null) failure.value?.let { error ->
+                            val text = when (error) {
+                                is QueueAlbumFailure.Read -> error.text ?: stringResource(R.string.index_not_available)
+                                QueueAlbumFailure.NoOtherTracks -> stringResource(R.string.release_no_other_tracks)
+                                QueueAlbumFailure.AllTracksInQueue -> stringResource(R.string.release_all_tracks_in_queue)
+                            }
+                            FailureText(text, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+                                .padding(horizontal = 16.dp, vertical = 8.dp))
+                        }
                     }
                 }
             }
             if (selection == null) {
-                QueueToolBar(canAddRandomAlbum, more, readingAlbum, historyRows.isNotEmpty(),
+                QueueToolBar(randomAlbum, more, readingAlbum, history, onUnavailable = { reason = it },
                     onRandomAlbum = {
+                        reason = null
                         failure.value = null
                         onAddRandomAlbum()
                     },
-                    onOpenMore = { failure.value = null },
+                    onOpenMore = {
+                        reason = null
+                        failure.value = null
+                    },
                     onMoreFrom = { album -> onMoreFrom(album) { failure.value = it } },
-                    onHistory = { historyOpen = true })
+                    onHistory = {
+                        reason = null
+                        historyOpen = true
+                    })
             } else {
                 QueueSelectionBar(selection) { action ->
                     onEvent(QueueEvent.Batch(action, selectedRows, UUID.randomUUID().toString()))
@@ -366,7 +392,7 @@ private fun QueueSelectionBar(selection: QueueSelection, onAction: (QueueBatchAc
                 selection.actions.forEach { item ->
                     DropdownMenuItem(
                         text = { Text(item.label) },
-                        leadingIcon = { Icon(painterResource(item.action.rowAction().glyph().drawable), null) },
+                        leadingIcon = { Icon(painterResource(requireNotNull(item.action.rowAction().glyph().drawable)), null) },
                         enabled = item.active,
                         onClick = {
                             menu = false
@@ -393,22 +419,24 @@ private fun QueueSelectionBar(selection: QueueSelection, onAction: (QueueBatchAc
 }
 
 @Composable
-private fun QueueToolBar(canAddRandomAlbum: Boolean, more: QueueMore, readingAlbum: Boolean, hasHistory: Boolean,
-    onRandomAlbum: () -> Unit, onOpenMore: () -> Unit, onMoreFrom: (QueueMoreAlbum?) -> Unit, onHistory: () -> Unit) {
+private fun QueueToolBar(randomAlbum: RandomAlbum, more: QueueMore, readingAlbum: Boolean, history: QueueHistory,
+    onUnavailable: (QueueToolReason) -> Unit, onRandomAlbum: () -> Unit, onOpenMore: () -> Unit,
+    onMoreFrom: (QueueMoreAlbum?) -> Unit, onHistory: () -> Unit) {
     var menu by remember { mutableStateOf<QueueMore?>(null) }
     QueueBottomBar(Modifier.testTag("queue-tool-bar")) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            QueueTool(R.string.random_album, R.drawable.casino_default, canAddRandomAlbum,
-                Modifier.weight(1f), onRandomAlbum, description = stringResource(R.string.add_random_album))
+            QueueTool(R.string.random_album, R.drawable.casino_default, Modifier.weight(1f),
+                (randomAlbum as? RandomAlbum.NotAvailable)?.reason, onUnavailable, onRandomAlbum,
+                description = stringResource(R.string.add_random_album))
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                QueueTool(R.string.more_from, R.drawable.album_square,
-                    !readingAlbum && (more.album != null || more.artistRelease != null),
-                    Modifier.fillMaxWidth(), onClick = {
+                QueueTool(R.string.more_from, R.drawable.album_square, Modifier.fillMaxWidth(),
+                    (more as? QueueMore.NotAvailable)?.reason, onUnavailable, onClick = {
                         onOpenMore()
                         menu = more
                     }, loading = readingAlbum)
                 DropdownMenu(menu != null, onDismissRequest = { menu = null }) {
-                    menu?.album?.let { album ->
+                    val choice = menu
+                    (choice as? QueueMore.Album)?.album?.let { album ->
                         DropdownMenuItem(
                             text = { MoreFromText(if (album.title == null) R.string.more_from_this_album
                                 else R.string.more_from_album, album.title) },
@@ -419,7 +447,12 @@ private fun QueueToolBar(canAddRandomAlbum: Boolean, more: QueueMore, readingAlb
                             },
                         )
                     }
-                    menu?.artistRelease?.let { release ->
+                    val artist = when (choice) {
+                        is QueueMore.Album -> choice.artistRelease
+                        is QueueMore.Artist -> choice.release
+                        is QueueMore.NotAvailable, null -> null
+                    }
+                    artist?.let { release ->
                         DropdownMenuItem(
                             text = { MoreFromText(R.string.more_from_artist, release.artist) },
                             leadingIcon = { Icon(painterResource(R.drawable.artist_default), null) },
@@ -431,7 +464,8 @@ private fun QueueToolBar(canAddRandomAlbum: Boolean, more: QueueMore, readingAlb
                     }
                 }
             }
-            QueueTool(R.string.history, R.drawable.history_default, hasHistory, Modifier.weight(1f), onHistory)
+            QueueTool(R.string.history, R.drawable.history_default, Modifier.weight(1f),
+                (history as? QueueHistory.NotAvailable)?.reason, onUnavailable, onHistory)
         }
     }
 }
@@ -450,13 +484,41 @@ private fun MoreFromText(label: Int, name: String?) {
 }
 
 @Composable
-private fun QueueTool(label: Int, icon: Int, enabled: Boolean, modifier: Modifier, onClick: () -> Unit,
-    description: String? = null, loading: Boolean = false) {
+private fun queueToolReasonText(reason: QueueToolReason): String = stringResource(when (reason) {
+    QueueToolReason.LIBRARY_NOT_READ -> R.string.queue_reason_library_not_read
+    QueueToolReason.NO_ALBUM_IN_LIBRARY -> R.string.queue_reason_no_album_in_library
+    QueueToolReason.ALL_ALBUMS_IN_QUEUE -> R.string.queue_reason_all_albums_in_queue
+    QueueToolReason.NO_CURRENT_ITEM -> R.string.queue_reason_no_current_item
+    QueueToolReason.EPISODE -> R.string.queue_reason_episode
+    QueueToolReason.ARTIST_RELEASES_IN_QUEUE -> R.string.queue_reason_artist_releases_in_queue
+    QueueToolReason.ALBUM_IN_QUEUE -> R.string.queue_reason_album_in_queue
+    QueueToolReason.NOTHING_TO_ADD -> R.string.queue_reason_nothing_to_add
+    QueueToolReason.HISTORY_EMPTY -> R.string.queue_reason_history_empty
+})
+
+@Composable
+private fun QueueTool(label: Int, icon: Int, modifier: Modifier, reason: QueueToolReason?,
+    onUnavailable: (QueueToolReason) -> Unit, onClick: () -> Unit, description: String? = null,
+    loading: Boolean = false) {
     val colors = ButtonDefaults.textButtonColors()
-    val color = if (enabled) colors.contentColor else colors.disabledContentColor
+    val color = if (reason == null && !loading) colors.contentColor else colors.disabledContentColor
+    val unavailable = if (reason != null) stringResource(R.string.queue_tool_unavailable) else null
+    val action = if (loading) {
+        Modifier.semantics(mergeDescendants = true) {
+            role = Role.Button
+            disabled()
+        }
+    } else {
+        Modifier.clickable(role = Role.Button) {
+            if (reason == null) onClick() else onUnavailable(reason)
+        }
+    }
     Column(modifier.fillMaxHeight().heightIn(min = 48.dp)
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .semantics { if (description != null) contentDescription = description }
+        .then(action)
+        .semantics {
+            if (description != null) contentDescription = description
+            if (!loading && unavailable != null) stateDescription = unavailable
+        }
         .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         if (loading) {
@@ -514,12 +576,12 @@ private fun QueueTrackRow(
         title = item.title,
         removeFromPlace = removeFromPlace,
     )
-    TrackRowSlide(controls.actions, controls.run, modifier, moves) { slideModifier ->
+    TrackRowSlide(controls.actions, controls.privateItem, controls.run, modifier, moves) { slideModifier ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             // The space around the icon of the More button is the space after the text.
             QueueItemRow(item, slideModifier.weight(1f).clickable(role = Role.Button, onClick = onPlay),
                 endPadding = if (controls.actions.menu.isEmpty()) 16.dp else 0.dp)
-            LibraryTrackMenu(item.title, controls.actions, controls.run)
+            LibraryTrackMenu(item.title, controls.actions, controls.privateItem, controls.run)
         }
     }
 }

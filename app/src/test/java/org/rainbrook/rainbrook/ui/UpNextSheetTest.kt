@@ -4,16 +4,20 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentDialog
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -73,7 +77,9 @@ import uniffi.musicindex_ffi.QueueMore
 import uniffi.musicindex_ffi.QueueMoreAlbum
 import uniffi.musicindex_ffi.QueueResult
 import uniffi.musicindex_ffi.QueueSection
+import uniffi.musicindex_ffi.QueueToolReason
 import uniffi.musicindex_ffi.QueueView
+import uniffi.musicindex_ffi.RandomAlbum
 import uniffi.musicindex_ffi.UndoPillTime
 
 @RunWith(RobolectricTestRunner::class)
@@ -97,12 +103,15 @@ class UpNextSheetTest {
             val select = if (french) "Sélectionner" else "Select"
             val menuItem = if (french) null else "More from “An Album”"
             val moreFrom = if (french) "Du même…" else "More from…"
-            val album = QueueMoreAlbum("feed", "Current track", "An Album", null)
+            val album = QueueMoreAlbum("feed", "An Album", null)
             val view = mutableStateOf(queue.view())
-            val more = mutableStateOf(QueueMore(null, null))
+            val more = mutableStateOf<QueueMore>(QueueMore.NotAvailable(QueueToolReason.NO_CURRENT_ITEM))
             val pill = mutableStateOf<Pill?>(null)
             var taps = 0
-            show(queue, view = view, canAddRandomAlbum = { taps < 2 },
+            show(queue, view = view, randomAlbum = {
+                if (taps < 2) RandomAlbum.Available(artistRelease())
+                else RandomAlbum.NotAvailable(QueueToolReason.ALL_ALBUMS_IN_QUEUE)
+            },
                 onAddRandomAlbum = {
                     taps++
                     queue.update(QueueEvent.AddToQueue(listOf(track("Track $taps"))))
@@ -129,23 +138,41 @@ class UpNextSheetTest {
                 assertEquals(bounds.first().height, it.height, 1f)
             }
             tools.forEach { it.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)) }
-            tools[1].assertIsNotEnabled()
-            tools[2].assertIsNotEnabled()
+            val unavailable = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+                if (french) "Non disponible" else "Unavailable")
+            tools[1].assert(unavailable)
+            tools[2].assert(unavailable)
             screenshot("empty", language)
             repeat(2) {
                 button.performClick()
                 assertEquals(bounds, tools.map { it.fetchSemanticsNode().boundsInRoot })
             }
-            button.assertIsNotEnabled()
+            button.assert(unavailable)
             compose.onNodeWithText("Track 2").assertIsDisplayed()
             val artwork = compose.onNodeWithTag("pill-artwork").fetchSemanticsNode().boundsInRoot
             assertTrue(artwork.bottom <= bar.fetchSemanticsNode().boundsInRoot.top)
+            val before = queue.view()
             button.performTouchInput { click() }
-            compose.runOnIdle { assertEquals(2, taps) }
+            val reason = if (french) "La file d’attente a déjà des pistes de chaque album et EP de votre bibliothèque."
+                else "The queue already has tracks from every album and EP in your Library."
+            val message = compose.onNodeWithText(reason).assertIsDisplayed()
+            assertTrue(message.fetchSemanticsNode().boundsInRoot.bottom <= bar.fetchSemanticsNode().boundsInRoot.top)
+            compose.onNodeWithTag("pill-artwork").assertDoesNotExist()
+            val undo = compose.onNodeWithText(requireNotNull(pill.value?.undoWord))
+            undo.assertDoesNotExist()
+            compose.runOnIdle {
+                assertEquals(2, taps)
+                assertEquals(before, queue.view())
+            }
+            screenshot("reason", language)
+            compose.mainClock.advanceTimeBy(3_100)
+            message.assertDoesNotExist()
+            undo.assertIsDisplayed().assertIsEnabled()
+            compose.onNodeWithTag("pill-artwork").assertIsDisplayed()
             compose.runOnIdle {
                 seed(queue)
                 view.value = queue.view()
-                more.value = QueueMore(album, artistRelease())
+                more.value = QueueMore.Album(album, artistRelease())
             }
             screenshot("bar", language)
             tools[1].performClick()
@@ -196,14 +223,14 @@ class UpNextSheetTest {
 
     @Test @Config(qualifiers = "fr-w360dp-h891dp")
     fun frenchMoreFromItemsHaveSeparateTitlesAndNames(): Unit = PlaybackQueue().use { queue ->
-        val album = QueueMoreAlbum("feed", "track", "An Album", null)
+        val album = QueueMoreAlbum("feed", "An Album", null)
         val release = artistRelease()
-        val more = mutableStateOf(QueueMore(album, release))
+        val more = mutableStateOf<QueueMore>(QueueMore.Album(album, release))
         show(queue, more = { more.value })
         compose.onNodeWithText("Du même…").performClick()
         compose.onNode(hasText("Du même album") and hasText("« An Album »")).assertIsDisplayed()
         compose.onNode(hasText("Du même artiste") and hasText("Artist")).assertIsDisplayed()
-        compose.runOnIdle { more.value = QueueMore(album.copy(title = null), null) }
+        compose.runOnIdle { more.value = QueueMore.Album(album.copy(title = null), null) }
         compose.onNodeWithText("Du même…").performClick()
         compose.onNode(hasText("Du même album")).assertIsDisplayed()
         compose.onNodeWithText("« An Album »", substring = true).assertDoesNotExist()
@@ -247,34 +274,104 @@ class UpNextSheetTest {
         }
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "fr-w360dp-h891dp-night")
+    fun reasonFitsAboveTheBarWithLargeTextInDarkMode() = PlaybackQueue().use { queue ->
+        RuntimeEnvironment.setFontScale(2f)
+        show(queue, more = { QueueMore.NotAvailable(QueueToolReason.ARTIST_RELEASES_IN_QUEUE) })
+        val bar = compose.onNodeWithTag("queue-tool-bar")
+        val bounds = bar.fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Du même…").performTouchInput { click() }
+        val text = "La file d’attente a déjà des pistes de chaque sortie de cet artiste dans votre bibliothèque."
+        val message = compose.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        assertTrue(message.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+        val layout = layouts.single()
+        assertTrue(!layout.multiParagraph.didExceedMaxLines)
+        assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+        assertTrue(message.boundsInRoot.bottom <= bounds.top)
+        assertEquals(bounds, bar.fetchSemanticsNode().boundsInRoot)
+        screenshot("reason-large-dark", "fr")
+    }
+
     @Test fun menuShowsOnlyAvailableItemsAndKeepsTheFullTitle() = PlaybackQueue().use { queue ->
         val release = artistRelease()
         val title = "A long album title that wraps across more than one line in this menu"
-        val album = QueueMoreAlbum("feed", "track", title, null)
-        val more = mutableStateOf(QueueMore(album, release))
+        val album = QueueMoreAlbum("feed", title, null)
+        val more = mutableStateOf<QueueMore>(QueueMore.Album(album, release))
         val choices = mutableListOf<QueueMoreAlbum?>()
         show(queue, more = { more.value }, onMoreFrom = { item, _ -> choices.add(item) })
         val button = compose.onNodeWithText("More from…")
         button.performClick()
         compose.onNodeWithText("More from “$title”").assertIsDisplayed().performClick()
-        compose.runOnIdle { more.value = QueueMore(album.copy(title = null), null) }
+        compose.runOnIdle { more.value = QueueMore.Album(album.copy(title = null), null) }
         button.performClick()
         compose.onNodeWithText("More from Artist").assertDoesNotExist()
         compose.onNodeWithText("More from This Album").assertIsDisplayed().performClick()
-        compose.runOnIdle { more.value = QueueMore(null, release) }
+        compose.runOnIdle { more.value = QueueMore.Artist(release) }
         button.performClick()
         compose.onNodeWithText("More from This Album").assertDoesNotExist()
         compose.onNodeWithText("More from Artist").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf(album, album.copy(title = null), null), choices) }
     }
 
+    @Test fun everyUnavailableToolShowsItsReason() = PlaybackQueue().use { queue ->
+        val selected = mutableStateOf(QueueToolReason.LIBRARY_NOT_READ)
+        val before = queue.view()
+        val results = show(queue,
+            randomAlbum = { RandomAlbum.NotAvailable(selected.value) },
+            more = { QueueMore.NotAvailable(selected.value) },
+            onAddRandomAlbum = { error("Random Album must stay unavailable") },
+            onMoreFrom = { _, _ -> error("More from must stay unavailable") })
+        val unavailable = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unavailable")
+        for (reason in QueueToolReason.entries) {
+            compose.runOnIdle { selected.value = reason }
+            val (tool, text) = when (reason) {
+                QueueToolReason.LIBRARY_NOT_READ ->
+                    compose.onNodeWithContentDescription("Add a Random Album") to "Your Library is still loading."
+                QueueToolReason.NO_ALBUM_IN_LIBRARY ->
+                    compose.onNodeWithContentDescription("Add a Random Album") to "Your Library has no albums or EPs."
+                QueueToolReason.ALL_ALBUMS_IN_QUEUE ->
+                    compose.onNodeWithContentDescription("Add a Random Album") to
+                        "The queue already has tracks from every album and EP in your Library."
+                QueueToolReason.NO_CURRENT_ITEM ->
+                    compose.onNodeWithText("More from…") to "Play a track first."
+                QueueToolReason.EPISODE ->
+                    compose.onNodeWithText("More from…") to "This works only with music."
+                QueueToolReason.ARTIST_RELEASES_IN_QUEUE ->
+                    compose.onNodeWithText("More from…") to
+                        "The queue already has tracks from every release by this artist in your Library."
+                QueueToolReason.ALBUM_IN_QUEUE ->
+                    compose.onNodeWithText("More from…") to
+                        "The queue already has this album, and your Library has no other release by this artist."
+                QueueToolReason.NOTHING_TO_ADD ->
+                    compose.onNodeWithText("More from…") to "There are no other tracks to add."
+                QueueToolReason.HISTORY_EMPTY ->
+                    compose.onNodeWithText("History") to "Your history is empty."
+            }
+            tool.assert(unavailable).performClick()
+            compose.onNodeWithText(text).assertIsDisplayed().assertHasNoClickAction()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            compose.mainClock.advanceTimeBy(1_500)
+            tool.performTouchInput { click() }
+            compose.onAllNodesWithText(text).assertCountEquals(1)
+            compose.onNodeWithTag("queue-history-sheet").assertDoesNotExist()
+            compose.runOnIdle {
+                assertEquals(before, queue.view())
+                assertTrue(results.isEmpty())
+            }
+            compose.mainClock.advanceTimeBy(1_600)
+            compose.onNodeWithText(text).assertDoesNotExist()
+        }
+    }
+
     @Test fun readKeepsToolBoundsAndShowsTheFailureAboveTheTools() = PlaybackQueue().use { queue ->
         seed(queue)
         val view = mutableStateOf(queue.view())
-        val album = QueueMoreAlbum("feed", "Current track", null, null)
+        val album = QueueMoreAlbum("feed", null, null)
         val reading = mutableStateOf(false)
         var fail: ((QueueAlbumFailure) -> Unit)? = null
-        show(queue, view = view, more = { QueueMore(album, null) }, reading = { reading.value },
+        show(queue, view = view, more = { QueueMore.Album(album, null) }, reading = { reading.value },
             onMoreFrom = { _, callback -> fail = callback; reading.value = true })
         val button = compose.onNodeWithText("More from…")
         val bar = compose.onNodeWithTag("queue-tool-bar")
@@ -282,7 +379,7 @@ class UpNextSheetTest {
         fun startRead() {
             button.performClick()
             compose.onNodeWithText("More from This Album").performClick()
-            button.assertIsNotEnabled()
+            button.assertIsNotEnabled().assertHasNoClickAction()
             compose.onNodeWithContentDescription("Loading").assertIsDisplayed()
             assertEquals(bounds, bar.fetchSemanticsNode().boundsInRoot)
         }
@@ -293,6 +390,9 @@ class UpNextSheetTest {
         assertEquals(bounds, bar.fetchSemanticsNode().boundsInRoot)
         startRead()
         message.assertDoesNotExist()
+        compose.runOnIdle { reading.value = false; fail!!(QueueAlbumFailure.AllTracksInQueue) }
+        compose.onNodeWithText("The queue already has all tracks of this release.").assertIsDisplayed()
+        startRead()
         compose.runOnIdle { reading.value = false; fail!!(QueueAlbumFailure.Read("Read failed")) }
         compose.onNodeWithText("Read failed").assertIsDisplayed()
         compose.runOnIdle {
@@ -624,21 +724,23 @@ class UpNextSheetTest {
 
     private fun show(queue: PlaybackQueue, events: MutableList<QueueEvent> = mutableListOf(),
         view: MutableState<QueueView> = mutableStateOf(queue.view()),
-        canAddRandomAlbum: () -> Boolean = { false }, onAddRandomAlbum: () -> Unit = {},
-        pill: @Composable (Modifier) -> Unit = {}, more: () -> QueueMore = { QueueMore(null, null) },
+        randomAlbum: () -> RandomAlbum = { RandomAlbum.NotAvailable(QueueToolReason.NO_ALBUM_IN_LIBRARY) },
+        onAddRandomAlbum: () -> Unit = {},
+        pill: @Composable (Modifier) -> Unit = {}, more: () -> QueueMore = { QueueMore.NotAvailable(QueueToolReason.NO_CURRENT_ITEM) },
         reading: () -> Boolean = { false },
         onMoreFrom: (QueueMoreAlbum?, (QueueAlbumFailure) -> Unit) -> Unit = { _, _ -> }): List<QueueResult> {
         val results = mutableListOf<QueueResult>()
         compose.setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 UpNextSheet(view.value, remember(view.value) { queue.rows() }, queue::selection, onClose = {},
                     onEvent = { event ->
                         events.add(event)
                         results.add(queue.update(event))
                         view.value = queue.view()
                     }, pill = pill, canShuffleUpNext = remember(view.value) { queue.canShuffleUpNext() },
-                    canAddRandomAlbum = canAddRandomAlbum(), onAddRandomAlbum = onAddRandomAlbum,
-                    more = more(), readingAlbum = reading(), onMoreFrom = onMoreFrom)
+                    randomAlbum = randomAlbum(), onAddRandomAlbum = onAddRandomAlbum,
+                    more = more(), history = remember(view.value) { queue.history() },
+                    readingAlbum = reading(), onMoreFrom = onMoreFrom)
             }
         }
         return results

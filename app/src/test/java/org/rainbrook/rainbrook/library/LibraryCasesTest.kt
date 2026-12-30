@@ -379,6 +379,45 @@ class LibraryCasesTest {
         }
     }
 
+    @Test fun sharedRandomAlbumCases() {
+        val file = File(requireNotNull(System.getProperty("musicindex.libraryListCases")))
+        val fixture = JSONObject(file.readText()).getJSONObject("random_album")
+        val releases = fixture.getJSONArray("releases").objects()
+        for (case in fixture.getJSONArray("cases").objects()) {
+            val name = case.getString("name")
+            val saved = case.getJSONArray("saved").objectsOfStrings()
+            val eligible = case.getJSONArray("eligible").objectsOfStrings().toSet()
+            val queued = case.getJSONArray("queued").objectsOfStrings()
+            LibraryModel().use { model ->
+                if (case.optBoolean("load", true)) {
+                    val library = JSONObject()
+                        .put("releases", JSONArray(releases.filter { it.getString("feedGuid") in saved }))
+                        .put("singleTracks", JSONArray())
+                    model.update(LibraryEvent.Load(library.toString().encodeToByteArray(), null))
+                }
+                val found = (0 until 200).mapNotNull { seed ->
+                    when (val album = model.randomAlbum(queued, seed.toULong())) {
+                        is RandomAlbum.Available -> {
+                            assertNull(name, case.optional("reason"))
+                            if (seed == 0) {
+                                assertEquals(name, case.getString("expected"), album.release.feedGuid)
+                                val stored = releases.single { it.getString("feedGuid") == album.release.feedGuid }
+                                val trackGuids = stored.getJSONArray("tracks").objects().map { it.getString("trackGuid") }
+                                assertEquals(name, trackGuids, album.release.tracks.map { it.trackGuid })
+                            }
+                            album.release.feedGuid
+                        }
+                        is RandomAlbum.NotAvailable -> {
+                            assertEquals(name, case.getString("reason"), album.reason.name.lowercase())
+                            null
+                        }
+                    }
+                }.toSet()
+                assertEquals(name, eligible, found)
+            }
+        }
+    }
+
     @Test fun sharedQueueMoreCases() {
         val file = File(requireNotNull(System.getProperty("musicindex.libraryListCases")))
         val fixture = JSONObject(file.readText()).getJSONObject("queue_more")
@@ -398,29 +437,36 @@ class LibraryCasesTest {
         for (case in fixture.getJSONArray("cases").objects()) {
             val name = case.getString("name")
             LibraryModel().use { model ->
-                model.update(LibraryEvent.Load(library(case.words("saved")), null))
+                if (case.optBoolean("load", true)) model.update(LibraryEvent.Load(library(case.words("saved")), null))
                 PlaybackQueue().use { queue ->
-                    queue.update(QueueEvent.StartContext(case.getJSONArray("context").objects().map(::item), 0u, null))
+                    queue.update(QueueEvent.StartContext(case.getJSONArray("context").objects().map(::item),
+                        case.optInt("context_index").toUInt(), null))
                     queue.update(QueueEvent.AddToQueue(case.getJSONArray("up_next").objects().map(::item)))
                     if (case.optBoolean("play_up_next")) queue.update(QueueEvent.PlayRow(QueueSection.UP_NEXT, 0u))
-                    val more = model.queueMore(queue, case.optional("album_title") as? String)
+                    val (actual, artist) = when (val more = model.queueMore(queue, case.optional("album_title") as? String)) {
+                        is QueueMore.Album -> more.album to more.artistRelease
+                        is QueueMore.Artist -> null to more.release
+                        is QueueMore.NotAvailable -> {
+                            assertEquals(name, case.getString("reason"), more.reason.name.lowercase())
+                            null to null
+                        }
+                    }
+                    assertEquals(name, case.has("reason"), actual == null && artist == null)
                     val expected = case.getJSONObject("expected")
                     val album = expected.optJSONObject("album")
-                    val actual = more.album
                     assertEquals(name, album == null, actual == null)
                     if (actual != null && album != null) {
                         assertEquals(name, album.getString("feed_guid"), actual.feedGuid)
-                        assertEquals(name, album.getString("track_guid"), actual.trackGuid)
                         assertEquals(name, album.optional("title"), actual.title)
                         assertEquals(name, album.getBoolean("in_library"), actual.release != null)
                         val release = if (case.optBoolean("read_album")) LibraryModel().use { reader ->
                             reader.update(LibraryEvent.Load(library(listOf(actual.feedGuid)), null))
                             reader.view("en").releases.single()
                         } else actual.release
-                        val tracks = release?.let { queueMoreTracks(it.tracks, actual.trackGuid) }.orEmpty()
+                        val tracks = release?.let { queueMoreTracks(it.tracks, queue) }.orEmpty()
                         assertEquals(name, expected.words("other_tracks"), tracks.map { it.trackGuid })
                     }
-                    assertEquals(name, expected.optional("artist_release"), more.artistRelease?.feedGuid)
+                    assertEquals(name, expected.optional("artist_release"), artist?.feedGuid)
                 }
             }
         }

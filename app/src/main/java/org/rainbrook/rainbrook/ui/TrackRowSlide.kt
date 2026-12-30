@@ -13,8 +13,10 @@ import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.gestures.snapTo
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,9 +28,12 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.R
 import uniffi.musicindex_ffi.TrackRowAction
@@ -41,6 +46,7 @@ private enum class SlidePosition { Closed, Leading, Trailing, FullLeading, FullT
 @Composable
 internal fun TrackRowSlide(
     actions: TrackRowActions?,
+    privateItem: Boolean,
     onAction: (TrackRowAction) -> Unit,
     modifier: Modifier = Modifier,
     extraActions: List<CustomAccessibilityAction> = emptyList(),
@@ -111,10 +117,10 @@ internal fun TrackRowSlide(
 
         val offset = state.offset.takeUnless { it.isNaN() } ?: 0f
         if (offset > 0) {
-            SlideButtons(actions.leading, buttonWidth, Modifier.matchParentSize(),
+            SlideButtons(actions.leading, privateItem, buttonWidth, Modifier.matchParentSize(),
                 Arrangement.Start, state.settledValue == SlidePosition.Leading, ::runAction)
         } else if (offset < 0) {
-            SlideButtons(actions.trailing.asReversed(), buttonWidth, Modifier.matchParentSize(),
+            SlideButtons(actions.trailing.asReversed(), privateItem, buttonWidth, Modifier.matchParentSize(),
                 Arrangement.End, state.settledValue == SlidePosition.Trailing, ::runAction)
         }
         Box(Modifier.fillMaxWidth().offset { IntOffset((state.offset.takeUnless { it.isNaN() } ?: 0f).roundToInt(), 0) }
@@ -132,15 +138,16 @@ internal fun List<TrackRowItem>.accessibilityActions(onAction: (TrackRowAction) 
     }
 }
 
-internal data class TrackActionGlyph(val drawable: Int, val color: Color)
+internal data class TrackActionGlyph(val drawable: Int?, val color: Color)
 
-internal fun TrackRowAction.glyph(): TrackActionGlyph = when (this) {
+internal fun TrackRowAction.glyph(privateItem: Boolean = false): TrackActionGlyph = when (this) {
     TrackRowAction.PLAY_NEXT -> TrackActionGlyph(R.drawable.queue_first, Color(0xFFBF5AF2))
     TrackRowAction.ADD_TO_QUEUE -> TrackActionGlyph(R.drawable.queue_last, Color(0xFFC45F00))
     TrackRowAction.DOWNLOAD -> TrackActionGlyph(R.drawable.download_default, Color(0xFF0A84FF))
     TrackRowAction.ADD_TO_LIBRARY -> TrackActionGlyph(R.drawable.add_default, Color(0xFF248A3D))
     TrackRowAction.REMOVE_DOWNLOAD -> TrackActionGlyph(requireNotNull(Removal.DOWNLOAD.drawable()), Color(0xFF636366))
-    TrackRowAction.REMOVE_FROM_LIBRARY -> TrackActionGlyph(requireNotNull(Removal.LIBRARY.drawable()), Color(0xFF636366))
+    TrackRowAction.REMOVE_FROM_LIBRARY -> TrackActionGlyph(
+        (if (privateItem) Removal.PRIVATE_ITEM else Removal.LIBRARY).drawable(), Color(0xFF636366))
     TrackRowAction.REMOVE_FROM_PLAYLIST -> TrackActionGlyph(requireNotNull(Removal.PLAYLIST.drawable()), Color(0xFFFF453A))
     TrackRowAction.REMOVE_FROM_UP_NEXT -> TrackActionGlyph(requireNotNull(Removal.QUEUE.drawable()), Color(0xFFFF453A))
     TrackRowAction.ADD_TO_PLAYLIST -> TrackActionGlyph(R.drawable.playlist_add_default, Color(0xFF0A84FF))
@@ -153,6 +160,7 @@ internal fun TrackRowAction.glyph(): TrackActionGlyph = when (this) {
 @Composable
 internal fun SlideButtons(
     items: List<TrackRowItem>,
+    privateItem: Boolean,
     width: Dp,
     modifier: Modifier,
     arrangement: Arrangement.Horizontal,
@@ -161,12 +169,19 @@ internal fun SlideButtons(
 ) {
     Row(modifier, horizontalArrangement = arrangement) {
         items.forEach { item ->
-            val glyph = item.action.glyph()
+            val glyph = item.action.glyph(privateItem)
             Box(Modifier.width(width).fillMaxHeight()
                 .background(glyph.color)
                 .then(if (open) Modifier.clickable { onAction(item.action) } else Modifier.clearAndSetSemantics {}),
                 contentAlignment = Alignment.Center) {
-                Icon(painterResource(glyph.drawable), item.label, Modifier.size(24.dp), tint = Color.White)
+                if (glyph.drawable == null) {
+                    Text(item.label, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), color = Color.White,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = TextUnit.Unspecified),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 14.sp))
+                } else {
+                    Icon(painterResource(glyph.drawable), item.label, Modifier.size(24.dp), tint = Color.White)
+                }
             }
         }
     }

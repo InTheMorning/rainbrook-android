@@ -15,7 +15,7 @@ class RemovalSymbolTest {
             Removal.PLAYLIST to R.drawable.playlist_off,
             Removal.QUEUE to R.drawable.queue_off,
             Removal.LIBRARY to R.drawable.library_off,
-            Removal.PRIVATE_RELEASE to null,
+            Removal.PRIVATE_ITEM to null,
             Removal.DOWNLOAD to R.drawable.file_download_off_default,
             Removal.DELETE_PLAYLIST to null,
             Removal.DELETE_STATION to null,
@@ -26,14 +26,14 @@ class RemovalSymbolTest {
         }
     }
 
-    @Test fun onlyPrivateReleasesAndShowsUseTheTextOnlyRemoval() {
+    @Test fun privateReleasesShowsAndTracksUseTextOnlyRemoval() {
         val privateKey = "private:00000000-0000-0000-0000-000000000003"
         val expected = mapOf(
             LibraryItem.Release("feed", MediumGroup.MUSIC) to Removal.LIBRARY,
             LibraryItem.Release("feed", MediumGroup.PODCAST) to Removal.LIBRARY,
-            LibraryItem.Release(privateKey, MediumGroup.MUSIC) to Removal.PRIVATE_RELEASE,
-            LibraryItem.Release(privateKey, MediumGroup.PODCAST) to Removal.PRIVATE_RELEASE,
-            LibraryItem.Track(privateKey, "track") to Removal.LIBRARY,
+            LibraryItem.Release(privateKey, MediumGroup.MUSIC) to Removal.PRIVATE_ITEM,
+            LibraryItem.Release(privateKey, MediumGroup.PODCAST) to Removal.PRIVATE_ITEM,
+            LibraryItem.Track(privateKey, "track") to Removal.PRIVATE_ITEM,
             LibraryItem.Track("feed", "track") to Removal.LIBRARY,
         )
         expected.forEach { (item, removal) ->
@@ -49,7 +49,9 @@ class RemovalSymbolTest {
             TrackRowAction.REMOVE_DOWNLOAD to Removal.DOWNLOAD,
         )
         expected.forEach { (action, removal) ->
-            assertEquals("$rule ($action)", removal.drawable(), action.glyph().drawable)
+            assertEquals("$rule ($action)", removal.drawable(), action.glyph(privateItem = false).drawable)
+            val privateRemoval = if (action == TrackRowAction.REMOVE_FROM_LIBRARY) Removal.PRIVATE_ITEM else removal
+            assertEquals("$rule ($action)", privateRemoval.drawable(), action.glyph(privateItem = true).drawable)
         }
     }
 }

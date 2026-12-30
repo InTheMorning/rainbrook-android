@@ -248,19 +248,22 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                             },
                             removeFromPlace = { library.removePlaylistEntry(page.id, entry) })
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TrackRowSlide(controls.actions, controls.run, Modifier.weight(1f)) { modifier ->
+                            TrackRowSlide(controls.actions, controls.privateItem, controls.run, Modifier.weight(1f)) { modifier ->
                                 PlaylistTrackRow(TrackRowText.playlist(track.title, storedTrackCredit(track, language), track.durationSeconds, track.isExplicit),
                                     track.artworkUrl, keyCoverSource(track.feedGuid),
                                     EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
                                     playsNow(track.feedGuid, track.trackGuid), item, privateMark = mark, isNew = isNew,
-                                    more = { LibraryTrackMenu(track.title, controls.actions, controls.run) { close ->
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.action_play)) },
-                                            onClick = { close(); play(index) })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.move_up)) }, enabled = index > 0,
-                                            onClick = { close(); library.movePlaylist(page.id, index, index - 1) })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.move_down)) },
-                                            enabled = index + 1 < playlist.entries.size,
-                                            onClick = { close(); library.movePlaylist(page.id, index, index + 2) })
+                                    more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
+                                        ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) { close(); play(index) }
+                                        ActionMenuItem(stringResource(R.string.move_up), R.drawable.arrow_upward_default, enabled = index > 0) {
+                                            close()
+                                            library.movePlaylist(page.id, index, index - 1)
+                                        }
+                                        ActionMenuItem(stringResource(R.string.move_down), R.drawable.arrow_downward_default,
+                                            enabled = index + 1 < playlist.entries.size) {
+                                            close()
+                                            library.movePlaylist(page.id, index, index + 2)
+                                        }
                                     } }, modifier = modifier) { play(index) }
                             }
                             if (!LocalSelecting.current) PlaylistReorderHandle(index, playlist.entries.size, lifted,

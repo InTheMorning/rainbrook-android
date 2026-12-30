@@ -49,6 +49,6 @@ internal fun PlayerLibraryState(item: LibraryItem.Track?, title: String) {
     val controls = trackRowControls(item, playable = true, title = title, place = TrackRowPlace.PLAYER, control = control)
     Box {
         LibraryStateIcon(state, control.click, playerItemTap(state))
-        TrackActionMenu(control.menu, { control.menu = false }, controls.actions, controls.run)
+        TrackActionMenu(control.menu, { control.menu = false }, controls.actions, controls.privateItem, controls.run)
     }
 }

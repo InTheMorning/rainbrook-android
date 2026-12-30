@@ -658,8 +658,14 @@ fun AppFrame(
             PlaylistPicker(libraryContent) { nav = nav.push(it) }
             if (nav.playerOpen && upNextOpen) {
                 val queueFeedGuids = remember(queue) { PlaybackCenter.feedGuids() }
-                val canAddRandomAlbum by produceState(false, libraryView.releases, queueFeedGuids) {
-                    value = libraryContent.canAddRandomAlbum(queueFeedGuids)
+                val libraryLoaded by produceState(false, libraryContent) {
+                    libraryContent.awaitLoaded()
+                    value = true
+                }
+                val libraryNotRead = QueueToolReason.LIBRARY_NOT_READ
+                val randomAlbum by produceState<RandomAlbum>(RandomAlbum.NotAvailable(libraryNotRead),
+                    libraryLoaded, libraryView.releases, queueFeedGuids) {
+                    value = libraryContent.randomAlbum(queueFeedGuids)
                 }
                 val playInfo by PlaybackCenter.autoBoost.playInfo.collectAsState()
                 val current = queue.current
@@ -668,7 +674,8 @@ fun AppFrame(
                         playInfo.feedGuid == current.feedGuid && playInfo.trackGuid == current.trackGuid
                 }
                 val currentAlbum by rememberUpdatedState(current?.id to albumTitle)
-                val more by produceState(QueueMore(null, null), queue, libraryView.releases, albumTitle) {
+                val more by produceState<QueueMore>(QueueMore.NotAvailable(libraryNotRead),
+                    libraryLoaded, queue, libraryView.releases, albumTitle) {
                     value = PlaybackCenter.queueMore(libraryContent, albumTitle)
                 }
                 val readingAlbum by rowModel.queueAlbumLoading.collectAsState()
@@ -691,7 +698,8 @@ fun AppFrame(
                     },
                     pill = noticePill,
                     canShuffleUpNext = remember(queue) { PlaybackCenter.canShuffleUpNext() },
-                    canAddRandomAlbum = canAddRandomAlbum,
+                    randomAlbum = randomAlbum,
+                    history = remember(queue) { PlaybackCenter.queueHistory() },
                     onAddRandomAlbum = {
                         libraryContent.addRandomAlbum(PlaybackCenter::feedGuids, PlaybackCenter::addToUpNext)
                     },
@@ -701,7 +709,7 @@ fun AppFrame(
                         rowModel.addMoreFrom(album, PlaybackCenter.queue, { item ->
                             PlaybackCenter.queueMore(libraryContent,
                                 currentAlbum.second.takeIf { item?.id == currentAlbum.first })
-                        }, PlaybackCenter::addToUpNext, onFailure)
+                        }, PlaybackCenter::queueMoreTracks, PlaybackCenter::addToUpNext, onFailure)
                     },
                 )
             }

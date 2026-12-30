@@ -39,7 +39,7 @@ class ListButtonColorTest {
         Surface {
             Column {
                 Row {
-                    LibraryTrackMenu("Song", actions, {})
+                    LibraryTrackMenu("Song", actions, false, {})
                     SortMenu(R.string.sort, listOf(R.string.sort), { it }, {})
                 }
                 LibrarySelectionBar("1 track", canDownload = true, canRemoveDownload = true, canRemove = true,

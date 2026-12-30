@@ -159,7 +159,7 @@ internal fun LibraryTile(
         dates?.let { Text(it, style = small, color = secondary) }
         RowFailureText(item, 0.dp)
         if (menuControls != null) {
-            TrackActionMenu(expanded, { expanded = false }, menuControls.actions, menuControls.run)
+            TrackActionMenu(expanded, { expanded = false }, menuControls.actions, menuControls.privateItem, menuControls.run)
         }
     }
 }

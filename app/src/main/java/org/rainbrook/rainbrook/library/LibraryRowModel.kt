@@ -41,7 +41,6 @@ import uniffi.musicindex_ffi.QueueItem
 import uniffi.musicindex_ffi.QueueMore
 import uniffi.musicindex_ffi.QueueMoreAlbum
 import uniffi.musicindex_ffi.QueueView
-import uniffi.musicindex_ffi.queueMoreTracks
 import uniffi.musicindex_ffi.isPrivateKey
 
 data class RowFailure(val item: LibraryItem, val text: String?)
@@ -49,6 +48,7 @@ data class RowFailure(val item: LibraryItem, val text: String?)
 internal sealed interface QueueAlbumFailure {
     data class Read(val text: String?) : QueueAlbumFailure
     data object NoOtherTracks : QueueAlbumFailure
+    data object AllTracksInQueue : QueueAlbumFailure
 }
 
 class LibraryRowModel(private val library: LibraryContent, private val pages: PageModels,
@@ -233,6 +233,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
 
     internal fun addMoreFrom(menuAlbum: QueueMoreAlbum?, queue: StateFlow<QueueView>,
         queueMore: suspend (QueueItem?) -> QueueMore,
+        tracksOutsideQueue: (List<LibraryTrack>) -> List<LibraryTrack>,
         addToUpNext: (List<FeedPageItem>, UpNextPlace) -> List<String>,
         onFailure: (QueueAlbumFailure) -> Unit) {
         viewModelScope.launch {
@@ -244,14 +245,18 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
                     more = queueMore(snapshot.current)
                 } while (snapshot != queue.value)
                 if (menuAlbum == null) {
-                    more.artistRelease?.let { library.addAlbumToQueue(it, it.tracks, addToUpNext) }
+                    val release = when (more) {
+                        is QueueMore.Album -> more.artistRelease
+                        is QueueMore.Artist -> more.release
+                        is QueueMore.NotAvailable -> null
+                    }
+                    release?.let { library.addAlbumToQueue(it, it.tracks, addToUpNext) }
                 } else {
-                    val current = snapshot.current
-                    val album = if (current?.feedGuid == menuAlbum.feedGuid && current.trackGuid == menuAlbum.trackGuid)
-                        more.album ?: return@withLock
-                    else menuAlbum
+                    val album = if (snapshot.current?.feedGuid == menuAlbum.feedGuid) {
+                        (more as? QueueMore.Album)?.album ?: return@withLock
+                    } else menuAlbum
                     try {
-                        addMoreFromAlbum(album, addToUpNext, onFailure)
+                        addMoreFromAlbum(album, tracksOutsideQueue, addToUpNext, onFailure)
                     } catch (_: LibraryBindingException) {
                         onFailure(QueueAlbumFailure.Read(null))
                     }
@@ -261,11 +266,15 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
     }
 
     private suspend fun addMoreFromAlbum(album: QueueMoreAlbum,
+        tracksOutsideQueue: (List<LibraryTrack>) -> List<LibraryTrack>,
         addToUpNext: (List<FeedPageItem>, UpNextPlace) -> List<String>, onFailure: (QueueAlbumFailure) -> Unit) {
         val release = album.release ?: readQueueAlbum(album, onFailure) ?: return
-        val tracks = queueMoreTracks(release.tracks, album.trackGuid)
-        if (tracks.isEmpty()) onFailure(QueueAlbumFailure.NoOtherTracks)
-        else library.addAlbumToQueue(release, tracks, addToUpNext)
+        val tracks = tracksOutsideQueue(release.tracks)
+        when {
+            tracks.isNotEmpty() -> library.addAlbumToQueue(release, tracks, addToUpNext)
+            release.tracks.size <= 1 -> onFailure(QueueAlbumFailure.NoOtherTracks)
+            else -> onFailure(QueueAlbumFailure.AllTracksInQueue)
+        }
     }
 
     private suspend fun readQueueAlbum(album: QueueMoreAlbum, onFailure: (QueueAlbumFailure) -> Unit): LibraryRelease? {
@@ -278,7 +287,16 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
             } catch (_: LibraryAddException) {
                 null
             }
-            if (release == null) onFailure(QueueAlbumFailure.Read((page.state as? ListState.Failed)?.text))
+            if (release == null) {
+                val readError = page.state as? ListState.Failed
+                val trackCount = page.release?.trackCount
+                val failure = if (readError == null && trackCount != null && trackCount <= 1uL) {
+                    QueueAlbumFailure.NoOtherTracks
+                } else {
+                    QueueAlbumFailure.Read(readError?.text)
+                }
+                onFailure(failure)
+            }
             return release
         } finally {
             mutableQueueAlbumLoading.value = false
