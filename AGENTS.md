@@ -570,6 +570,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - A tap on an artist name with no feed in the Library opens the page of that name (Rainbrook ADR 0050 item 19). The page
   reads `RecentFeedsList` with the artist key. Without the node capability `artist_newest`, it sends no request and
   shows "musicindex is not available".
+  A tap on the artist name in the header of a public release page also opens this page when the name has no artist feed.
+  The binding gives the key, and it gives a search when the name page does not list the release (musicindex ADR 0143
+  R-LINKSTATE-2 item 5).
 - The release page adds and removes releases and tracks through the binding. Curator and artist publisher title
   pages have the Follow button. They show the publisher header and the works of the binding.
   The artwork of the two pages is round. A curator page has the heading **Playlists** (Rainbrook ADR 0058 items 31 and

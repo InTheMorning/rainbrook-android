@@ -722,6 +722,36 @@ class PageSelectionUiTest {
         }
     }
 
+    @Test fun theArtistNameOfAReleaseHeaderOpensTheNamePageAndNotSearch() {
+        val library = library()
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example Album" }
+        val page = feedState(PageKind.RELEASE, release.tracks)
+        fun credit(link: SearchListRowTarget?) = page.copy(
+            header = page.header?.copy(subtitle = PageSubtitle("Header Band", false, LinkState.NAME, link)))
+        var state by mutableStateOf(credit(SearchListRowTarget.ArtistName("name:header band", "Header Band")))
+        val opened = mutableListOf<Page>()
+        val searched = mutableListOf<String>()
+        val boosts = boosts()
+        showMenu(library) {
+            FeedPageScreen(state, {}, {}, { opened += it }, {}, library, release.feedGuid, { _, _ -> }, { _, _ -> },
+                onSearch = { searched += it }, boosts = boosts)
+        }.use {
+            compose.onNodeWithText("Header Band").performClick()
+            compose.waitForIdle()
+            assertEquals(listOf<Page>(Page.ArtistName("name:header band", "Header Band")), opened)
+            assertEquals(emptyList<String>(), searched)
+
+            // The binding gives a search when the name page does not list the release.
+            state = credit(SearchListRowTarget.Search("artist:\"Header Band\""))
+            compose.waitForIdle()
+            compose.onNodeWithText("Header Band").performClick()
+            compose.waitForIdle()
+            assertEquals(1, opened.size)
+            assertEquals(listOf("artist:\"Header Band\""), searched)
+        }
+    }
+
     private fun boosts() = RuntimeEnvironment.getApplication().let {
         BoostSettingsModel(BoostSettingsStore(it), SpendingLimitStore(it), BoostOverrideStore(it))
     }
