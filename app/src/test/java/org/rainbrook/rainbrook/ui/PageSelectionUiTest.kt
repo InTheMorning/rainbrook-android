@@ -45,6 +45,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -463,7 +464,7 @@ class PageSelectionUiTest {
         try {
             await { model.views.value.rows.size == feedGuids.size }
             val menu = showMenu(library) {
-                ArtistNameScreen(page, model, {}, {}, library, {}, { _, _ -> }, playItems)
+                ArtistNameScreen(page, model, {}, {}, library, {}, { _, _ -> }, playItems, emptyFlow(), {})
             }
             return AutoCloseable { try { menu.close() } finally { model.close(); scope.cancel() } }
         } catch (error: Throwable) {

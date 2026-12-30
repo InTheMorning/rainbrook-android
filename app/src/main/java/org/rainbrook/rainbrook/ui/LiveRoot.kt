@@ -24,6 +24,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -251,11 +252,12 @@ private fun LiveRowLayout(label: @Composable (Modifier) -> Unit, controls: @Comp
 private fun PlayGlyph() = Icon(painterResource(R.drawable.play_arrow_fill1), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun LiveItemLabel(row: LiveTabRow, cover: Cover?, modifier: Modifier, onClick: () -> Unit) {
+private fun LiveItemLabel(row: LiveTabRow, cover: Cover?, modifier: Modifier, onClick: () -> Unit,
+    startInset: Dp = CARD_INSET) {
     val playLabel = stringResource(R.string.action_play)
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Row(modifier.clickable(onClickLabel = if (row.canPlay) playLabel else null, onClick = onClick)
-        .heightIn(min = 56.dp).padding(start = CARD_INSET, top = 12.dp, bottom = 12.dp),
+        .heightIn(min = 56.dp).padding(start = startInset, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         TrackArtwork(cover, CoverUse.Page, size = 44.dp) {
             MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
@@ -366,6 +368,31 @@ private fun liveEarlyRows(title: Int, rows: List<LiveTabRow>) = rows.map { row -
     earlyCoverRow(liveRowKey(title, row)) { row.rowCover() }
 }
 
+private fun LiveTabRow.page() =
+    if (group == MediumGroup.PODCAST) Page.Podcast(feedGuid, null, showTitle) else Page.Release(feedGuid, showTitle)
+
+/** The number of list items of the **Live** section of an artist page. */
+internal fun List<LiveTabRow>.sectionSize() = if (isEmpty()) 0 else size + 1
+
+private fun artistLiveKey(row: LiveTabRow) = "live:${row.section}:${row.feedGuid}:${row.id}"
+
+internal fun artistLiveEarlyRows(rows: List<LiveTabRow>) = rows.map { row ->
+    earlyCoverRow(artistLiveKey(row)) { row.rowCover() }
+}
+
+/**
+ * The **Live** section of an artist page (Rainbrook ADR 0058 item 34). A row only plays, or opens its page. It has no
+ * bell and no **Add**.
+ */
+internal fun LazyListScope.artistLiveSection(rows: List<LiveTabRow>, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit) {
+    if (rows.isEmpty()) return
+    item(key = "section:live") { ReleaseSectionHeading(stringResource(R.string.destination_live)) }
+    items(rows, key = ::artistLiveKey) { row ->
+        LiveItemLabel(row, row.rowCover(), Modifier.fillMaxWidth().padding(end = 16.dp),
+            if (row.canPlay) ({ onPlay(row) }) else ({ onPage(row.page()) }), startInset = 16.dp)
+    }
+}
+
 private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd: Boolean,
     live: LiveModel, stations: StationsModel, onPlay: (LiveTabRow) -> Unit, onPage: (Page) -> Unit,
     topSpace: Dp = CARD_SPACE, push: PushCenter? = null, onNotifications: () -> Unit = {}) {
@@ -375,12 +402,8 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
         var error by remember(row.id) { mutableStateOf<StationError?>(null) }
         var adding by remember(row.id) { mutableStateOf(false) }
         CardRow(first = index == 0, last = index == rows.lastIndex, separatorStart = COVER_SEPARATOR) {
-            val feedTitle = row.showTitle
             val play = { onPlay(row) }
-            val open = {
-                onPage(if (row.group == MediumGroup.PODCAST) Page.Podcast(row.feedGuid, null, feedTitle)
-                    else Page.Release(row.feedGuid, feedTitle))
-            }
+            val open = { onPage(row.page()) }
             val add: () -> Unit = {
                 adding = true
                 error = null

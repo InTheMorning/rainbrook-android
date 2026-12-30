@@ -16,7 +16,7 @@ session of the suite selected the list and its query. The record of that choice 
 These items are not in this task:
 
 - The browse tabs of **Search**.
-- The Live section of the iPhone page.
+- The Live section of the iPhone page. `docs/tasks/artist-live-task-001.md` owns it.
 - The cover and the type word in the header.
 
 ## Rules For The Delegate

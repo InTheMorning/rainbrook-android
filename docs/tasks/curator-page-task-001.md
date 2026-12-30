@@ -39,5 +39,4 @@ Visual:
 
 ## Not in this task
 
-The **Live** section of an artist page (ADR 0058 item 34) needs a function of musicindex-lib. The iPhone app selects
-these rows in Swift (`FollowsModel.liveRows(for:)`). Musicindex ADR 0117 R-CORE-1 does not permit a copy in Kotlin.
+The **Live** section of an artist page (ADR 0058 item 34). `docs/tasks/artist-live-task-001.md` owns it.

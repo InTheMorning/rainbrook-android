@@ -508,13 +508,14 @@ fun AppFrame(
                         }
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
                             onBack, { nav = nav.push(it) }, search, libraryContent, playArtistQueue, artistUpNext,
-                            pageModels::publisherItems)
+                            pageModels::publisherItems, liveModel.views, playLive)
                         is Page.LibraryShow -> LibraryShowScreen(page, libraryContent, boosts, onBack, onPlay, upNext)
                         is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, onPlay, upNext)
                         is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, onPlay, upNext)
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, libraryContent::removedStation, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
-                            { nav = nav.push(it) }, libraryContent, playArtistQueue, artistUpNext, pageModels::artistItems)
+                            { nav = nav.push(it) }, libraryContent, playArtistQueue, artistUpNext, pageModels::artistItems,
+                            liveModel.views, playLive)
                         is Page.Singles -> SinglesScreen(page, pageModels.singles(page), onBack, { nav = nav.push(it) }, search,
                             playArtistQueue, pageModels::singlesItems)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)

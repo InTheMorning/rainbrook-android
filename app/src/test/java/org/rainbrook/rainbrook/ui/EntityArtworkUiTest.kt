@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -101,7 +102,7 @@ class EntityArtworkUiTest {
         try {
             val library = library()
             show { PublisherPageScreen(Page.ArtistPublisher("pub", "Kiza G"), model, {}, {}, {}, library,
-                {}, { _, _ -> }, { emptyList() }) }
+                {}, { _, _ -> }, { emptyList() }, emptyFlow(), {}) }
             assertMosaic()
         } finally {
             model.close()
@@ -119,7 +120,7 @@ class EntityArtworkUiTest {
         try {
             val library = library()
             show { PublisherPageScreen(Page.Curator("cur", "Curator C"), model, {}, {}, {}, library,
-                {}, { _, _ -> }, { emptyList() }) }
+                {}, { _, _ -> }, { emptyList() }, emptyFlow(), {}) }
             val note = linkStateView(LinkState.CLAIM, "en").helpText
             // The rows of this page go in this sequence: heading, playlists, heading, claims, note.
             val tops = listOf("Playlists", "List One", "List Three", "Claims", "List Two", note).map { text ->
@@ -145,7 +146,7 @@ class EntityArtworkUiTest {
         try {
             val library = library()
             show { ArtistNameScreen(Page.ArtistName("name:ada", "Ada"), model, {}, {}, library,
-                {}, { _, _ -> }, { emptyList() }) }
+                {}, { _, _ -> }, { emptyList() }, emptyFlow(), {}) }
             assertMosaic()
         } finally {
             model.close()

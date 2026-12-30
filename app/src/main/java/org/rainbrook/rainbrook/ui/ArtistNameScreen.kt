@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.EntityArtworkInput
@@ -31,7 +32,8 @@ import uniffi.musicindex_ffi.*
 
 /**
  * The artist page (musicindex ADR 0166): a circular image, the name, "Artist · N releases", Shuffle, Play and Follow,
- * then the sections "Albums and EPs" and "Singles" (musicindex ADR 0169 R-SINGLES-5). Play and Shuffle load each page
+ * then the section "Live" (Rainbrook ADR 0058 item 34) and the sections "Albums and EPs" and "Singles" (musicindex ADR
+ * 0169 R-SINGLES-5). Play and Shuffle load each page
  * of the list and use the tracks of all releases, newest release first.
  */
 @Composable
@@ -44,6 +46,8 @@ fun ArtistNameScreen(
     onPlay: (PageQueue) -> Unit,
     onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit,
     playItems: suspend (List<RecentFeedRow>) -> List<FeedPageItem>,
+    liveTab: Flow<LiveTabView>,
+    onLivePlay: (LiveTabRow) -> Unit,
 ) {
     val view by model.views.collectAsState()
     val supported by model.supported.collectAsState()
@@ -70,8 +74,10 @@ fun ArtistNameScreen(
         }
     }
     val menu = PageMenu.shown(actions.menu)
+    val follow = Follow(FollowKind.ARTIST_NAME, page.key, page.name)
+    val liveRows by remember(library, follow, liveTab) { library.liveRows(follow, liveTab) }.collectAsState(emptyList())
     val waiting = rememberSinglesScroll(page.singles, listState, view.sections,
-        before = 1 + listOfNotNull(view.filter.shownNote(), view.note).size,
+        before = 1 + listOfNotNull(view.filter.shownNote(), view.note).size + liveRows.sectionSize(),
         loading = supported == null || (supported == true && !complete && view.state !is ListState.Failed))
     NeedAtEnd(listState, view.rows.lastOrNull()?.id, model::needRows, model::releaseRows, always = waiting)
     PageScaffold(page.name, null, onBack,
@@ -101,10 +107,13 @@ fun ArtistNameScreen(
                     val shuffled = items.filter(FeedPageItem::isPlayable).inShuffleOrder(Random.nextLong())
                     onPlay(PageQueue(shuffled, 0, CoverSource.Index, page.name, PageQueueAction.PLAY))
                 } },
-                right = { FollowCircleButton(Follow(FollowKind.ARTIST_NAME, page.key, page.name), library) },
+                right = { FollowCircleButton(follow, library) },
                 below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel()) })
-        }, list = listState, earlyRows = remember(view.rows, view.sections) { recentFeedEarlyRows(view.sections.shownRows(view.rows)) }) {
+        }, list = listState, earlyRows = remember(view.rows, view.sections, liveRows) {
+            artistLiveEarlyRows(liveRows) + recentFeedEarlyRows(view.sections.shownRows(view.rows))
+        }) {
         recentFeedItems(view, onPage, model::retry, supported, page.name) {
+            artistLiveSection(liveRows, onLivePlay, onPage)
             releaseSections(view.sections, view.rows, { recentFeedKey("release", it.id) }) { RecentFeedRowContent(it, onPage) }
         }
     }

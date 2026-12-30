@@ -794,6 +794,9 @@ class LibraryContent(
             .flowOn(events).distinctUntilChanged()
     fun containsFeed(feedGuid: String) = views.map { withContext(events) { model.containsFeed(feedGuid) } }
     fun containsTrack(trackGuid: String) = views.map { withContext(events) { model.containsTrack(trackGuid) } }
+    /** The rows of the **Live** section of an artist page (Rainbrook ADR 0058 item 34). The binding selects them. */
+    fun liveRows(follow: Follow, liveTab: Flow<LiveTabView>): Flow<List<LiveTabRow>> =
+        combine(views, liveTab) { _, tab -> model.liveRows(follow, tab) }.flowOn(events).distinctUntilChanged()
     fun isFollowed(follow: Follow) = views.map { withContext(events) { model.isFollowed(follow.kind, follow.key) } }
 
     override fun onCleared() {

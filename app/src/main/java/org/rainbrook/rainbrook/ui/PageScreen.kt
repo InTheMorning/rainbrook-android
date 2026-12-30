@@ -1,5 +1,7 @@
 package org.rainbrook.rainbrook.ui
 
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.Flow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -291,6 +293,8 @@ fun PublisherPageScreen(
     onPlay: (PageQueue) -> Unit,
     onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit,
     playItems: suspend (List<PageWork>) -> List<FeedPageItem>,
+    liveTab: Flow<LiveTabView>,
+    onLivePlay: (LiveTabRow) -> Unit,
 ) {
     val view by model.views.collectAsState()
     val header = view.header
@@ -302,6 +306,11 @@ fun PublisherPageScreen(
         is Page.Curator -> Follow(FollowKind.CURATOR, page.feedGuid, page.name)
         else -> error("This page has no publisher")
     }
+    // Only an artist page has the section Live, and a withheld page has only its header and its note.
+    val followLive by remember(library, follow, liveTab) {
+        if (follow.kind == FollowKind.ARTIST_PUBLISHER) library.liveRows(follow, liveTab) else flowOf(emptyList())
+    }.collectAsState(emptyList())
+    val liveRows = if (view.isWithheld) emptyList() else followLive
     val dot = if (page is Page.ArtistPublisher) RowDotColor.ARTIST else RowDotColor.CURATOR
     val color = EntityColors.color(dot, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = header?.imageUrl?.let { org.rainbrook.rainbrook.cover.Cover(it, CoverSource.Index) }
@@ -334,12 +343,12 @@ fun PublisherPageScreen(
     val listState = rememberLazyListState()
     val loading = view.state == ListState.Loading
     rememberSinglesScroll((page as? Page.ArtistPublisher)?.singles == true, listState, sections,
-        before = if (loading || view.state is ListState.Failed) 2 else 1,
+        before = (if (loading || view.state is ListState.Failed) 2 else 1) + liveRows.sectionSize(),
         loading = loading || (works == null && view.state !is ListState.Failed))
     PageScaffold(title, cover, onBack, list = listState,
         information = header?.information.takeIf { page is Page.ArtistPublisher && actions?.information == true },
-        earlyRows = remember(works) {
-            (if (sections.isEmpty()) listed else sections.shownRows(listed)).map { publisherEarlyRow("listed", it) } +
+        earlyRows = remember(works, liveRows) {
+            artistLiveEarlyRows(liveRows) + (if (sections.isEmpty()) listed else sections.shownRows(listed)).map { publisherEarlyRow("listed", it) } +
                 works?.claims.orEmpty().map { publisherEarlyRow("claim", it) }
         },
         menu = if (menu.isEmpty()) null else { close ->
@@ -380,6 +389,7 @@ fun PublisherPageScreen(
         (view.state as? ListState.Failed)?.let { failed ->
             item { ListFailure(failed.text, model::retry) }
         }
+        artistLiveSection(liveRows, onLivePlay, onPage)
         if (page is Page.Curator && listed.isNotEmpty()) item(key = "section:playlists") {
             ReleaseSectionHeading(stringResource(R.string.library_playlists))
         }
