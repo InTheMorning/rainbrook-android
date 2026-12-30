@@ -216,7 +216,7 @@ internal fun ReleaseTrackRow(
             Column(Modifier.weight(1f).clearNewTrackText(isNew)) {
                 ExplicitTitle(text.title, text.isExplicit, style = MaterialTheme.typography.bodyLarge,
                     color = muted ?: if (playing) MaterialTheme.colorScheme.primary else titleColor,
-                    maxLines = if (wraps) Int.MAX_VALUE else 2)
+                    markColor = muted ?: Color.Unspecified, maxLines = if (wraps) Int.MAX_VALUE else 2)
                 if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp).loadingLabel(), strokeWidth = 2.dp)
                 else if (!text.date.isNullOrBlank()) text.secondLine?.let { line ->
                     WordWrapText(line, style = MaterialTheme.typography.bodySmall, color = shownSecondary,
@@ -280,7 +280,8 @@ internal fun PlaylistTrackRow(
                 val titleStyle = MaterialTheme.typography.bodyLarge
                 val shownColor = muted ?: if (playing) MaterialTheme.colorScheme.primary else titleColor
                 val lines = if (wraps) Int.MAX_VALUE else 2
-                ExplicitTitle(text.title, text.isExplicit, style = titleStyle, color = shownColor, maxLines = lines) { titleModifier, onEnd ->
+                ExplicitTitle(text.title, text.isExplicit, style = titleStyle, color = shownColor,
+                    markColor = muted ?: Color.Unspecified, maxLines = lines) { titleModifier, onEnd ->
                     WordWrapText(text.title, titleModifier, style = titleStyle, color = shownColor, maxLines = lines,
                         onLastLineEnd = onEnd)
                 }

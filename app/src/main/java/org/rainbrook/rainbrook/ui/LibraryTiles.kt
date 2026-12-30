@@ -129,7 +129,7 @@ internal fun LibraryTile(
                 }
             }
         }
-        ExplicitTitle(title, isExplicit, color = muted, style = MaterialTheme.typography.titleSmall, maxLines = lines)
+        ExplicitTitle(title, isExplicit, color = muted, markColor = muted, style = MaterialTheme.typography.titleSmall, maxLines = lines)
         if (trackControls == null) privateMark?.let { Text(it, style = small, color = secondary) }
         subtitle?.takeIf { it.isNotEmpty() }?.let {
             Text(it, style = small, color = secondary, maxLines = if (trackControls == null) lines else 1,

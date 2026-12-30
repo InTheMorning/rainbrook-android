@@ -609,7 +609,8 @@ internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, endPad
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         TrackArtwork(item.rowCover(), CoverUse.Page, size = 44.dp)
         Column(Modifier.weight(1f)) {
-            ExplicitTitle(item.title, item.isExplicit, color = muted ?: androidx.compose.ui.graphics.Color.Unspecified, maxLines = if (wraps) Int.MAX_VALUE else 1)
+            ExplicitTitle(item.title, item.isExplicit, color = muted ?: androidx.compose.ui.graphics.Color.Unspecified,
+                markColor = muted ?: androidx.compose.ui.graphics.Color.Unspecified, maxLines = if (wraps) Int.MAX_VALUE else 1)
             item.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                 color = muted ?: MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis) }

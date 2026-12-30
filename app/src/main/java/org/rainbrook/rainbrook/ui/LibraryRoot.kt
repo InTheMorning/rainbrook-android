@@ -661,7 +661,8 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
             },
         ) {
             Column(Modifier.clearAndSetSemantics {}) {
-                ExplicitTitle(row.title, row.isExplicit, style = MaterialTheme.typography.bodyLarge, color = titleColor, maxLines = 2) { titleModifier, onEnd ->
+                ExplicitTitle(row.title, row.isExplicit, style = MaterialTheme.typography.bodyLarge, color = titleColor,
+                    markColor = titleColor, maxLines = 2) { titleModifier, onEnd ->
                     WordWrapText(row.title, titleModifier, style = MaterialTheme.typography.bodyLarge, color = titleColor, maxLines = 2,
                         onLastLineEnd = onEnd)
                 }
