@@ -579,9 +579,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The artwork of the two pages is round. A curator page has the heading **Playlists** (Rainbrook ADR 0058 items 31 and
   34). Below the rows of **Claims**, the page shows the help text of the binding (`docs/tasks/curator-page-task-001.md`).
 - The artist page and the name-only artist page of a followed artist show the section **Live** above **Albums and EPs**
-  (Rainbrook ADR 0058 item 34). `LibraryModel.liveRows` of the binding selects the rows from the last view of the Live
-  tab, and `artistLiveSection` draws them. A row plays, or opens its page when it cannot play. It has no bell and no
-  **Add** (`docs/tasks/artist-live-task-001.md`).
+  (Rainbrook ADR 0058 item 34). `LibraryModel.liveRows` of the binding selects the rows, and `artistLiveSection` draws
+  them. `LiveModel.artistPages` reads the live items of the follows while such a page shows. A row plays, or opens its
+  page when it cannot play. It has no bell and no **Add** (`docs/tasks/artist-live-task-001.md`).
 - `PageModels` gives the node options of `SearchModel` to each release and public playlist page. With the
   `track_batch` capability, the page model reads the tracks in groups through a POST request of `ListRunner`
   (musicindex ADR 0125 R-API-1). Without it, the page model sends one GET request for each track.

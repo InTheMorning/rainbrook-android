@@ -4,6 +4,7 @@ import androidx.lifecycle.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -85,6 +86,22 @@ class LiveModelTest {
             assertTrue(events[0] is LiveTabEvent.Open)
             assertTrue(events[1] is LiveTabEvent.Closed)
             assertEquals(listOf("new-feed"), (events[2] as LiveTabEvent.Open).feeds)
+        }
+    }
+
+    @Test fun viewsWhileShownOpenTheTabForTheFirstCollectorAndCloseItAfterTheLast() = runTest {
+        withModel(LiveSegment.MY_STATIONS) { model, _, binding, _ ->
+            fun changes() = binding.events.filter { it is LiveTabEvent.Open || it is LiveTabEvent.Closed }.map { it is LiveTabEvent.Open }
+            val first = backgroundScope.launch { model.viewsWhileShown.collect {} }
+            runCurrent()
+            val second = backgroundScope.launch { model.viewsWhileShown.collect {} }
+            runCurrent()
+            first.cancel()
+            runCurrent()
+            assertEquals("Two pages can show during a page change.", listOf(true), changes())
+            second.cancel()
+            runCurrent()
+            assertEquals(listOf(true, false), changes())
         }
     }
 

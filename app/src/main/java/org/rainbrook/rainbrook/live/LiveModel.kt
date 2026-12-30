@@ -75,6 +75,14 @@ class LiveModel(
         runner.send(LiveTabEvent.Closed)
     }
 
+    /** The views, with the tab open while the flow has a collector. */
+    val viewsWhileShown: Flow<LiveTabView> by lazy {
+        flow {
+            open(feeds)
+            try { emitAll(views) } finally { hide() }
+        }.shareIn(scope, SharingStarted.WhileSubscribed(), replay = 1)
+    }
+
     fun select(segment: LiveSegment) {
         runner.send({
             store.set(segment)
@@ -167,6 +175,13 @@ class LiveModel(
         lateinit var shared: LiveModel
             private set
 
+        /**
+         * The model of the **Live** section of an artist page (Rainbrook ADR 0058 item 34). It is not [shared], because
+         * a read of the followed items there would change the segment that the Live tab shows.
+         */
+        lateinit var artistPages: LiveModel
+            private set
+
         internal fun knownLiveRows(): List<LiveTabRow>? =
             if (::shared.isInitialized) knownLiveRows(shared.views.value, PlaybackCenter.lastSource) else null
 
@@ -177,10 +192,11 @@ class LiveModel(
             val node = app.node
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             val index = node.index
-            shared = LiveModel(LiveTabBinding(LiveTabList(index), unixSeconds),
-                LiveSegmentStore.create(context), listHttp(HttpUrlConnectionTransport()), SystemClock::elapsedRealtime,
-                unixSeconds, scope,
+            fun model(store: LiveSegmentStore) = LiveModel(LiveTabBinding(LiveTabList(index), unixSeconds),
+                store, listHttp(HttpUrlConnectionTransport()), SystemClock::elapsedRealtime, unixSeconds, scope,
                 Dispatchers.Main.immediate, Dispatchers.IO, ProcessLifecycleOwner.get().lifecycle, app.labelLanguage.tag, index)
+            artistPages = model(MyStationsSegment)
+            shared = model(LiveSegmentStore.create(context))
         }
     }
 }

@@ -4,6 +4,12 @@ import android.content.Context
 import androidx.core.content.edit
 import uniffi.musicindex_ffi.LiveSegment
 
+/** The segment of [LiveModel.artistPages]. The crate reads the live items of the follows only for this segment. */
+internal object MyStationsSegment : LiveSegmentStore {
+    override fun read() = LiveSegment.MY_STATIONS
+    override fun set(segment: LiveSegment) = Unit
+}
+
 interface LiveSegmentStore {
     fun read(): LiveSegment?
     fun set(segment: LiveSegment)

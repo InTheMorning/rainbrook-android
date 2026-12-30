@@ -22,12 +22,15 @@ The page of a followed artist shows the live items of that artist above the rele
 1. The section shows only on an artist page and on a name-only artist page. A curator page and a withheld page do not
    have it.
 2. The app calls the binding again after each Library change and after each new view of the Live tab.
-3. With no row, the heading does not show.
-4. A tap plays the row. A row that cannot play opens its release page or its show page. The row has no bell and no
+3. The page reads the live items of the follows while it shows, also when the listener did not open **My Stations**
+   before. `LiveModel.artistPages` is a second `LiveModel` that stays on that segment, because the crate reads these
+   items only for the selected segment. The Live tab keeps its own segment.
+4. With no row, the heading does not show.
+5. A tap plays the row. A row that cannot play opens its release page or its show page. The row has no bell and no
    **Add**.
-5. The section comes after the actions and the filter note. On the artist page, it also comes after the progress and the
+6. The section comes after the actions and the filter note. On the artist page, it also comes after the progress and the
    error line. The name-only artist page keeps its progress and its error line at the end of the list.
-6. The heading is **Live**, in French **Direct**, from the string of the Live tab.
+7. The heading is **Live**, in French **Direct**, from the string of the Live tab.
 
 ## Session choice, open for the operator
 
@@ -39,6 +42,8 @@ The rows have no card, because the release rows of the page have no card.
    the first release section.
 2. `ArtistLiveSectionTest` proves that a tap plays a live row, and that a tap on an upcoming row opens its page.
 3. `ArtistLiveSectionTest` proves that a new view of the Live tab changes the section.
+4. `ArtistLiveSectionTest` proves that an artist page gives the live row with no earlier open of **My Stations**.
+5. `LiveModelTest` proves that the read stops after the last page closes.
 
 The case file `live-row-cases.json` of musicindex-lib checks the row selection through the Kotlin binding.
 

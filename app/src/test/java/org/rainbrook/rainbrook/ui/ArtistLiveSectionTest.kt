@@ -16,8 +16,10 @@ import androidx.lifecycle.ViewModelStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -27,10 +29,13 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
+import org.rainbrook.rainbrook.live.LiveModel
+import org.rainbrook.rainbrook.live.MyStationsSegment
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.ArtistNamePageModel
 import org.rainbrook.rainbrook.page.FeedPageModel
 import org.rainbrook.rainbrook.relay.HttpResult
+import org.rainbrook.rainbrook.search.LiveTabBinding
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.*
@@ -139,6 +144,37 @@ class ArtistLiveSectionTest {
             checkSection(library, Follow(FollowKind.ARTIST_NAME, "name:ada", "Ada"), "Ada",
                 model.views.value.sections.first().title)
         } finally { model.close() }
+    }
+
+    /** The listener did not open the Live tab in this run, so only the page can start the read of the live items. */
+    @Test fun anArtistPageReadsTheLiveItemsWithNoEarlierOpenOfMyStations() {
+        // `waitForIdle` runs the main looper, because this test shows no Compose content.
+        val library = library()
+        val follow = Follow(FollowKind.ARTIST_PUBLISHER, "pub", "Kiza G")
+        library.follow(follow)
+        library.readFollowedFeeds()
+        val owner = object : LifecycleOwner { override val lifecycle = LifecycleRegistry.createUnsafe(this) }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val urls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val items = requireNotNull(javaClass.getResource("/live/now.json")).readText().replace("\"f\"", "\"r1\"")
+        val live = LiveModel(LiveTabBinding(LiveTabList("https://node.example")) { 1_000_000L }, MyStationsSegment,
+            { url, _, _ -> urls += url; HttpResult(200, items.toByteArray()) },
+            { 0L }, { 1_000_000L }, scope, main, main, owner.lifecycle, MutableStateFlow("en"))
+        var rows = emptyList<LiveTabRow>()
+        var page: Job? = null
+        StationList("https://node.example").use { stations ->
+            try {
+                live.observe(library.views, MutableStateFlow(stations.view("en")), MutableStateFlow(null), MutableStateFlow(""))
+                compose.waitUntil(5_000) { compose.waitForIdle(); "r1" in library.views.value.followedFeeds }
+                compose.waitForIdle()
+                assertEquals("Without a page, the model sends no request.", emptyList<String>(), urls)
+
+                page = scope.launch { library.liveRows(follow, live.viewsWhileShown).collect { rows = it } }
+                compose.waitUntil(5_000) { compose.waitForIdle(); rows.isNotEmpty() }
+                assertEquals("a", rows.first().id)
+                assertEquals("r1", rows.first().feedGuid)
+            } finally { page?.cancel(); live.close() }
+        }
     }
 
     private fun options() = nodeOptions(200u, """{"capabilities":["artist_newest"]}""".toByteArray())

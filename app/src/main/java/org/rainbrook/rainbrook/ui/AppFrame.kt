@@ -308,9 +308,12 @@ fun AppFrame(
         }
     }
     val liveModel = org.rainbrook.rainbrook.live.LiveModel.shared
+    val artistLive = org.rainbrook.rainbrook.live.LiveModel.artistPages
     DisposableEffect(liveModel, libraryContent, searchModel, savedFilter) {
-        val observation = liveModel.observe(libraryContent.views, StationsModel.shared.views, searchModel.options, savedFilter.text, savedFilter.showExplicit, index)
-        onDispose { observation.cancel() }
+        val observations = listOf(liveModel, artistLive).map {
+            it.observe(libraryContent.views, StationsModel.shared.views, searchModel.options, savedFilter.text, savedFilter.showExplicit, index)
+        }
+        onDispose { observations.forEach { it.cancel() } }
     }
     val libraryView by libraryContent.views.collectAsState()
     LaunchedEffect(nav.selected) {
@@ -508,14 +511,14 @@ fun AppFrame(
                         }
                         is Page.ArtistPublisher, is Page.Curator -> PublisherPageScreen(page, pageModels.model(page),
                             onBack, { nav = nav.push(it) }, search, libraryContent, playArtistQueue, artistUpNext,
-                            pageModels::publisherItems, liveModel.views, playLive)
+                            pageModels::publisherItems, artistLive.viewsWhileShown, playLive)
                         is Page.LibraryShow -> LibraryShowScreen(page, libraryContent, boosts, onBack, onPlay, upNext)
                         is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, onPlay, upNext)
                         is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, onPlay, upNext)
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, libraryContent::removedStation, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent, playArtistQueue, artistUpNext, pageModels::artistItems,
-                            liveModel.views, playLive)
+                            artistLive.viewsWhileShown, playLive)
                         is Page.Singles -> SinglesScreen(page, pageModels.singles(page), onBack, { nav = nav.push(it) }, search,
                             playArtistQueue, pageModels::singlesItems)
                         Page.SavedFilter -> SavedFilterScreen(remember { SavedFilterEditor(savedFilter) }, onBack)
