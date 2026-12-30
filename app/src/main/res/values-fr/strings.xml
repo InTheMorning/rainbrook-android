@@ -147,10 +147,10 @@
     <string name="add_random_album">Ajouter un album au hasard</string>
     <!-- musicindex ADR 0171 -->
     <string name="random_album">Album au hasard</string>
-    <string name="more_from">Du même…</string>
-    <string name="more_from_album">Du même album\n« %1$s »</string>
-    <string name="more_from_this_album">Du même album</string>
-    <string name="more_from_artist">Du même artiste\n%1$s</string>
+    <string name="more_from">Continuer avec…</string>
+    <string name="more_from_album">Continuer avec « %1$s »</string>
+    <string name="more_from_this_album">Continuer avec cet album</string>
+    <string name="more_from_artist">Continuer avec %1$s</string>
     <string name="release_no_other_tracks">Cette sortie n’a pas d’autres pistes.</string>
     <string name="queue_reason_library_not_read">Votre bibliothèque est en cours de chargement.</string>
     <string name="queue_reason_no_album_in_library">Votre bibliothèque n’a ni album ni EP.</string>

@@ -447,8 +447,8 @@ private fun QueueToolBar(randomAlbum: RandomAlbum, more: QueueMore, readingAlbum
                     val choice = menu
                     (choice as? QueueMore.Album)?.album?.let { album ->
                         DropdownMenuItem(
-                            text = { MoreFromText(if (album.title == null) R.string.more_from_this_album
-                                else R.string.more_from_album, album.title) },
+                            text = { MoreFromText(album.title?.let { stringResource(R.string.more_from_album, it) }
+                                ?: stringResource(R.string.more_from_this_album)) },
                             leadingIcon = { Icon(painterResource(R.drawable.album_square), null) },
                             onClick = {
                                 menu = null
@@ -463,7 +463,7 @@ private fun QueueToolBar(randomAlbum: RandomAlbum, more: QueueMore, readingAlbum
                     }
                     artist?.let { release ->
                         DropdownMenuItem(
-                            text = { MoreFromText(R.string.more_from_artist, release.artist) },
+                            text = { MoreFromText(stringResource(R.string.more_from_artist, release.artist)) },
                             leadingIcon = { Icon(painterResource(R.drawable.artist_default), null) },
                             onClick = {
                                 menu = null
@@ -479,18 +479,9 @@ private fun QueueToolBar(randomAlbum: RandomAlbum, more: QueueMore, readingAlbum
     }
 }
 
-/** A language can put the name on a second line, after a line break in its text (docs/tasks/queue-bar-task-002.md). */
+/** A long name wraps, and the padding keeps its lines apart from the subsequent item. */
 @Composable
-private fun MoreFromText(label: Int, name: String?) {
-    val parts = stringResource(label).split('\n', limit = 2)
-    Column(Modifier.padding(vertical = 4.dp)) {
-        Text(name?.let(parts.first()::format) ?: parts.first())
-        parts.getOrNull(1)?.let {
-            Text(it.format(name.orEmpty()), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
+private fun MoreFromText(text: String) = Text(text, Modifier.padding(vertical = 4.dp))
 
 @Composable
 private fun queueToolReasonText(reason: QueueToolReason): String = stringResource(when (reason) {

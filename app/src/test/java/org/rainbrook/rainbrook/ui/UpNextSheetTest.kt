@@ -104,8 +104,8 @@ class UpNextSheetTest {
             val random = if (french) "Ajouter un album au hasard" else "Add a Random Album"
             val history = if (french) "Historique" else "History"
             val select = if (french) "Sélectionner" else "Select"
-            val menuItem = if (french) null else "More from “An Album”"
-            val moreFrom = if (french) "Du même…" else "More from…"
+            val menuItem = if (french) "Continuer avec «\u00a0An Album\u00a0»" else "More from “An Album”"
+            val moreFrom = if (french) "Continuer avec…" else "More from…"
             val album = QueueMoreAlbum("feed", "An Album", null)
             val view = mutableStateOf(queue.view())
             val more = mutableStateOf<QueueMore>(QueueMore.NotAvailable(QueueToolReason.NO_CURRENT_ITEM))
@@ -179,11 +179,9 @@ class UpNextSheetTest {
             }
             screenshot("bar", language)
             tools[1].performClick()
-            if (french) compose.onNode(hasText("Du même album") and hasText("« An Album »")).assertIsDisplayed()
-            else compose.onNodeWithText(menuItem!!).assertIsDisplayed()
+            compose.onNodeWithText(menuItem).assertIsDisplayed()
             screenshot("menu", language)
-            if (french) compose.onNode(hasText("Du même album") and hasText("« An Album »")).performClick()
-            else compose.onNodeWithText(menuItem!!).performClick()
+            compose.onNodeWithText(menuItem).performClick()
             tools[2].performClick()
             val inHistory = hasAnyAncestor(hasTestTag("queue-history-sheet"))
             compose.onNode(hasText("History track") and inHistory).assertIsDisplayed()
@@ -207,7 +205,7 @@ class UpNextSheetTest {
             Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888).also {
                 val canvas = Canvas(it)
                 root.draw(canvas)
-                if (state == "menu") {
+                if (state.startsWith("menu")) {
                     val popup = windows.single { it.javaClass.simpleName == "PopupLayout" }
                     val location = IntArray(2)
                     val origin = IntArray(2)
@@ -225,19 +223,43 @@ class UpNextSheetTest {
     }
 
     @Test @Config(qualifiers = "fr-w360dp-h891dp")
-    fun frenchMoreFromItemsHaveSeparateTitlesAndNames(): Unit = PlaybackQueue().use { queue ->
+    fun frenchMoreFromItemsHaveTheNameInOneText(): Unit = PlaybackQueue().use { queue ->
         val album = QueueMoreAlbum("feed", "An Album", null)
-        val release = artistRelease()
-        val more = mutableStateOf<QueueMore>(QueueMore.Album(album, release))
+        val more = mutableStateOf<QueueMore>(QueueMore.Album(album, artistRelease()))
         show(queue, more = { more.value })
-        compose.onNodeWithText("Du même…").performClick()
-        compose.onNode(hasText("Du même album") and hasText("« An Album »")).assertIsDisplayed()
-        compose.onNode(hasText("Du même artiste") and hasText("Artist")).assertIsDisplayed()
+        compose.onNodeWithText("Continuer avec…").performClick()
+        compose.onNodeWithText("Continuer avec «\u00a0An Album\u00a0»").assertIsDisplayed()
+        compose.onNodeWithText("Continuer avec Artist").assertIsDisplayed()
         compose.runOnIdle { more.value = QueueMore.Album(album.copy(title = null), null) }
-        compose.onNodeWithText("Du même…").performClick()
-        compose.onNode(hasText("Du même album")).assertIsDisplayed()
-        compose.onNodeWithText("« An Album »", substring = true).assertDoesNotExist()
-        compose.onNode(hasText("Du même artiste")).assertDoesNotExist()
+        compose.onNodeWithText("Continuer avec…").performClick()
+        compose.onNodeWithText("Continuer avec cet album").assertIsDisplayed()
+        compose.onNodeWithText("An Album", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Continuer avec Artist").assertDoesNotExist()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "fr-w320dp-h640dp")
+    fun longFrenchNamesFitInTheMenu() = checkLongNames(1f, "menu-long")
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "fr-w320dp-h640dp")
+    fun longFrenchNamesFitInTheMenuWithLargeText() = checkLongNames(2f, "menu-long-large")
+
+    private fun checkLongNames(fontScale: Float, state: String): Unit = PlaybackQueue().use { queue ->
+        RuntimeEnvironment.setFontScale(fontScale)
+        val title = "The Complete Recordings of a Very Long Winter, Volume Two"
+        val artist = "Into The Doerfelverse and the Homegrown Orchestra"
+        show(queue, more = { QueueMore.Album(QueueMoreAlbum("feed", title, null), artistRelease().copy(artist = artist)) })
+        compose.onNodeWithText("Continuer avec…").performClick()
+        for (label in listOf("Continuer avec «\u00a0$title\u00a0»", "Continuer avec $artist")) {
+            val node = compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+            val layout = layouts.single()
+            assertTrue(label, !layout.hasVisualOverflow)
+            assertEquals(label.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+        }
+        screenshot(state, "fr")
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -250,11 +272,19 @@ class UpNextSheetTest {
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "fr-w360dp-h891dp")
-    fun frenchToolTextFits() = checkToolText(1f, "Album au hasard", "Du même…", "Historique")
+    fun frenchToolTextFits() = checkToolText(1f, "Album au hasard", "Continuer avec…", "Historique")
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "fr-w360dp-h891dp")
-    fun largeFrenchToolTextFits() = checkToolText(2f, "Album au hasard", "Du même…", "Historique")
+    fun largeFrenchToolTextFits() = checkToolText(2f, "Album au hasard", "Continuer avec…", "Historique")
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "fr-w320dp-h640dp")
+    fun frenchToolTextFitsOnASmallPhone() = checkToolText(1f, "Album au hasard", "Continuer avec…", "Historique")
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "fr-w320dp-h640dp")
+    fun largeFrenchToolTextFitsOnASmallPhone() = checkToolText(2f, "Album au hasard", "Continuer avec…", "Historique")
 
     private fun checkToolText(fontScale: Float, vararg labels: String) = PlaybackQueue().use { queue ->
         RuntimeEnvironment.setFontScale(fontScale)
@@ -275,6 +305,8 @@ class UpNextSheetTest {
                 assertTrue(label, start == 0 || label[start - 1].isWhitespace() || label[start].isWhitespace())
             }
         }
+        val screen = RuntimeEnvironment.getApplication().resources.configuration
+        screenshot("tools-${screen.screenWidthDp}-$fontScale", screen.locales[0].language)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -284,7 +316,7 @@ class UpNextSheetTest {
         show(queue, more = { QueueMore.NotAvailable(QueueToolReason.ARTIST_RELEASES_IN_QUEUE) })
         val bar = compose.onNodeWithTag("queue-tool-bar")
         val bounds = bar.fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithText("Du même…").performTouchInput { click() }
+        compose.onNodeWithText("Continuer avec…").performTouchInput { click() }
         val text = "La file d’attente a déjà des pistes de chaque sortie de cet artiste dans votre bibliothèque."
         val message = compose.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()

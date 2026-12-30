@@ -99,13 +99,13 @@ leaves the list and gets its own sheet. The binding selects the album and the ar
 | Name | en | fr |
 | --- | --- | --- |
 | `random_album` | Random Album | Album au hasard |
-| `more_from` | More from… | Du même… |
-| `more_from_album` | More from “%1$s” | Du même album\n« %1$s » |
-| `more_from_this_album` | More from This Album | Du même album |
-| `more_from_artist` | More from %1$s | Du même artiste\n%1$s |
+| `more_from` | More from… | Continuer avec… |
+| `more_from_album` | More from “%1$s” | Continuer avec « %1$s » |
+| `more_from_this_album` | More from This Album | Continuer avec cet album |
+| `more_from_artist` | More from %1$s | Continuer avec %1$s |
 | `release_no_other_tracks` | This release has no other tracks. | Cette sortie n’a pas d’autres pistes. |
 
-The operator selected the French texts of **More from…** on 2026-12-29 (`queue-bar-task-002.md`).
+musicindex ADR 0171 R-QUEUELOOK-3 item 7 owns the French texts of **More from…** (`queue-bar-task-002.md`).
 The French quotation marks have a no-break space (U+00A0) on the inner side. `history` exists.
 
 ### The title of a queue from a group of singles
