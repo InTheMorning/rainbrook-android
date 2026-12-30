@@ -337,8 +337,9 @@ private fun PlayButtonAction.glyph(): Int = when (this) {
 /**
  * The action row (musicindex ADR 0166 R-PAGEHEADER-3): Shuffle at the left, the large Play button in the center and one
  * circular button at the right. The two sides have equal width, of 48 dp or more, so Play stays in the center. A page that
- * cannot play shows Play and Shuffle as not available (item 4). [playLabel] is the text of "Play N Singles". That button
- * has no menu, and the setting **Play button** does not change it (musicindex ADR 0169 R-SINGLES-6).
+ * cannot play shows Play and Shuffle as not available (item 4). A curator page has only [right], in the center
+ * (item 5). [playLabel] is the text of "Play N Singles". That button has no menu, and the setting **Play button** does
+ * not change it (musicindex ADR 0169 R-SINGLES-6).
  */
 @Composable
 internal fun PageActionRow(play: PagePlay, playLabel: String?, onPlay: (PlayButtonAction) -> Unit,
@@ -348,8 +349,8 @@ internal fun PageActionRow(play: PagePlay, playLabel: String?, onPlay: (PlayButt
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         val centerWidth = (maxWidth - 96.dp).coerceAtLeast(0.dp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                if (play != PagePlay.NONE && onShuffle != null) CircleButton(
+            if (play != PagePlay.NONE) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (onShuffle != null) CircleButton(
                     R.drawable.shuffle_default, stringResource(R.string.shuffle), enabled, onShuffle)
             }
             if (play != PagePlay.NONE) {

@@ -27,19 +27,19 @@ internal fun <T> List<ReleaseSection>.shownRows(rows: List<T>): List<T> =
 internal fun <T> LazyListScope.releaseSections(sections: List<ReleaseSection>, rows: List<T>, key: (T) -> Any,
     row: @Composable (T) -> Unit) {
     sections.forEach { section ->
-        item(key = "section:${section.kind}") { ReleaseSectionHeading(section) }
+        item(key = "section:${section.kind}") { ReleaseSectionHeading(section.title, section.count) }
         items(section.rows.map { rows[it.toInt()] }, key = key) { row(it) }
     }
 }
 
 @Composable
-private fun ReleaseSectionHeading(section: ReleaseSection) {
+internal fun ReleaseSectionHeading(title: String, count: UInt? = null) {
     val locale = labelLocale()
     Row(Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) { heading() },
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(section.title, Modifier.weight(1f, fill = false).alignByBaseline(), style = MaterialTheme.typography.titleMedium)
-        section.count?.let { count ->
-            Text(NumberFormat.getIntegerInstance(locale).format(count.toLong()), Modifier.alignByBaseline(),
+        Text(title, Modifier.weight(1f, fill = false).alignByBaseline(), style = MaterialTheme.typography.titleMedium)
+        count?.let {
+            Text(NumberFormat.getIntegerInstance(locale).format(it.toLong()), Modifier.alignByBaseline(),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

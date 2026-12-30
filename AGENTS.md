@@ -566,6 +566,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   shows "musicindex is not available".
 - The release page adds and removes releases and tracks through the binding. Curator and artist publisher title
   pages have the Follow button. They show the publisher header and the works of the binding.
+  The artwork of the two pages is round. A curator page has the heading **Playlists** (Rainbrook ADR 0058 items 31 and
+  34). Below the rows of **Claims**, the page shows the help text of the binding (`docs/tasks/curator-page-task-001.md`).
 - `PageModels` gives the node options of `SearchModel` to each release and public playlist page. With the
   `track_batch` capability, the page model reads the tracks in groups through a POST request of `ListRunner`
   (musicindex ADR 0125 R-API-1). Without it, the page model sends one GET request for each track.

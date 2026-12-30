@@ -14,6 +14,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -111,6 +113,14 @@ class PageActionRowTest {
         compose.runOnIdle { played.clear() }
         play.performClick()
         compose.runOnIdle { assertEquals(listOf(PlayButtonAction.PLAY), played) }
+    }
+
+    @Test fun aRowWithNoPlayHasItsButtonInTheCenter() {
+        show(PagePlay.NONE)
+        compose.onNodeWithContentDescription("Shuffle").assertDoesNotExist()
+        val button = compose.onNodeWithContentDescription("Right").getUnclippedBoundsInRoot()
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        assertEquals((root.left + root.right).value / 2, (button.left + button.right).value / 2, 1f)
     }
 
     @Test @Config(qualifiers = "fr-rFR-w360dp-h800dp")

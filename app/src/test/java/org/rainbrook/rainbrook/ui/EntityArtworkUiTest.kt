@@ -9,9 +9,13 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -99,6 +103,31 @@ class EntityArtworkUiTest {
             show { PublisherPageScreen(Page.ArtistPublisher("pub", "Kiza G"), model, {}, {}, {}, library,
                 {}, { _, _ -> }, { emptyList() }) }
             assertMosaic()
+        } finally {
+            model.close()
+        }
+    }
+
+    @Test fun curatorPageHasTheHeadingPlaylistsAndTheClaimNote() {
+        val fixture = JSONObject(File(requireNotNull(System.getProperty("musicindex.feedPageCases"))).readText())
+            .getJSONArray("cases")
+        val steps = (0 until fixture.length()).map(fixture::getJSONObject)
+            .single { it.getString("name") == "curator-works" }.getJSONArray("steps")
+        val body = steps.getJSONObject(1).getJSONObject("event").getJSONObject("body").toString().toByteArray()
+        val model = FeedPageModel(FeedPageKind.CURATOR, "cur", { _, _, _ -> HttpResult(200, body) },
+            MutableStateFlow(options()), { 0L }, scope, main, main, language = MutableStateFlow("en"))
+        try {
+            val library = library()
+            show { PublisherPageScreen(Page.Curator("cur", "Curator C"), model, {}, {}, {}, library,
+                {}, { _, _ -> }, { emptyList() }) }
+            val note = linkStateView(LinkState.CLAIM, "en").helpText
+            // The rows of this page go in this sequence: heading, playlists, heading, claims, note.
+            val tops = listOf("Playlists", "List One", "List Three", "Claims", "List Two", note).map { text ->
+                compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(text).getUnclippedBoundsInRoot().top.value
+            }
+            assertEquals(tops.sorted(), tops)
+            compose.onNode(isHeading() and hasText("Playlists")).assertExists()
         } finally {
             model.close()
         }

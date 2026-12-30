@@ -291,6 +291,7 @@ fun PublisherPageScreen(
     val view by model.views.collectAsState()
     val header = view.header
     val locale = labelLocale()
+    val language = stringResource(R.string.language_tag)
     val works = view.works
     val follow = when (page) {
         is Page.ArtistPublisher -> Follow(FollowKind.ARTIST_PUBLISHER, page.feedGuid, page.name)
@@ -356,7 +357,7 @@ fun PublisherPageScreen(
             if (header != null) PageHeaderContent(titlePlaced,
                 artwork = if (view.isWithheld) null else { {
                     if (artistArtwork != null) PageHeaderArtwork(artistArtwork, color, circle = true)
-                    else PageHeaderArtwork(cover, color)
+                    else PageHeaderArtwork(cover, color, circle = true)
                 } },
                 title = header.title,
                 isExplicit = header.isExplicit,
@@ -375,6 +376,9 @@ fun PublisherPageScreen(
         (view.state as? ListState.Failed)?.let { failed ->
             item { ListFailure(failed.text, model::retry) }
         }
+        if (page is Page.Curator && listed.isNotEmpty()) item(key = "section:playlists") {
+            ReleaseSectionHeading(stringResource(R.string.library_playlists))
+        }
         if (sections.isEmpty()) items(listed, key = { publisherWorkKey("listed", it) }) { PublisherWorkRow(it, onPage, onSearch) }
         else releaseSections(sections, listed, { publisherWorkKey("listed", it) }) { PublisherWorkRow(it, onPage, onSearch) }
         if (!works?.claims.isNullOrEmpty()) {
@@ -385,6 +389,7 @@ fun PublisherPageScreen(
             itemsIndexed(works.claims, key = { _, work -> publisherWorkKey("claim", work) }) { _, work ->
                 PublisherWorkRow(work, onPage, onSearch)
             }
+            item(key = "claims-note") { FilterNoteRow(linkStateView(LinkState.CLAIM, language).helpText) }
         }
         view.explicitNote?.let { note -> item { FilterNoteRow(note) } }
     }
