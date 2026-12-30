@@ -22,7 +22,8 @@ action.
 
 1. The page gives `PageLibrary` to `pageActions`. The binding selects the entries, their positions and the word of Stop
    Downloads.
-2. A tap on the icon shows `releaseStateText`. TalkBack reads the `spoken` text of the pill.
+2. A tap on the icon shows `releaseStateText` with `MoreSign.VERTICAL`, the sign of the menu button on Android.
+   TalkBack reads the `spoken` text of the pill.
 3. A pending undo stays, and its pill comes back after 3 seconds.
 4. The menu of the icon is not in the app now. Only the private release page keeps its button with a menu.
 5. Remove from Library shows its undo pill and has the symbol of a public removal.

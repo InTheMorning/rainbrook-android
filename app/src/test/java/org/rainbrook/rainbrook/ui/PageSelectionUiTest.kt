@@ -625,7 +625,7 @@ class PageSelectionUiTest {
                 compose.onNode(hasClickAction()).performClick()
                 compose.waitForIdle()
             }
-            assertEquals(states.map { releaseStateText(it, 3u, menu, "en") }, shown)
+            assertEquals(states.map { releaseStateText(it, 3u, menu, MoreSign.VERTICAL, "en") }, shown)
             assertEquals(states.size, shown.map { it.text }.distinct().size)
         } finally { controller.closeComposeActivity() }
     }
@@ -675,17 +675,17 @@ class PageSelectionUiTest {
             compose.onNodeWithText("Stop Downloads").performClick()
             await { stored().all { it == LibraryItemState.InLibrary } }
             pending = Pill(1uL, "Removed", 1uL, "Undo", null)
-            tapIcon("In Library", "In your Library. Use ⋯ to download or remove it.",
+            tapIcon("In Library", "In your Library. Use ⋮ to download or remove it.",
                 "In your Library. Use More to download or remove it.")
             compose.onNodeWithText("Undo").assertExists()
 
             downloads.finish(first)
             compose.waitForIdle()
-            tapIcon("1 of 2 downloaded", "1 of 2 tracks downloaded. Use ⋯ to download the rest.",
+            tapIcon("1 of 2 downloaded", "1 of 2 tracks downloaded. Use ⋮ to download the rest.",
                 "1 of 2 tracks downloaded. Use More to download the rest.")
             downloads.finish(second)
             compose.waitForIdle()
-            tapIcon("Downloaded", "Downloaded. Use ⋯ to remove the downloads.",
+            tapIcon("Downloaded", "Downloaded. Use ⋮ to remove the downloads.",
                 "Downloaded. Use More to remove the downloads.")
 
             pending = null
@@ -718,7 +718,7 @@ class PageSelectionUiTest {
             compose.onNodeWithText("Remove from Library").assertDoesNotExist()
             compose.onNodeWithTag("release-state-icon").performClick()
             compose.waitForIdle()
-            assertEquals("Not in your Library. Use ⋯ to add it.", shown.single().text)
+            assertEquals("Not in your Library. Use ⋮ to add it.", shown.single().text)
             assertTrue(library.views.value.releases.none { it.feedGuid == release.feedGuid })
         }
     }

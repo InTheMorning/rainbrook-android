@@ -471,7 +471,7 @@ internal fun ReleaseStatusIcon(state: LibraryItemState, trackCount: UInt, menu: 
     val show = LocalReleaseStateNotice.current
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().clip(CircleShape)
-            .clickable { show(releaseStateText(state, trackCount, menu, language)) }
+            .clickable { show(releaseStateText(state, trackCount, menu, MoreSign.VERTICAL, language)) }
             .semantics { contentDescription = label }.testTag("release-state-icon"))
         ReleaseStateContent(state, stopMark = false)
     }
