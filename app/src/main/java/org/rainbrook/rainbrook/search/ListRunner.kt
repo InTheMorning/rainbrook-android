@@ -73,7 +73,8 @@ class ListRunner<E, V>(
     private val io: CoroutineDispatcher,
     private val language: StateFlow<String>,
 ) {
-    private val state = MutableStateFlow(list.view(language.value))
+    private var viewLanguage = language.value
+    private val state = MutableStateFlow(list.view(viewLanguage))
     val views: StateFlow<V> = state.asStateFlow()
     private val closed = AtomicBoolean(false)
     private val jobs = mutableMapOf<Job, Abort?>()
@@ -82,7 +83,7 @@ class ListRunner<E, V>(
 
     private val languageUpdates = scope.launch(events) {
         language.collect {
-            if (!closed.get()) state.value = list.view(language.value)
+            if (!closed.get()) currentView()
         }
     }
 
@@ -107,26 +108,25 @@ class ListRunner<E, V>(
     fun send(build: (V) -> List<E>, after: (V, V) -> Unit = { _, _ -> }) {
         scope.launch(events) {
             if (closed.get()) return@launch
-            val before = list.view(language.value)
+            val before = currentView()
             val batch = build(before)
             val effects = list.update(batch)
             if (batch.any(list::isClosed)) cancelJobs()
             effects.forEach(::perform)
-            loadNeeded()
-            after(before, list.view(language.value))
+            after(before, loadNeeded())
         }
     }
 
-    suspend fun dispatch(build: (V) -> List<E>) = withContext(events) {
+    suspend fun dispatch(build: (V) -> List<E>): Unit = withContext(events) {
         if (closed.get()) return@withContext
-        list.update(build(list.view(language.value))).forEach(::perform)
+        list.update(build(currentView())).forEach(::perform)
         loadNeeded()
     }
 
     /** Reads the binding object on the events dispatcher. A closed list gives null. */
     suspend fun <T> read(get: () -> T?): T? = withContext(events) { if (closed.get()) null else get() }
 
-    suspend fun replace(http: ListHttp, build: () -> Pair<ListBinding<E, V>, List<E>>) = withContext(events) {
+    suspend fun replace(http: ListHttp, build: () -> Pair<ListBinding<E, V>, List<E>>): Unit = withContext(events) {
         if (closed.get()) return@withContext
         val (replacement, initial) = build()
         cancelJobs()
@@ -153,9 +153,21 @@ class ListRunner<E, V>(
     }
 
     // The views flow can skip a view, so the runner examines the need after each event and not in a collector.
-    private fun loadNeeded() {
+    private fun loadNeeded(): V {
         need?.let(list::next)?.let { list.update(it).forEach(::perform) }
-        state.value = list.view(language.value)
+        return publishView(language.value)
+    }
+
+    private fun currentView(): V {
+        val tag = language.value
+        return if (viewLanguage == tag) state.value else publishView(tag)
+    }
+
+    private fun publishView(tag: String): V {
+        val view = list.view(tag)
+        viewLanguage = tag
+        state.value = view
+        return view
     }
 
     fun pause() = send({ listOf(list.paused()) })

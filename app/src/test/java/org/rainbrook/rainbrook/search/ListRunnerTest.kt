@@ -28,6 +28,97 @@ class ListRunnerTest {
     private fun list() = SearchList("https://node.example", nodeOptions(0u, byteArrayOf()).list.copy(podcasts = false))
     private val empty = """{"data":[],"pagination":{"has_more":false},"meta":{"api_version":"v1","node_pubkey":"node"}}""".toByteArray()
 
+    private data class CountedView(val language: String, val events: Int)
+
+    private class CountingBinding : ListBinding<Unit, CountedView> {
+        val made = mutableListOf<CountedView>()
+        private var events = 0
+
+        override fun view(language: String) = CountedView(language, events).also { made.add(it) }
+        override fun update(event: Unit): List<ListEffect> {
+            events++
+            return emptyList()
+        }
+
+        override fun close() = Unit
+        override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+            error("Unexpected response")
+        override fun networkFailed(request: ULong) = error("Unexpected network error")
+        override fun clock(nowMs: ULong) = error("Unexpected timer")
+        override fun paused() = error("Unexpected pause")
+        override fun resumed(nowMs: ULong) = error("Unexpected resume")
+        override fun isClosed(event: Unit) = false
+    }
+
+    private fun TestScope.countingRunner(
+        binding: CountingBinding,
+        dispatcher: TestDispatcher,
+        language: MutableStateFlow<String> = MutableStateFlow("en"),
+    ) = ListRunner(binding, { _, _, _ -> error("Unexpected request") }, { testScheduler.currentTime },
+        backgroundScope, dispatcher, dispatcher, language)
+
+    @Test fun dispatchMakesOneViewForEachBatch() = runTest {
+        val binding = CountingBinding()
+        val runner = countingRunner(binding, StandardTestDispatcher(testScheduler))
+        runCurrent()
+        assertSame(binding.made.single(), runner.views.value)
+
+        val before = runner.views.value
+        runner.dispatch { view ->
+            assertSame(before, view)
+            listOf(Unit)
+        }
+        assertEquals(2, binding.made.size)
+        assertEquals(CountedView("en", 1), runner.views.value)
+
+        runner.dispatch { emptyList() }
+        assertEquals(3, binding.made.size)
+    }
+
+    @Test fun sendGivesBothCallbacksTheViewsOfTheBatch() = runTest {
+        val binding = CountingBinding()
+        val runner = countingRunner(binding, StandardTestDispatcher(testScheduler))
+        runCurrent()
+        val published = runner.views.value
+        var afterCalled = false
+
+        runner.send(build = { before ->
+            assertSame(published, before)
+            listOf(Unit, Unit)
+        }, after = { before, after ->
+            assertSame(published, before)
+            assertSame(binding.made.last(), after)
+            assertSame(runner.views.value, after)
+            afterCalled = true
+        })
+        runCurrent()
+
+        assertTrue(afterCalled)
+        assertEquals(listOf(CountedView("en", 0), CountedView("en", 2)), binding.made)
+    }
+
+    @Test fun dispatchRefreshesTheLanguageBeforeTheCollectorRuns() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val language = MutableStateFlow("en")
+        val binding = CountingBinding()
+        val runner = countingRunner(binding, dispatcher, language)
+        runCurrent()
+
+        withContext(dispatcher) {
+            language.value = "fr"
+            assertEquals("en", runner.views.value.language)
+            runner.dispatch { before ->
+                assertEquals(CountedView("fr", 0), before)
+                assertSame(before, runner.views.value)
+                listOf(Unit)
+            }
+        }
+        runCurrent()
+
+        assertEquals(listOf(CountedView("en", 0), CountedView("fr", 0), CountedView("fr", 1)), binding.made)
+        assertEquals(CountedView("fr", 1), runner.views.value)
+    }
+
     @Test fun languageChangePublishesAViewWithoutAnEventOrRequest() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val language = MutableStateFlow("en")
@@ -45,12 +136,13 @@ class ListRunnerTest {
         val runner = ListRunner(binding, { _, _, _ -> error("A language change must not send a request") },
             { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language)
         runCurrent()
+        assertEquals(listOf("en"), tags)
         assertEquals(FilterState.TooManyExclusions("en"), runner.views.value.filter)
 
         language.value = "fr"
         runCurrent()
 
-        assertEquals("fr", tags.last())
+        assertEquals(listOf("en", "fr"), tags)
         assertEquals(FilterState.TooManyExclusions("fr"), runner.views.value.filter)
         runner.close()
         runCurrent()
