@@ -319,15 +319,17 @@ class LibraryBinding(
     private val files: org.rainbrook.rainbrook.library.LibraryFiles,
     private val unixSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
     private val timeZone: () -> ZoneId = ZoneId::systemDefault,
+    private val download: (List<LibraryTrack>) -> Unit = {},
 ) : ListBinding<LibraryEvent, LibraryView> {
     override fun update(event: LibraryEvent) = update(listOf(event))
     override fun update(batch: List<LibraryEvent>): List<ListEffect> = buildList {
         var library: ByteArray? = null
         var follows: ByteArray? = null
+        val downloads = mutableListOf<List<LibraryTrack>>()
         batch.forEach { event ->
             model.update(event).forEach { effect ->
                 when (effect) {
-                    is LibraryEffect.Download -> Unit
+                    is LibraryEffect.Download -> downloads.add(effect.tracks)
                     is LibraryEffect.SaveLibrary -> library = effect.json
                     is LibraryEffect.SaveFollows -> follows = effect.json
                     is LibraryEffect.Send -> add(ListEffect.Send(effect.request, effect.url, null))
@@ -337,6 +339,7 @@ class LibraryBinding(
         }
         library?.let(files::saveLibrary)
         follows?.let(files::saveFollows)
+        downloads.forEach(download)
     }
     override fun view(language: String) = model.view(language)
     override fun close() = model.close()

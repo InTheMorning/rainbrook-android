@@ -149,7 +149,7 @@ class SettingsCorrectionsUiTest {
         compose.setContent {
             MaterialTheme {
                 SettingsRoot(rememberLazyListState(), invalidFilter, WalletState(), false,
-                    downloadWhatYouAdd = false, onLibrary = {}, onBoosts = {}, onPlayback = {}, onWallet = {},
+                    downloadSettings = uniffi.musicindex_ffi.defaultDownloadSettings(), onLibrary = {}, onBoosts = {}, onPlayback = {}, onWallet = {},
                     onSavedFilter = {}, nodeAddress = defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
             }
         }
@@ -161,7 +161,7 @@ class SettingsCorrectionsUiTest {
         compose.setContent {
             MaterialTheme {
                 SettingsRoot(rememberLazyListState(), "", WalletState(), false,
-                    downloadWhatYouAdd = false, onLibrary = {}, onBoosts = {}, onPlayback = {}, onWallet = {},
+                    downloadSettings = uniffi.musicindex_ffi.defaultDownloadSettings(), onLibrary = {}, onBoosts = {}, onPlayback = {}, onWallet = {},
                     onSavedFilter = {}, nodeAddress = defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {},
                     showExplicit = showExplicit, onShowExplicit = { showExplicit = it })
             }
@@ -188,7 +188,7 @@ class SettingsCorrectionsUiTest {
         compose.setContent {
             RainbrookTheme {
                 if (showPlayback) PlaybackSettingsScreen { showPlayback = false }
-                else SettingsRoot(rememberLazyListState(), "", WalletState(), false, false,
+                else SettingsRoot(rememberLazyListState(), "", WalletState(), false, uniffi.musicindex_ffi.defaultDownloadSettings(),
                     onLibrary = {}, onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {},
                     nodeAddress = defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
             }

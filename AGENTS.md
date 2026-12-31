@@ -346,8 +346,12 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The release page ⋯ shows the item `FOLLOW` of `pageActions` with the word of `pageFollowWord` (R-NEW-2 item 3).
 - The download center holds one binding `DownloadModel` and runs its effects through WorkManager (ADR 0010).
   `DownloadFiles` keeps the files in `noBackupFilesDir/downloads`. The player uses the binding source to select a file or a stream.
-  Library removals keep the files until the undo ends. The **Library** page of Settings has **Auto-download**
-  (ADR 0013 R-NAV-7 item 3).
+  Library removals keep the files until the undo ends.
+- The **Library** page of Settings has the groups **Music** and **Podcasts**, each with **Auto-download** and **Wi-Fi only**
+  (musicindex ADR 0177). The binding gives the texts, the automatic jobs and the decision that a download can start now.
+  The app gives it the settings and the network kind. A download that waits shows "Waits for Wi-Fi" as its own line of the
+  track row. The loss of Wi-Fi is not a failed try, and the same WorkManager request stays (ADR 0010 R-DOWNLOAD-2 item 7).
+  The removal of one episode keeps its saved show, also after the last episode (musicindex ADR 0177 R-KEEPSHOW-1).
 - The manifest permits cleartext traffic, so an `http:` audio URL downloads and streams (ADR 0010 R-DOWNLOAD-6).
   Each API address and each lib address stays `https:`. The private feed GET refuses an HTTP address (ADR 0009).
 - **Add Private Feed** runs the fetch step of the crate: `PrivateFeedHttp` does the GET with the crate headers and

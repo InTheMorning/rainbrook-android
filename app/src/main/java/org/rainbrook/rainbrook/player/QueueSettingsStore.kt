@@ -3,6 +3,8 @@ package org.rainbrook.rainbrook.player
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import uniffi.musicindex_ffi.*
 
 enum class PlayButtonAction(internal val key: String) {
@@ -47,8 +49,6 @@ class QueueSettingsStore(context: Context) {
         preferences.edit { putString(SEEK_BAR_KEY, style.key) }
     }
 
-    fun downloadWhatYouAdd(): Boolean = preferences.getBoolean(downloadWhatYouAddKey(), downloadWhatYouAddDefault())
-    fun setDownloadWhatYouAdd(value: Boolean) { preferences.edit { putBoolean(downloadWhatYouAddKey(), value) } }
     fun chimeWhileConnecting(): Boolean = preferences.getBoolean(CHIME_KEY, true)
     fun setChimeWhileConnecting(value: Boolean) { preferences.edit { putBoolean(CHIME_KEY, value) } }
 
@@ -94,5 +94,37 @@ class QueueSettingsStore(context: Context) {
         internal const val HLS_BUFFER_KEY = "rainbrook.hlsBufferSeconds"
         internal const val DEFAULT_HLS_BUFFER_SECONDS = 30
         internal val HLS_BUFFER_CHOICES = listOf(10, 30, 60, 90)
+    }
+}
+
+class DownloadSettingsStore(context: Context) {
+    private val preferences = context.getSharedPreferences("rainbrook", Context.MODE_PRIVATE)
+    private val defaults = defaultDownloadSettings()
+    private val musicAutoKey = downloadWhatYouAddKey()
+    private val podcastsAutoKey = "rainbrook.download.podcasts.autoDownload"
+    private val musicWifiKey = "rainbrook.download.music.wifiOnly"
+    private val podcastsWifiKey = "rainbrook.download.podcasts.wifiOnly"
+    private val current = MutableStateFlow(DownloadSettings(
+        music = DownloadTypeSettings(
+            preferences.getBoolean(musicAutoKey, defaults.music.autoDownload),
+            preferences.getBoolean(musicWifiKey, defaults.music.wifiOnly),
+        ),
+        podcasts = DownloadTypeSettings(
+            preferences.getBoolean(podcastsAutoKey, defaults.podcasts.autoDownload),
+            preferences.getBoolean(podcastsWifiKey, defaults.podcasts.wifiOnly),
+        ),
+    ))
+    val settings = current.asStateFlow()
+
+    @Synchronized
+    fun set(podcasts: Boolean, autoDownload: Boolean? = null, wifiOnly: Boolean? = null) {
+        val previous = current.value
+        val type = if (podcasts) previous.podcasts else previous.music
+        val updated = type.copy(autoDownload = autoDownload ?: type.autoDownload, wifiOnly = wifiOnly ?: type.wifiOnly)
+        preferences.edit {
+            autoDownload?.let { putBoolean(if (podcasts) podcastsAutoKey else musicAutoKey, it) }
+            wifiOnly?.let { putBoolean(if (podcasts) podcastsWifiKey else musicWifiKey, it) }
+        }
+        current.value = if (podcasts) previous.copy(podcasts = updated) else previous.copy(music = updated)
     }
 }

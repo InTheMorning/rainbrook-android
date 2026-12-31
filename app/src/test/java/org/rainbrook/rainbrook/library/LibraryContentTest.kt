@@ -606,7 +606,7 @@ class LibraryContentTest {
 
     private class Tasks : DownloadTasks {
         private var count = 0
-        override fun create(job: DownloadJob) = "task-${count++}"
+        override fun create(job: DownloadJob, needsUnmetered: Boolean) = "task-${count++}"
         override fun resume(id: String) = Unit
         override fun cancel(id: String) = Unit
         override fun recovered() = emptyList<ExistingTask>()

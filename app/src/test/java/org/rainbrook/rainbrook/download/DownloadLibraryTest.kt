@@ -13,6 +13,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.rainbrook.rainbrook.library.*
 import org.rainbrook.rainbrook.search.LibraryBinding
+import org.rainbrook.rainbrook.search.ListHttp
+import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -22,7 +24,7 @@ class DownloadLibraryTest {
     private class Tasks : DownloadTasks {
         val jobs = linkedMapOf<String, DownloadJob>()
         val canceled = mutableListOf<String>()
-        override fun create(job: DownloadJob) = UUID.randomUUID().toString().also { jobs[it] = job }
+        override fun create(job: DownloadJob, needsUnmetered: Boolean) = UUID.randomUUID().toString().also { jobs[it] = job }
         override fun resume(id: String) = Unit
         override fun cancel(id: String) { canceled += id }
         override fun recovered() = emptyList<ExistingTask>()
@@ -38,6 +40,9 @@ class DownloadLibraryTest {
         saved: List<LibraryTrack> = emptyList(),
         downloaded: List<LibraryTrack> = emptyList(),
         autoDownload: Boolean = false,
+        podcastAutoDownload: Boolean = false,
+        options: NodeOptions? = null,
+        http: ListHttp = { _, _, _ -> error("Unexpected request") },
         check: suspend (LibraryContent, DownloadCenter, Tasks, Owner) -> Unit,
     ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -52,10 +57,14 @@ class DownloadLibraryTest {
             downloadFiles.store(downloadFiles.temporary().apply { writeText("audio") }, downloadJob(track))
         }
         val tasks = Tasks()
-        val center = DownloadCenter(downloadFiles, tasks, backgroundScope) { testScheduler.currentTime }
-        val library = LibraryContent(files, { _, _, _ -> error("Unexpected request") },
-            { testScheduler.currentTime }, { 1800000000 }, dispatcher, dispatcher, owner.lifecycle,
-            MutableStateFlow(""), downloads = center, automaticDownload = { autoDownload }, language = MutableStateFlow("en"))
+        val defaults = defaultDownloadSettings()
+        val settings = MutableStateFlow(defaults.copy(music = defaults.music.copy(autoDownload = autoDownload),
+            podcasts = defaults.podcasts.copy(autoDownload = podcastAutoDownload)))
+        val center = DownloadCenter(downloadFiles, tasks, backgroundScope, settings = settings) { testScheduler.currentTime }
+        val library = LibraryContent(files, http,
+            { testScheduler.currentTime }, { 1_800_000_000 + testScheduler.currentTime / 1000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), options = MutableStateFlow(options), downloads = center,
+            downloadSettings = settings, language = MutableStateFlow("en"))
         val store = ViewModelStore().apply { put("library", library) }
         try {
             center.start()
@@ -277,4 +286,76 @@ class DownloadLibraryTest {
             assertEquals(2, tasks.jobs.size)
         } finally { store.clear(); runCurrent(); Dispatchers.resetMain() }
     }
+
+    @Test fun addingMusicAndOneEpisodeDownloadsButAddingTheShowDoesNot() = runTest {
+        val seed = LibraryModel().use { model ->
+            val fixture = File(requireNotNull(System.getProperty("musicindex.iphoneLibrary")))
+            model.update(LibraryEvent.Load(fixture.readBytes(), null))
+            model.view("en").releases.first()
+        }
+        val album = seed.copy(tracks = seed.tracks.take(2))
+        val episode = seed.tracks.first().copy(feedGuid = "show", trackGuid = "old", group = MediumGroup.PODCAST)
+        val show = seed.copy(feedGuid = "show", group = MediumGroup.PODCAST, tracks = listOf(episode))
+        withDownloads(autoDownload = true, podcastAutoDownload = true, http = { _, _, _ -> HttpResult(404, byteArrayOf()) }) {
+            library, center, tasks, _ ->
+            assertTrue(library.add(LibraryAddTarget.Release(album)))
+            runCurrent()
+            for (track in album.tracks) {
+                val task = tasks.jobs.entries.last()
+                assertEquals(track.trackGuid, task.value.trackGuid)
+                center.send(DownloadEvent.Completed(track.trackGuid, task.key, DownloadOutcome.Stored, center.now()))
+            }
+            assertEquals(album.tracks.size, tasks.jobs.size)
+
+            assertTrue(library.add(LibraryAddTarget.Release(show)))
+            runCurrent()
+            assertEquals(album.tracks.size, tasks.jobs.size)
+            val added = episode.copy(trackGuid = "added")
+            assertTrue(library.add(LibraryAddTarget.Tracks(listOf(added))))
+            runCurrent()
+            assertEquals(listOf(added.trackGuid), tasks.jobs.values.filter { it.group == MediumGroup.PODCAST }.map { it.trackGuid })
+        }
+    }
+
+    @Test fun theDownloadEffectEnqueuesANewEpisodeOnce() = runTest {
+        var newEpisode = false
+        val episode = tracks(1).single().copy(feedGuid = "show", trackGuid = "old", group = MediumGroup.PODCAST)
+        val seed = LibraryModel().use { model ->
+            val fixture = File(requireNotNull(System.getProperty("musicindex.iphoneLibrary")))
+            model.update(LibraryEvent.Load(fixture.readBytes(), null))
+            model.view("en").releases.first()
+        }
+        val show = seed.copy(feedGuid = "show", group = MediumGroup.PODCAST, tracks = listOf(episode))
+        val options = nodeOptions(200u, """{"capabilities":["track_batch"]}""".toByteArray())
+        withDownloads(podcastAutoDownload = true, options = options, http = { url, _, _ ->
+            val data = if ("/tracks/new?" in url) {
+                """{"feed_guid":"show","feed_title":"Show","track_guid":"new","title":"New","created_at":0,
+                    "updated_at":0,"explicit":false,"enclosure_url":"https://audio.example/new.mp3"}"""
+            } else {
+                val newTrack = if (newEpisode) """,{"track_guid":"new","title":"New"}""" else ""
+                """{"feed_guid":"show","title":"Show","feed_url":"https://example.org/show","copy_count":0,
+                    "created_at":0,"updated_at":0,"explicit":false,"raw_medium":"podcast",
+                    "tracks":[{"track_guid":"old","title":"Old"}$newTrack]}"""
+            }
+            HttpResult(200, """{"data":$data,"meta":{"api_version":"1","node_pubkey":"node"},
+                "pagination":{"has_more":false,"cursor":null}}""".toByteArray())
+        }) { library, center, tasks, _ ->
+            assertTrue(library.add(LibraryAddTarget.Release(show)))
+            runCurrent()
+            assertTrue(tasks.jobs.isEmpty())
+            newEpisode = true
+            advanceTimeBy(1_000_000)
+            library.readFollowedFeeds(refresh = true)
+            runCurrent()
+            assertTrue(library.views.value.allTracks.any { it.trackGuid == "new" })
+            val task = tasks.jobs.entries.single()
+            assertEquals("new", task.value.trackGuid)
+            center.send(DownloadEvent.Stop(listOf("new"), center.now()))
+            advanceTimeBy(1_000_000)
+            library.readFollowedFeeds(refresh = true)
+            runCurrent()
+            assertEquals(1, tasks.jobs.size)
+        }
+    }
+
 }

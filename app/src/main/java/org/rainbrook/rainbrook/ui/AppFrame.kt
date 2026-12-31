@@ -66,7 +66,6 @@ import kotlinx.coroutines.launch
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.PlayerVideoState
 import org.rainbrook.rainbrook.player.queueItemTitle
-import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.station.StationsModel
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.*
@@ -249,10 +248,6 @@ fun AppFrame(
     val lists = Destination.entries.associateWith { rememberLazyListState() }
     val browseLists = browseTabs().associateWith { rememberLazyListState() }
     val context = LocalContext.current.applicationContext
-    val queueSettings = remember(context) { QueueSettingsStore(context) }
-    val settingsRootVisible = nav.selected == Destination.Settings &&
-        nav.stacks.getValue(Destination.Settings).last() == Page.Root(Destination.Settings)
-    val downloadWhatYouAdd = remember(queueSettings, settingsRootVisible) { queueSettings.downloadWhatYouAdd() }
     val wallet = walletModel { org.rainbrook.rainbrook.wallet.WalletModel.create(context) }
     val walletState by wallet.state.collectAsState()
     val openLink by wallet.link.collectAsState()
@@ -282,6 +277,7 @@ fun AppFrame(
         }
     }
     val app = context as RainbrookApplication
+    val downloadSettings by app.downloadSettings.settings.collectAsState()
     val activity = LocalActivity.current
     val pushPermission = LocalPushPermission.current
     val pushState by app.push.state.collectAsState()
@@ -457,7 +453,7 @@ fun AppFrame(
                             }
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText, walletState, boostState.isEnabled,
-                                downloadWhatYouAdd = downloadWhatYouAdd,
+                                downloadSettings = downloadSettings,
                                 onLibrary = { nav = nav.push(Page.LibrarySettings) },
                                 onBoosts = { boosts.openBoosts(); nav = nav.push(Page.Boosts) },
                                 onPlayback = { nav = nav.push(Page.Playback) },
@@ -539,7 +535,7 @@ fun AppFrame(
                             }
                         }
                         Page.Wallet -> WalletScreen(wallet, onBack)
-                        Page.LibrarySettings -> LibrarySettingsScreen(onBack)
+                        Page.LibrarySettings -> LibrarySettingsScreen(app.downloadSettings, onBack)
                         Page.Playback -> PlaybackSettingsScreen(onBack)
                         Page.PlaybackLog -> PlaybackLogScreen(onBack)
                         else -> PageScreen(page, onBack, libraryContent)

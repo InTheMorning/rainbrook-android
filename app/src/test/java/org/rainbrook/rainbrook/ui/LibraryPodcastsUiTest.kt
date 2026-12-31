@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -64,7 +66,14 @@ import org.rainbrook.rainbrook.boost.BoostSettingsModel
 import org.rainbrook.rainbrook.boost.BoostSettingsStore
 import org.rainbrook.rainbrook.boost.SpendingLimitStore
 import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.download.DownloadCenter
+import org.rainbrook.rainbrook.download.DownloadFiles
+import org.rainbrook.rainbrook.download.DownloadTasks
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.LibraryRowModel
+import org.rainbrook.rainbrook.page.PageModels
+import org.rainbrook.rainbrook.player.DownloadSettingsStore
+import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageScreenState
 import org.rainbrook.rainbrook.library.LibraryFiles
@@ -73,10 +82,17 @@ import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.navigation.Destination
 import org.rainbrook.rainbrook.navigation.NavState
 import org.rainbrook.rainbrook.navigation.Page
+import org.rainbrook.rainbrook.search.LibraryBinding
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import uniffi.musicindex_ffi.DownloadJob
+import uniffi.musicindex_ffi.DownloadNetwork
+import uniffi.musicindex_ffi.ExistingTask
+import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.downloadSettingsView
+import uniffi.musicindex_ffi.libraryItemWordWithReason
 import uniffi.musicindex_ffi.FeedPageHeader
 import uniffi.musicindex_ffi.FeedPageItem
 import uniffi.musicindex_ffi.FeedPageRow
@@ -327,6 +343,88 @@ class LibraryPodcastsUiTest {
         compose.onNodeWithTag("tray-fade-end").assertDoesNotExist()
     }
 
+    @Config(qualifiers = "w320dp-h900dp")
+    @Test fun downloadSettingsTextsFitAt320Dp() {
+        val settings = DownloadSettingsStore(ApplicationProvider.getApplicationContext())
+        val view = downloadSettingsView(settings.settings.value, "en")
+        compose.setContent { MaterialTheme { LibrarySettingsScreen(settings) {} } }
+        assertEquals(320.dp, compose.onRoot().getUnclippedBoundsInRoot().right)
+        for (group in listOf(view.music, view.podcasts)) {
+            for (text in listOf(group.heading, group.autoDownloadLabel, group.autoDownloadHelp, group.wifiOnlyLabel)) {
+                val nodes = compose.onAllNodes(hasText(text), useUnmergedTree = true)
+                for (index in nodes.fetchSemanticsNodes().indices) {
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    nodes[index].assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+                    val layout = layouts.single()
+                    for (line in 0 until layout.lineCount) {
+                        assertTrue(text, !layout.isLineEllipsized(line))
+                        assertTrue(text, layout.getLineRight(line) <= layout.size.width + 1f)
+                        assertTrue(text, layout.getLineBottom(line) <= layout.size.height + 1f)
+                    }
+                }
+                assertTrue(text, nodes.fetchSemanticsNodes().isNotEmpty())
+            }
+        }
+    }
+
+    @Test fun aWaitingEpisodeHasOneSpokenReasonAndLosesTheLineWhenTheNetworkChanges() {
+        val network = MutableStateFlow(DownloadNetwork.METERED)
+        val library = openLibrary(network = network)
+        tab("Podcasts").performClick()
+        compose.onNodeWithText("beta Talk, Explicit").performClick()
+        val episode = library.views.value.allTracks.single { it.title == "B two" }
+        val title = compose.onNodeWithText(episode.title, useUnmergedTree = true)
+        compose.runOnIdle { library.downloadTracks(listOf(episode)) }
+        val center = requireNotNull(library.downloads)
+        await { center.waitReason(episode.trackGuid, "en") != null }
+        val spoken = libraryItemWordWithReason(LibraryItemState.Queued, "Waits for Wi-Fi", "en")
+        compose.onNodeWithContentDescription(spoken).assertExists()
+        val waitingHeight = compose.onNode(hasText(episode.title) and hasClickAction()).getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        val waitingTitle = title.getUnclippedBoundsInRoot().top
+
+        compose.runOnIdle { network.value = DownloadNetwork.NOT_METERED }
+        await { center.waitReason(episode.trackGuid, "en") == null }
+        compose.onNodeWithContentDescription(spoken).assertDoesNotExist()
+        val height = compose.onNode(hasText(episode.title) and hasClickAction()).getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        assertTrue(height < waitingHeight || title.getUnclippedBoundsInRoot().top > waitingTitle)
+    }
+
+    @Test fun theLastEpisodeLeavesTheSavedShowPageOpenAndUndoRestoresIt() {
+        val library = openLibrary()
+        tab("Podcasts").performClick()
+        compose.onNodeWithText("beta Talk, Explicit").performClick()
+        val episodes = library.views.value.allTracks.filter { it.feedGuid == "show-b" }
+        for (episode in episodes) {
+            compose.runOnIdle { library.removeTrack(episode.trackGuid) }
+            await { library.views.value.allTracks.none { it.trackGuid == episode.trackGuid } }
+        }
+        assertEquals(Page.LibraryShow("show-b", "beta Talk"), nav.stacks.getValue(Destination.Library).last())
+        compose.onNodeWithText("No episodes.").assertExists()
+        compose.onNodeWithText("Play").assertIsNotEnabled()
+        compose.onNodeWithText("Undo").performClick()
+        compose.onNodeWithText("No episodes.").assertDoesNotExist()
+        compose.onNodeWithText(episodes.last().title).assertExists()
+    }
+
+    @Test fun aPrivateShowStaysInReleasesAfterItsLastEpisodeLeaves() {
+        val library = openLibrary(seedPrivateShow = true)
+        tab("Releases").performClick()
+        compose.onNodeWithText("Private show").performClick()
+        val page = Page.PrivateRelease("private:show", "Private show")
+        assertEquals(page, nav.stacks.getValue(Destination.Library).last())
+        compose.runOnIdle { library.removeTrack("private:episode") }
+        await { library.views.value.allTracks.none { it.trackGuid == "private:episode" } }
+        compose.onNodeWithText("No episodes.").assertExists()
+        assertEquals(page, nav.stacks.getValue(Destination.Library).last())
+        compose.onNodeWithText("Play").assertIsNotEnabled()
+        compose.onNodeWithText("Undo").performClick()
+        compose.onNodeWithText("Private episode").assertExists()
+
+        compose.runOnIdle { library.removeRelease(page.feedGuid) }
+        await { nav.stacks.getValue(Destination.Library).last() == Page.Root(Destination.Library) }
+        compose.onNodeWithText("Private show").assertDoesNotExist()
+    }
+
     private fun libraryTab() = compose.onNode(hasText("Library") and hasClickAction())
 
     private fun tab(label: String) = compose.onNodeWithContentDescription(label)
@@ -360,7 +458,8 @@ class LibraryPodcastsUiTest {
         await { library.firstSegment.value != null }
     }
 
-    private fun openLibrary(seedNew: Boolean = false, prepareSegment: Boolean = true): LibraryContent {
+    private fun openLibrary(seedNew: Boolean = false, prepareSegment: Boolean = true,
+        network: MutableStateFlow<DownloadNetwork>? = null, seedPrivateShow: Boolean = false): LibraryContent {
         val files = LibraryFiles(temporary.newFolder())
         val cases = File(requireNotNull(System.getProperty("musicindex.libraryPodcastCases"))).readText()
         val event = JSONObject(cases).getJSONArray("cases").getJSONObject(0)
@@ -375,7 +474,16 @@ class LibraryPodcastsUiTest {
         """.trimIndent().toByteArray())
         LibraryModel().use { model ->
             model.update(LibraryEvent.Load(stored, null))
-            val episode = model.view("en").lists.podcasts.episodes.first()
+            val view = model.view("en")
+            val episode = view.lists.podcasts.episodes.first()
+            if (seedPrivateShow) {
+                val source = """{"privateFeed":{}}"""
+                val track = episode.copy(feedGuid = "private:show", trackGuid = "private:episode",
+                    title = "Private episode", group = MediumGroup.MUSIC, medium = "podcast", source = source, isExplicit = false)
+                val show = view.releases.first().copy(feedGuid = track.feedGuid, title = "Private show",
+                    group = MediumGroup.MUSIC, medium = "podcast", source = source, tracks = listOf(track), isExplicit = false)
+                LibraryBinding(model, files).update(LibraryEvent.AddRelease(show))
+            }
             PlaylistsModel().use { playlists ->
                 val effects = playlists.update(PlaylistsEvent.Create("playlist", "Saved for later",
                     listOf(PersonalPlaylistEntry("entry", episode)), 0uL))
@@ -383,19 +491,38 @@ class LibraryPodcastsUiTest {
             }
         }
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val scope = object : androidx.lifecycle.ViewModel() {}.also { store.put("downloads", it) }.viewModelScope
+        val center = network?.let {
+            val tasks = object : DownloadTasks {
+                override fun create(job: DownloadJob, needsUnmetered: Boolean) = java.util.UUID.randomUUID().toString()
+                override fun resume(id: String) = Unit
+                override fun cancel(id: String) = Unit
+                override fun recovered() = emptyList<ExistingTask>()
+            }
+            DownloadCenter(DownloadFiles(temporary.newFolder()), tasks, scope, network = network) { 0 }.also { it.start() }
+        }
         val library = LibraryContent(files, { _, _, _ -> throw IOException("The test has no network.") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
-            MutableStateFlow(""), MutableStateFlow(null), undoTime = { UndoPillTime.UntilNextAction }, language = MutableStateFlow("en"))
+            MutableStateFlow(""), MutableStateFlow(null), undoTime = { UndoPillTime.UntilNextAction }, language = MutableStateFlow("en"), downloads = center,
+            privateHttp = { throw IOException("The test has no network.") })
         store.put("library", library)
+        val pages = PageModels({ _, _, _ -> HttpResult(404, byteArrayOf()) }, MutableStateFlow(null),
+            MutableStateFlow(""), { false }, { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle,
+            language = MutableStateFlow("en"))
+        val rowModel = LibraryRowModel(library, pages) { _, _ -> }
+        store.put("pages", pages)
+        store.put("rows", rowModel)
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                LocalLibraryRows provides rowModel.takeIf { center != null }) {
                 MaterialTheme {
                     val back = { nav = nav.back().state }
                     Box(Modifier.fillMaxSize()) {
                         when (val page = nav.stacks.getValue(Destination.Library).last()) {
                             is Page.LibraryShow -> LibraryShowScreen(page, library, boosts, back, {}, { _, _ -> })
+                            is Page.PrivateRelease -> PrivateReleaseScreen(page, library, back, {}, { _, _ -> })
                             is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, library, back, {}, { _, _ -> })
                             is Page.Release -> {
                                 val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = page.feedGuid, trackGuid = "mt1", title = "A Song", artist = "Ada",

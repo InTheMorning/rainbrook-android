@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.rainbrook.rainbrook.library.performLibraryItemTap
-import org.rainbrook.rainbrook.player.QueueSettingsStore
+import org.rainbrook.rainbrook.player.DownloadSettingsStore
 import org.rainbrook.rainbrook.player.queueMediaItem
 import org.rainbrook.rainbrook.player.isUnplayableQueueItem
 import org.rainbrook.rainbrook.player.queuePlayBlock
@@ -62,21 +62,42 @@ class DownloadPlatformTest {
 
     private fun downloadJobFrom(item: QueueItem) = DownloadJob(item.isExplicit, item.feedGuid, item.trackGuid, item.audioUrl, emptyList(), 0u, group = null)
 
-    @Test fun dataSaverSelectsTheNetworkConstraint() {
-        assertEquals(NetworkType.UNMETERED, downloadNetworkType(true))
-        assertEquals(NetworkType.CONNECTED, downloadNetworkType(false))
+    @Test fun requestUsesUnmeteredForWifiOnlyOrDataSaver() {
+        assertEquals(NetworkType.CONNECTED, downloadNetworkType(false, false))
+        assertEquals(NetworkType.UNMETERED, downloadNetworkType(false, true))
+        assertEquals(NetworkType.UNMETERED, downloadNetworkType(true, false))
+        assertEquals(NetworkType.UNMETERED, downloadNetworkType(true, true))
     }
-    @Test fun automaticDownloadUsesBindingKeyAndDefault() {
+
+    @Test fun automaticDownloadUsesTheOldKeyForMusicAndBindingDefaults() {
         val context = RuntimeEnvironment.getApplication()
         val preferences = context.getSharedPreferences("rainbrook", Context.MODE_PRIVATE)
         preferences.edit().clear().commit()
-        val store = QueueSettingsStore(context)
-        assertFalse(store.downloadWhatYouAdd())
-        assertEquals(downloadWhatYouAddDefault(), store.downloadWhatYouAdd())
-        store.setDownloadWhatYouAdd(true)
+        val defaults = DownloadSettings(DownloadTypeSettings(false, true), DownloadTypeSettings(false, true))
+        assertEquals(defaults, DownloadSettingsStore(context).settings.value)
+
+        preferences.edit().putBoolean(downloadWhatYouAddKey(), true).commit()
+        val store = DownloadSettingsStore(context)
+        assertEquals(defaults.copy(music = DownloadTypeSettings(true, true)), store.settings.value)
+
+        store.set(podcasts = false, wifiOnly = false)
+        store.set(podcasts = true, autoDownload = true, wifiOnly = false)
+        assertEquals(DownloadSettings(DownloadTypeSettings(true, false), DownloadTypeSettings(true, false)),
+            DownloadSettingsStore(context).settings.value)
         assertTrue(preferences.getBoolean(downloadWhatYouAddKey(), false))
-        assertTrue(QueueSettingsStore(context).downloadWhatYouAdd())
     }
+
+    @Test fun onlyNetworkStopsAndConnectionErrorsWithAnUnmetConditionWait() {
+        val failed = DownloadOutcome.Failed(null, null)
+        assertTrue(waitsForWorkNetwork(true, false, true, DownloadNetwork.METERED, failed))
+        assertTrue(waitsForWorkNetwork(false, true, true, DownloadNetwork.METERED, failed))
+        assertTrue(waitsForWorkNetwork(false, true, true, DownloadNetwork.NONE, failed))
+        assertFalse(waitsForWorkNetwork(false, true, true, DownloadNetwork.NOT_METERED, failed))
+        assertFalse(waitsForWorkNetwork(false, true, false, DownloadNetwork.METERED, failed))
+        assertFalse(waitsForWorkNetwork(false, false, true, DownloadNetwork.METERED, DownloadOutcome.Failed(503u, null)))
+        assertFalse(waitsForWorkNetwork(true, false, true, DownloadNetwork.METERED, DownloadOutcome.Stored))
+    }
+
     @Test fun eachStateDispatchesTheBindingTap() {
         val states = listOf(LibraryItemState.NotInLibrary, LibraryItemState.InLibrary, LibraryItemState.Queued,
             LibraryItemState.Downloading(0.4), LibraryItemState.Partly(1u, 2u), LibraryItemState.Downloaded, LibraryItemState.Failed)

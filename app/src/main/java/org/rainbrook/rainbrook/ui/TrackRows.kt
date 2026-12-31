@@ -145,14 +145,29 @@ private fun NumberColumn(number: Int?, columnText: String, playing: Boolean, col
     }
 }
 
+@Composable
+internal fun trackWaitReason(item: LibraryItem?): String? {
+    val track = item as? LibraryItem.Track ?: return null
+    if (LocalSelecting.current) return null
+    val model = LocalLibraryRows.current ?: return null
+    model.downloadRevision?.collectAsState()?.value
+    return model.waitReason(track, stringResource(R.string.language_tag))
+}
+
+@Composable
+internal fun TrackWaitReasonText(reason: String?) {
+    if (reason != null) Text(reason, Modifier.clearAndSetSemantics {},
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /** The library state icon of a track row. A tap on the check opens a menu with Remove from Library. */
 @Composable
-internal fun TrackStateIcon(item: LibraryItem?) {
+internal fun TrackStateIcon(item: LibraryItem?, waitReason: String?) {
     if (item == null) return
     val control = rememberRowState(item)
     val state = control.state ?: return
     Box {
-        LibraryStateIcon(state, control.click)
+        LibraryStateIcon(state, control.click, waitReason = waitReason)
         DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
             DownloadMenuItems(item) { control.menu = false }
             LibraryRemoveMenuItem(item) {
@@ -205,6 +220,7 @@ internal fun ReleaseTrackRow(
     val click = trackClick(playBlock, onClick)
     val muted = if (playBlock != null) blockedTrackColor() else null
     val shownSecondary = muted ?: secondaryColor
+    val waitReason = trackWaitReason(item)
     Column {
         Row(modifier.newTrackLabel(isNew, text, playing).fillMaxWidth().heightIn(min = 64.dp)
             .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled || playBlock != null, onClick = click))
@@ -223,9 +239,10 @@ internal fun ReleaseTrackRow(
                         spoken = text.spokenSecondLine() ?: line)
                 }
                 else text.durationSeconds?.let { RowDuration(it, MaterialTheme.typography.bodySmall, shownSecondary) }
+                TrackWaitReasonText(waitReason)
             }
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
-                TrackStateIcon(item)
+                TrackStateIcon(item, waitReason)
                 more()
             }
             if (isNew) NewTrackDot(Modifier.padding(end = 16.dp))
@@ -263,6 +280,7 @@ internal fun PlaylistTrackRow(
     val click = trackClick(playBlock, onClick)
     val muted = if (playBlock != null) blockedTrackColor() else null
     val shownSecondary = muted ?: secondaryColor
+    val waitReason = trackWaitReason(item)
     Column {
         Row(modifier.newTrackLabel(isNew, text, playing, privateMark).fillMaxWidth().heightIn(min = 64.dp)
             .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled || playBlock != null, onClick = click))
@@ -291,10 +309,11 @@ internal fun PlaylistTrackRow(
                     WordWrapText(line, style = MaterialTheme.typography.bodyMedium, color = shownSecondary,
                         spoken = text.spokenSecondLine() ?: line)
                 }
+                TrackWaitReasonText(waitReason)
             }
             // In the selection, the circle replaces the controls (Rainbrook ADR 0044 item 17).
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
-                TrackStateIcon(item)
+                TrackStateIcon(item, waitReason)
                 trailing()
                 more()
                 // The drag handle is at the trailing edge, in the Material form.

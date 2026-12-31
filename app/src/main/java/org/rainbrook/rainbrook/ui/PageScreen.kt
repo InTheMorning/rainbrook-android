@@ -32,6 +32,7 @@ import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.EntityArtworkInput
+import org.rainbrook.rainbrook.library.isSavedShow
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.navigation.Page
@@ -106,9 +107,9 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val view by library.views.collectAsState()
     val newTracks = view.lists.new.trackGuids()
     val release = view.releases.find { it.feedGuid == page.feedGuid }
+    val tracks = privateReleaseTracks(view, page.feedGuid)
     ClosePageAfterRemoval(page.feedGuid, release != null, library, onBack)
     val locale = labelLocale()
-    val tracks = privateReleaseTracks(view, page.feedGuid)
     val items = tracks.map(LibraryTrack::playItem)
     val title = release?.title ?: page.title
     fun play(index: Int, action: PageQueueAction = PageQueueAction.TRACK) =
@@ -158,9 +159,11 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 right = if (release != null) { {
                     val itemState = library.pageReleaseState(LibraryItem.Release(release.feedGuid, release.group), facts.inLibrary, trackGuids)
                     ReleaseStateControl(PageButtonState.Release(itemState, facts, null, trackCount),
-                        onAdd = {}, onRemove = { library.removeRelease(release.feedGuid) }, onRemoveDownloads = onRemoveDownloads)
+                        onAdd = {}, onRemove = { library.removeRelease(release.feedGuid) }, onRemoveDownloads = onRemoveDownloads,
+                        waitReason = library.downloads?.releaseWaitReason(trackGuids, language))
                 } } else null)
         }) {
+        if (tracks.isEmpty() && release?.isSavedShow() == true) item { NoEpisodes() }
         // musicindex ADR 0141 R-TRACKROW-4: this page shows the tracks of one release.
         val columnText = numberColumnText(1..tracks.size) ?: "00"
         items(rowOrder(PageKind.RELEASE, tracks.size, reversed), key = { tracks[it].trackGuid }) { index ->
@@ -217,6 +220,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val language = stringResource(R.string.language_tag)
     val view by library.views.collectAsState()
     val show = view.lists.podcasts.shows.find { it.feedGuid == page.feedGuid }
+    ClosePageAfterRemoval(page.feedGuid, show?.isSavedShow == true, library, onBack)
     val episodes by remember(library, page.feedGuid) { library.showEpisodes(page.feedGuid) }.collectAsState(null)
     val tracks = episodes.orEmpty()
     val items = remember(tracks) {
@@ -285,10 +289,11 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                 right = {
                     val itemState = library.pageReleaseState(release, facts.inLibrary, trackGuids)
                     ReleaseStateControl(PageButtonState.Release(itemState, facts, null, trackCount),
-                        onAdd, onRemove, onRemoveDownloads, adding)
+                        onAdd, onRemove, onRemoveDownloads, adding, library.downloads?.releaseWaitReason(trackGuids, language))
                 },
                 below = { RowFailureText(release, 0.dp) })
         }) {
+        if (episodes?.isEmpty() == true && show?.isSavedShow == true) item { NoEpisodes() }
         val columnText = numberColumnText(1..tracks.size) ?: "00"
         itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
             val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
@@ -456,4 +461,11 @@ private fun PublisherWorkRow(work: PageWork, onPage: (Page) -> Unit, onSearch: (
         linkState = work.state, hasStateWord = true, isExplicit = work.isExplicit) {
         work.target.open(onPage, onSearch)
     }
+}
+
+
+@Composable
+private fun NoEpisodes() {
+    Text(stringResource(R.string.no_episodes), Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

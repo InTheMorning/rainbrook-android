@@ -29,20 +29,21 @@ import java.io.File
 import org.rainbrook.rainbrook.library.mediaHttpClient
 import uniffi.musicindex_ffi.*
 
-fun downloadNetworkType(dataSaver: Boolean): NetworkType =
-    if (dataSaver) NetworkType.UNMETERED else NetworkType.CONNECTED
+fun downloadNetworkType(needsUnmetered: Boolean, dataSaver: Boolean): NetworkType =
+    if (needsUnmetered || dataSaver) NetworkType.UNMETERED else NetworkType.CONNECTED
 
 class WorkDownloadTasks(private val context: Context) : DownloadTasks {
     private val manager get() = WorkManager.getInstance(context)
     private val suspended = ConcurrentHashMap<String, OneTimeWorkRequest>()
-    override fun create(job: DownloadJob): String {
+    override fun create(job: DownloadJob, needsUnmetered: Boolean): String {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val dataSaver = connectivity.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        val networkType = downloadNetworkType(needsUnmetered, dataSaver)
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setInputData(workDataOf("feed" to job.feedGuid, "track" to job.trackGuid, "audio" to job.audioUrl,
-                "isExplicit" to job.isExplicit))
+                "isExplicit" to job.isExplicit, "unmetered" to (networkType == NetworkType.UNMETERED)))
             .addTag("download").addTag(job.trackGuid)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(downloadNetworkType(dataSaver)).build()).build()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(networkType).build()).build()
         suspended[request.id.toString()] = request
         return request.id.toString()
     }
@@ -92,11 +93,12 @@ class DownloadHttp(client: okhttp3.OkHttpClient = mediaHttpClient()) {
         cache: AudioCache,
         store: (File) -> Boolean,
         cancellation: DownloadCancellation = DownloadCancellation(call),
+        onConnectionError: () -> Unit = {},
         progress: (Double?) -> Unit,
     ): DownloadOutcome {
         val storeIfActive: (File) -> Boolean = { !cancellation.canceled && store(it) }
-        return transferCached(job.audioUrl, files, cache, storeIfActive, cancellation, progress)
-            ?: transfer(call, files, storeIfActive, progress)
+        return transferCached(job.audioUrl, files, cache, storeIfActive, cancellation, onConnectionError, progress)
+            ?: transfer(call, files, storeIfActive, progress, onConnectionError)
     }
 
     private fun transferCached(
@@ -105,6 +107,7 @@ class DownloadHttp(client: okhttp3.OkHttpClient = mediaHttpClient()) {
         cache: AudioCache,
         store: (File) -> Boolean,
         cancellation: DownloadCancellation,
+        onConnectionError: () -> Unit,
         progress: (Double?) -> Unit,
     ): DownloadOutcome? {
         val reader = cache.openDownload(url) ?: return null
@@ -118,7 +121,7 @@ class DownloadHttp(client: okhttp3.OkHttpClient = mediaHttpClient()) {
                     var position = 0L
                     temporary.outputStream().use { output ->
                         while (true) {
-                            val count = reader.read(position, buffer, 0, buffer.size)
+                            val count = readDownload(onConnectionError) { reader.read(position, buffer, 0, buffer.size) }
                             if (count < 0) break
                             output.write(buffer, 0, count)
                             position += count
@@ -145,12 +148,12 @@ class DownloadHttp(client: okhttp3.OkHttpClient = mediaHttpClient()) {
     }
 
     fun transfer(call: Call, files: DownloadFiles, store: (java.io.File) -> Boolean,
-        progress: (Double?) -> Unit): DownloadOutcome {
+        progress: (Double?) -> Unit, onConnectionError: () -> Unit = {}): DownloadOutcome {
         val temporary = files.temporary()
         var status: UShort? = null
         var retryAfter: String? = null
         return try {
-            call.execute().use { response ->
+            readDownload(onConnectionError) { call.execute() }.use { response ->
                 status = response.code.toUShort()
                 retryAfter = response.header("Retry-After")
                 if (!response.isSuccessful) return DownloadOutcome.Failed(response.code.toUShort(), response.header("Retry-After"))
@@ -160,7 +163,7 @@ class DownloadHttp(client: okhttp3.OkHttpClient = mediaHttpClient()) {
                 body.byteStream().use { input -> temporary.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
-                        val count = input.read(buffer)
+                        val count = readDownload(onConnectionError) { input.read(buffer) }
                         if (count < 0) break
                         output.write(buffer, 0, count)
                         received += count
@@ -175,6 +178,27 @@ class DownloadHttp(client: okhttp3.OkHttpClient = mediaHttpClient()) {
         } finally { temporary.delete() }
     }
 }
+
+private inline fun <T> readDownload(onConnectionError: () -> Unit, read: () -> T): T {
+    try {
+        return read()
+    } catch (error: IOException) {
+        if (error !is DownloadHttpFailure && error !is InvalidResponseCodeException &&
+            error !is AudioFileChangedException && error !is AudioCacheRefusedException &&
+            error !is java.io.FileNotFoundException && error !is java.nio.file.FileSystemException
+        ) onConnectionError()
+        throw error
+    }
+}
+
+internal fun waitsForWorkNetwork(
+    stoppedForNetwork: Boolean,
+    connectionError: Boolean,
+    needsUnmetered: Boolean,
+    network: DownloadNetwork,
+    outcome: DownloadOutcome,
+): Boolean = outcome is DownloadOutcome.Failed &&
+    (stoppedForNetwork || (connectionError && needsUnmetered && network != DownloadNetwork.NOT_METERED))
 
 class DownloadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     // The crate sets audioUrl to the current source of the job. The worker downloads that one address.
@@ -196,8 +220,23 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
     override suspend fun doWork(): Result {
         val center = DownloadCenter.get(applicationContext)
         val cache = (applicationContext as RainbrookApplication).audioCache
+        val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
+        val needsUnmetered = inputData.getBoolean("unmetered", false)
+        var connectionError = false
+        var waiting = false
         val outcome = completeDownloadTask(center, job, id.toString(),
-            onStored = { cache.downloadStored(job.audioUrl) }) { stored ->
+            onStored = { cache.downloadStored(job.audioUrl) },
+            deferCompletion = { result ->
+                val network = connectivity.currentDownloadNetwork()
+                val stoppedForNetwork = if (Build.VERSION.SDK_INT >= 31) {
+                    stopReason == WorkInfo.STOP_REASON_CONSTRAINT_CONNECTIVITY
+                } else {
+                    isStopped && (network == DownloadNetwork.NONE || needsUnmetered && network == DownloadNetwork.METERED)
+                }
+                waiting = waitsForWorkNetwork(stoppedForNetwork, connectionError, needsUnmetered, network, result)
+                waiting
+            },
+        ) { stored ->
             try {
                 setForeground(foreground())
                 withContext(Dispatchers.IO) {
@@ -212,7 +251,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                         try {
                             http.transfer(job, call, center.files, cache, store = {
                                 center.store(it, job, id.toString()).also { saved -> if (saved) stored() }
-                            }, cancellation = cancellation) { fraction ->
+                            }, cancellation = cancellation, onConnectionError = { connectionError = true }) { fraction ->
                                 val percent = ((fraction ?: 0.0) * 100).toInt()
                                 if (percent != lastPercent) {
                                     lastPercent = percent
@@ -227,7 +266,11 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             } catch (error: CancellationException) { throw error
             } catch (_: Exception) { DownloadOutcome.Failed(null, null) }
         }
-        return if (outcome is DownloadOutcome.Stored) Result.success() else Result.failure()
+        return when {
+            outcome is DownloadOutcome.Stored -> Result.success()
+            waiting -> Result.retry()
+            else -> Result.failure()
+        }
     }
 }
 
@@ -236,6 +279,7 @@ internal suspend fun completeDownloadTask(
     job: DownloadJob,
     id: String,
     onStored: () -> Unit = {},
+    deferCompletion: (DownloadOutcome) -> Boolean = { false },
     transfer: suspend (stored: () -> Unit) -> DownloadOutcome,
 ): DownloadOutcome {
     val stored = AtomicBoolean()
@@ -247,7 +291,7 @@ internal suspend fun completeDownloadTask(
         return outcome
     } finally {
         if (stored.get()) outcome = DownloadOutcome.Stored
-        center.send(DownloadEvent.Completed(job.trackGuid, id, outcome, center.now()))
+        if (!deferCompletion(outcome)) center.send(DownloadEvent.Completed(job.trackGuid, id, outcome, center.now()))
         if (outcome == DownloadOutcome.Stored) onStored()
     }
 }

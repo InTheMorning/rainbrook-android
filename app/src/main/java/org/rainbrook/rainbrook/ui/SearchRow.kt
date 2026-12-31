@@ -103,7 +103,7 @@ fun EntityRow(
     TrackRowSlide(controls?.actions, controls?.privateItem == true, { controls?.run?.invoke(it) }) { modifier ->
         Column {
             EntityRowContent(title, subtitle, subtitleIsFallback, imageUrl, dot, typeWord, durationSecs,
-                modifier = modifier, entity = entity, state = control.state,
+                modifier = modifier, entity = entity, state = control.state, waitReason = trackWaitReason(item),
                 stateClick = control.click, stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource,
                 privateMark = privateMark, linkState = linkState, hasStateWord = hasStateWord, typeFromHeading = typeFromHeading,
                 more = controls?.let { { LibraryTrackMenu(title, it.actions, it.privateItem, it.run) } },
@@ -210,6 +210,7 @@ internal fun EntityRowContent(
     entity: RowDotColor? = dot?.first,
     state: LibraryItemState? = null,
     stateClick: (() -> Unit)? = null,
+    waitReason: String? = null,
     stateMenu: @Composable () -> Unit = {},
     coverSource: CoverSource = CoverSource.Index,
     privateMark: String? = null,
@@ -286,12 +287,13 @@ internal fun EntityRowContent(
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                TrackWaitReasonText(waitReason)
             }
         },
         trailingContent = if (state != null || rowMore != null || (!wraps && columnWidth != null)) { {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state != null) Box {
-                    LibraryStateIcon(state, stateClick)
+                    LibraryStateIcon(state, stateClick, waitReason = waitReason)
                     stateMenu()
                 }
                 if (!wraps && columnWidth != null) Box(Modifier.width(columnWidth), contentAlignment = Alignment.CenterEnd) {

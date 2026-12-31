@@ -56,6 +56,7 @@ class LibraryRowModel(private val library: LibraryContent, private val pages: Pa
 ) : ViewModel() {
     val saved = library.saved
     val downloadRevision = library.downloads?.revision
+    internal fun waitReason(item: LibraryItem.Track, language: String) = library.downloads?.waitReason(item.trackGuid, language)
     fun state(item: LibraryItem) = library.itemState(item)
     fun stopDownload(item: LibraryItem) = library.stopDownload(item)
     fun removeDownload(item: LibraryItem) = library.removeDownload(item)

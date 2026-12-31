@@ -4,14 +4,16 @@
   record stays current.
 - Date: 2026-12-12
 - Owner: Rainbrook ADR 0044 items 25 to 33 own the download behavior, and they also bind this app. musicindex ADR
-  0126 owns the state icon. This record owns only the platform part of this app: the background work, the file
+  0177 owns the download settings and replaces the items 27 and 32. musicindex ADR 0179 owns the state icon. This record owns only the platform part of this app: the background work, the file
   folder, the HTTP download, the setting store and the playback from a file.
 - Bar: difficult to change. The files of each user stay in the folder of R-DOWNLOAD-3, and a change of the folder
   needs a move of each file. The work names of R-DOWNLOAD-2 stay in the WorkManager database across an update. An
   agent can also make the opposite choice by mistake: the Media3 `DownloadService` has its own queue, its own retry
   rule and its own requirements, thus a Kotlin copy of the lib queue.
+- Revised: 2026-12-31. R-DOWNLOAD-1 item 2, R-DOWNLOAD-2 items 3, 6 and 7 and R-DOWNLOAD-5 item 1 follow musicindex
+  ADR 0177. Task `docs/tasks/download-settings-task-001.md` gives the change.
 - Uses: musicindex ADR 0117 R-CORE-1 and R-CORE-4, ADR 0121 R-IO-1 and R-IO-2, and ADR 0125 R-VIEW-1. Also
-  musicindex ADR 0126 R-LIBRARY-2 and R-LIBRARY-3, and ADR 0174 R-NOTICE-2 item 7. In this app,
+  musicindex ADR 0179 R-LIBRARY-2 and R-LIBRARY-3, and ADR 0174 R-NOTICE-2 item 7. In this app,
   [ADR 0006](0006-the-state-icons-come-from-material-symbols.md) and
   [ADR 0007](0007-a-removal-shows-the-undo-pill.md). The lib work is musicindex-lib `0158b91` (api task
   030). The Rainbrook iPhone file `Rainbrook/DownloadModel.swift` at `9336a97` is the example.
@@ -46,8 +48,9 @@ the app again with the result. Android has no direct equivalent. The candidates 
 
 1. One download center for each process holds one lib `DownloadModel`. Each event goes to `update` under one lock,
    and the center runs the effects in their sequence. The center lives in the application, not in a screen.
-2. The app sends `Launch` at the start of the process, then `Recovered` with the WorkManager requests of R-DOWNLOAD-2
-   item 4.
+2. At the start of the process, the app sends `ExplicitItems`, `Settings` and `Network`. When no activity shows, it then
+   sends `AppPaused`. After that, it sends `Launch`, then `Recovered` with the WorkManager requests of R-DOWNLOAD-2
+   item 4. Each later change of the settings or of the network goes to the model (musicindex ADR 0177 R-WIFI-2 item 1).
 3. Each `now_ms` is `SystemClock.elapsedRealtime()`. `WakeAt` replaces the earlier wait of the center with a
    coroutine wait.
 4. The screens read the item state, the tap, the word and the color role from the lib: `trackState`,
@@ -59,11 +62,12 @@ the app again with the result. Android has no direct equivalent. The candidates 
 1. A task is one `OneTimeWorkRequest`. Its ID is the `task_id`. Its tags are `download` and the track GUID.
 2. `StartDownload` builds the request and sends `TaskStarted`. `ResumeTask` enqueues the request.
    `CancelTask` cancels it by its ID.
-3. When the center enqueues a request and Data Saver is on (`ConnectivityManager.restrictBackgroundStatus` is
-   `RESTRICT_BACKGROUND_STATUS_ENABLED`), the request has the constraint `NetworkType.UNMETERED`. Else it has the
-   constraint `NetworkType.CONNECTED`. Thus a download uses a mobile network when no Wi-Fi is available, and it does
-   not start on a metered network in Data Saver (Rainbrook ADR 0044 item 27). This wait is a constraint of
-   WorkManager, not a try of the lib queue.
+3. A request has the constraint `NetworkType.UNMETERED` in two cases. In each other case, it has
+   `NetworkType.CONNECTED`. The wait is a constraint of WorkManager, not a try of the lib queue. The two cases are:
+   - The start effect has `needsUnmetered`, because **Wi-Fi only** is on for the type of the download (musicindex ADR
+     0177 R-WIFI-2 item 5).
+   - Data Saver is on (`ConnectivityManager.restrictBackgroundStatus` is `RESTRICT_BACKGROUND_STATUS_ENABLED`), with each
+     value of **Wi-Fi only** (R-WIFI-1 item 4).
 4. At the start of the process, the center reads each request with the tag `download`. A request is live when its
    state is not `SUCCEEDED`, `FAILED` or `CANCELLED`.
 5. The worker sets a foreground notification of the type `dataSync` with the progress. The download continues when
@@ -71,8 +75,11 @@ the app again with the result. Android has no direct equivalent. The candidates 
    type `dataSync`. The app does not ask for `POST_NOTIFICATIONS`. If the user refuses it, the download continues
    with no notification.
 6. When the system stops the worker, for example at the time limit of a `dataSync` service on Android 15, the center
-   sends `Completed` with a failure. The lib queue then counts the try.
-7. The worker does not retry. The lib queue counts each try and gives the next start (Rainbrook ADR 0044 item 26).
+   sends `Completed` with a failure. The lib queue then counts the try. Item 7 gives the exception.
+7. The lib queue counts each try and gives the next start (Rainbrook ADR 0044 item 26). The worker does not retry, with
+   one exception: a stop is not a try when the network constraint of the request is not true (musicindex ADR 0177
+   R-WIFI-2 item 4). This is the loss of an unmetered network, or of each network for a request with `CONNECTED`. The
+   center then sends no `Completed`, and the same request stays in WorkManager until its constraint is true again.
 
 ### R-DOWNLOAD-3: The files
 
@@ -96,8 +103,9 @@ the app again with the result. Android has no direct equivalent. The candidates 
 
 ### R-DOWNLOAD-5: The setting and the playback
 
-1. **Auto-download** uses the key `downloadWhatYouAddKey` and the default `downloadWhatYouAddDefault` in the
-   shared preferences `rainbrook`.
+1. The four settings of musicindex ADR 0177 R-DLSET-1 are in the shared preferences `rainbrook`. **Auto-download** of
+   Music keeps the old key `downloadWhatYouAddKey`, so the value of an existing user stays (R-DLSET-2 item 1). The defaults
+   come from `defaultDownloadSettings` of the binding.
 2. The player gets the source of each queue item from `playbackSource`. A `File` source plays the file of the track.
    A `Stream` source plays the audio URL.
 
@@ -134,7 +142,7 @@ design goes out.
 2. A test: the worker gives `Stored` for a 200 answer and `Failed` with the status and `Retry-After` for a 429
    answer. A local test server gives the answers.
 3. A test: a queue item with a downloaded file gets a file URI. A queue item with no file gets its audio URL.
-4. A test: the constraint is `UNMETERED` in Data Saver and `CONNECTED` in the other cases.
+4. A test: the constraint is `UNMETERED` in Data Saver or with `needsUnmetered`, and `CONNECTED` in the other cases.
 5. `DownloadHttpTest.stores200OnlyWithPermissionAndReturns429Headers`: the worker downloads from an `http:` URL of a
    local test server and gives `Stored`. This test runs on the JVM, where no Android network policy applies.
 6. `DownloadPlatformTest.manifestPermitsCleartextTraffic`: the merged manifest gives the flag

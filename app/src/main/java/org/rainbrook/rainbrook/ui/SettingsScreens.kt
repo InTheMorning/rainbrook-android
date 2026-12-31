@@ -73,10 +73,13 @@ import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.BuildValues
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.navigation.SettingsRows
+import org.rainbrook.rainbrook.player.DownloadSettingsStore
 import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.player.StreamQuality
 import org.rainbrook.rainbrook.search.SavedFilterEditor
 import org.rainbrook.rainbrook.search.savedFilterRowValue
+import uniffi.musicindex_ffi.DownloadSettings
+import uniffi.musicindex_ffi.downloadSettingsView
 import uniffi.musicindex_ffi.liveStatement
 
 @Composable
@@ -85,7 +88,7 @@ fun SettingsRoot(
     savedFilterText: String,
     walletState: org.rainbrook.rainbrook.wallet.WalletState,
     autoBoostEnabled: Boolean,
-    downloadWhatYouAdd: Boolean,
+    downloadSettings: DownloadSettings,
     onLibrary: () -> Unit,
     onBoosts: () -> Unit,
     onPlayback: () -> Unit,
@@ -102,6 +105,7 @@ fun SettingsRoot(
     val context = LocalContext.current
     val settings = remember(context) { QueueSettingsStore(context) }
     val streamQuality = selectedStreamQuality(settings)
+    val libraryValue = downloadSettingsView(downloadSettings, stringResource(R.string.language_tag)).libraryValue
     Column(Modifier.fillMaxSize()) {
         RootBar(Destination.Settings)
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
@@ -115,7 +119,7 @@ fun SettingsRoot(
                         when (page) {
                             Page.LibrarySettings -> SettingsRow(index, count, R.drawable.library_music_default,
                                 R.string.destination_library, onLibrary,
-                                stringResource(if (downloadWhatYouAdd) R.string.auto_download_on else R.string.auto_download_off))
+                                libraryValue)
                             Page.Playback -> SettingsRow(index, count, R.drawable.play_arrow_default,
                                 R.string.playback, onPlayback, streamQualityLabel(streamQuality))
                             Page.SavedFilter -> {
@@ -308,19 +312,24 @@ internal fun SettingsSwitchRow(label: String, checked: Boolean, help: String? = 
 }
 
 @Composable
-fun LibrarySettingsScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val settings = remember(context) { QueueSettingsStore(context) }
-    var automatic by remember(settings) { mutableStateOf(settings.downloadWhatYouAdd()) }
+fun LibrarySettingsScreen(store: DownloadSettingsStore, onBack: () -> Unit) {
+    val settings by store.settings.collectAsState()
+    val view = downloadSettingsView(settings, stringResource(R.string.language_tag))
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             PageBar(stringResource(R.string.destination_library), onBack)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-                CardRow {
-                    SettingsSwitchRow(stringResource(R.string.download_what_you_add), automatic,
-                        stringResource(R.string.download_what_you_add_help)) {
-                        automatic = it
-                        settings.setDownloadWhatYouAdd(it)
+                listOf(false to view.music, true to view.podcasts).forEach { (podcasts, group) ->
+                    ReleaseSectionHeading(group.heading)
+                    CardRow(last = false) {
+                        SettingsSwitchRow(group.autoDownloadLabel, group.autoDownload, group.autoDownloadHelp) {
+                            store.set(podcasts, autoDownload = it)
+                        }
+                    }
+                    CardRow(first = false) {
+                        SettingsSwitchRow(group.wifiOnlyLabel, group.wifiOnly) {
+                            store.set(podcasts, wifiOnly = it)
+                        }
                     }
                 }
             }

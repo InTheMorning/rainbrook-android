@@ -18,6 +18,7 @@ import org.rainbrook.rainbrook.audio.MoodbarStore
 import org.rainbrook.rainbrook.audio.Moodbars
 import org.rainbrook.rainbrook.download.DownloadCenter
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.player.DownloadSettingsStore
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.search.SavedFilterStore
 import org.rainbrook.rainbrook.station.StationsModel
@@ -34,6 +35,9 @@ import uniffi.musicindex_ffi.StationEvent
 
 open class RainbrookApplication : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val downloadSettings by lazy { DownloadSettingsStore(this) }
+    private val downloadPaused = MutableStateFlow(true)
+    internal val downloads by lazy { DownloadCenter.create(this, downloadPaused) }
     internal val audioCache by lazy { AudioCache(cacheDir.resolve("audio")) }
     internal val moodbars by lazy { Moodbars(audioCache, MoodbarStore(cacheDir.resolve("moodbar"))) }
     val labelLanguage by lazy { LabelLanguage(getString(R.string.language_tag)) }
@@ -93,14 +97,18 @@ open class RainbrookApplication : Application() {
         labelLanguage.update(getString(R.string.language_tag))
         val options = nodeOptions
         scope.launch { node.refreshAtStart() }
-        DownloadCenter.get(this)
+        downloads
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
+                downloadPaused.value = false
                 options.resume()
                 push.opened()
             }
 
-            override fun onStop(owner: LifecycleOwner) = options.pause()
+            override fun onStop(owner: LifecycleOwner) {
+                downloadPaused.value = true
+                options.pause()
+            }
         })
     }
 }

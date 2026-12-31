@@ -172,7 +172,8 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                     PageRightIcon.LIBRARY -> if (releaseItem != null && libraryFacts != null && onAdd != null && onRemove != null) { {
                         val itemState = library.pageReleaseState(releaseItem, libraryFacts.inLibrary, releaseTrackGuids)
                         ReleaseStateControl(PageButtonState.Release(itemState, libraryFacts, state.source?.addReleaseReason, trackCount),
-                            onAdd, onRemove, onRemoveDownloads, adding)
+                            onAdd, onRemove, onRemoveDownloads, adding,
+                            library.downloads?.releaseWaitReason(releaseTrackGuids, stringResource(R.string.language_tag)))
                     } } else null
                     PageRightIcon.FOLLOW -> follow?.let { { FollowCircleButton(it, library) } }
                     null -> null

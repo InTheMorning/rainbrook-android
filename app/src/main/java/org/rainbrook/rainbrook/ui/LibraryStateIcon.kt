@@ -32,7 +32,8 @@ import uniffi.musicindex_ffi.libraryItemTap
 
 /** The accessibility label of a state (musicindex ADR 0126 R-LIBRARY-3). */
 @Composable
-internal fun libraryStateLabel(state: LibraryItemState): String = uniffi.musicindex_ffi.libraryItemWord(state, stringResource(R.string.language_tag))
+internal fun libraryStateLabel(state: LibraryItemState, waitReason: String? = null): String =
+    uniffi.musicindex_ffi.libraryItemWordWithReason(state, waitReason, stringResource(R.string.language_tag))
 
 /** The name of a tap action. The crate gives the action (`libraryItemTap`, and `playerItemTap` on the player screen). */
 @Composable
@@ -44,8 +45,9 @@ internal fun libraryTapLabel(tap: DownloadTap): String = stringResource(when (ta
 })
 
 @Composable
-fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?, tap: DownloadTap = libraryItemTap(state)) {
-    val description = libraryStateLabel(state)
+fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?, tap: DownloadTap = libraryItemTap(state),
+    waitReason: String? = null) {
+    val description = libraryStateLabel(state, waitReason)
     val onClickLabel = libraryTapLabel(tap)
     Row(verticalAlignment = Alignment.CenterVertically) {
         LibraryPartlyCount(state)

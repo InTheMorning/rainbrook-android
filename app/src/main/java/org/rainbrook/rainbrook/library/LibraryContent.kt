@@ -1,7 +1,8 @@
 package org.rainbrook.rainbrook.library
 
 import org.rainbrook.rainbrook.download.DownloadCenter
-import org.rainbrook.rainbrook.player.QueueSettingsStore
+import org.rainbrook.rainbrook.RainbrookApplication
+import kotlinx.coroutines.channels.Channel
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.cover.keyCoverSource
@@ -83,7 +84,7 @@ class LibraryContent(
     private val restoreStation: (StationDeletion) -> Unit = {},
     private val privateHttp: suspend (PrivateFeedRequest) -> PrivateFeedResponse = PrivateFeedHttp()::fetch,
     val downloads: DownloadCenter? = null,
-    private val automaticDownload: () -> Boolean = { false },
+    private val downloadSettings: StateFlow<DownloadSettings> = MutableStateFlow(defaultDownloadSettings()),
     initialIndex: String = defaultNode(),
     catalog: Flow<Pair<String, NodeOptions?>> = options.map { initialIndex to it },
     private val language: StateFlow<String>,
@@ -106,7 +107,7 @@ class LibraryContent(
                         ?: UndoPillTime.UntilNextAction
                 }, restoreUpNext = restoreUpNext, removeAddedFromUpNext = removeAddedFromUpNext,
                 restoreStation = restoreStation, downloads = DownloadCenter.get(context),
-                automaticDownload = { QueueSettingsStore(context).downloadWhatYouAdd() },
+                downloadSettings = (context.applicationContext as RainbrookApplication).downloadSettings.settings,
                 initialIndex = options.model.value.base,
                 catalog = options.catalog, language = language, publicPlaylists = savedFilter.publicPlaylists, showExplicit = savedFilter.showExplicit)
         }
@@ -114,7 +115,15 @@ class LibraryContent(
 
     private var pushArtistsOn: Boolean? = null
     private var model = LibraryModel.withBaseUrl(initialIndex)
-    private var binding = LibraryBinding(model, files, unixSeconds)
+    private val downloadEffects = Channel<List<LibraryTrack>>(Channel.UNLIMITED)
+    private var binding = LibraryBinding(model, files, unixSeconds, download = ::downloadEffect)
+
+    private fun downloadEffect(tracks: List<LibraryTrack>) {
+        if (downloads != null) downloadEffects.trySend(tracks)
+    }
+
+    private fun autoDownloadPodcasts(on: Boolean = downloadSettings.value.podcasts.autoDownload) =
+        LibraryEvent.AutoDownloadPodcasts(on, clock().toULong(), unixSeconds())
     private val runner = ListRunner(binding, http, clock, viewModelScope, events, io, language)
     private val playlistsModel = PlaylistsModel()
     private val playlistState = MutableStateFlow(playlistsModel.view())
@@ -178,15 +187,34 @@ class LibraryContent(
     }
 
     init {
+        if (downloads != null) viewModelScope.launch(io) {
+            downloads.ready.await()
+            for (tracks in downloadEffects) downloads.enqueue(tracks)
+        }
         viewModelScope.launch(events) {
             language.collect { pillState.value = pillModel.view(language.value).pill }
         }
         viewModelScope.launch {
             val bytes = withContext(io) { Triple(files.readLibrary(), files.readFollows(), files.readPlaylists()) }
             withContext(events) { playlistsModel.update(PlaylistsEvent.Load(bytes.third)); publishPlaylists() }
-            runner.dispatch { listOf(binding.clock(clock().toULong()), LibraryEvent.Load(bytes.first, bytes.second)) }
+            var podcastsOn = downloadSettings.value.podcasts.autoDownload
+            runner.dispatch {
+                buildList {
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) add(LibraryEvent.AppPaused)
+                    add(binding.clock(clock().toULong()))
+                    add(LibraryEvent.Load(bytes.first, bytes.second))
+                    add(autoDownloadPodcasts(podcastsOn))
+                }
+            }
             loaded.complete(Unit)
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) runner.pause()
+            launch {
+                downloadSettings.map { it.podcasts.autoDownload }.distinctUntilChanged().collect { on ->
+                    if (on != podcastsOn) {
+                        runner.dispatch { listOf(autoDownloadPodcasts(on)) }
+                        podcastsOn = on
+                    }
+                }
+            }
             launch {
                 combine(views.map { it.follows }.distinctUntilChanged(), savedFilter) { follows, text -> follows to text }
                     .drop(1).collect { readFollowedFeeds(refresh = true) }
@@ -223,7 +251,7 @@ class LibraryContent(
                                 updatePill(PillEvent.Undo(batch.first, clock().toULong()), previous)
                             }
                             model = LibraryModel.withBaseUrl(base)
-                            binding = LibraryBinding(model, files, unixSeconds)
+                            binding = LibraryBinding(model, files, unixSeconds, download = ::downloadEffect)
                             binding to buildList {
                                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) add(LibraryEvent.AppPaused)
                                 add(binding.clock(clock().toULong()))
@@ -234,6 +262,7 @@ class LibraryContent(
                                 add(LibraryEvent.PodcastView(previous.lists.podcasts.view))
                                 add(LibraryEvent.Search(searchText))
                                 addAll(filterEvents)
+                                add(autoDownloadPodcasts())
                                 addAll(configureIndex(node))
                             }
                         }
@@ -365,11 +394,13 @@ class LibraryContent(
         currentCoroutineContext().ensureActive()
         outcome.error?.let { return it }
         val feed = outcome.feed ?: return PrivateFeedFetchError.UNREADABLE
-        runner.dispatch { updatePill(PillEvent.Action, it) + LibraryEvent.AddPrivateFeed(feed, outcome.source, UUID.randomUUID().toString(),
+        val releaseId = UUID.randomUUID().toString()
+        runner.dispatch { updatePill(PillEvent.Action, it) + LibraryEvent.AddPrivateFeed(feed, outcome.source, releaseId,
             feed.items.map { UUID.randomUUID().toString() }) }
-        if (automaticDownload()) {
-            downloads?.ready?.await()
-            downloads?.enqueue(views.value.allTracks.filter { track -> views.value.privateFeeds.any { it.feedGuid == track.feedGuid && it.source == outcome.source } })
+        val release = views.value.releases.find { it.feedGuid == "private:$releaseId" }
+        if (release != null && downloads != null) {
+            downloads.ready.await()
+            downloads.enqueueAdded(listOf(LibraryAddItems.Release(release)))
         }
         return null
     }
@@ -478,7 +509,7 @@ class LibraryContent(
                         removed(it, after)
                         val remaining = after.allTracks.map { it.trackGuid }.toSet()
                         markDownloads(before.allTracks.filterNot { it.trackGuid in remaining }.map { it.trackGuid })
-                        kept = Kept.Library(LibraryBeforeRemoval(before))
+                        kept = Kept.Library(LibraryBeforeRemoval(before, after))
                     }
                 }
             }
@@ -775,9 +806,9 @@ class LibraryContent(
                     listOf(LibraryEvent.AddBatch(undo, items))
                 } else updatePill(PillEvent.Action, view) + items.map { LibraryEvent.Add(it) }
             }) { before, after ->
-                val jobs = if (download || automaticDownload()) tracks else emptyList()
                 if (selected > 1) {
-                    downloads?.enqueueBatch(undo, jobs)
+                    if (download) downloads?.enqueueBatch(undo, tracks)
+                    else downloads?.enqueueAdded(items, undo)
                     val to = when {
                         download -> AddedTo.Downloads
                         items.all { it is LibraryAddItems.Release } -> AddedTo.LibraryReleases
@@ -786,7 +817,8 @@ class LibraryContent(
                     val count = if (download) downloads?.batchCount(undo) ?: 0u else model.batchCount(undo)
                     val changed = before.releases != after.releases || before.singleTracks != after.singleTracks
                     added(undo, Addition(to, selected.toUInt(), count), KeptAddition.Batch(changed))
-                } else if (jobs.isNotEmpty()) downloads?.enqueue(jobs)
+                } else if (download) downloads?.enqueue(tracks)
+                else downloads?.enqueueAdded(items)
             }
         }
     }

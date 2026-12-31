@@ -39,12 +39,13 @@ class LibraryRestoreTest {
                         "release-track" -> LibraryEvent.RemoveTrack(releases.first().tracks.first().trackGuid)
                         else -> LibraryEvent.RemoveTrack(tracks[1].trackGuid)
                     })
+                    val removal = LibraryBeforeRemoval(before, model.view("en"))
                     val laterRelease = release(releases.first(), "later")
                     val laterTrack = tracks.first().copy(trackGuid = "later-single")
                     if (addLater) binding.update(listOf(LibraryEvent.AddRelease(laterRelease), LibraryEvent.AddTrack(laterTrack)))
                     temporary.root.toPath().fileSystem.newWatchService().use { watcher ->
                         libraryFolder.toPath().register(watcher, ENTRY_CREATE)
-                        binding.update(restoreEvents(LibraryBeforeRemoval(before), model.view("en")))
+                        binding.update(restoreEvents(removal, model.view("en")))
                         val events = mutableListOf<java.nio.file.WatchEvent<*>>()
                         var key = watcher.poll(1, TimeUnit.SECONDS)
                         while (key != null) {
@@ -78,7 +79,51 @@ class LibraryRestoreTest {
             val before = model.view("en")
             model.update(LibraryEvent.AddRelease(release.copy(title = "New title")))
             val now = model.view("en")
-            assertTrue(restoreEvents(LibraryBeforeRemoval(before), now).isEmpty())
+            assertTrue(restoreEvents(LibraryBeforeRemoval(before, now), now).isEmpty())
         }
     }
+
+    @Test fun publicAndPrivateShowsKeepTheirLastEpisodeRemovalAndRestoreIt() {
+        for (privateFeed in listOf(false, true)) {
+            val seed = fixture().releases.first()
+            val feedGuid = if (privateFeed) "private:show" else "show"
+            val group = if (privateFeed) MediumGroup.MUSIC else MediumGroup.PODCAST
+            val source = if (privateFeed) """{"privateFeed":{}}""" else null
+            val episode = seed.tracks.first().copy(feedGuid = feedGuid, group = group, medium = "podcast", source = source)
+            val show = seed.copy(feedGuid = feedGuid, group = group, medium = "podcast", source = source, tracks = listOf(episode))
+            LibraryModel().use { model ->
+                model.update(LibraryEvent.AddRelease(show))
+                val before = model.view("en")
+                model.update(LibraryEvent.RemoveTrack(episode.trackGuid))
+                val after = model.view("en")
+                assertEquals(feedGuid, after.releases.single().feedGuid)
+                assertTrue(after.releases.single().tracks.isEmpty())
+                assertEquals(1, after.releases.single().removedEpisodes.size)
+                if (!privateFeed) assertTrue(after.lists.podcasts.shows.single().isSavedShow)
+
+                val events = restoreEvents(LibraryBeforeRemoval(before, after), after)
+                assertEquals(listOf(LibraryEvent.RestoreEpisodes(before.releases.single(), listOf(episode.trackGuid))), events)
+                events.forEach(model::update)
+                assertEquals(before.releases, model.view("en").releases)
+            }
+        }
+    }
+
+    @Test fun undoRestoresOnlyEpisodesRemovedByItsAction() {
+        val seed = fixture().releases.first()
+        val show = seed.copy(group = MediumGroup.PODCAST, tracks = seed.tracks.take(2).map { it.copy(group = MediumGroup.PODCAST) })
+        val (first, second) = show.tracks
+        LibraryModel().use { model ->
+            model.update(LibraryEvent.AddRelease(show))
+            val before = model.view("en")
+            model.update(LibraryEvent.RemoveTrack(first.trackGuid))
+            val removal = LibraryBeforeRemoval(before, model.view("en"))
+            model.update(LibraryEvent.RemoveTrack(second.trackGuid))
+            restoreEvents(removal, model.view("en")).forEach(model::update)
+            val restored = model.view("en").releases.single()
+            assertEquals(listOf(first.trackGuid), restored.tracks.map { it.trackGuid })
+            assertEquals(listOf(second.trackGuid), restored.removedEpisodes)
+        }
+    }
+
 }

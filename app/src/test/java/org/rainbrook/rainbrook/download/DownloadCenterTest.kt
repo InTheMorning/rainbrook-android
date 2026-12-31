@@ -4,6 +4,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
@@ -17,15 +18,16 @@ class DownloadCenterTest {
     @get:Rule val temporary = TemporaryFolder()
     private class Tasks : DownloadTasks {
         val jobs = linkedMapOf<String, DownloadJob>()
+        val unmetered = linkedMapOf<String, Boolean>()
         val resumes = mutableListOf<String>()
         val cancels = mutableListOf<String>()
         var existing = emptyList<ExistingTask>()
-        override fun create(job: DownloadJob): String = UUID.randomUUID().toString().also { jobs[it] = job }
+        override fun create(job: DownloadJob, needsUnmetered: Boolean): String = UUID.randomUUID().toString().also { jobs[it] = job; unmetered[it] = needsUnmetered }
         override fun resume(id: String) { resumes += id }
         override fun cancel(id: String) { cancels += id }
         override fun recovered() = existing
     }
-    @Test fun musicAndPodcastJobsStartWithoutANetworkEvent() = runTest {
+    @Test fun musicAndPodcastJobsStartWithTheInitialUnmeteredNetwork() = runTest {
         val tasks = Tasks()
         val center = DownloadCenter(DownloadFiles(temporary.root), tasks, backgroundScope) { testScheduler.currentTime }
         center.start()
@@ -85,7 +87,9 @@ class DownloadCenterTest {
         files.store(files.temporary().apply { writeText("audio") }, DownloadJob(false, "f", "removed", "https://example.com/r.mp3", emptyList(), 0u, group = null))
         files.store(files.temporary().apply { writeText("audio") }, DownloadJob(false, "f", "saved", "https://example.com/s.mp3", emptyList(), 0u, group = null))
         val tasks = Tasks().apply { existing = listOf(ExistingTask("running", "live-id", true), ExistingTask("other", "dead-id", false)) }
-        val center = DownloadCenter(files, tasks, backgroundScope) { 0 }
+        val wifiOff = DownloadTypeSettings(false, false)
+        val center = DownloadCenter(files, tasks, backgroundScope,
+            settings = MutableStateFlow(DownloadSettings(wifiOff, wifiOff))) { 0 }
         center.start(); runCurrent(); center.ready.await()
         assertNull(files.file("removed"))
         assertEquals(LibraryItemState.Downloaded, center.trackState("saved", true))
@@ -174,6 +178,76 @@ class DownloadCenterTest {
         worker.cancel(); runCurrent()
         assertEquals(2, tasks.jobs.size)
         assertEquals(LibraryItemState.Downloading(0.0), center.trackState("t", true))
+    }
+
+
+    @Test fun networkAndSettingChangesCancelAndRestartTheRequest() = runTest {
+        val tasks = Tasks()
+        val network = MutableStateFlow(DownloadNetwork.NOT_METERED)
+        val settings = MutableStateFlow(defaultDownloadSettings())
+        val center = DownloadCenter(DownloadFiles(temporary.root), tasks, backgroundScope,
+            settings = settings, network = network) { testScheduler.currentTime }
+        center.start()
+        runCurrent()
+        val job = DownloadJob(false, "f", "t", "https://example.com/a.mp3", emptyList(), 0u, MediumGroup.MUSIC)
+        center.send(DownloadEvent.Enqueue(listOf(job), center.now()))
+        val first = tasks.jobs.keys.single()
+        assertEquals(true, tasks.unmetered[first])
+
+        network.value = DownloadNetwork.METERED
+        runCurrent()
+        assertEquals(listOf(first), tasks.cancels)
+        assertEquals("Waits for Wi-Fi", center.waitReason("t", "en"))
+
+        network.value = DownloadNetwork.NOT_METERED
+        runCurrent()
+        val second = tasks.jobs.keys.last()
+        assertNotEquals(first, second)
+        assertEquals(second, tasks.resumes.last())
+        assertNull(center.waitReason("t", "en"))
+
+        network.value = DownloadNetwork.METERED
+        runCurrent()
+        settings.value = settings.value.copy(music = settings.value.music.copy(wifiOnly = false))
+        runCurrent()
+        val third = tasks.jobs.keys.last()
+        assertNotEquals(second, third)
+        assertEquals(third, tasks.resumes.last())
+        assertEquals(false, tasks.unmetered[third])
+    }
+
+    @Test fun backgroundLaunchMigratesTheQueueAndSchedulesWaitingPodcasts() = runTest {
+        val tasks = Tasks()
+        val files = DownloadFiles(temporary.root)
+        DownloadQueue().use { queue ->
+            queue.enqueue(listOf(DownloadJob(false, "show", "episode", "https://example.com/a.mp3",
+                emptyList(), 0u, null)))
+            val modern = queue.write().decodeToString()
+            val legacy = modern.replace(",\"group\":\"music\"", "")
+            assertNotEquals(modern, legacy)
+            files.write("queue.json", legacy.encodeToByteArray())
+        }
+        val settings = defaultDownloadSettings().let { it.copy(music = it.music.copy(wifiOnly = false)) }
+        var migrations = 0
+        val center = DownloadCenter(files, tasks, backgroundScope, settings = MutableStateFlow(settings),
+            network = MutableStateFlow(DownloadNetwork.METERED), paused = MutableStateFlow(true),
+            legacyPodcasts = { migrations++; listOf("episode") }) { 0 }
+        center.start()
+        runCurrent()
+        assertTrue(center.ready.isCompleted)
+        assertEquals(1, migrations)
+        val first = tasks.jobs.keys.single()
+        assertEquals(MediumGroup.PODCAST, tasks.jobs[first]?.group)
+        assertEquals(true, tasks.unmetered[first])
+        assertEquals(listOf(first), tasks.resumes)
+
+        val recovered = Tasks().apply { existing = listOf(ExistingTask("episode", first, true)) }
+        DownloadCenter(files, recovered, backgroundScope, settings = MutableStateFlow(settings),
+            network = MutableStateFlow(DownloadNetwork.METERED), paused = MutableStateFlow(true),
+            legacyPodcasts = { error("The queue already has its groups.") }) { 0 }.start()
+        runCurrent()
+        assertEquals(listOf(first), recovered.resumes)
+        assertTrue(recovered.cancels.isEmpty())
     }
 
 }

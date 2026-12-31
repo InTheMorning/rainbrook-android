@@ -38,6 +38,7 @@ import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibraryItem
+import org.rainbrook.rainbrook.player.DownloadSettingsStore
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.QueueSettingsStore
 import org.rainbrook.rainbrook.relay.HttpResult
@@ -270,7 +271,7 @@ class TalkBackSemanticsTest {
     @Test fun playbackRowIncludesMediumQuality() {
         withContent({
             SettingsRoot(rememberLazyListState(), "", WalletState(), false,
-                downloadWhatYouAdd = false, onLibrary = {},
+                downloadSettings = uniffi.musicindex_ffi.defaultDownloadSettings(), onLibrary = {},
                 onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {},
                 nodeAddress = uniffi.musicindex_ffi.defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
         }) { nodes ->
@@ -284,7 +285,7 @@ class TalkBackSemanticsTest {
     @Test fun settingsRootRowsReadTheirTitleAndValueOnly() {
         withContent({
             SettingsRoot(rememberLazyListState(), "", WalletState(), true,
-                downloadWhatYouAdd = false, onLibrary = {},
+                downloadSettings = uniffi.musicindex_ffi.defaultDownloadSettings(), onLibrary = {},
                 onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {},
                 nodeAddress = "https://node.example", onNode = {}, onDiagnostics = {}, onAbout = {})
         }) { nodes ->
@@ -304,41 +305,62 @@ class TalkBackSemanticsTest {
     }
 
     @Test fun settingsRootShowsLibraryBeforePlaybackWithTheDownloadSetting() {
-        val downloadWhatYouAdd = mutableStateOf(false)
+        val defaults = defaultDownloadSettings()
+        val settings = mutableStateOf(defaults)
         var openedLibrary = false
         withContent({
             SettingsRoot(rememberLazyListState(), "", WalletState(), false,
-                downloadWhatYouAdd = downloadWhatYouAdd.value, onLibrary = { openedLibrary = true },
+                downloadSettings = settings.value, onLibrary = { openedLibrary = true },
                 onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {},
-                nodeAddress = uniffi.musicindex_ffi.defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
+                nodeAddress = defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
         }) { nodes ->
             val initial = nodes()
             val library = requireNotNull(initial.withText("Library"))
             val playback = requireNotNull(initial.withText("Playback"))
             assertTrue(library.boundsInRoot.top < playback.boundsInRoot.top)
-            assertEquals(listOf("Library", "Auto-download off"), library.texts())
             assertTrue(library.config[SemanticsActions.OnClick].action!!.invoke())
             assertTrue(openedLibrary)
 
-            downloadWhatYouAdd.value = true
-            val updated = requireNotNull(nodes().withText("Library"))
-            assertEquals(listOf("Library", "Auto-download on"), updated.texts())
+            for (music in listOf(false, true)) for (podcasts in listOf(false, true)) {
+                settings.value = defaults.copy(music = defaults.music.copy(autoDownload = music),
+                    podcasts = defaults.podcasts.copy(autoDownload = podcasts))
+                val updated = requireNotNull(nodes().withText("Library"))
+                val value = downloadSettingsView(settings.value, "en").libraryValue
+                assertEquals(listOf("Library", value), updated.texts())
+            }
         }
     }
 
-    @Test fun librarySettingsSwitchChangesTheStoredDownloadSetting() {
-        val settings = QueueSettingsStore(RuntimeEnvironment.getApplication())
-        settings.setDownloadWhatYouAdd(false)
-        val label = string(R.string.download_what_you_add)
-        withContent({ LibrarySettingsScreen {} }) { nodes ->
+    @Config(qualifiers = "w320dp-h800dp")
+    @Test fun librarySettingsSwitchesHaveNamesAndChangeTheStoredSettings() {
+        val settings = DownloadSettingsStore(RuntimeEnvironment.getApplication())
+        settings.set(podcasts = false, autoDownload = false, wifiOnly = true)
+        settings.set(podcasts = true, autoDownload = false, wifiOnly = true)
+        val view = downloadSettingsView(settings.settings.value, "en")
+        withContent({ LibrarySettingsScreen(settings) {} }) { nodes ->
             assertNotNull(nodes().withText("Library"))
-            val row = nodes().single { it.config.contains(SemanticsProperties.ToggleableState) }
-            assertEquals(Role.Switch, row.config[SemanticsProperties.Role])
-            assertEquals(ToggleableState.Off, row.config[SemanticsProperties.ToggleableState])
-            assertEquals(listOf("Auto-download", string(R.string.download_what_you_add_help)), row.texts())
-            assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())
-            assertTrue(settings.downloadWhatYouAdd())
-            assertEquals(ToggleableState.On, nodes().withText(label)?.config?.getOrNull(SemanticsProperties.ToggleableState))
+            val tree = nodes()
+            val switches = tree.filter { it.config.contains(SemanticsProperties.ToggleableState) }
+            assertEquals(4, switches.size)
+            for ((index, group) in listOf(view.music, view.podcasts).withIndex()) {
+                val heading = requireNotNull(tree.withText(group.heading))
+                assertTrue(heading.config.contains(SemanticsProperties.Heading))
+                val automatic = switches[index * 2]
+                val wifi = switches[index * 2 + 1]
+                assertTrue(heading.boundsInRoot.top < automatic.boundsInRoot.top)
+                assertEquals(listOf(group.autoDownloadLabel, group.autoDownloadHelp), automatic.texts())
+                assertEquals(listOf(group.wifiOnlyLabel), wifi.texts())
+                assertEquals(Role.Switch, automatic.config[SemanticsProperties.Role])
+                assertEquals(Role.Switch, wifi.config[SemanticsProperties.Role])
+                assertEquals(ToggleableState.Off, automatic.config[SemanticsProperties.ToggleableState])
+                assertEquals(ToggleableState.On, wifi.config[SemanticsProperties.ToggleableState])
+                assertTrue(automatic.config[SemanticsActions.OnClick].action!!.invoke())
+                assertTrue(wifi.config[SemanticsActions.OnClick].action!!.invoke())
+            }
+            assertEquals(DownloadSettings(DownloadTypeSettings(true, false), DownloadTypeSettings(true, false)),
+                settings.settings.value)
+            assertEquals(listOf(ToggleableState.On, ToggleableState.Off, ToggleableState.On, ToggleableState.Off),
+                nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.ToggleableState) })
         }
     }
 
@@ -352,7 +374,7 @@ class TalkBackSemanticsTest {
             val chime = initial.single { it.config.contains(SemanticsProperties.ToggleableState) }
             assertEquals(Role.Switch, chime.config[SemanticsProperties.Role])
             assertTrue(label in chime.texts())
-            assertNull(initial.withText(string(R.string.download_what_you_add)))
+            assertNull(initial.withText(downloadSettingsView(defaultDownloadSettings(), "en").music.autoDownloadLabel))
             assertEquals(if (before) ToggleableState.On else ToggleableState.Off, chime.config[SemanticsProperties.ToggleableState])
             assertTrue(chime.texts().contains(string(R.string.chime_while_connecting_help)))
             assertTrue(chime.config[SemanticsActions.OnClick].action!!.invoke())

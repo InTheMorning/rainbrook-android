@@ -967,7 +967,7 @@ class PageSelectionUiTest {
     private class PageDownloadsFixture(private val files: DownloadFiles) : DownloadTasks {
         val jobs = mutableListOf<DownloadJob>()
         val center = DownloadCenter(files, this, CoroutineScope(Dispatchers.Main)) { 0L }
-        override fun create(job: DownloadJob): String = jobs.size.toString().also { jobs.add(job) }
+        override fun create(job: DownloadJob, needsUnmetered: Boolean): String = jobs.size.toString().also { jobs.add(job) }
         override fun resume(id: String) = Unit
         val canceled = mutableListOf<String>()
         override fun cancel(id: String) { canceled += id }

@@ -153,8 +153,8 @@ This record puts the rules and the changes in one text. It adds no new rule.
    - **About**
 
    **Diagnostics** opens the **Diagnostics** page in the **Settings** back stack (Rainbrook ADR 0040 item 30). The row
-   **Library** has the value "Auto-download on" or "Auto-download off" (operator choice, 2026-12-24, as the
-   orchestrator session relayed). It opens the page with the switch **Auto-download** (Rainbrook ADR 0058). The row
+   **Library** has the value of musicindex ADR 0177 R-DLSET-1 item 5. It opens the page with the groups **Music** and
+   **Podcasts**, each with **Auto-download** and **Wi-Fi only**. The row
    **Playback** has the selected quality as its value. It opens the page with **Chime while connecting**, **At end of
    queue**, **Stream quality** and **HLS buffer** (Rainbrook ADR 0020). **Saved filter** opens the page of ADR 0005. The
    **Diagnostics** page also has the row **Playback log**, which opens the log of Rainbrook ADR 0022. **About** opens

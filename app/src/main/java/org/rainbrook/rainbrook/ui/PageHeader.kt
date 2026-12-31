@@ -460,6 +460,7 @@ internal fun ReleaseStateControl(
     onRemove: () -> Unit,
     onRemoveDownloads: () -> Unit,
     adding: Boolean = false,
+    waitReason: String? = null,
 ) {
     if (adding) {
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -470,7 +471,7 @@ internal fun ReleaseStateControl(
 
     val button = pageButton(state, stringResource(R.string.language_tag))
     val unavailable = button.action == PageButtonAction.NOT_AVAILABLE
-    val label = libraryStateLabel(state.state)
+    val label = libraryStateLabel(state.state, waitReason)
     val showReason = LocalReleaseButtonNotice.current
     val onClick: () -> Unit = {
         when (button.action) {
