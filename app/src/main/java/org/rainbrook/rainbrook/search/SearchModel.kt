@@ -81,10 +81,10 @@ class SearchModel(
     private var namesRunner: ListRunner<ArtistNamesEvent, ArtistNamesView>? = null
     private val browseInitiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     private val artistBrowsers = mapOf(
-        BrowseTab.ARTISTS to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, language, browseInitiallyPaused),
-        BrowseTab.BACKSTAGE to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, language, browseInitiallyPaused) { url, options ->
-            ArtistBrowseList.backstage(url, options.artistNewest, options.browseAgreedRoleOtherThan)
-        },
+        BrowseTab.ARTISTS to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, language,
+            browseInitiallyPaused, PhoneList.BROWSE_ARTISTS),
+        BrowseTab.BACKSTAGE to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, language,
+            browseInitiallyPaused, PhoneList.BROWSE_BACKSTAGE),
     )
     fun artistBrowser(tab: BrowseTab): ArtistBrowseModel? = artistBrowsers[tab]
 

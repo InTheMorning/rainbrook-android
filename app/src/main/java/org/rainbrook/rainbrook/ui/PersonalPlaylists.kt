@@ -176,8 +176,8 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     },
         complete = playlist != null)
     val trackCount = entries.size.toUInt()
-    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, downloads.states.any { it.playBlock == null }, false, false, trackCount, downloads, library = null, privateFeed = false, language = language)
-    val menu = PageMenu.shown(actions.menu)
+    val actions = pageActions(PageKind.PERSONAL_PLAYLIST, MediumGroup.MUSIC, downloads.states.any { it.playBlock == null }, false, false, trackCount, true, downloads, library = null, privateFeed = false, language = language)
+    val menu = PageMenu.shown(actions.menu, kind = PageKind.PERSONAL_PLAYLIST)
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     val artwork = remember(playlist) {
         playlist?.let { EntityArtworkInput.personalPlaylist(it).resolve() } ?: EntityCoverArt.Placeholder

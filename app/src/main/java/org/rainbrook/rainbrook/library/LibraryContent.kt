@@ -546,7 +546,7 @@ class LibraryContent(
                 }
                 downloads?.let { center ->
                     if (end is UndoEnd.PutBack) {
-                        center.send(DownloadEvent.Keep(pendingDownloads))
+                        center.send(DownloadEvent.Keep(pendingDownloads, center.now()))
                         if (stoppedDownloads.isNotEmpty()) center.enqueue(stoppedDownloads)
                     } else center.send(DownloadEvent.Commit(pendingDownloads, center.now()))
                 }
@@ -731,7 +731,7 @@ class LibraryContent(
         val stopped = transfers.toSet()
         stoppedDownloads = view.allTracks.filter { it.trackGuid in stopped }
         pendingDownloads = guids
-        center.send(DownloadEvent.MarkForDeletion(guids))
+        center.send(DownloadEvent.MarkForDeletion(guids, center.now()))
         if (transfers.isNotEmpty()) center.send(DownloadEvent.Stop(transfers, center.now()))
     }
     fun downloadTracks(tracks: List<LibraryTrack>) =

@@ -155,7 +155,7 @@ class SearchModelTest {
                 runCurrent()
                 val request = urls.single { it.substringBefore('?') == "$base/v1/feeds/by-name" }
                 assertEquals(supportsFilter, "agreed_role_other_than=artist" in request.substringAfter('?').split('&'))
-                assertEquals(ArtistBrowseSort.A_TO_Z, model.artistBrowser(BrowseTab.BACKSTAGE)?.views?.value?.sort)
+                assertEquals(ListSort.A_TO_Z, model.artistBrowser(BrowseTab.BACKSTAGE)?.views?.value?.sort)
             }
         }
     }
@@ -335,22 +335,33 @@ class SearchModelTest {
 
     @Test fun artistsWaitForOptionsAndPauseWithTheProcess() = runTest {
         val urls = mutableListOf<String>()
+        val options = """{"capabilities":["sort","artist_newest","artist_role_filter","artist_row_release_artist"]}"""
+        val names = """
+            {"data":[{"kind":"name","key":"a","name":"A","sort_name":"a","release_count":1},
+                     {"kind":"name","key":"b","name":"B","sort_name":"b","release_count":1}],
+             "pagination":{"has_more":false,"cursor":null},"meta":{"api_version":"1","node_pubkey":"node"}}
+        """.trimIndent()
         withModel(started = false, get = { url ->
             urls.add(url)
-            HttpResult(200, if (url == nodeOptionsUrl(base))
-                """{"capabilities":["artist_newest","artist_role_filter","artist_row_release_artist"]}""".toByteArray() else empty)
+            HttpResult(200, when {
+                url == nodeOptionsUrl(base) -> options.toByteArray()
+                url.contains("/artist-names") -> names.toByteArray()
+                else -> empty
+            })
         }) { model, owner ->
             val artists = requireNotNull(model.artistBrowser(BrowseTab.ARTISTS))
             model.selectBrowse(BrowseTab.ARTISTS)
             assertNull(artists.views.value)
             runCurrent()
             assertEquals(listOf(nodeOptionsUrl(base)), urls)
-            assertEquals(listOf(ArtistBrowseSort.A_TO_Z, ArtistBrowseSort.NEWEST), artists.views.value!!.sorts)
+            assertEquals(ListSort.A_TO_Z, artists.views.value!!.sort)
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
             runCurrent()
             assertEquals(1, urls.count { it.contains("/artist-names") })
+            assertEquals(listOf(ListSort.A_TO_Z, ListSort.Z_TO_A, ListSort.NEWEST, ListSort.OLDEST),
+                artists.views.value!!.menu?.sorts?.map { it.sort })
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-            artists.sort(ArtistBrowseSort.NEWEST)
+            artists.sort(ListSort.NEWEST)
             runCurrent()
             assertEquals(1, urls.count { it.contains("/artist-names") })
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
@@ -367,7 +378,8 @@ class SearchModelTest {
             model.selectBrowse(BrowseTab.ARTISTS)
             runCurrent()
             assertTrue(artists.views.value!!.filter is FilterState.Partial)
-            assertEquals(listOf(ArtistBrowseSort.A_TO_Z), artists.views.value!!.sorts)
+            assertEquals(ListSort.A_TO_Z, artists.views.value!!.sort)
+            assertNull(artists.views.value!!.menu)
             assertEquals(1, urls.count { it.contains("/artist-names") })
             saved.value = ""
             runCurrent()

@@ -255,8 +255,46 @@ class ListRunnerTest {
                 })).put("filter_no_row", view.filter == FilterState.NoRow).put("sections", sections(view.sections))
                 .apply { view.note?.let { put("note", it) } }
                 .put("marks", JSONArray(view.rows.map { it.isExplicit })).put("explicit_unknown", view.explicitUnknown)
+                .put("layout", layoutText(view.layout)).put("menu", view.menu?.let(::menuJson) ?: JSONObject.NULL)
+                .put("section_lists", JSONArray(view.sections.map(::sectionControls)))
         }
     }
+
+    private fun layoutText(layout: ListLayout): String = when (layout) {
+        ListLayout.ROWS -> "Rows"
+        ListLayout.TILES -> "Tiles"
+    }
+
+    private fun sortText(sort: ListSort): String = when (sort) {
+        ListSort.A_TO_Z -> "AToZ"
+        ListSort.Z_TO_A -> "ZToA"
+        ListSort.NEWEST -> "Newest"
+        ListSort.OLDEST -> "Oldest"
+        ListSort.PAGE_ORDER -> "PageOrder"
+        ListSort.PAGE_ORDER_REVERSED -> "PageOrderReversed"
+    }
+
+    private fun menuJson(menu: ListMenu) = caseObject(
+        "sort_title" to menu.sortTitle, "view_title" to menu.viewTitle, "sort_name" to menu.sortName,
+        "layout" to layoutText(menu.layout), "accessible_name" to menu.accessibleName,
+        "sorts" to JSONArray(menu.sorts.map { caseObject(
+            "sort" to sortText(it.sort), "label" to it.label, "checked" to it.checked,
+        ) }),
+        "layouts" to JSONArray(menu.layouts.map { caseObject(
+            "layout" to layoutText(it.layout), "label" to it.label, "checked" to it.checked,
+        ) }),
+    )
+
+    private fun arrangementJson(order: List<UInt>, layout: ListLayout, menu: ListMenu?) = caseObject(
+        "order" to JSONArray(order.map { it.toLong() }), "layout" to layoutText(layout), "menu" to menu?.let(::menuJson),
+    )
+
+    private fun sectionControls(section: ReleaseSection) = arrangementJson(section.rows, section.layout, section.menu)
+
+    private fun listSelections(event: JSONObject) = readListSelections(
+        event.nullableString("saved_json")?.toByteArray(),
+        ListLayout.valueOf(event.optString("browse_layout", "Tiles").uppercase()),
+    )
 
     private fun sections(sections: List<ReleaseSection>) = JSONArray(sections.map { section ->
         JSONObject().put("kind", section.kind.name.lowercase()).put("title", section.title)
@@ -347,13 +385,18 @@ class ListRunnerTest {
     }
 
     @Test fun artistBrowseCasesRunThroughTheTransport() = runTest {
-        replayCases("musicindex.artistBrowseCases", { ArtistBrowseBinding(ArtistBrowseList(it, false)) }, ::browseEvent,
+        replayCases("musicindex.artistBrowseCases", { ArtistBrowseBinding(ArtistBrowseList(it, nodeOptions(0u, byteArrayOf()))) },
+            ::browseEvent,
             caseBinding = { base, case ->
-                case.checkKeys("name", "owner", "source", "steps", "group", "artist_newest", "browse_agreed_role_other_than")
-                val newest = case.getBoolean("artist_newest")
+                case.checkKeys("name", "owner", "source", "steps", "group", "artist_newest", "sort", "browse_agreed_role_other_than")
+                val options = nodeOptions(0u, byteArrayOf()).copy(
+                    sort = case.optBoolean("sort", true),
+                    artistNewest = case.getBoolean("artist_newest"),
+                    browseAgreedRoleOtherThan = case.optBoolean("browse_agreed_role_other_than"),
+                )
                 val list = when (case.optString("group", "artists")) {
-                    "backstage" -> ArtistBrowseList.backstage(base, newest, case.optBoolean("browse_agreed_role_other_than"))
-                    "artists" -> ArtistBrowseList(base, newest)
+                    "backstage" -> ArtistBrowseList.backstage(base, options)
+                    "artists" -> ArtistBrowseList(base, options)
                     else -> error("Unknown browse group.")
                 }
                 ArtistBrowseBinding(list)
@@ -362,7 +405,8 @@ class ListRunnerTest {
                 FilterState.Off -> "off"
                 FilterState.Full -> "full"
                 else -> error("Unexpected filter state")
-            }).put("sort", view.sort.name.lowercase()).put("sorts", org.json.JSONArray(view.sorts.map { it.name.lowercase() }))
+            }).put("sort", view.sort.name.lowercase()).put("layout", layoutText(view.layout))
+                .put("menu", view.menu?.let(::menuJson) ?: JSONObject.NULL).put("row_ids", JSONArray(view.rows.map { it.id }))
                 .put("rows", org.json.JSONArray(view.rows.map { row ->
                     JSONObject().put("id", row.id).put("name", row.name).put("image_url", row.imageUrl ?: JSONObject.NULL)
                         .put("cover_image_urls", JSONArray(row.coverImageUrls))
@@ -391,11 +435,12 @@ class ListRunnerTest {
     }
 
     private fun browseEvent(event: JSONObject): ArtistBrowseEvent = when (event.checkKeys(
-        "type", "text", "show_explicit", "capabilities", "sort", "letter", "request", "status", "retry_after", "body", "body_text", "now_ms",
+        "type", "text", "show_explicit", "capabilities", "browse_layout", "saved_json", "letter", "request", "status",
+        "retry_after", "body", "body_text", "now_ms",
     ).getString("type")) {
         "open" -> ArtistBrowseEvent.Open
         "filter" -> ArtistBrowseEvent.Filter(caseFilter(event))
-        "sort" -> ArtistBrowseEvent.Sort(ArtistBrowseSort.valueOf(event.getString("sort").uppercase()))
+        "lists" -> ArtistBrowseEvent.Lists(listSelections(event))
         "jump" -> ArtistBrowseEvent.Jump(event.getString("letter"))
         "load_more" -> ArtistBrowseEvent.LoadMore
         "load_earlier" -> ArtistBrowseEvent.LoadEarlier
@@ -430,7 +475,24 @@ class ListRunnerTest {
         lateinit var binding: FeedPageBinding
         replayCases("musicindex.feedPageCases",
             { FeedPageBinding(FeedPage(it)) { unixSeconds }.also { binding = it } },
-            { feedEvent(it, binding) }, beforeEvent = { unixSeconds = it.optLong("unix_secs") }, viewJson = ::feedView)
+            { feedEvent(it, binding) }, beforeEvent = { unixSeconds = it.optLong("unix_secs") },
+            afterStep = { step, _, _ -> checkPageButtons(step, binding) }, viewJson = ::feedView)
+    }
+
+    private fun checkPageButtons(step: JSONObject, binding: FeedPageBinding) {
+        val buttons = step.optJSONArray("page_buttons") ?: return
+        repeat(buttons.length()) { index ->
+            val expected = buttons.getJSONObject(index)
+            val language = expected.getString("language")
+            val view = binding.view(language)
+            val button = pageButton(PageButtonState.Release(LibraryItemState.NotInLibrary,
+                PageLibrary(false, view.canAddRelease), view.addReleaseReason, 0u), language)
+            val reason = expected.nullableString("reason")
+            assertEquals(reason, view.addReleaseReason)
+            assertEquals(reason, button.reason)
+            assertEquals(expected.nullableString("hint"), button.hint)
+            assertEquals(expected.getString("action"), button.action.name.lowercase())
+        }
     }
 
     private fun feedView(view: FeedPageView): JSONObject {
@@ -487,6 +549,19 @@ class ListRunnerTest {
                 .put("sections", sections(it.sections)) }
                 ?: JSONObject.NULL)
             .put("explicit", explicit)
+            .put("complete_tracks", view.completeTracks)
+            .put("episodes", view.episodes?.let { arrangementJson(it.order, it.layout, it.menu) } ?: JSONObject.NULL)
+            .put("section_lists", view.works?.let { JSONArray(it.sections.map(::sectionControls)) } ?: JSONObject.NULL)
+            .put("artist_play", view.works?.let { works ->
+                val releases = works.listed.map { row ->
+                    ArtistRelease(row.newestItemAt, listOf(FeedPageItem(
+                        group = view.group, feedGuid = row.feedGuid, trackGuid = row.feedGuid, title = row.title,
+                        artist = "", imageUrl = null, audioUrl = "https://audio.example/track.mp3",
+                        durationSecs = null, candidates = emptyList(), versions = emptyList(), isExplicit = false,
+                    )))
+                }
+                JSONArray(artistPlayItems(releases).map { it.trackGuid })
+            } ?: JSONObject.NULL)
             .put("rows", org.json.JSONArray(view.rows.map { row ->
                 JSONObject().put("id", row.id.toLong()).put("title", row.title).put("pending", row.pending)
                     .put("queue_index", row.queueIndex?.toLong() ?: JSONObject.NULL)
@@ -535,6 +610,7 @@ class ListRunnerTest {
                 },
             ))
         }
+        "lists" -> FeedPageEvent.Lists(listSelections(event))
         "node_options" -> FeedPageEvent.NodeOptions(nodeOptions(200u, event.getJSONObject("body").toString().toByteArray()))
         "open" -> FeedPageEvent.Open(when (event.getString("kind")) {
             "release" -> FeedPageKind.RELEASE
@@ -787,6 +863,8 @@ class ListRunnerTest {
     }
 
     private fun recentEvent(event: JSONObject): RecentFeedsEvent = when (event.getString("type")) {
+        "lists" -> RecentFeedsEvent.Lists(listSelections(event))
+        "node_options" -> RecentFeedsEvent.NodeOptions(nodeOptions(200u, event.body()))
         "filter" -> RecentFeedsEvent.Filter(caseFilter(event))
         "open" -> {
             val q = event.getJSONObject("query")
@@ -931,6 +1009,7 @@ class ListRunnerTest {
                     }
                     assertEquals(context, expectedUrls, sends.map { it.url })
                     assertEquals(context, expectedUrls.sorted(), urls.toList().sorted())
+                    afterStep(step, runner.views.value, language.value)
                     val subset = step.optJSONObject("expect")
                     if (subset != null && original is FeedPageBinding) {
                         if (subset.has("live_row")) {
@@ -943,8 +1022,7 @@ class ListRunnerTest {
                         continue
                     }
                     val expected = step.getJSONObject("view").let { view ->
-                        if (original is ArtistBrowseBinding) {
-                            val rows = view.getJSONArray("rows")
+                        if (original is ArtistBrowseBinding) view.optJSONArray("rows")?.let { rows ->
                             for (rowIndex in 0 until rows.length()) {
                                 val row = rows.getJSONObject(rowIndex)
                                 if (!row.has("cover_image_urls")) row.put("cover_image_urls", JSONArray())
@@ -964,13 +1042,12 @@ class ListRunnerTest {
                     val actual = viewJson(runner.views.value)
                     // Only some cases give these keys. A case with row_ids gives no rows.
                     for (key in listOf("marks", "explicit_unknown", "rows", "row_ids", "items", "release_filters", "filter_no_row",
-                        "sections")) if (!expected.has(key)) actual.remove(key)
+                        "sections", "layout", "menu", "section_lists")) if (!expected.has(key)) actual.remove(key)
                     if (original is RecentFeedsBinding) expected.optJSONArray("rows")?.let { rows ->
                         for (rowIndex in 0 until rows.length()) for (key in listOf("newest_item_at", "kind")) {
                             if (!rows.getJSONObject(rowIndex).has(key)) actual.getJSONArray("rows").optJSONObject(rowIndex)?.remove(key)
                         }
                     }
-                    afterStep(step, runner.views.value, language.value)
                     if (original is FeedPageBinding) assertSubset(context, expected, actual)
                     else assertEquals(context, jsonValue(expected), jsonValue(actual))
                 }

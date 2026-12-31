@@ -60,7 +60,7 @@ class DownloadPlatformTest {
         assertNotNull(files.file(item.trackGuid))
     }
 
-    private fun downloadJobFrom(item: QueueItem) = DownloadJob(item.isExplicit, item.feedGuid, item.trackGuid, item.audioUrl, emptyList(), 0u)
+    private fun downloadJobFrom(item: QueueItem) = DownloadJob(item.isExplicit, item.feedGuid, item.trackGuid, item.audioUrl, emptyList(), 0u, group = null)
 
     @Test fun dataSaverSelectsTheNetworkConstraint() {
         assertEquals(NetworkType.UNMETERED, downloadNetworkType(true))

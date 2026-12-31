@@ -165,7 +165,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 onShuffle = { state.shuffledQueue(Random.nextLong())?.let(onPlay) },
                 right = when (header.actions.right) {
                     PageRightIcon.LIBRARY -> releaseItem?.let { item ->
-                        { ReleaseStatusIcon(releaseItemState(item, library), trackCount, menu, adding) }
+                        { ReleaseStatusIcon(releaseItemState(item, library), adding) }
                     }
                     PageRightIcon.FOLLOW -> follow?.let { { FollowCircleButton(it, library) } }
                     null -> null

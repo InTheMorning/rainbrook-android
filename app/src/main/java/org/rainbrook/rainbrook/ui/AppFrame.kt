@@ -112,7 +112,7 @@ internal sealed interface PushNotice {
     }
 
     /** The text of the state icon of a public release page (musicindex ADR 0126 R-LIBRARY-7). */
-    data class ReleaseState(val text: ReleaseStateText) : PushNotice {
+    data class ReleaseState(val text: String) : PushNotice {
         override val durationMillis = 3_000L
     }
 }
@@ -190,7 +190,7 @@ internal fun FrameNoticePill(
         when (notice) {
             is PushNotice.Blocked ->
                 MessagePill(playBlockText(notice.reason, stringResource(R.string.language_tag)), action = null) {}
-            is PushNotice.ReleaseState -> MessagePill(notice.text.text, action = null, spoken = notice.text.spoken) {}
+            is PushNotice.ReleaseState -> MessagePill(notice.text, action = null) {}
             is PushNotice.Notifications -> MessagePill(notificationsText, stringResource(R.string.settings),
                 onAction = onNotifications)
             null -> pill?.let { UndoPill(it, artwork?.takeIf { it.first == pill.undo }?.second, onUndo) }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.platform.LocalDensity
@@ -157,7 +158,7 @@ class PageSelectionUiTest {
         await { library.views.value.releases.size == 3 }
         val page = feedState(PageKind.RELEASE, library.views.value.releases.first { it.title == "Example Album" }.tracks)
         val header = requireNotNull(page.header).copy(information = InformationSheet("Information", "Feed page", null, null, null))
-        val source = FeedPageView(hasLiveItem = true, isWithheld = false, explicitNote = null, hiddenCount = 0u,
+        val source = FeedPageView(addReleaseReason = null, hasLiveItem = true, isWithheld = false, explicitNote = null, hiddenCount = 0u,
             explicitUnknown = false, group = MediumGroup.PODCAST, kind = FeedPageKind.RELEASE, state = ListState.Idle,
             header = header, footer = null, release = null, rows = page.rows, canPlay = true)
         var view by mutableStateOf(source)
@@ -213,7 +214,7 @@ class PageSelectionUiTest {
         val state = feedState(PageKind.RELEASE, library.views.value.releases.first { it.title == "Example Album" }.tracks)
         val header = requireNotNull(state.header).copy(
             information = InformationSheet("Information", "Feed page", null, null, null))
-        val source = FeedPageView(hasLiveItem = true, isWithheld = false, explicitNote = null, hiddenCount = 0u,
+        val source = FeedPageView(addReleaseReason = null, hasLiveItem = true, isWithheld = false, explicitNote = null, hiddenCount = 0u,
             explicitUnknown = false, group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle,
             header = header, footer = null, release = null,
             rows = List(24) { state.rows[it % state.rows.size].copy(id = it.toULong()) }, canPlay = true)
@@ -255,7 +256,7 @@ class PageSelectionUiTest {
         val information = InformationSheet("Information", "Release", null, null, null)
         val header = FeedPageHeader(information = information, kind = PageKind.RELEASE, title = "Release", typeWord = null, metadataLine = null,
             description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
-            actions = pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = false, hasInformation = true, trackCount = 10u,
+            actions = pageActions(kind = PageKind.RELEASE, group = MediumGroup.MUSIC, canPlay = true, hasFunding = false, hasInformation = true, trackCount = 10u, completeTracks = true,
                 downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         val state = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
             FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = "Playable", titleIsFallback = false, artist = "Artist", artistIsFallback = false,
@@ -290,15 +291,15 @@ class PageSelectionUiTest {
         } finally { controller.closeComposeActivity() }
     }
 
-    /** musicindex ADR 0054 R-LIST-14 and Rainbrook ADR 0048 item 35: Reverse order in ⋯ from 8 tracks. */
+    /** Musicindex ADR 0122 R-CLIENT-6 item 3 gives the minimum of two tracks. */
     @Test fun reverseOrderReversesTheRowsAndShowsItsState() {
         val library = library()
         val context = RuntimeEnvironment.getApplication()
         val boosts = BoostSettingsModel(BoostSettingsStore(context), SpendingLimitStore(context), BoostOverrideStore(context))
         fun header(count: Int) = FeedPageHeader(information = null, kind = PageKind.PUBLIC_PLAYLIST, title = "Mix", typeWord = null,
             metadataLine = null, description = null, subtitle = null, imageUrl = null, fundingLinks = emptyList(),
-            actions = pageActions(kind = PageKind.PUBLIC_PLAYLIST, canPlay = true, hasFunding = false, hasInformation = false,
-                trackCount = count.toUInt(), downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
+            actions = pageActions(kind = PageKind.PUBLIC_PLAYLIST, group = MediumGroup.MUSIC, canPlay = true, hasFunding = false, hasInformation = false,
+                trackCount = count.toUInt(), completeTracks = true, downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         fun state(count: Int) = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header(count), (1..count).map { number ->
             val track = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "t$number",
                 title = "Song $number", artist = "Artist", imageUrl = null, audioUrl = "https://audio.example/$number",
@@ -307,7 +308,7 @@ class PageSelectionUiTest {
                 artistIsFallback = false, durationSecs = 30, imageUrl = null, pending = false, item = track,
                 queueIndex = number.toULong(), isExplicit = track.isExplicit)
         }, ListState.Idle, true, false)
-        var count by mutableStateOf(7)
+        var count by mutableStateOf(1)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         fun top(title: String) = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.top
         try {
@@ -317,7 +318,7 @@ class PageSelectionUiTest {
             compose.onAllNodesWithContentDescription("More").onLast().performClick()
             compose.onNodeWithText("Select").assertExists()
             compose.onNodeWithContentDescription("Reverse, now Playlist Order").assertDoesNotExist()
-            count = 8
+            count = 2
             compose.waitForIdle()
             assertTrue(top("Song 1") < top("Song 2"))
             compose.onNodeWithContentDescription("Reverse, now Playlist Order").assert(toggle(ToggleableState.Off)).performClick()
@@ -349,7 +350,7 @@ class PageSelectionUiTest {
         val library = library(downloads = downloads.center)
         await { library.views.value.releases.size == 3 }
         val release = library.views.value.releases.first { it.title == "Example Album" }
-        val view = FeedPageView(group = release.group, kind = FeedPageKind.RELEASE, state = ListState.Failed("No answer", uniffi.musicindex_ffi.ReadFailure.ANSWER),
+        val view = FeedPageView(addReleaseReason = null, group = release.group, kind = FeedPageKind.RELEASE, state = ListState.Failed("No answer", uniffi.musicindex_ffi.ReadFailure.ANSWER),
             header = null, footer = null, release = null, rows = emptyList(), canPlay = false, isWithheld = false,
             explicitNote = null, hiddenCount = 0u, explicitUnknown = false)
         val state = view.releaseState(release, showExplicit = true, language = "en")
@@ -652,18 +653,16 @@ class PageSelectionUiTest {
      * state, in each state.
      */
     @Test fun theStateIconOfAReleasePageChangesNothingInEachState() {
-        val menu = listOf(PageMenuItem.ADD_TO_LIBRARY, PageMenuItem.DOWNLOAD, PageMenuItem.STOP_DOWNLOADS,
-            PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.REMOVE_FROM_LIBRARY)
         val states = listOf(LibraryItemState.NotInLibrary, LibraryItemState.InLibrary, LibraryItemState.Queued,
             LibraryItemState.Downloading(0.5), LibraryItemState.Partly(2u, 3u), LibraryItemState.Downloaded,
             LibraryItemState.Failed)
-        val shown = mutableListOf<ReleaseStateText>()
+        val shown = mutableListOf<String>()
         var state by mutableStateOf(states.first())
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
             controller.get().setContent { MaterialTheme {
                 CompositionLocalProvider(LocalReleaseStateNotice provides { shown += it }) {
-                    Box(Modifier.testTag("state-icon")) { ReleaseStatusIcon(state, 3u, menu) }
+                    Box(Modifier.testTag("state-icon")) { ReleaseStatusIcon(state) }
                 }
             } }
             states.forEach {
@@ -672,8 +671,8 @@ class PageSelectionUiTest {
                 compose.onNode(hasClickAction()).performClick()
                 compose.waitForIdle()
             }
-            assertEquals(states.map { releaseStateText(it, 3u, menu, MoreSign.VERTICAL, "en") }, shown)
-            assertEquals(states.size, shown.map { it.text }.distinct().size)
+            assertEquals(states.map { libraryItemWord(it, "en") }, shown)
+            assertEquals(states.size, shown.distinct().size)
         } finally { controller.closeComposeActivity() }
     }
 
@@ -689,18 +688,17 @@ class PageSelectionUiTest {
         fun saved() = library.views.value.releases.map { it.feedGuid to it.tracks.map { track -> track.trackGuid } }
         fun stored() = release.tracks.map { library.itemState(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
 
-        /** Taps the icon with [label], and proves the pill and that nothing changed. */
-        fun tapIcon(label: String, text: String, spoken: String) {
+        fun tapIcon(label: String) {
             val before = Triple(saved(), stored(), downloads.jobs.toList())
             compose.onNode(hasContentDescription(label) and hasClickAction() and hasTestTag("release-state-icon")).performClick()
             compose.waitForIdle()
-            compose.onNodeWithText(text).assertExists()
-            compose.onNodeWithContentDescription(spoken).assertExists()
+            val liveRegion = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+            compose.onNode(hasText(label) and liveRegion).assertExists()
             compose.onNodeWithText("Undo").assertDoesNotExist()
             assertEquals(before, Triple(saved(), stored(), downloads.jobs.toList()))
             compose.mainClock.advanceTimeBy(3_100)
             compose.waitForIdle()
-            compose.onNodeWithText(text).assertDoesNotExist()
+            compose.onNodeWithText(label).assertDoesNotExist()
         }
         showMenu(library) {
             var notice by rememberPushNotice("")
@@ -722,18 +720,15 @@ class PageSelectionUiTest {
             compose.onNodeWithText("Stop Downloads").performClick()
             await { stored().all { it == LibraryItemState.InLibrary } }
             pending = Pill(1uL, "Removed", 1uL, "Undo", null)
-            tapIcon("In Library", "In your Library. Use ⋮ to download or remove it.",
-                "In your Library. Use More to download or remove it.")
+            tapIcon("In Library")
             compose.onNodeWithText("Undo").assertExists()
 
             downloads.finish(first)
             compose.waitForIdle()
-            tapIcon("1 of 2 downloaded", "1 of 2 tracks downloaded. Use ⋮ to download the rest.",
-                "1 of 2 tracks downloaded. Use More to download the rest.")
+            tapIcon("1 of 2 downloaded")
             downloads.finish(second)
             compose.waitForIdle()
-            tapIcon("Downloaded", "Downloaded. Use ⋮ to remove the downloads.",
-                "Downloaded. Use More to remove the downloads.")
+            tapIcon("Downloaded")
 
             pending = null
             openMenu()
@@ -753,7 +748,7 @@ class PageSelectionUiTest {
         library.removeRelease(release.feedGuid)
         await { library.views.value.releases.none { it.feedGuid == release.feedGuid } }
         val state = feedState(PageKind.RELEASE, release.tracks).copy(canAddRelease = true)
-        val shown = mutableListOf<ReleaseStateText>()
+        val shown = mutableListOf<String>()
         val boosts = boosts()
         showMenu(library) {
             CompositionLocalProvider(LocalReleaseStateNotice provides { shown += it }) {
@@ -765,7 +760,7 @@ class PageSelectionUiTest {
             compose.onNodeWithText("Remove from Library").assertDoesNotExist()
             compose.onNodeWithTag("release-state-icon").performClick()
             compose.waitForIdle()
-            assertEquals("Not in your Library. Use ⋮ to add it.", shown.single().text)
+            assertEquals("Not in Library", shown.single())
             assertTrue(library.views.value.releases.none { it.feedGuid == release.feedGuid })
         }
     }
@@ -807,7 +802,7 @@ class PageSelectionUiTest {
     private fun feedState(kind: PageKind, tracks: List<LibraryTrack>): PageScreenState {
         val header = FeedPageHeader(information = null, kind = kind, title = "Feed page", typeWord = null, metadataLine = null, description = null,
             subtitle = null, imageUrl = null, fundingLinks = emptyList(),
-            actions = pageActions(kind = kind, canPlay = true, hasFunding = false, hasInformation = false, trackCount = tracks.size.toUInt(),
+            actions = pageActions(kind = kind, group = MediumGroup.MUSIC, canPlay = true, hasFunding = false, hasInformation = false, trackCount = tracks.size.toUInt(), completeTracks = true,
                 downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         val rows = tracks.mapIndexed { index, track ->
             val item = FeedPageItem(group = track.group, feedGuid = track.feedGuid, trackGuid = track.trackGuid, title = track.title, artist = track.artist,

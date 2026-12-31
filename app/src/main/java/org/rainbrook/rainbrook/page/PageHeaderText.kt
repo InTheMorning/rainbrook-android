@@ -93,8 +93,9 @@ object PageMenu {
         PageMenuItem.REVERSE_ORDER, PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.FOLLOW, PageMenuItem.REPORT,
         PageMenuItem.ADD_TO_LIBRARY, PageMenuItem.STOP_DOWNLOADS, PageMenuItem.REMOVE_FROM_LIBRARY)
 
-    /** The crate gives Reverse order only to a page that has it (musicindex ADR 0054 R-LIST-14). */
-    fun shown(menu: List<PageMenuItem>): List<PageMenuItem> = menu.filter { it in supported }
+    fun shown(menu: List<PageMenuItem>, kind: PageKind? = null): List<PageMenuItem> = menu.filter {
+        it in supported && (kind != PageKind.PERSONAL_PLAYLIST || it != PageMenuItem.REVERSE_ORDER)
+    }
 }
 
 /**

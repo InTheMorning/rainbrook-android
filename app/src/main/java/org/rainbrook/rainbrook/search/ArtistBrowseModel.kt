@@ -18,9 +18,7 @@ class ArtistBrowseModel(
     private val io: CoroutineDispatcher,
     private val language: StateFlow<String>,
     initiallyPaused: Boolean = false,
-    private val createList: (String, NodeOptions) -> ArtistBrowseList = { url, options ->
-        ArtistBrowseList(url, options.artistNewest)
-    },
+    private val list: PhoneList,
 ) {
     private var runner: ListRunner<ArtistBrowseEvent, ArtistBrowseView>? = null
     private val state = MutableStateFlow<ArtistBrowseView?>(null)
@@ -35,7 +33,12 @@ class ArtistBrowseModel(
 
     fun configure(options: NodeOptions) {
         if (runner != null) return
-        val current = ListRunner(ArtistBrowseBinding(createList(base, options)),
+        val browser = when (list) {
+            PhoneList.BROWSE_ARTISTS -> ArtistBrowseList(base, options)
+            PhoneList.BROWSE_BACKSTAGE -> ArtistBrowseList.backstage(base, options)
+            else -> error("Invalid artist browse list.")
+        }
+        val current = ListRunner(ArtistBrowseBinding(browser),
             http, clock, scope, events, io, language)
         runner = current
         if (paused) current.pause()
@@ -57,7 +60,9 @@ class ArtistBrowseModel(
     }
 
     fun retry() { runner?.send(ArtistBrowseEvent.Open) }
-    fun sort(value: ArtistBrowseSort) { runner?.send(ArtistBrowseEvent.Sort(value)) }
+    fun sort(value: ListSort) {
+        runner?.send(ArtistBrowseEvent.Lists(readListSelections(null, ListLayout.ROWS).selectSort(list, value)))
+    }
     fun jump(letter: String) { requestedLetter = letter; runner?.send(ArtistBrowseEvent.Jump(letter)) }
     fun takeJump(jump: ArtistBrowseJump): Boolean {
         if (jumpNumber?.let { jump.number <= it } == true) return false

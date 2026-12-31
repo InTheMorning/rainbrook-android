@@ -361,7 +361,7 @@ class CoverLoaderTest {
             durationSecs = 10, isExplicit = false, versions = emptyList())
         val row = FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 1u, title = "Title", titleIsFallback = false, artist = null, artistIsFallback = false,
             durationSecs = 10, imageUrl = null, pending = false, item = item, queueIndex = 0u, isExplicit = item.isExplicit)
-        val state = FeedPageView(group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle, header = null,
+        val state = FeedPageView(addReleaseReason = null, group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE, state = ListState.Idle, header = null,
             footer = null, release = null, rows = listOf(row), canPlay = true, isWithheld = false, explicitNote = null,
             hiddenCount = 0u, explicitUnknown = false)
             .screenState(CoverSource.PrivateFeed)

@@ -146,8 +146,8 @@ class SinglesUiTest {
 
     @Test fun theSectionsHaveAHeadingWithTheCount() {
         val sections = listOf(
-            ReleaseSection(ReleaseSectionKind.ALBUMS_AND_EPS, "Albums and EPs", 1u, listOf(1u)),
-            ReleaseSection(ReleaseSectionKind.SINGLES, "Singles", 2u, listOf(0u, 2u)))
+            ReleaseSection(ReleaseSectionKind.ALBUMS_AND_EPS, "Albums and EPs", 1u, listOf(1u), layout = ListLayout.ROWS),
+            ReleaseSection(ReleaseSectionKind.SINGLES, "Singles", 2u, listOf(0u, 2u), layout = ListLayout.ROWS))
         val rows = listOf("one", "two", "three")
         assertEquals(listOf("two", "one", "three"), sections.shownRows(rows))
         show { LazyColumn { releaseSections(sections, rows, { it }) { Text(it) } } }
@@ -160,8 +160,8 @@ class SinglesUiTest {
     @Test fun thePageOpensAtTheSinglesBelowTheAlbums() {
         val rows = (0 until 60).map { "row $it" }
         val sections = listOf(
-            ReleaseSection(ReleaseSectionKind.ALBUMS_AND_EPS, "Albums and EPs", null, (0u until 30u).toList()),
-            ReleaseSection(ReleaseSectionKind.SINGLES, "Singles", null, (30u until 60u).toList()))
+            ReleaseSection(ReleaseSectionKind.ALBUMS_AND_EPS, "Albums and EPs", null, (0u until 30u).toList(), layout = ListLayout.ROWS),
+            ReleaseSection(ReleaseSectionKind.SINGLES, "Singles", null, (30u until 60u).toList(), layout = ListLayout.ROWS))
         var shown by mutableStateOf(sections.take(1))
         lateinit var state: LazyListState
         show {

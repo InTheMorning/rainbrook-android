@@ -25,7 +25,7 @@ import uniffi.musicindex_ffi.*
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-private val railAlphabet = railLetters(27u)
+private val railAlphabet = railLetters(27u, reverse = false)
 
 @Composable
 fun LetterRail(marked: String, value: String, onSelected: (String) -> Unit, onJump: (String) -> Unit) {
@@ -40,8 +40,8 @@ fun LetterRail(marked: String, value: String, onSelected: (String) -> Unit, onJu
     val style = MaterialTheme.typography.labelSmall
     val letterHeight = rememberTextMeasurer().measure("#", style).size.height + with(density) { 2.dp.toPx() }
     val positions = if (letterHeight <= 0f) 27u else floor(height / letterHeight).toInt().toUInt()
-    val letters = railLetters(positions)
-    val markedLetter = railMarkedLetter(touched ?: marked, positions)
+    val letters = railLetters(positions, reverse = false)
+    val markedLetter = railMarkedLetter(touched ?: marked, positions, reverse = false)
     val label = stringResource(R.string.letter_rail)
     val description = if (activeValue == "#") stringResource(R.string.letter_rail_symbol) else activeValue
     var dwell by remember { mutableStateOf<Job?>(null) }
@@ -52,7 +52,7 @@ fun LetterRail(marked: String, value: String, onSelected: (String) -> Unit, onJu
             stateDescription = description
             progressBarRangeInfo = ProgressBarRangeInfo(railAlphabet.indexOf(activeValue).toFloat(), 0f..26f, 25)
             setProgress { position ->
-                val next = railLetterStep("#", position.roundToInt())
+                val next = railLetterStep("#", position.roundToInt(), reverse = false)
                 if (next == selected) false else {
                     dwell?.cancel()
                     select(next)
@@ -64,7 +64,7 @@ fun LetterRail(marked: String, value: String, onSelected: (String) -> Unit, onJu
             awaitEachGesture {
                 val down = awaitFirstDown()
                 down.consume()
-                var current = railLetterAt(down.position.y.toDouble() / size.height)
+                var current = railLetterAt(down.position.y.toDouble() / size.height, reverse = false)
                 var sent: String? = null
                 fun send() { if (current != sent) { jump(current); sent = current } }
                 touched = current
@@ -76,7 +76,7 @@ fun LetterRail(marked: String, value: String, onSelected: (String) -> Unit, onJu
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        val next = railLetterAt(change.position.y.toDouble() / size.height)
+                        val next = railLetterAt(change.position.y.toDouble() / size.height, reverse = false)
                         if (next != current) {
                             current = next
                             touched = current

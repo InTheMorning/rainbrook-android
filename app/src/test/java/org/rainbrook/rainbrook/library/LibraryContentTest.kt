@@ -596,8 +596,8 @@ class LibraryContentTest {
                 titleIsFallback = false, artist = null, artistIsFallback = false, durationSecs = 60,
                 imageUrl = null, pending = false, item = item, queueIndex = index.toULong(), isExplicit = false)
         }
-        return FeedPageView(group = release.group, kind = FeedPageKind.RELEASE, state = ListState.Idle,
-            header = null, footer = null, rows = rows, canPlay = true, canAddRelease = true, isWithheld = false,
+        return FeedPageView(addReleaseReason = null, group = release.group, kind = FeedPageKind.RELEASE, state = ListState.Idle,
+            header = null, footer = null, rows = rows, canPlay = true, canAddRelease = true, completeTracks = true, isWithheld = false,
             explicitNote = null, hiddenCount = 0u, explicitUnknown = false,
             release = FeedPageRelease(isExplicit = false, feedGuid = release.feedGuid, title = title,
                 releaseDate = null, imageUrl = null, releaseKind = null, trackCount = rows.size.toULong(),

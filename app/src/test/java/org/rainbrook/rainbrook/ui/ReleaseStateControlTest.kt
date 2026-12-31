@@ -49,7 +49,7 @@ class ReleaseStateControlTest {
                     Box(Modifier.testTag("row")) {
                         PageActionRow(PagePlay.AVAILABLE, null, {}, onShuffle = {}, right = {
                             if (private) ReleaseStateControl(state, enabled = true, onClick = {})
-                            else ReleaseStatusIcon(state, 20u, emptyList())
+                            else ReleaseStatusIcon(state)
                         })
                     }
                 }
@@ -74,7 +74,7 @@ class ReleaseStateControlTest {
         compose.setContent {
             MaterialTheme {
                 Column {
-                    Box(Modifier.background(Color.White).testTag("page")) { ReleaseStatusIcon(downloading, 3u, emptyList()) }
+                    Box(Modifier.background(Color.White).testTag("page")) { ReleaseStatusIcon(downloading) }
                     Box(Modifier.background(Color.White).testTag("list")) { LibraryStateIcon(downloading, {}) }
                 }
             }

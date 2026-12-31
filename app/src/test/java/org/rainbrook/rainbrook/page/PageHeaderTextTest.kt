@@ -60,21 +60,23 @@ class PageHeaderTextTest {
         assertEquals(listOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.DOWNLOAD,
             PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.ADD_TO_PLAYLIST, PageMenuItem.FOLLOW,
             PageMenuItem.AUTO_BOOST, PageMenuItem.SELECT, PageMenuItem.REVERSE_ORDER, PageMenuItem.REPORT),
-            PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true, hasFunding = true, hasInformation = false, trackCount = 8u,
+            PageMenu.shown(pageActions(kind = PageKind.RELEASE, group = MediumGroup.MUSIC, canPlay = true, hasFunding = true, hasInformation = false, trackCount = 8u, completeTracks = true,
                 downloads = null, library = null, language = "en", privateFeed = false).menu))
     }
 
     /**
-     * musicindex ADR 0054 R-LIST-14 and Rainbrook ADR 0048 item 35: the crate gives Reverse order from 8 tracks, and
-     * the app keeps it. A reverse gives all rows in the opposite order (R-LIST-13 item 7).
+     * Musicindex ADR 0122 R-CLIENT-6 item 3 gives the minimum of two tracks.
+     * The binding gives the rows in the opposite sequence (musicindex ADR 0054 R-LIST-13 item 7).
      */
     @Test fun theMenuKeepsTheReverseOfTheCrate() {
-        assertTrue(PageMenuItem.REVERSE_ORDER in PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true,
-            hasFunding = true, hasInformation = false, trackCount = 8u, downloads = null, library = null, language = "en", privateFeed = false).menu))
-        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.RELEASE, canPlay = true,
-            hasFunding = true, hasInformation = false, trackCount = 7u, downloads = null, library = null, language = "en", privateFeed = false).menu))
-        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.PERSONAL_PLAYLIST, canPlay = true,
-            hasFunding = true, hasInformation = false, trackCount = 30u, downloads = null, library = null, language = "en", privateFeed = false).menu))
+        assertTrue(PageMenuItem.REVERSE_ORDER in PageMenu.shown(pageActions(kind = PageKind.RELEASE, group = MediumGroup.MUSIC, canPlay = true,
+            hasFunding = true, hasInformation = false, trackCount = 8u, completeTracks = true, downloads = null, library = null, language = "en", privateFeed = false).menu))
+        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.RELEASE, group = MediumGroup.MUSIC, canPlay = true,
+            hasFunding = true, hasInformation = false, trackCount = 1u, completeTracks = true, downloads = null, library = null, language = "en", privateFeed = false).menu))
+        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.PERSONAL_PLAYLIST, group = MediumGroup.MUSIC, canPlay = true,
+            hasFunding = true, hasInformation = false, trackCount = 30u, completeTracks = true, downloads = null, library = null, language = "en", privateFeed = false).menu,
+            kind = PageKind.PERSONAL_PLAYLIST))
+        assertEquals(listOf(1, 0), rowOrder(PageKind.RELEASE, 2, true))
         assertEquals((7 downTo 0).toList(), rowOrder(PageKind.RELEASE, 8, true))
         assertEquals((0 until 8).toList(), rowOrder(PageKind.RELEASE, 8, false))
     }

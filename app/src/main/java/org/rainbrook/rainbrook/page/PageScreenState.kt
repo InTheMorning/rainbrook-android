@@ -29,10 +29,11 @@ data class PageScreenState(
         if (source?.isWithheld == true) return it.actions
         val hasItems = rows.any { row -> row.item != null }
         val count = rows.size.toUInt()
+        val completeTracks = isStored || (source?.completeTracks ?: true)
         val hasFunding = it.fundingLinks.isNotEmpty()
-        val actions = pageActions(it.kind, hasItems, hasFunding, it.information != null, count, downloads, library, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
+        val actions = pageActions(it.kind, group, hasItems, hasFunding, it.information != null, count, completeTracks, downloads, library, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
         if (canPlay == hasItems) actions else {
-            val playback = pageActions(it.kind, canPlay, hasFunding, it.information != null, count, downloads, library, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
+            val playback = pageActions(it.kind, group, canPlay, hasFunding, it.information != null, count, completeTracks, downloads, library, privateFeed = coverSource == CoverSource.PrivateFeed, language = language)
             actions.copy(play = playback.play, menu = actions.menu.filterNot { item ->
                 item == PageMenuItem.PLAY_NEXT || item == PageMenuItem.ADD_TO_QUEUE
             })
@@ -67,7 +68,7 @@ fun FeedPageView.releaseState(stored: LibraryRelease?, showExplicit: Boolean, la
         title = stored.title, typeWord = word, metadataLine = releaseMetadataLine(word, stored.releaseDate), description = null,
         subtitle = stored.artist.ifBlank { null }?.let { PageSubtitle(it, isFallback = false, link = null) },
         imageUrl = stored.artworkUrl, fundingLinks = emptyList(),
-        actions = pageActions(PageKind.RELEASE, canPlay, false, false, rows.size.toUInt(), null, null, privateFeed = false, language = language))
+        actions = pageActions(PageKind.RELEASE, stored.group, canPlay, false, false, rows.size.toUInt(), true, null, null, privateFeed = false, language = language))
     val footer = pageTotalText(stored.tracks.map { it.durationSeconds }, language = language)?.let { PageFooter(stored.releaseDate, it) }
     return page.copy(group = stored.group, header = storedHeader, rows = rows, canPlay = canPlay, canAddRelease = false,
         footer = footer, isStored = true)

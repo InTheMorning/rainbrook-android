@@ -244,7 +244,7 @@ class LibraryPodcastsUiTest {
         tab("Episodes").performClick()
         await { library.views.value.lists.podcasts.view == PodcastView.EPISODES }
         tab("Episodes").assertIsSelected()
-        assertRowOrder("P one", "A one, Explicit", "B two", "B one", "A two", "C one", "A undated", "B undated")
+        assertRowOrder("P one", "B two", "B one", "A one, Explicit", "A two", "C one", "A undated", "B undated")
         tab("Releases").performClick()
         tab("Podcasts").performClick()
         tab("Episodes").assertIsSelected()
@@ -403,8 +403,8 @@ class LibraryPodcastsUiTest {
                                         durationSecs = 30, isExplicit = false, versions = emptyList(), pubDate = musicPubDate)
                                 val header = FeedPageHeader(information = null, kind = PageKind.RELEASE, title = page.title, typeWord = null,
                                     metadataLine = null, description = null, subtitle = null, imageUrl = null,
-                                    fundingLinks = emptyList(), actions = pageActions(kind = PageKind.RELEASE, canPlay = true,
-                                        hasFunding = false, hasInformation = false, trackCount = 1u, downloads = null, library = null, language = "en",
+                                    fundingLinks = emptyList(), actions = pageActions(kind = PageKind.RELEASE, group = MediumGroup.MUSIC, canPlay = true,
+                                        hasFunding = false, hasInformation = false, trackCount = 1u, completeTracks = true, downloads = null, library = null, language = "en",
                                         privateFeed = false), isExplicit = false)
                                 val pageState = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
                                     FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = track.title, titleIsFallback = false, artist = "Ada",

@@ -78,7 +78,7 @@ import org.rainbrook.rainbrook.search.fieldPanelRows
 import org.rainbrook.rainbrook.search.isShownIn
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.NodeOptionsState
-import uniffi.musicindex_ffi.ArtistBrowseSort
+import uniffi.musicindex_ffi.ListSort
 import uniffi.musicindex_ffi.BrowseTab
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.LibrarySearchRow
@@ -130,9 +130,10 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
         key(tab) { rememberSaveable { mutableStateOf(browseFilter) } }
     }
     val listedSorts = browseStates.keys.filter { model.artistBrowser(it) != null }.associateWith { tab ->
-        key(tab) { rememberSaveable { mutableStateOf(ArtistBrowseSort.A_TO_Z) } }
+        key(tab) { remember { mutableStateOf(ListSort.A_TO_Z) } }
     }
     val artistSort = artistView?.sort
+    val artistMenu = artistView?.menu
     LaunchedEffect(query.isEmpty(), browseTab, browseFilter, artistSort) {
         if (query.isEmpty()) {
             val listedFilter = listedFilters.getValue(browseTab)
@@ -194,12 +195,14 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     Column(Modifier.fillMaxSize()) {
         RootBar(Destination.Search, actions = {
             if (query.isNotEmpty()) {
-                SortMenu(view.sort.title, SearchListSort.entries, { it.title }, model::sort)
-            } else if (artistBrowser != null && artistView != null && artistView.sorts.size > 1) {
-                SortMenu(artistView.sort.title, artistView.sorts, { it.title }, artistBrowser::sort)
+                SortMenu(stringResource(view.sort.title), SearchListSort.entries, { stringResource(it.title) }, model::sort)
+            } else if (artistBrowser != null && artistMenu != null && artistMenu.sorts.size > 1) {
+                SortMenu(artistMenu.sortName, artistMenu.sorts, { it.label }, { artistBrowser.sort(it.sort) },
+                    label = artistMenu.sortTitle)
             } else if (browseTab == BrowseTab.RELEASES) {
                 // Rainbrook ADR 0050 item 9: the menu has the view of the Library Releases.
-                SortMenu(releasesLayout.title, LibraryLayout.entries, { it.title }, onReleasesLayout, label = R.string.menu_view)
+                SortMenu(stringResource(releasesLayout.title), LibraryLayout.entries, { stringResource(it.title) },
+                    onReleasesLayout, label = stringResource(R.string.menu_view))
             }
         })
         val fieldFill = SuiteColors.value("button-fill", isSystemInDarkTheme())
@@ -397,18 +400,17 @@ internal fun SearchEmptyResult(query: String) {
 }
 
 @Composable
-internal fun <T> SortMenu(currentTitle: Int, values: List<T>, title: (T) -> Int, onSelect: (T) -> Unit,
-    label: Int = R.string.sort) {
+internal fun <T> SortMenu(currentTitle: String, values: List<T>, title: @Composable (T) -> String,
+    onSelect: (T) -> Unit, label: String = stringResource(R.string.sort)) {
     var expanded by remember { mutableStateOf(false) }
-    val current = stringResource(currentTitle)
     Box {
-        AccentIconButton(onClick = { expanded = true }, modifier = Modifier.semantics { stateDescription = current }) {
-            Icon(painterResource(R.drawable.sort_default), stringResource(label))
+        AccentIconButton(onClick = { expanded = true }, modifier = Modifier.semantics { stateDescription = currentTitle }) {
+            Icon(painterResource(R.drawable.sort_default), label)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             values.forEach { value ->
                 val valueTitle = title(value)
-                DropdownMenuItem(text = { Text(stringResource(valueTitle)) }, onClick = {
+                DropdownMenuItem(text = { Text(valueTitle) }, onClick = {
                     expanded = false
                     onSelect(value)
                 }, modifier = Modifier.semantics { selected = valueTitle == currentTitle }, leadingIcon = if (valueTitle == currentTitle) { {
@@ -417,9 +419,4 @@ internal fun <T> SortMenu(currentTitle: Int, values: List<T>, title: (T) -> Int,
             }
         }
     }
-}
-
-internal val ArtistBrowseSort.title: Int get() = when (this) {
-    ArtistBrowseSort.A_TO_Z -> R.string.sort_a_to_z
-    ArtistBrowseSort.NEWEST -> R.string.sort_newest
 }

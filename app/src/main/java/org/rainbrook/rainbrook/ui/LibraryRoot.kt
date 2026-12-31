@@ -618,6 +618,7 @@ private val MenuEntry.title: Int get() = when (this) {
         ListSort.OLDEST -> R.string.sort_oldest
         ListSort.A_TO_Z -> R.string.sort_a_to_z
         ListSort.Z_TO_A -> R.string.sort_z_to_a
+        ListSort.PAGE_ORDER, ListSort.PAGE_ORDER_REVERSED -> error("Page order is unavailable in the Library menu.")
     }
     is MenuEntry.Show -> when (value) {
         LibraryShow.AllReleases -> R.string.show_all_releases

@@ -33,7 +33,7 @@ class AudioCacheDownloadTest {
             server.data = ByteArray(6 * MIB.toInt()) { 37 }
             server.tag = "\"changed\""
             val files = DownloadFiles(temporary.newFolder())
-            val job = DownloadJob(false, "feed", "track", server.url, emptyList(), 0u)
+            val job = DownloadJob(false, "feed", "track", server.url, emptyList(), 0u, group = null)
             val http = DownloadHttp()
             val outcome = http.transfer(job, http.call(job), files, cache,
                 { files.store(it, job); true }, progress = {})
@@ -56,7 +56,7 @@ class AudioCacheDownloadTest {
             }
             cache.setItems(server.url, null, true)
             val files = DownloadFiles(temporary.newFolder())
-            val job = DownloadJob(false, "feed", "track", server.url, emptyList(), 0u)
+            val job = DownloadJob(false, "feed", "track", server.url, emptyList(), 0u, group = null)
             val http = DownloadHttp()
             val thread = Executors.newSingleThreadExecutor()
             try {
@@ -107,7 +107,7 @@ class AudioCacheDownloadTest {
                 }
             }
             val files = DownloadFiles(temporary.newFolder())
-            val job = DownloadJob(false, "feed", "track", server.url, emptyList(), 0u)
+            val job = DownloadJob(false, "feed", "track", server.url, emptyList(), 0u, group = null)
             val http = DownloadHttp()
             val call = http.call(job)
             val cancellation = DownloadCancellation(call)
@@ -139,7 +139,7 @@ class AudioCacheDownloadTest {
             val cache = AudioCache(folder)
             val files = DownloadFiles(temporary.newFolder())
             val http = DownloadHttp()
-            val job = DownloadJob(false, "feed", "track", server.url, emptyList(), 0u)
+            val job = DownloadJob(false, "feed", "track", server.url, emptyList(), 0u, group = null)
             cache.setItems(null, server.url, false)
             awaitStored(folder, 5 * MIB)
             cache.setItems(null, null, false)

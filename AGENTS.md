@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `ced05c62f459c24ec92e377bc9ab90a9935698b7`.
+  The binding is at musicindex-lib `2874c51f2a9ddd7f48e40784a1c87aa415454d54`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -406,7 +406,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   musicindex ADR 0126). The binding gives the item state, tap, word and color role (ADR 0010 R-DOWNLOAD-1). A
   tap on the plus reads the release page through `PageModels.readRelease` and adds the item (`LibraryRowModel`).
 - The state icon in the header of a public release page has no action and no round shape (musicindex ADR 0126
-  R-LIBRARY-7, ADR 0006 R-STATE-3). A tap shows the text of `releaseStateText` in the pill position for 3 seconds, and a
+  R-LIBRARY-7, ADR 0006 R-STATE-3). A tap shows the text of `libraryItemWord` in the pill position for 3 seconds, and a
   pending undo pill then comes back. The icon has no stop square, and the count is inside its 48 dp (musicindex ADR 0166
   R-PAGEHEADER-3 item 4). The saved show page of the Library has the same icon. ⋯ of these pages has Add to Library,
   Stop Downloads and Remove from Library from the binding (`docs/tasks/release-page-menu-task-001.md`). The private
@@ -426,8 +426,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   Next, Add to Queue, Add to Library, Add to Playlist, Download, Stop Downloads, Remove Downloads, Remove from Library
   and Auto-boost. Support links is in ⋯ only on a page
   with no Information button (R-PAGEHEADER-1 item 3).
-  The app has no Share. Reverse order shows from 8 tracks on a release page, a public playlist page and a private
-  release page, and reverses all rows (musicindex ADR 0054 R-LIST-14, Rainbrook ADR 0048 item 35). A personal
+  The app has no Share. Reverse order shows from 2 tracks on a release page, a public playlist page and a private
+  release page, and reverses all rows (musicindex ADR 0122 R-CLIENT-6 item 3). A personal
   playlist has no reverse. The crate gives the limit, the order and the name (`pageReverseItem`, `pageTrackOrder`).
   Select in ⋯ starts the track selection of a page (Rainbrook ADR 0044 items 17 to 24, musicindex ADR 0166).
   Each page with tracks gives the download state of each track to `pageActions`. ⋯ shows the Download entry and the

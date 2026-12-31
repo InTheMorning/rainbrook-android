@@ -16,7 +16,8 @@ class ArtistBrowseModelTest {
         val model = ArtistBrowseModel("https://node.example", { url, _, _ ->
             urls.add(url)
             HttpResult(200, """{"data":[],"pagination":{"has_more":false}}""".toByteArray())
-        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
+        }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"),
+            list = PhoneList.BROWSE_ARTISTS)
         try {
             model.open()
             runCurrent()

@@ -49,7 +49,10 @@ class DownloadCenter(
 
     fun start() {
         send(DownloadEvent.ExplicitItems(explicit.value, now()))
-        send(DownloadEvent.Launch(files.read("queue.json"), files.read("pending-deletions.json"), files.guids()))
+        val typeSettings = DownloadTypeSettings(autoDownload = false, wifiOnly = false)
+        send(DownloadEvent.Settings(DownloadSettings(music = typeSettings, podcasts = typeSettings), now()))
+        send(DownloadEvent.Launch(files.read("queue.json"), files.read("pending-deletions.json"), files.guids(),
+            podcastGuids = emptyList()))
         scope.launch { explicit.collect { synchronized(lock) { syncExplicitItems() } } }
         scope.launch {
             try {

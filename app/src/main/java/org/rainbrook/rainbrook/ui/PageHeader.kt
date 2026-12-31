@@ -451,15 +451,13 @@ internal fun CircleButton(icon: Int, label: String, enabled: Boolean = true, onC
 }
 
 /** Shows the text of the state icon of a public release page in the pill (musicindex ADR 0174 R-NOTICE-8 item 5). */
-internal val LocalReleaseStateNotice = compositionLocalOf<(ReleaseStateText) -> Unit> { {} }
+internal val LocalReleaseStateNotice = compositionLocalOf<(String) -> Unit> { {} }
 
 /**
- * The state icon of a public release page (musicindex ADR 0126 R-LIBRARY-7). It changes nothing and opens no menu. A tap
- * shows the text of the state. [menu] has the items that ⋯ of the page shows. It has no round button shape, because a
- * plus in a round button looks like an action (ADR 0126 open point 5).
+ * A tap on the state icon of a public release page shows the state label (musicindex ADR 0126 R-LIBRARY-7).
  */
 @Composable
-internal fun ReleaseStatusIcon(state: LibraryItemState, trackCount: UInt, menu: List<PageMenuItem>, adding: Boolean = false) {
+internal fun ReleaseStatusIcon(state: LibraryItemState, adding: Boolean = false) {
     if (adding) {
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp).loadingLabel(), strokeWidth = 2.dp)
@@ -467,11 +465,10 @@ internal fun ReleaseStatusIcon(state: LibraryItemState, trackCount: UInt, menu: 
         return
     }
     val label = libraryStateLabel(state)
-    val language = stringResource(R.string.language_tag)
     val show = LocalReleaseStateNotice.current
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().clip(CircleShape)
-            .clickable { show(releaseStateText(state, trackCount, menu, MoreSign.VERTICAL, language)) }
+            .clickable { show(label) }
             .semantics { contentDescription = label }.testTag("release-state-icon"))
         ReleaseStateContent(state, stopMark = false)
     }

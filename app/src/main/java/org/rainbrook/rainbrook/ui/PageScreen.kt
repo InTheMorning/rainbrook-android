@@ -120,7 +120,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     },
         complete = tracks.isNotEmpty())
     val trackCount = tracks.size.toUInt()
-    val actions = pageActions(PageKind.RELEASE, downloads.states.any { it.playBlock == null }, false, false, trackCount, downloads, library = null, privateFeed = true, language = language)
+    val group = release?.group ?: tracks.firstOrNull()?.group ?: MediumGroup.MUSIC
+    val actions = pageActions(PageKind.RELEASE, group, downloads.states.any { it.playBlock == null }, false, false, trackCount, true, downloads, library = null, privateFeed = true, language = language)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = (release?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl)?.let { Cover(it, CoverSource.PrivateFeed) }
@@ -232,7 +233,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val trackCount = tracks.size.toUInt()
     val adding = rowModel?.addingItems?.collectAsState()?.value?.contains(release) == true
     val facts = PageLibrary(inLibrary = show?.isSavedShow == true, canAdd = rowModel != null && !adding)
-    val actions = pageActions(PageKind.RELEASE, downloads.states.any { it.playBlock == null }, false, false, trackCount, downloads, facts, privateFeed = false, language = language)
+    val actions = pageActions(PageKind.RELEASE, MediumGroup.PODCAST, downloads.states.any { it.playBlock == null }, false, false, trackCount, true, downloads, facts, privateFeed = false, language = language)
     val menu = PageMenu.shown(actions.menu)
     val cover = show?.artworkUrl?.let { Cover(it, CoverSource.Index) }
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
@@ -274,7 +275,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                 play = actions.play,
                 onPlay = { play(0, it.pageQueueAction()) },
                 onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, title, PageQueueAction.PLAY)) },
-                right = { ReleaseStatusIcon(releaseItemState(release, library), trackCount, menu, adding) },
+                right = { ReleaseStatusIcon(releaseItemState(release, library), adding) },
                 below = { RowFailureText(release, 0.dp) })
         }) {
         val columnText = numberColumnText(1..tracks.size) ?: "00"
@@ -354,8 +355,8 @@ fun PublisherPageScreen(
         artistPageDownloads(library, listed.map { it.feedGuid }, complete = works != null && view.state == ListState.Idle)
     } else null
     val actions = if (downloads != null) {
-        pageActions(PageKind.ARTIST, listed.isNotEmpty(), !header?.fundingLinks.isNullOrEmpty(), header?.information != null,
-            downloads.trackCount, downloads.states, library = null, privateFeed = false, language = stringResource(R.string.language_tag))
+        pageActions(PageKind.ARTIST, view.group, listed.isNotEmpty(), !header?.fundingLinks.isNullOrEmpty(), header?.information != null,
+            downloads.trackCount, view.completeTracks, downloads.states, library = null, privateFeed = false, language = stringResource(R.string.language_tag))
     } else header?.actions
     val menu = PageMenu.shown(actions?.menu.orEmpty())
     val title = header?.title ?: follow.name

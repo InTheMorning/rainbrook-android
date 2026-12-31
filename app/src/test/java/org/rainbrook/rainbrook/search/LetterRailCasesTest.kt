@@ -15,16 +15,17 @@ class LetterRailCasesTest {
             assertTrue(cases.length() > 0)
             for (index in 0 until cases.length()) {
                 val case = cases.getJSONObject(index)
+                val reverse = case.optBoolean("reverse")
                 val actual: Any? = when (key) {
-                    "letters" -> JSONArray(railLetters(case.getLong("positions").toUInt()))
+                    "letters" -> JSONArray(railLetters(case.getLong("positions").toUInt(), reverse))
                     "at" -> railLetterAt(when (case.get("fraction")) {
                         "nan" -> Double.NaN
                         "infinity" -> Double.POSITIVE_INFINITY
                         "-infinity" -> Double.NEGATIVE_INFINITY
                         else -> case.getDouble("fraction")
-                    })
-                    "marked" -> railMarkedLetter(case.getString("letter"), case.getLong("positions").toUInt())
-                    else -> railLetterStep(case.getString("letter"), case.getInt("offset"))
+                    }, reverse)
+                    "marked" -> railMarkedLetter(case.getString("letter"), case.getLong("positions").toUInt(), reverse)
+                    else -> railLetterStep(case.getString("letter"), case.getInt("offset"), reverse)
                 }
                 val expected = case.get("expected").takeUnless { it == JSONObject.NULL }
                 assertEquals("${case.getString("owner")}: ${case.getString("name")}",

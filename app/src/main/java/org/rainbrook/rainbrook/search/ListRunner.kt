@@ -327,6 +327,7 @@ class LibraryBinding(
         batch.forEach { event ->
             model.update(event).forEach { effect ->
                 when (effect) {
+                    is LibraryEffect.Download -> Unit
                     is LibraryEffect.SaveLibrary -> library = effect.json
                     is LibraryEffect.SaveFollows -> follows = effect.json
                     is LibraryEffect.Send -> add(ListEffect.Send(effect.request, effect.url, null))
