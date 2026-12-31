@@ -5,6 +5,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -111,7 +112,11 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
     val selectable = state.rows.filter { it.item != null }.map { it.id.toString() }.toSet()
     val selected = state.rows.filter { it.id.toString() in selection.value.selected }.mapNotNull { it.item }
     val manyReleases = header?.kind == PageKind.PUBLIC_PLAYLIST
-    val order = remember(kind, state.rows.size, reversed) { rowOrder(kind, state.rows.size, reversed) }
+    val episodes = state.source?.episodes
+    val list = rememberLazyListState()
+    val order = remember(episodes, kind, state.rows.size, reversed) {
+        episodes?.order?.map(UInt::toInt) ?: rowOrder(kind, state.rows.size, reversed)
+    }
     val early = remember(order, state.rows, state.coverSource, manyReleases) {
         order.map { index ->
             val row = state.rows[index]
@@ -129,10 +134,13 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                     offColor = MaterialTheme.colorScheme.primary)
             }
         } else null
-    PageScaffold(header?.title, cover, pageSelectionBack(selection, onBack),
+    PageScaffold(header?.title, cover, pageSelectionBack(selection, onBack), list = list,
         earlyRows = early,
         information = header?.information.takeIf { actions?.information == true },
         beforeInformation = bell,
+        listMenu = episodes?.menu?.let { menu -> {
+            PhoneListMenu(PhoneList.EPISODES, menu, inPageBar = true) { list.requestScrollToItem(0) }
+        } },
         selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             selected.map { LibraryAddTarget.Track(it.feedGuid, it.trackGuid, it.group) }, state.canAddTrack, state.source,

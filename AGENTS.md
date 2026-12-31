@@ -433,7 +433,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   with no Information button (R-PAGEHEADER-1 item 3).
   The app has no Share. Reverse order shows from 2 tracks on a release page, a public playlist page and a private
   release page, and reverses all rows (musicindex ADR 0122 R-CLIENT-6 item 3). A personal
-  playlist has no reverse. The crate gives the limit, the order and the name (`pageReverseItem`, `pageTrackOrder`).
+  playlist also has it. While it is on, `canMoveRows` of the binding is false, and the drag handles and the move
+  actions of TalkBack do not show. The crate gives the limit, the order and the name (`pageReverseItem`,
+  `pageTrackOrder`).
   Select in ⋯ starts the track selection of a page (Rainbrook ADR 0044 items 17 to 24, musicindex ADR 0166).
   Each page with tracks gives the download state of each track to `pageActions`. ⋯ shows the Download entry and the
   Remove Downloads entry with the crate words. Remove Downloads removes the downloads of the page tracks with one undo
@@ -631,10 +633,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   R-AGREED-3 item 7). `browseTabs` of the binding gives the sequence and `browseTabTitle` gives each title.
   **Podcasts** and **Backstage** show from the first view.
   It reads `RecentFeedsList` with the group podcast on its first selection, and a row opens the show page. A 404 gives
-  the `note` of the view and no rows (musicindex ADR 0149 R-PODSEARCH-4). The menu **View**
-  of **Releases** has **Rows** and **Tiles** and shares the stored view of the Library **Releases** (item 9). The other
-  browse tabs have rows only. **Artists** reads `ArtistBrowseList` and has the
-  letter rail. The crate gives the letter groups and the letters of the rail. The app keeps the touch, the scroll
+  the `note` of the view and no rows (musicindex ADR 0149 R-PODSEARCH-4). **Artists** reads `ArtistBrowseList` and
+  has the letter rail. The crate gives the letter groups and the letters of the rail. The app keeps the touch, the scroll
   position and the selected letter (items 20 to 29). **Tracks** reads `RecentTracksList`. It shows only when the node
   states the capability `recent_tracks` (item 17). **Backstage** reads `ArtistBrowseList.backstage` and shows the rows
   and the letter rail of **Artists**. The crate selects each publisher feed with an agreed role that is not artist
@@ -642,6 +642,14 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `SearchModel` gives the flag `browseAgreedRoleOtherThan` of the node options to the list, and the search list gets
   `searchAgreedRoleOtherThan` in the list options. The crate sends the node filter only with a flag (Stophammer
   ADR 0133). A curator row opens the curator page (Rainbrook ADR 0050 item 19).
+- Browse **Releases**, **Podcasts**, **Artists** and **Backstage**, the sections of an artist page and a Backstage page,
+  and the page of a group of singles have one menu with **Sort** and **View** (musicindex ADR 0122 R-CLIENT-6 and
+  R-CLIENT-7). A show page has the menu with **Sort** for its episodes. The crate gives the entries, the check marks and
+  the shown sequence. `ListSelectionsStore` keeps the `ListSelections` of the crate for each kind of list through a cold
+  start. Browse and the Library do not share a view. Browse **Tracks** has no menu.
+  A sort changes only the shown sequence. **Play**, **Shuffle**, the downloads and ⋯ of an artist page and of a show page
+  use the source sequence. "Play N Singles" of a group page plays the shown sequence (musicindex ADR 0169 R-SINGLES-6
+  item 2).
 - **Releases** shows the kind row **All**, **Albums and EPs** and **Singles** when `RecentFeedsView.releaseFilters` has
   entries (musicindex ADR 0169 R-SINGLES-4). A selection opens the list again with `RecentFeedsQuery.releases`.
   The list draws `RecentFeedsView.items`: a release, or one row or tile for a group of singles. A group opens

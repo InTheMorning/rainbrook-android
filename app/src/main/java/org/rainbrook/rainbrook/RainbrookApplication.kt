@@ -18,6 +18,7 @@ import org.rainbrook.rainbrook.audio.MoodbarStore
 import org.rainbrook.rainbrook.audio.Moodbars
 import org.rainbrook.rainbrook.download.DownloadCenter
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.ListSelectionsStore
 import org.rainbrook.rainbrook.player.DownloadSettingsStore
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.search.SavedFilterStore
@@ -42,6 +43,7 @@ open class RainbrookApplication : Application() {
     internal val moodbars by lazy { Moodbars(audioCache, MoodbarStore(cacheDir.resolve("moodbar"))) }
     val labelLanguage by lazy { LabelLanguage(getString(R.string.language_tag)) }
     val node by lazy { NodeCenter(NodeStore.create(this), HttpUrlConnectionTransport()) }
+    val listSelections by lazy { ListSelectionsStore(this) }
     val savedFilter by lazy { SavedFilterStore.create(this) }
     internal val pushServices by lazy { UnifiedPushServices(this) }
     internal val push by lazy {

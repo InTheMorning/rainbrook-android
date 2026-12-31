@@ -1,6 +1,10 @@
 package org.rainbrook.rainbrook.library
 
 import android.content.Context
+import android.util.Base64
+import uniffi.musicindex_ffi.ListLayout
+import uniffi.musicindex_ffi.ListSort
+import uniffi.musicindex_ffi.PhoneList
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +30,29 @@ class LibraryViewStoreTest {
             assertEquals("tiles", preferences.getString("rainbrook.library.view.$key", null))
             assertEquals(layouts, LibraryViewStore(context).read())
         }
+    }
+
+    @Test fun aNewStoreReadsTheSortAndBrowseViewApartFromTheLibraryView() {
+        preferences.edit().clear().commit()
+        LibraryViewStore(context).set(rows + (LibrarySegment.Releases to LibraryLayout.Tiles))
+        val store = ListSelectionsStore(context)
+        assertEquals(ListLayout.ROWS, store.selections.value.layout(PhoneList.BROWSE_RELEASES))
+        store.layout(PhoneList.BROWSE_RELEASES, ListLayout.TILES)
+        store.sort(PhoneList.BROWSE_RELEASES, ListSort.OLDEST)
+        LibraryViewStore(context).set(rows)
+        val restored = ListSelectionsStore(context).selections.value
+        assertEquals(ListLayout.TILES, restored.layout(PhoneList.BROWSE_RELEASES))
+        assertEquals(ListSort.OLDEST, restored.sort(PhoneList.BROWSE_RELEASES))
+        assertEquals(ListLayout.ROWS, restored.layout(PhoneList.BROWSE_PODCASTS))
+        assertEquals(LibraryLayout.Rows, LibraryViewStore(context).read()[LibrarySegment.Releases])
+    }
+
+    @Test fun unknownSelectionBytesGiveTheDefaults() {
+        preferences.edit().clear().putString("rainbrook.listSelections",
+            Base64.encodeToString(byteArrayOf(-1, 0, 9), Base64.NO_WRAP)).commit()
+        val restored = ListSelectionsStore(context).selections.value
+        assertEquals(ListSort.NEWEST, restored.sort(PhoneList.BROWSE_RELEASES))
+        assertEquals(ListLayout.ROWS, restored.layout(PhoneList.BROWSE_RELEASES))
     }
 
     @Test fun anUnknownValueGivesRows() {

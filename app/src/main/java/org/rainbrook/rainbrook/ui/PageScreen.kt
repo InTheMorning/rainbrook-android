@@ -35,6 +35,8 @@ import org.rainbrook.rainbrook.cover.EntityArtworkInput
 import org.rainbrook.rainbrook.library.isSavedShow
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
+import org.rainbrook.rainbrook.library.LibraryLayout
+import org.rainbrook.rainbrook.library.defaultListSelections
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
@@ -227,6 +229,11 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
         tracks.map(LibraryTrack::playItem)
     }
     val title = show?.title ?: page.title
+    val defaults = remember { defaultListSelections() }
+    val selections by (LocalListSelections.current?.selections ?: defaults).collectAsState()
+    val arrangement = remember(tracks, selections, language) { libraryEpisodesList(tracks, selections, language) }
+    val order = arrangement.order.map(UInt::toInt)
+    val list = rememberLazyListState()
     fun play(index: Int, action: PageQueueAction = PageQueueAction.TRACK) =
         onPlay(PageQueue(items, index, CoverSource.Index, title, action))
     val rowModel = LocalLibraryRows.current
@@ -255,9 +262,13 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val selection = rememberPageSelection(page.feedGuid)
     val selectable = tracks.map { it.trackGuid }.toSet()
     val selected = tracks.filter { it.trackGuid in selection.value.selected }
-    PageScaffold(title, cover, pageSelectionBack(selection, onBack),
-        earlyRows = remember(tracks) {
-            tracks.map { track ->
+    PageScaffold(title, cover, pageSelectionBack(selection, onBack), list = list,
+        listMenu = arrangement.menu?.let { menu -> {
+            PhoneListMenu(PhoneList.EPISODES, menu, inPageBar = true) { list.requestScrollToItem(0) }
+        } },
+        earlyRows = remember(tracks, order) {
+            order.map { index ->
+                val track = tracks[index]
                 earlyCoverRow(track.trackGuid, RELEASE_TRACK_COVER_SIZE) {
                     track.artworkUrl?.let { Cover(it, CoverSource.Index) }
                 }
@@ -295,7 +306,8 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
         }) {
         if (episodes?.isEmpty() == true && show?.isSavedShow == true) item { NoEpisodes() }
         val columnText = numberColumnText(1..tracks.size) ?: "00"
-        itemsIndexed(tracks, key = { _, track -> track.trackGuid }) { index, track ->
+        items(order, key = { tracks[it].trackGuid }) { index ->
+            val track = tracks[index]
             val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
             val date = episodeDate(track.group, track.pubDate)
             val selectionLabel = listOfNotNull(track.title.withExplicitLabel(track.isExplicit), date).joinToString(", ")
@@ -380,70 +392,82 @@ fun PublisherPageScreen(
     val sections = works?.sections.orEmpty()
     val listState = rememberLazyListState()
     val loading = view.state == ListState.Loading
+    val beforeSections = (if (loading || view.state is ListState.Failed) 2 else 1) + liveRows.sectionSize()
+    val scrollSection = sectionScroll(listState, sections, beforeSections)
     rememberSinglesScroll((page as? Page.ArtistPublisher)?.singles == true, listState, sections,
-        before = (if (loading || view.state is ListState.Failed) 2 else 1) + liveRows.sectionSize(),
+        before = beforeSections,
         loading = loading || (works == null && view.state !is ListState.Failed))
-    PageScaffold(title, cover, onBack, list = listState,
-        information = header?.information.takeIf { page is Page.ArtistPublisher && actions?.information == true },
-        earlyRows = remember(works, liveRows) {
-            artistLiveEarlyRows(liveRows) + (if (sections.isEmpty()) listed else sections.shownRows(listed)).map { publisherEarlyRow("listed", it) } +
-                works?.claims.orEmpty().map { publisherEarlyRow("claim", it) }
-        },
-        menu = if (menu.isEmpty()) null else { close ->
-            PageMenuItems(menu, close, { place -> withItems { onUpNext(it, place) } }, {}, header?.fundingLinks.orEmpty(),
-                onDownload = if (downloads != null && rowModel != null) {
-                    {
-                        withItems { items ->
-                            rowModel.downloadTracks(items, null)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sizes = libraryCoverSizes(LibraryLayout.Tiles, constraints.maxWidth)
+        val listedKey: (PageWork) -> String = { publisherWorkKey("listed", it) }
+        PageScaffold(title, cover, onBack, list = listState,
+            information = header?.information.takeIf { page is Page.ArtistPublisher && actions?.information == true },
+            earlyRows = remember(works, liveRows, sizes) {
+                val listedEarly = if (sections.isEmpty()) listed.map { publisherEarlyRow("listed", it) }
+                    else sections.sectionEarlyRows(listed, listedKey, sizes) { it.imageUrl?.let { url -> Cover(url, CoverSource.Index) } }
+                artistLiveEarlyRows(liveRows) + listedEarly +
+                    works?.claims.orEmpty().map { publisherEarlyRow("claim", it) }
+            },
+            menu = if (menu.isEmpty()) null else { close ->
+                PageMenuItems(menu, close, { place -> withItems { onUpNext(it, place) } }, {}, header?.fundingLinks.orEmpty(),
+                    onDownload = if (downloads != null && rowModel != null) {
+                        {
+                            withItems { items ->
+                                rowModel.downloadTracks(items, null)
+                            }
                         }
-                    }
-                } else null,
-                report = if (page is Page.ArtistPublisher) ReportSubject(ReportKind.ARTIST, title, page.feedGuid, null) else null,
-                downloadWord = actions?.downloadWord, removeDownloadsWord = actions?.removeDownloadsWord,
-                onRemoveDownloads = downloads?.let {
-                    { library.removePageDownloads(it.trackGuids, title, all = it.trackCount != 1u) }
-                })
-        },
-        header = { titlePlaced ->
-            if (header != null) PageHeaderContent(titlePlaced,
-                artwork = if (view.isWithheld) null else { {
-                    if (artistArtwork != null) PageHeaderArtwork(artistArtwork, color, circle = true)
-                    else PageHeaderArtwork(cover, color, circle = true)
-                } },
-                title = header.title,
-                isExplicit = header.isExplicit,
-                metadata = header.metadataLine?.let { PageDates.metadataText(it, locale, stringResource(R.string.language_tag)) },
-                play = if (reading) PagePlay.NOT_AVAILABLE else header.actions.play,
-                onPlay = { action -> withItems { onPlay(PageQueue(it, 0, CoverSource.Index, header.title, action.pageQueueAction())) } },
-                onShuffle = { withItems { items ->
-                    val shuffled = items.filter(FeedPageItem::isPlayable).inShuffleOrder(Random.nextLong())
-                    onPlay(PageQueue(shuffled, 0, CoverSource.Index, header.title, PageQueueAction.PLAY))
-                } },
-                right = if (view.isWithheld) null else { { FollowCircleButton(follow, library) } },
-                description = header.description,
-                below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel()) })
-        }) {
-        if (view.state == ListState.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().loadingLabel()) }
-        (view.state as? ListState.Failed)?.let { failed ->
-            item { ListFailure(failed.text, model::retry) }
-        }
-        artistLiveSection(liveRows, onLivePlay, onPage)
-        if (page is Page.Curator && listed.isNotEmpty()) item(key = "section:playlists") {
-            ReleaseSectionHeading(stringResource(R.string.library_playlists))
-        }
-        if (sections.isEmpty()) items(listed, key = { publisherWorkKey("listed", it) }) { PublisherWorkRow(it, onPage, onSearch) }
-        else releaseSections(sections, listed, { publisherWorkKey("listed", it) }) { PublisherWorkRow(it, onPage, onSearch) }
-        if (!works?.claims.isNullOrEmpty()) {
-            item {
-                Text(stringResource(R.string.claims_heading), Modifier.padding(16.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else null,
+                    report = if (page is Page.ArtistPublisher) ReportSubject(ReportKind.ARTIST, title, page.feedGuid, null) else null,
+                    downloadWord = actions?.downloadWord, removeDownloadsWord = actions?.removeDownloadsWord,
+                    onRemoveDownloads = downloads?.let {
+                        { library.removePageDownloads(it.trackGuids, title, all = it.trackCount != 1u) }
+                    })
+            },
+            header = { titlePlaced ->
+                if (header != null) PageHeaderContent(titlePlaced,
+                    artwork = if (view.isWithheld) null else { {
+                        if (artistArtwork != null) PageHeaderArtwork(artistArtwork, color, circle = true)
+                        else PageHeaderArtwork(cover, color, circle = true)
+                    } },
+                    title = header.title,
+                    isExplicit = header.isExplicit,
+                    metadata = header.metadataLine?.let { PageDates.metadataText(it, locale, stringResource(R.string.language_tag)) },
+                    play = if (reading) PagePlay.NOT_AVAILABLE else header.actions.play,
+                    onPlay = { action -> withItems { onPlay(PageQueue(it, 0, CoverSource.Index, header.title, action.pageQueueAction())) } },
+                    onShuffle = { withItems { items ->
+                        val shuffled = items.filter(FeedPageItem::isPlayable).inShuffleOrder(Random.nextLong())
+                        onPlay(PageQueue(shuffled, 0, CoverSource.Index, header.title, PageQueueAction.PLAY))
+                    } },
+                    right = if (view.isWithheld) null else { { FollowCircleButton(follow, library) } },
+                    description = header.description,
+                    below = { if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel()) })
+            }) {
+            if (view.state == ListState.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().loadingLabel()) }
+            (view.state as? ListState.Failed)?.let { failed ->
+                item { ListFailure(failed.text, model::retry) }
             }
-            itemsIndexed(works.claims, key = { _, work -> publisherWorkKey("claim", work) }) { _, work ->
-                PublisherWorkRow(work, onPage, onSearch)
+            artistLiveSection(liveRows, onLivePlay, onPage)
+            if (page is Page.Curator && listed.isNotEmpty()) item(key = "section:playlists") {
+                ReleaseSectionHeading(stringResource(R.string.library_playlists))
             }
-            item(key = "claims-note") { FilterNoteRow(linkStateView(LinkState.CLAIM, language).helpText) }
+            if (sections.isEmpty()) items(listed, key = { publisherWorkKey("listed", it) }) { PublisherWorkRow(it, onPage, onSearch) }
+            else releaseSections(sections, listed, listedKey, scrollSection, tile = { work ->
+                LibraryTile(work.title, work.rowText, work.imageUrl?.let { Cover(it, CoverSource.Index) },
+                    work.dot, work.hollow, null, { work.target.open(onPage, onSearch) }, linkState = work.state,
+                    isExplicit = work.isExplicit, stateInSubtitle = true)
+            }) { PublisherWorkRow(it, onPage, onSearch) }
+            if (!works?.claims.isNullOrEmpty()) {
+                item {
+                    Text(stringResource(R.string.claims_heading), Modifier.padding(16.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                itemsIndexed(works.claims, key = { _, work -> publisherWorkKey("claim", work) }) { _, work ->
+                    PublisherWorkRow(work, onPage, onSearch)
+                }
+                item(key = "claims-note") { FilterNoteRow(linkStateView(LinkState.CLAIM, language).helpText) }
+            }
+            view.explicitNote?.let { note -> item { FilterNoteRow(note) } }
         }
-        view.explicitNote?.let { note -> item { FilterNoteRow(note) } }
     }
 }
 

@@ -1,11 +1,17 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Modifier
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,6 +42,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.library.LibraryLayout
+import org.rainbrook.rainbrook.library.ListSelectionsStore
+import org.robolectric.RuntimeEnvironment
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageQueue
@@ -149,7 +157,6 @@ class SinglesUiTest {
             ReleaseSection(ReleaseSectionKind.ALBUMS_AND_EPS, "Albums and EPs", 1u, listOf(1u), layout = ListLayout.ROWS),
             ReleaseSection(ReleaseSectionKind.SINGLES, "Singles", 2u, listOf(0u, 2u), layout = ListLayout.ROWS))
         val rows = listOf("one", "two", "three")
-        assertEquals(listOf("two", "one", "three"), sections.shownRows(rows))
         show { LazyColumn { releaseSections(sections, rows, { it }) { Text(it) } } }
         fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
         compose.onNode(isHeading() and hasText("Albums and EPs") and hasText("1")).assertExists()
@@ -157,10 +164,78 @@ class SinglesUiTest {
         assertEquals(listOf("two", "Singles", "one", "three"), listOf("one", "two", "three", "Singles").sortedBy(::top))
     }
 
-    @Test fun thePageOpensAtTheSinglesBelowTheAlbums() {
+    @Config(qualifiers = "w320dp-h1000dp")
+    @Test fun theSectionMenuChangesOnlyItsOwnSortAndView() {
+        val store = ListSelectionsStore(RuntimeEnvironment.getApplication())
+        val rows = listOf("New album", "Old album", "New single", "Old single")
+        val names = rows.mapIndexed { index, title -> ListRowFacts(title, if (index % 2 == 0) 200L else 100L) }
+        fun sections(selections: ListSelections) = listOf(
+            Triple(PhoneList.ALBUMS_AND_EPS, ReleaseSectionKind.ALBUMS_AND_EPS, "Albums and EPs"),
+            Triple(PhoneList.SINGLES, ReleaseSectionKind.SINGLES, "Singles"),
+        ).mapIndexed { index, (list, kind, title) ->
+            val start = index * 2
+            val arrangement = listArrangement(list, names.subList(start, start + 2), true, false, selections, "en")
+            ReleaseSection(kind, title, 2u, arrangement.order.map { it + start.toUInt() }, arrangement.layout, arrangement.menu)
+        }
+        show {
+            val selections by store.selections.collectAsState()
+            CompositionLocalProvider(LocalListSelections provides store,
+                LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                LazyColumn {
+                    releaseSections(sections(selections), rows, { it }, tile = { row ->
+                        LibraryTile(row, null, null, null, null, null, {})
+                    }) { row -> Text(row, Modifier.clickable { opened += Page.Release(row, row) }) }
+                }
+            }
+        }
+        val albums = sections(store.selections.value).first().menu!!
+        compose.onAllNodes(hasContentDescription(albums.accessibleName))[0].assertIsDisplayed().performClick()
+        compose.onNodeWithText(albums.sortTitle).assertIsDisplayed()
+        compose.onNodeWithText(albums.viewTitle).assertIsDisplayed()
+        compose.onNodeWithText("Oldest").performClick()
+        fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+        assertEquals(listOf("Old album", "New album", "New single", "Old single"), rows.sortedBy(::top))
+        compose.onNodeWithText("Old album").performClick()
+        assertEquals(listOf<Page>(Page.Release("Old album", "Old album")), opened)
+        val oldest = sections(store.selections.value).first().menu!!
+        compose.onNodeWithContentDescription(oldest.accessibleName).performClick()
+        compose.onNodeWithText("Tiles").performClick()
+        compose.onAllNodes(hasTestTag("library-tile"), useUnmergedTree = true).assertCountEquals(2)
+        assertEquals(ListLayout.ROWS, store.selections.value.layout(PhoneList.SINGLES))
+    }
+
+    @Test fun oneRowHasNoMenu() {
+        val arrangement = listArrangement(PhoneList.SINGLES, listOf(ListRowFacts("One", null)), true, false,
+            readListSelections(null, ListLayout.ROWS), "en")
+        val section = ReleaseSection(ReleaseSectionKind.SINGLES, "Singles", 1u, arrangement.order, arrangement.layout, arrangement.menu)
+        assertEquals(null, section.menu)
+        show { LazyColumn { releaseSections(listOf(section), listOf("One"), { it }) { Text(it) } } }
+        compose.onAllNodes(hasClickAction()).assertCountEquals(0)
+        compose.onNodeWithText("One").assertIsDisplayed()
+    }
+
+    @Test fun playSinglesReadsTheShownSequence() {
+        val model = SinglesPageModel("singles:a", { id, tag -> list.singlesPage(id, null, tag) }, scope, MutableStateFlow("en"))
+        val store = ListSelectionsStore(RuntimeEnvironment.getApplication())
+        store.sort(PhoneList.SINGLES_GROUP, ListSort.Z_TO_A)
+        var played = emptyList<String>()
+        show {
+            CompositionLocalProvider(LocalListSelections provides store) {
+                SinglesScreen(Page.Singles("singles:a", "Ada"), model, {}, {}, {}, {}) { rows ->
+                    played = rows.map { it.feedGuid }
+                    emptyList()
+                }
+            }
+        }
+        compose.onNode(hasText("Play 3 Singles") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("c", "b", "a"), played)
+    }
+
+    @Test fun thePageOpensAtTheSinglesBelowTheAlbumTiles() {
         val rows = (0 until 60).map { "row $it" }
         val sections = listOf(
-            ReleaseSection(ReleaseSectionKind.ALBUMS_AND_EPS, "Albums and EPs", null, (0u until 30u).toList(), layout = ListLayout.ROWS),
+            ReleaseSection(ReleaseSectionKind.ALBUMS_AND_EPS, "Albums and EPs", null, (0u until 30u).toList(), layout = ListLayout.TILES),
             ReleaseSection(ReleaseSectionKind.SINGLES, "Singles", null, (30u until 60u).toList(), layout = ListLayout.ROWS))
         var shown by mutableStateOf(sections.take(1))
         lateinit var state: LazyListState
@@ -169,7 +244,7 @@ class SinglesUiTest {
             rememberSinglesScroll(true, state, shown, before = 1, loading = true)
             LazyColumn(state = state) {
                 item { Text("header") }
-                releaseSections(shown, rows, { it }) { Text(it) }
+                releaseSections(shown, rows, { it }, tile = { Text(it) }) { Text(it) }
             }
         }
         compose.waitForIdle()
@@ -179,6 +254,7 @@ class SinglesUiTest {
         compose.waitForIdle()
         compose.onNode(isHeading() and hasText("Singles")).assertIsDisplayed()
         compose.onNodeWithText("row 30").assertIsDisplayed()
+        assertEquals(16, sectionHeadingIndex(sections, ReleaseSectionKind.SINGLES, 0))
         compose.onNodeWithText("header").assertDoesNotExist()
     }
 }

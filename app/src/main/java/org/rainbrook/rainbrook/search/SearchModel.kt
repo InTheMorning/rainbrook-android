@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.library.defaultListSelections
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import uniffi.musicindex_ffi.*
 
@@ -40,15 +41,17 @@ class SearchModel(
     private val language: StateFlow<String>,
     private val optionsModel: NodeOptionsModel,
     private val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
+    private val selections: StateFlow<ListSelections> = defaultListSelections(),
 ) : ViewModel() {
     companion object {
         fun create(savedFilter: SavedFilterStore, nodeOptions: NodeOptionsModel, language: StateFlow<String>, onLibrarySearch: (String) -> Unit,
             fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>>,
+            selections: StateFlow<ListSelections>,
         ): SearchModel {
             val transport = HttpUrlConnectionTransport()
             return SearchModel(listHttp(transport),
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter.text, nodeOptions.base, fieldNames, language, nodeOptions, savedFilter.showExplicit)
+                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter.text, nodeOptions.base, fieldNames, language, nodeOptions, savedFilter.showExplicit, selections)
         }
     }
 
@@ -82,9 +85,9 @@ class SearchModel(
     private val browseInitiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     private val artistBrowsers = mapOf(
         BrowseTab.ARTISTS to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, language,
-            browseInitiallyPaused, PhoneList.BROWSE_ARTISTS),
+            browseInitiallyPaused, PhoneList.BROWSE_ARTISTS, selections),
         BrowseTab.BACKSTAGE to ArtistBrowseModel(base, indexHttp, clock, viewModelScope, events, io, language,
-            browseInitiallyPaused, PhoneList.BROWSE_BACKSTAGE),
+            browseInitiallyPaused, PhoneList.BROWSE_BACKSTAGE, selections),
     )
     fun artistBrowser(tab: BrowseTab): ArtistBrowseModel? = artistBrowsers[tab]
 
@@ -161,7 +164,9 @@ class SearchModel(
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
             var lastSent = catalogFilter(savedFilter.value, loaded, showExplicit.value)
             sendFilter(lastSent)
-            recentRunner.send(RecentFeedsEvent.Open(releasesQuery()))
+            recentRunner.send({ listOf(RecentFeedsEvent.NodeOptions(loaded), RecentFeedsEvent.Lists(selections.value),
+                RecentFeedsEvent.Open(releasesQuery())) })
+            podcastsRunner.send({ listOf(RecentFeedsEvent.NodeOptions(loaded), RecentFeedsEvent.Lists(selections.value)) })
             if (tracksOpened) tracksRunner.send(RecentTracksEvent.Open)
             if (podcastsOpened) podcastsRunner.send(RecentFeedsEvent.Open(podcastQuery))
             artistBrowsers.values.forEach { it.configure(loaded) }
@@ -174,6 +179,23 @@ class SearchModel(
                     if (filter != lastSent) {
                         sendFilter(filter)
                         lastSent = filter
+                    }
+                }
+            }
+            launch {
+                selections.collect {
+                    recentRunner.send(RecentFeedsEvent.Lists(it))
+                    podcastsRunner.send(RecentFeedsEvent.Lists(it))
+                }
+            }
+            launch {
+                var configured = loaded
+                options.filterNotNull().collect { updated ->
+                    if (updated != configured) {
+                        configured = updated
+                        recentRunner.send(RecentFeedsEvent.NodeOptions(updated))
+                        podcastsRunner.send(RecentFeedsEvent.NodeOptions(updated))
+                        artistBrowsers.values.forEach { it.configure(updated) }
                     }
                 }
             }

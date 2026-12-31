@@ -297,7 +297,7 @@ fun AppFrame(
     val indexModels: IndexModels = viewModel(factory = viewModelFactory { initializer { IndexModels() } })
     val indexOwner = indexModels.forIndex(optionsModel)
     val searchModel: SearchModel = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        SearchModel.create(savedFilter, optionsModel, app.labelLanguage.tag, libraryContent::search, libraryContent::fieldNames)
+        SearchModel.create(savedFilter, optionsModel, app.labelLanguage.tag, libraryContent::search, libraryContent::fieldNames, app.listSelections.selections)
     } })
     val liveModel = org.rainbrook.rainbrook.live.LiveModel.shared
     val artistLive = org.rainbrook.rainbrook.live.LiveModel.artistPages
@@ -373,7 +373,7 @@ fun AppFrame(
         }
     }
     val pageModels: PageModels = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        PageModels.create(optionsModel, savedFilter, app.labelLanguage.tag, libraryContent, searchModel::singlesPage)
+        PageModels.create(optionsModel, savedFilter, app.labelLanguage.tag, libraryContent, searchModel::singlesPage, app.listSelections.selections)
     } })
     val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
         libraryContent.addedToUpNext(place, PlaybackCenter.addToUpNext(tracks, place))
@@ -446,11 +446,7 @@ fun AppFrame(
                                 { nav = nav.push(Page.StationEditor(it)) }, libraryContent::removedStation,
                                 liveModel, libraryContent, playLive, { nav = nav.push(it) },
                                 playingStationId(mediaId, stationSource, playbackIsPlaying), app.push, { nav = nav.openNotifications() })
-                            Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search,
-                                library.layout(LibrarySegment.Releases)) {
-                                library = library.withLayout(LibrarySegment.Releases, it)
-                                libraryViews.set(library.layouts)
-                            }
+                            Destination.Search -> SearchRoot(searchModel, libraryContent, lists.getValue(Destination.Search), browseLists, { nav = nav.push(it) }, search)
                             Destination.Settings -> SettingsRoot(
                                 lists.getValue(Destination.Settings), savedFilterText, walletState, boostState.isEnabled,
                                 downloadSettings = downloadSettings,
@@ -583,7 +579,7 @@ fun AppFrame(
                                                     val tab = searchModel.browseTab.value
                                                     val browser = searchModel.artistBrowser(tab)
                                                     if (browser?.views?.value?.hasEarlier == true) {
-                                                        browser.jump("#")
+                                                        browser.jump(railLetterAt(0.0, browser.views.value?.sort == ListSort.Z_TO_A))
                                                     } else browseLists.getValue(tab).animateScrollToItem(0)
                                                 } else lists.getValue(effect.destination).animateScrollToItem(0)
                                             }
@@ -685,7 +681,8 @@ fun AppFrame(
             LocalReleaseButtonNotice provides { pushNotice = PushNotice.ReleaseButtonReason(it) },
             LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid },
             LocalTrackInformation provides pageModels::openTrackInformation,
-            LocalInformationTarget provides openInformationTarget) {
+            LocalInformationTarget provides openInformationTarget,
+            LocalListSelections provides app.listSelections) {
             NavDisplay(entries = outerEntries, onBack = onBack)
             if (manualSheet.settingsOpen) {
                 AutoBoostSettingsSheet(boosts, walletState.summary != null, manualSheet::closeSettings)

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.library.defaultListSelections
 import uniffi.musicindex_ffi.*
 
 class ArtistBrowseModel(
@@ -19,6 +20,7 @@ class ArtistBrowseModel(
     private val language: StateFlow<String>,
     initiallyPaused: Boolean = false,
     private val list: PhoneList,
+    private val selections: StateFlow<ListSelections> = defaultListSelections(),
 ) {
     private var runner: ListRunner<ArtistBrowseEvent, ArtistBrowseView>? = null
     private val state = MutableStateFlow<ArtistBrowseView?>(null)
@@ -30,9 +32,18 @@ class ArtistBrowseModel(
     var requestedLetter: String? = null
         private set
     private var collector: Job? = null
+    private var configured: NodeOptions? = null
+    private val selectionUpdates = scope.launch {
+        selections.collect { runner?.send(ArtistBrowseEvent.Lists(it)) }
+    }
 
     fun configure(options: NodeOptions) {
-        if (runner != null) return
+        if (configured == options) return
+        configured = options
+        collector?.cancel()
+        runner?.close()
+        jumpNumber = null
+        requestedLetter = null
         val browser = when (list) {
             PhoneList.BROWSE_ARTISTS -> ArtistBrowseList(base, options)
             PhoneList.BROWSE_BACKSTAGE -> ArtistBrowseList.backstage(base, options)
@@ -42,7 +53,7 @@ class ArtistBrowseModel(
             http, clock, scope, events, io, language)
         runner = current
         if (paused) current.pause()
-        current.send(ArtistBrowseEvent.Filter(filter))
+        current.send({ listOf(ArtistBrowseEvent.Lists(selections.value), ArtistBrowseEvent.Filter(filter)) })
         if (opened) current.send(ArtistBrowseEvent.Open)
         collector = scope.launch { current.views.collect { state.value = it } }
     }
@@ -60,9 +71,6 @@ class ArtistBrowseModel(
     }
 
     fun retry() { runner?.send(ArtistBrowseEvent.Open) }
-    fun sort(value: ListSort) {
-        runner?.send(ArtistBrowseEvent.Lists(readListSelections(null, ListLayout.ROWS).selectSort(list, value)))
-    }
     fun jump(letter: String) { requestedLetter = letter; runner?.send(ArtistBrowseEvent.Jump(letter)) }
     fun takeJump(jump: ArtistBrowseJump): Boolean {
         if (jumpNumber?.let { jump.number <= it } == true) return false
@@ -78,5 +86,5 @@ class ArtistBrowseModel(
     fun releaseRows(need: RowNeed) { runner?.release(need) }
     fun pause() { paused = true; runner?.pause() }
     fun resume() { paused = false; runner?.resume() }
-    fun close() { collector?.cancel(); runner?.close() }
+    fun close() { selectionUpdates.cancel(); collector?.cancel(); runner?.close() }
 }

@@ -93,9 +93,7 @@ object PageMenu {
         PageMenuItem.REVERSE_ORDER, PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.FOLLOW, PageMenuItem.REPORT,
         PageMenuItem.ADD_TO_LIBRARY, PageMenuItem.STOP_DOWNLOADS, PageMenuItem.REMOVE_FROM_LIBRARY)
 
-    fun shown(menu: List<PageMenuItem>, kind: PageKind? = null): List<PageMenuItem> = menu.filter {
-        it in supported && (kind != PageKind.PERSONAL_PLAYLIST || it != PageMenuItem.REVERSE_ORDER)
-    }
+    fun shown(menu: List<PageMenuItem>): List<PageMenuItem> = menu.filter { it in supported }
 }
 
 /**

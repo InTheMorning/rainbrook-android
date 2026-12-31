@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.cover.EntityArtworkInput
+import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.navigation.Page
@@ -24,8 +26,7 @@ import uniffi.musicindex_ffi.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit,
-    releasesLayout: LibraryLayout = LibraryLayout.Rows) {
+fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
     val language = stringResource(R.string.language_tag)
     val tab by model.browseTab.collectAsState()
     val tabs by model.browseTabs.collectAsState()
@@ -56,6 +57,7 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
                         model.selectReleases(it)
                     }, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp), fitLabels = true)
             }
+            val releasesLayout = recent.layout.libraryLayout
             val lines = remember(recent.items, recent.rows, releasesLayout) { releaseLines(recent, releasesLayout) }
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val sizes = libraryCoverSizes(releasesLayout, constraints.maxWidth)
@@ -67,9 +69,18 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
         }
         BrowseTab.PODCASTS -> {
             NeedAtEnd(podcastsState, podcasts.rows.lastOrNull()?.id, model::needPodcastRows, model::releasePodcastRows)
-            EarlyCovers(podcastsState, remember(podcasts.rows) { recentFeedEarlyRows(podcasts.rows, podcast = true) })
-            LazyColumn(state = podcastsState, modifier = Modifier.fillMaxSize()) {
-                recentFeedItems(podcasts, onPage, model::retryPodcasts, podcast = true)
+            val layout = podcasts.layout.libraryLayout
+            val lines = remember(podcasts.rows, layout) {
+                libraryLines(podcasts.rows, { recentFeedKey("podcast", it.id) }, emptyList(), layout)
+            }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val sizes = libraryCoverSizes(layout, constraints.maxWidth)
+                EarlyCovers(podcastsState, remember(lines, sizes) { lines.earlyRows(sizes) { it.coverArt() } })
+                LazyColumn(state = podcastsState, modifier = Modifier.fillMaxSize()) {
+                    recentFeedItems(podcasts, onPage, model::retryPodcasts, podcast = true) {
+                        recentFeedLines(lines, layout, onPage, podcast = true)
+                    }
+                }
             }
         }
         BrowseTab.TRACKS -> {
@@ -105,7 +116,11 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
 
 @Composable
 private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, state: LazyListState, filter: String, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
-    val items = remember(view.rows, view.groups) { browseItems(view.rows, view.groups) }
+    val layout = view.layout.libraryLayout
+    val reverse = view.sort == ListSort.Z_TO_A
+    val lines = remember(view.rows, view.groups, layout) {
+        browseItems(view.rows, view.groups, tiles = layout == LibraryLayout.Tiles)
+    }
     val note = view.filter.shownNote()
     val earlierFailure = view.earlierState as? ListState.Failed
     val prefix = (if (note != null) 1 else 0) + (if (earlierFailure != null) 1 else 0)
@@ -121,33 +136,36 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
             if (ends.second) ListEdge(view.rows.lastOrNull()?.id) else null)
         onDispose { model.releaseRows(need) }
     }
+    var previousLines by remember(view.sort, layout) { mutableStateOf(lines) }
     SideEffect {
-        val anchor = state.layoutInfo.visibleItemsInfo.firstOrNull { visible ->
-            items.any { it is BrowseItem.Row && it.key == visible.key }
-        }
-        val index = items.indexOfFirst { it.key == anchor?.key }
-        if (anchor != null && index >= 0 && index + prefix != anchor.index) {
-            state.requestScrollToItem(index + prefix, -anchor.offset)
+        if (lines !== previousLines) {
+            previousLines = lines
+            val anchor = state.layoutInfo.visibleItemsInfo.firstOrNull { visible ->
+                lines.any { it is BrowseItem.Row && (it.key == visible.key || it.second?.id == visible.key) }
+            }
+            if (anchor != null) {
+                val index = lines.indexOfFirst { it is BrowseItem.Row && (it.key == anchor.key || it.second?.id == anchor.key) }
+                if (index + prefix != anchor.index) state.requestScrollToItem(index + prefix, -anchor.offset)
+            }
         }
     }
     var selected by rememberSaveable(filter, view.sort) { mutableStateOf<String?>(null) }
     var settledKey by rememberSaveable(filter, view.sort) { mutableStateOf<String?>(null) }
     var jumping by rememberSaveable(filter, view.sort) { mutableStateOf(false) }
     val firstKey by remember(state) { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String } }
-    val firstItem = items.firstOrNull { it.key == firstKey }
-    val firstLetter = when (firstItem) {
-        is BrowseItem.Heading -> firstItem.letter
-        is BrowseItem.Row -> firstItem.row.heading
+    val firstLetter = when (val first = lines.firstOrNull { it.key == firstKey }) {
+        is BrowseItem.Heading -> first.letter
+        is BrowseItem.Row -> first.row.heading
         null -> view.rows.firstOrNull()?.heading
     }
     // With no row on the screen, the rail keeps the requested letter.
     val requested = selected.takeIf { jumping || firstLetter == null }
-    val marked = requested ?: firstLetter ?: "#"
-    val value = requested ?: railLetter(selected, settledKey, firstKey, firstLetter)
+    val marked = requested ?: firstLetter ?: railLetterAt(0.0, reverse)
+    val value = requested ?: railLetter(selected, settledKey, firstKey, firstLetter ?: marked)
     val jump: (String) -> Unit = { selected = it; jumping = true; model.jump(it) }
     LaunchedEffect(view.jump) {
         view.jump?.let { target ->
-            val index = jumpIndex(items, target.rowId)
+            val index = jumpIndex(lines, target.rowId)
             if (index != null && model.takeJump(target)) {
                 selected = model.requestedLetter
                 state.scrollToItem(index + prefix)
@@ -160,34 +178,54 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
         if (view.state is ListState.Failed || (view.state == ListState.Idle && view.rows.isEmpty())) jumping = false
     }
     Row(Modifier.fillMaxSize()) {
-        EarlyCovers(state, remember(items) {
-            items.filterIsInstance<BrowseItem.Row>().map { item ->
-                earlyCoverRow(item.key) { item.row.imageUrl?.let { Cover(it, CoverSource.Index) } }
-            }
-        })
-        LazyColumn(state = state, modifier = Modifier.weight(1f).fillMaxHeight()) {
-            note?.let { item(key = "filter") {
-                Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } }
-            earlierFailure?.let { item(key = "earlier-failure") {
-                ListFailure(it.text, model::retry)
-            } }
-            items(items, key = { it.key }) { item ->
-                when (item) {
-                    is BrowseItem.Heading -> Text(item.letter, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        .semantics { heading() }, color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.titleSmall)
-                    is BrowseItem.Row -> with(item.row) {
-                        EntityRow(name, subtitle, false, imageUrl, dot to hollow, null, null, linkState = linkState, hasStateWord = true, isExplicit = isExplicit) { target.open(onPage, onSearch) }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            val sizes = libraryCoverSizes(layout, constraints.maxWidth)
+            EarlyCovers(state, remember(lines, sizes, layout) {
+                lines.filterIsInstance<BrowseItem.Row>().map { row ->
+                    LibraryLine(row.key, "", row.entries)
+                }.earlyRows(sizes) { row ->
+                    if (layout == LibraryLayout.Tiles) row.tileArtwork()
+                    else row.imageUrl?.let { EntityCoverArt.Image(Cover(it, CoverSource.Index)) } ?: EntityCoverArt.Placeholder
+                }
+            })
+            LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+                note?.let { item(key = "filter") {
+                    Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } }
+                earlierFailure?.let { item(key = "earlier-failure") {
+                    ListFailure(it.text, model::retry)
+                } }
+                items(lines, key = { it.key }) { line ->
+                    when (line) {
+                        is BrowseItem.Heading -> Text(line.letter, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            .semantics { heading() }, color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.titleSmall)
+                        is BrowseItem.Row -> if (layout == LibraryLayout.Tiles) LibraryTileRow(line.entries.map { row -> {
+                            with(row) {
+                                LibraryTile(name, subtitle, null, dot, hollow, null, { target.open(onPage, onSearch) },
+                                    linkState = linkState, artwork = remember(row) { row.tileArtwork() },
+                                    isExplicit = isExplicit, stateInSubtitle = true)
+                            }
+                        } })
+                        else with(line.row) {
+                            EntityRow(name, subtitle, false, imageUrl, dot to hollow, null, null, linkState = linkState,
+                                hasStateWord = true, isExplicit = isExplicit) { target.open(onPage, onSearch) }
+                        }
                     }
                 }
-            }
-            item(key = endKey(view.rows.isEmpty())) {
-                BrowseListEnd(view.state, model::retry)
+                item(key = endKey(view.rows.isEmpty())) {
+                    BrowseListEnd(view.state, model::retry)
+                }
             }
         }
         if (view.showsLetterRail) {
-            LetterRail(marked, value, { selected = it; settledKey = firstKey }, jump)
+            LetterRail(marked, value, { selected = it; settledKey = firstKey }, jump, reverse)
         }
     }
+}
+
+private fun ArtistBrowseRow.tileArtwork(): EntityCoverArt {
+    val releases = EntityArtworkInput.namedArtist(coverImageUrls).resolve()
+    val own = EntityArtworkInput.publisherArtist(imageUrl, null).resolve() as? EntityCoverArt.Image
+    return own?.copy(next = releases) ?: releases
 }

@@ -96,13 +96,14 @@ internal fun LibraryTile(
     isExplicit: Boolean = false,
     lockedType: Boolean = false,
     typeFromHeading: Boolean = false,
+    stateInSubtitle: Boolean = false,
     stateIcon: @Composable () -> Unit = {},
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
-    val marker = linkMarkerPresentation(linkState, hollow, !typeWord.isNullOrEmpty(), stringResource(R.string.language_tag))
+    val marker = linkMarkerPresentation(linkState, hollow, stateInSubtitle || !typeWord.isNullOrEmpty(), stringResource(R.string.language_tag))
     // A stored release with no known kind has an empty type word.
     val shownTypeWord = typeWord?.takeIf { it.isNotEmpty() } ?: marker.word
-    val showsDot = color != null && showsTypeDot(shownTypeWord, typeFromHeading)
+    val showsDot = color != null && showsTypeDot(shownTypeWord, typeFromHeading) || color != null && stateInSubtitle
     val lines = if (trackControls == null && wrapsRowText()) Int.MAX_VALUE else 2
     val muted = if (playBlock != null) blockedTrackColor() else Color.Unspecified
     val secondary = if (playBlock != null) muted else MaterialTheme.colorScheme.onSurfaceVariant

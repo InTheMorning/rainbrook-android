@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import org.rainbrook.rainbrook.library.defaultListSelections
 import org.rainbrook.rainbrook.search.FeedPageBinding
 import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.ListRunner
@@ -32,6 +33,7 @@ class FeedPageModel(
     private val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
     awaitLibrary: suspend () -> Unit = {},
     libraryChanges: Flow<*> = emptyFlow<Unit>(),
+    private val selections: StateFlow<ListSelections> = defaultListSelections(),
 ) : OpenPage {
     constructor(kind: FeedPageKind, feedGuid: String, http: ListHttp, options: StateFlow<NodeOptions?>, clock: () -> Long,
         scope: CoroutineScope, events: CoroutineDispatcher, io: CoroutineDispatcher, language: StateFlow<String>, initiallyPaused: Boolean = false) :
@@ -53,8 +55,9 @@ class FeedPageModel(
 
     private val explicitUpdates = scope.launch(events) {
         awaitLibrary()
-        runner.dispatch { listOf(explicitItems(showExplicit.value), open) }
+        runner.dispatch { listOf(FeedPageEvent.Lists(selections.value), explicitItems(showExplicit.value), open) }
         // The binding ignores an equal setting with equal items (musicindex ADR 0164 R-EXPLICIT-3 item 5).
+        launch { selections.collect { chosen -> runner.dispatch { listOf(FeedPageEvent.Lists(chosen)) } } }
         merge(showExplicit, libraryChanges).collect { runner.dispatch { listOf(explicitItems(showExplicit.value)) } }
     }
 
@@ -63,6 +66,7 @@ class FeedPageModel(
         buildList {
             // The binding only retries a read after an error. Close the page to start a new read.
             if (refresh) add(FeedPageEvent.Closed)
+            add(FeedPageEvent.Lists(selections.value))
             add(explicitItems(showExplicit.value))
             add(open)
         }

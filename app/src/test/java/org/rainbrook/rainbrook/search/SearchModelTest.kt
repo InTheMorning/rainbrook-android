@@ -21,7 +21,9 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.*
 
-internal fun testSearchModel(store: ViewModelStore, lifecycle: Lifecycle, http: ListHttp): SearchModel {
+internal fun testSearchModel(store: ViewModelStore, lifecycle: Lifecycle,
+    selections: StateFlow<ListSelections> = MutableStateFlow(readListSelections(null, ListLayout.ROWS)),
+    http: ListHttp): SearchModel {
     val main = Dispatchers.Main
     val scope = CoroutineScope(main)
     val clock = System::currentTimeMillis
@@ -34,7 +36,7 @@ internal fun testSearchModel(store: ViewModelStore, lifecycle: Lifecycle, http: 
         }
     })
     options.open()
-    return SearchModel(http, clock, main, main, lifecycle, language = language, optionsModel = options)
+    return SearchModel(http, clock, main, main, lifecycle, language = language, optionsModel = options, selections = selections)
         .also { store.put("search", it) }
 }
 
@@ -53,6 +55,7 @@ class SearchModelTest {
         savedFilter: StateFlow<String> = MutableStateFlow(""),
         index: String = base,
         showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
+        selections: MutableStateFlow<ListSelections> = MutableStateFlow(readListSelections(null, ListLayout.ROWS)),
         get: (String) -> HttpResult = { HttpResult(200, empty) },
         fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>> = { _, _ -> flowOf(emptyList()) },
         check: TestScope.(SearchModel, Owner) -> Unit,
@@ -67,7 +70,7 @@ class SearchModelTest {
         val options = NodeOptionsModel(index, http, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language)
         options.open()
         val model = SearchModel(http, { testScheduler.currentTime }, dispatcher, dispatcher,
-            owner.lifecycle, onLibrarySearch, savedFilter, index, fieldNames, language, options, showExplicit)
+            owner.lifecycle, onLibrarySearch, savedFilter, index, fieldNames, language, options, showExplicit, selections)
         store.put("search", model)
         try { check(model, owner) } finally {
             store.clear()
@@ -333,6 +336,33 @@ class SearchModelTest {
         }
     }
 
+    @Test fun releaseAndPodcastBrowseSendSavedSortBeforeTheirFirstRequest() = runTest {
+        val urls = mutableListOf<String>()
+        val selections = MutableStateFlow(readListSelections(null, ListLayout.ROWS)
+            .selectSort(PhoneList.BROWSE_RELEASES, ListSort.OLDEST)
+            .selectSort(PhoneList.BROWSE_PODCASTS, ListSort.Z_TO_A))
+        withModel(selections = selections, get = { url ->
+            urls.add(url)
+            HttpResult(200, if (url == nodeOptionsUrl(base)) """{"capabilities":["sort"]}""".toByteArray() else empty)
+        }) { model, _ ->
+            model.selectBrowse(BrowseTab.PODCASTS)
+            runCurrent()
+            assertTrue(urls.single { it.contains("/feeds/recent") }.contains("reverse=true"))
+            assertTrue(urls.single { it.contains("/feeds/by-name") }.contains("reverse=true"))
+            val before = urls.size
+            selections.value = selections.value.selectLayout(PhoneList.BROWSE_RELEASES, ListLayout.TILES)
+            runCurrent()
+            assertEquals(ListLayout.TILES, model.recent.value.layout)
+            assertEquals(ListLayout.ROWS, model.podcasts.value.layout)
+            assertEquals(before, urls.size)
+            selections.value = selections.value.selectSort(PhoneList.BROWSE_RELEASES, ListSort.A_TO_Z)
+            runCurrent()
+            assertEquals(before + 1, urls.size)
+            assertTrue(urls.last().contains("/feeds/by-name"))
+            assertFalse(urls.last().contains("reverse=true"))
+        }
+    }
+
     @Test fun artistsWaitForOptionsAndPauseWithTheProcess() = runTest {
         val urls = mutableListOf<String>()
         val options = """{"capabilities":["sort","artist_newest","artist_role_filter","artist_row_release_artist"]}"""
@@ -341,7 +371,8 @@ class SearchModelTest {
                      {"kind":"name","key":"b","name":"B","sort_name":"b","release_count":1}],
              "pagination":{"has_more":false,"cursor":null},"meta":{"api_version":"1","node_pubkey":"node"}}
         """.trimIndent()
-        withModel(started = false, get = { url ->
+        val selections = MutableStateFlow(readListSelections(null, ListLayout.ROWS))
+        withModel(started = false, selections = selections, get = { url ->
             urls.add(url)
             HttpResult(200, when {
                 url == nodeOptionsUrl(base) -> options.toByteArray()
@@ -361,7 +392,7 @@ class SearchModelTest {
             assertEquals(listOf(ListSort.A_TO_Z, ListSort.Z_TO_A, ListSort.NEWEST, ListSort.OLDEST),
                 artists.views.value!!.menu?.sorts?.map { it.sort })
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-            artists.sort(ListSort.NEWEST)
+            selections.value = selections.value.selectSort(PhoneList.BROWSE_ARTISTS, ListSort.NEWEST)
             runCurrent()
             assertEquals(1, urls.count { it.contains("/artist-names") })
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)

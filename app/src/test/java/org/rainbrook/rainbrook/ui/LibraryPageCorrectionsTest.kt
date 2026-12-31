@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -287,6 +288,45 @@ class LibraryPageCorrectionsTest {
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             .performTouchInput { swipeDown() }
         compose.waitUntil(10_000) { requests.get() == 2 }
+    }
+
+    @Test fun aReversedPlaylistHidesMoveActionsAndPlaysInTheShownOrder() {
+        val files = LibraryFiles(temporary.root)
+        val first = privateTrack().copy(title = "First song")
+        val last = first.copy(feedGuid = "feed", trackGuid = "last", title = "Last song")
+        savePlaylist(files, "Favorites", listOf(first, last))
+        val library = open(files)
+        val queues = mutableListOf<org.rainbrook.rainbrook.page.PageQueue>()
+        compose.waitUntil(10_000) { library.playlists.value.playlists.isNotEmpty() }
+        compose.setContent {
+            MaterialTheme {
+                PersonalPlaylistScreen(Page.PersonalPlaylist("playlist", "Favorites"), library, {}, { queues.add(it) }, { _, _ -> })
+            }
+        }
+        val drag = androidx.compose.ui.test.hasContentDescription("Reorder")
+        val moves = SemanticsMatcher("playlist move actions") {
+            it.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { action ->
+                action.label == "Move up" || action.label == "Move down"
+            }
+        }
+        fun reverse(reversed: Boolean) {
+            compose.onNode(androidx.compose.ui.test.hasContentDescription("More")).performClick()
+            val entry = pageReverseItem(PageKind.PERSONAL_PLAYLIST, 2u, reversed, "en")!!
+            compose.onNode(androidx.compose.ui.test.hasContentDescription(entry.accessibleName)).performClick()
+        }
+        compose.onAllNodes(drag, useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodes(moves, useUnmergedTree = true).assertCountEquals(2)
+        reverse(false)
+        compose.onAllNodes(drag, useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodes(moves, useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithText("Last song").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(last.trackGuid, first.trackGuid), queues.single().items.map { it.trackGuid })
+            assertEquals(0, queues.single().start)
+        }
+        reverse(true)
+        compose.onAllNodes(drag, useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodes(moves, useUnmergedTree = true).assertCountEquals(2)
     }
 
     @Test fun privateMarksAreSpokenInThePlaylistAndQueue() {

@@ -92,6 +92,7 @@ internal fun PageScaffold(
     earlyRows: List<EarlyRow> = emptyList(),
     information: InformationSheet? = null,
     beforeInformation: (@Composable () -> Unit)? = null,
+    listMenu: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     var informationOpen by rememberSaveable { mutableStateOf(false) }
@@ -136,6 +137,7 @@ internal fun PageScaffold(
                             Icon(painterResource(R.drawable.info_default), it.title)
                         }
                     }
+                    listMenu?.invoke()
                     menu?.let { PageMoreButton(it) }
                 }
             })

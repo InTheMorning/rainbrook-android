@@ -73,9 +73,8 @@ class PageHeaderTextTest {
             hasFunding = true, hasInformation = false, trackCount = 8u, completeTracks = true, downloads = null, library = null, language = "en", privateFeed = false).menu))
         assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.RELEASE, group = MediumGroup.MUSIC, canPlay = true,
             hasFunding = true, hasInformation = false, trackCount = 1u, completeTracks = true, downloads = null, library = null, language = "en", privateFeed = false).menu))
-        assertTrue(PageMenuItem.REVERSE_ORDER !in PageMenu.shown(pageActions(kind = PageKind.PERSONAL_PLAYLIST, group = MediumGroup.MUSIC, canPlay = true,
-            hasFunding = true, hasInformation = false, trackCount = 30u, completeTracks = true, downloads = null, library = null, language = "en", privateFeed = false).menu,
-            kind = PageKind.PERSONAL_PLAYLIST))
+        assertTrue(PageMenuItem.REVERSE_ORDER in PageMenu.shown(pageActions(kind = PageKind.PERSONAL_PLAYLIST, group = MediumGroup.MUSIC, canPlay = true,
+            hasFunding = true, hasInformation = false, trackCount = 30u, completeTracks = true, downloads = null, library = null, language = "en", privateFeed = false).menu))
         assertEquals(listOf(1, 0), rowOrder(PageKind.RELEASE, 2, true))
         assertEquals((7 downTo 0).toList(), rowOrder(PageKind.RELEASE, 8, true))
         assertEquals((0 until 8).toList(), rowOrder(PageKind.RELEASE, 8, false))

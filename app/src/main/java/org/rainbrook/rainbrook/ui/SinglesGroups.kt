@@ -3,6 +3,7 @@ package org.rainbrook.rainbrook.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.EntityArtworkInput
 import org.rainbrook.rainbrook.cover.EntityCoverArt
+import org.rainbrook.rainbrook.library.defaultListSelections
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.navigation.Page
@@ -72,10 +74,11 @@ internal fun LazyListScope.releaseItems(view: RecentFeedsView, lines: List<Libra
 }
 
 @Composable
-private fun RecentFeedTile(row: RecentFeedRow, onPage: (Page) -> Unit) {
-    val item = LibraryItem.Release(row.feedGuid)
-    LibraryTile(row.title, row.subtitle, row.imageUrl?.let { Cover(it, CoverSource.Index) }, RowDotColor.FEED, false,
-        row.typeWord, { onPage(Page.Release(row.feedGuid, row.title)) }, item = item, isExplicit = row.isExplicit) {
+internal fun RecentFeedTile(row: RecentFeedRow, onPage: (Page) -> Unit, podcast: Boolean = false) {
+    val item = LibraryItem.Release(row.feedGuid, if (podcast) MediumGroup.PODCAST else null)
+    val target = if (podcast) Page.Podcast(row.feedGuid, null, row.title) else Page.Release(row.feedGuid, row.title)
+    LibraryTile(row.title, row.subtitle, row.imageUrl?.let { Cover(it, CoverSource.Index) }, RowDotColor.FEED, null,
+        row.typeWord, { onPage(target) }, item = item, isExplicit = row.isExplicit) {
         EntityStateIcon(item)
     }
 }
@@ -106,7 +109,7 @@ internal fun SinglesGroupTile(group: SinglesGroup, dates: String, artwork: Entit
 
 /**
  * The page of a group of singles (musicindex ADR 0169 R-SINGLES-6): the artist, the date range, "Play n Singles", the
- * link to all singles of the artist and the singles, newest first.
+ * link to all singles of the artist and the list of singles.
  */
 @Composable
 internal fun SinglesScreen(page: Page.Singles, model: SinglesPageModel, onBack: () -> Unit, onPage: (Page) -> Unit,
@@ -134,24 +137,49 @@ internal fun SinglesScreen(page: Page.Singles, model: SinglesPageModel, onBack: 
         }
     }
     val shown = view
+    val store = LocalListSelections.current
+    val defaults = remember { defaultListSelections() }
+    val selections by (store?.selections ?: defaults).collectAsState()
+    val arrangement = remember(shown, selections, language) { shown?.let { singlesPageList(it, selections, language) } }
+    val rows = remember(shown, arrangement) { arrangement?.order.orEmpty().map { requireNotNull(shown).rows[it.toInt()] } }
+    val layout = arrangement?.layout?.libraryLayout ?: LibraryLayout.Rows
+    val lines = remember(rows, layout) { libraryLines(rows, { recentFeedKey("release", it.id) }, emptyList(), layout) }
+    val list = rememberLazyListState()
     val artwork = remember(shown?.rows) { EntityArtworkInput.namedArtist(shown?.rows.orEmpty().map { it.imageUrl }).resolve() }
-    PageScaffold(page.artist, null, onBack, menu = null,
-        earlyRows = remember(shown?.rows) { recentFeedEarlyRows(shown?.rows.orEmpty()) },
-        header = { titlePlaced ->
-            if (shown != null) PageHeaderContent(titlePlaced,
-                artwork = { PageHeaderArtwork(artwork, EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())) },
-                title = shown.artist,
-                metadata = PageDates.span(shown.oldestDate, shown.newestDate, locale, language),
-                play = if (reading) PagePlay.NOT_AVAILABLE else PagePlay.AVAILABLE,
-                playLabel = shown.playLabel,
-                onPlay = { playSingles(shown.rows, shown.artist, shown.allTarget, shuffle = false) },
-                onShuffle = { playSingles(shown.rows, shown.artist, shown.allTarget, shuffle = true) },
-                below = {
-                    TextButton(onClick = { shown.allTarget.open({ onPage(it.atSingles()) }, onSearch) },
-                        modifier = Modifier.heightIn(min = 48.dp)) { Text(shown.allLabel) }
-                    if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel())
-                })
-        }) {
-        recentFeedRows(shown?.rows.orEmpty(), onPage)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sizes = libraryCoverSizes(layout, constraints.maxWidth)
+        val early = remember(lines, sizes) { lines.earlyRows(sizes) { it.coverArt() } }
+        PageScaffold(page.artist, null, onBack, menu = null, list = list, earlyRows = early,
+            listMenu = arrangement?.menu?.let { menu -> {
+                PhoneListMenu(PhoneList.SINGLES_GROUP, menu, inPageBar = true) { list.requestScrollToItem(0) }
+            } },
+            header = { titlePlaced ->
+                if (shown != null) PageHeaderContent(titlePlaced,
+                    artwork = { PageHeaderArtwork(artwork, EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())) },
+                    title = shown.artist,
+                    metadata = PageDates.span(shown.oldestDate, shown.newestDate, locale, language),
+                    play = if (reading) PagePlay.NOT_AVAILABLE else PagePlay.AVAILABLE,
+                    playLabel = shown.playLabel,
+                    onPlay = { playSingles(rows, shown.artist, shown.allTarget, shuffle = false) },
+                    onShuffle = { playSingles(shown.rows, shown.artist, shown.allTarget, shuffle = true) },
+                    below = {
+                        TextButton(onClick = { shown.allTarget.open({ onPage(it.atSingles()) }, onSearch) },
+                            modifier = Modifier.heightIn(min = 48.dp)) { Text(shown.allLabel) }
+                        if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).loadingLabel())
+                    })
+            }) {
+            recentFeedLines(lines, layout, onPage)
+        }
+    }
+}
+
+internal fun RecentFeedRow.coverArt(): EntityCoverArt =
+    imageUrl?.let { EntityCoverArt.Image(Cover(it, CoverSource.Index)) } ?: EntityCoverArt.Placeholder
+
+internal fun LazyListScope.recentFeedLines(lines: List<LibraryLine<RecentFeedRow>>, layout: LibraryLayout,
+    onPage: (Page) -> Unit, podcast: Boolean = false) {
+    items(lines, key = { it.key }) { line ->
+        if (layout == LibraryLayout.Rows) RecentFeedRowContent(line.entries.single(), onPage, podcast)
+        else LibraryTileRow(line.entries.map { row -> { RecentFeedTile(row, onPage, podcast) } })
     }
 }

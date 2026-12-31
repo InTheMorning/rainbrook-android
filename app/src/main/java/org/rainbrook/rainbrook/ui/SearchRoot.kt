@@ -1,9 +1,21 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import org.rainbrook.rainbrook.navigation.Destination
 import android.net.ConnectivityManager
 import android.net.Network
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.staticCompositionLocalOf
+import org.rainbrook.rainbrook.library.ListSelectionsStore
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -69,7 +81,6 @@ import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.search.shownNote
 import org.rainbrook.rainbrook.R
-import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.search.AllSection
 import org.rainbrook.rainbrook.search.SearchModel
@@ -78,7 +89,9 @@ import org.rainbrook.rainbrook.search.fieldPanelRows
 import org.rainbrook.rainbrook.search.isShownIn
 import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.NodeOptionsState
-import uniffi.musicindex_ffi.ListSort
+import uniffi.musicindex_ffi.ListMenu
+import uniffi.musicindex_ffi.ListLayout
+import uniffi.musicindex_ffi.PhoneList
 import uniffi.musicindex_ffi.BrowseTab
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.LibrarySearchRow
@@ -107,8 +120,7 @@ private fun NeedRows(model: SearchModel, scope: SearchListScope, lastRow: String
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, browseStates: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit,
-    releasesLayout: LibraryLayout = LibraryLayout.Rows, onReleasesLayout: (LibraryLayout) -> Unit = {}) {
+fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.LibraryContent, listState: LazyListState, browseStates: Map<BrowseTab, LazyListState>, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
     val text by model.text.collectAsState()
     val typingDelay by model.typingDelay.collectAsState()
     val openedText by model.openedText.collectAsState()
@@ -129,18 +141,20 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     val listedFilters = browseStates.keys.associateWith { tab ->
         key(tab) { rememberSaveable { mutableStateOf(browseFilter) } }
     }
-    val listedSorts = browseStates.keys.filter { model.artistBrowser(it) != null }.associateWith { tab ->
-        key(tab) { remember { mutableStateOf(ListSort.A_TO_Z) } }
+    val recent by model.recent.collectAsState()
+    val podcasts by model.podcasts.collectAsState()
+    val browseList = when (browseTab) {
+        BrowseTab.RELEASES -> PhoneList.BROWSE_RELEASES to recent.menu
+        BrowseTab.PODCASTS -> PhoneList.BROWSE_PODCASTS to podcasts.menu
+        BrowseTab.ARTISTS -> PhoneList.BROWSE_ARTISTS to artistView?.menu
+        BrowseTab.BACKSTAGE -> PhoneList.BROWSE_BACKSTAGE to artistView?.menu
+        BrowseTab.TRACKS -> null
     }
-    val artistSort = artistView?.sort
-    val artistMenu = artistView?.menu
-    LaunchedEffect(query.isEmpty(), browseTab, browseFilter, artistSort) {
+    LaunchedEffect(query.isEmpty(), browseTab, browseFilter) {
         if (query.isEmpty()) {
             val listedFilter = listedFilters.getValue(browseTab)
-            val listedSort = listedSorts[browseTab]
-            if (listedFilter.value != browseFilter || (artistSort != null && artistSort != listedSort?.value)) {
+            if (listedFilter.value != browseFilter) {
                 listedFilter.value = browseFilter
-                if (artistSort != null) listedSort?.value = artistSort
                 browseStates.getValue(browseTab).scrollToItem(0)
             }
         }
@@ -196,13 +210,10 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
         RootBar(Destination.Search, actions = {
             if (query.isNotEmpty()) {
                 SortMenu(stringResource(view.sort.title), SearchListSort.entries, { stringResource(it.title) }, model::sort)
-            } else if (artistBrowser != null && artistMenu != null && artistMenu.sorts.size > 1) {
-                SortMenu(artistMenu.sortName, artistMenu.sorts, { it.label }, { artistBrowser.sort(it.sort) },
-                    label = artistMenu.sortTitle)
-            } else if (browseTab == BrowseTab.RELEASES) {
-                // Rainbrook ADR 0050 item 9: the menu has the view of the Library Releases.
-                SortMenu(stringResource(releasesLayout.title), LibraryLayout.entries, { stringResource(it.title) },
-                    onReleasesLayout, label = stringResource(R.string.menu_view))
+            } else {
+                browseList?.let { (list, menu) ->
+                    PhoneListMenu(list, menu) { browseStates.getValue(browseTab).requestScrollToItem(0) }
+                }
             }
         })
         val fieldFill = SuiteColors.value("button-fill", isSystemInDarkTheme())
@@ -276,7 +287,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
             }
         }
         if (query.isEmpty()) {
-            BrowseTabs(model, browseStates, onPage, onSearch, releasesLayout)
+            BrowseTabs(model, browseStates, onPage, onSearch)
         } else {
             val durations = groups.flatMap { section -> when (section) {
                 is AllSection.Index -> section.rows.map { it.durationSecs }
@@ -419,4 +430,65 @@ internal fun <T> SortMenu(currentTitle: String, values: List<T>, title: @Composa
             }
         }
     }
+}
+
+internal val LocalListSelections = staticCompositionLocalOf<ListSelectionsStore?> { null }
+
+@Composable
+internal fun PhoneListMenu(list: PhoneList, menu: ListMenu?, inPageBar: Boolean = false, onChange: () -> Unit) {
+    if (menu == null) return
+    // The page bar also has the back button and three buttons of 48 dp. The name gets the remaining width.
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val nameWidth = if (inPageBar) (windowWidth - 240.dp).coerceIn(48.dp, 160.dp) else 160.dp
+    val store = LocalListSelections.current
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }, modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
+            .clearAndSetSemantics {
+                contentDescription = menu.accessibleName
+                role = Role.Button
+                onClick { expanded = true; true }
+            }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (menu.sortName.isNotEmpty()) {
+                    Text(menu.sortName, Modifier.widthIn(max = nameWidth).padding(end = 6.dp), maxLines = if (inPageBar) 1 else Int.MAX_VALUE,
+                        overflow = TextOverflow.Ellipsis)
+                }
+                Icon(painterResource(if (menu.layout == ListLayout.TILES) R.drawable.grid_view_default
+                    else R.drawable.format_list_bulleted_default), null, Modifier.size(20.dp))
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (menu.sorts.isNotEmpty()) {
+                Text(menu.sortTitle, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() })
+                menu.sorts.forEach { entry ->
+                    PhoneListMenuEntry(entry.label, entry.checked) {
+                        expanded = false
+                        if (!entry.checked) {
+                            store?.sort(list, entry.sort)
+                            onChange()
+                        }
+                    }
+                }
+            }
+            if (menu.layouts.isNotEmpty()) {
+                Text(menu.viewTitle, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() })
+                menu.layouts.forEach { entry ->
+                    PhoneListMenuEntry(entry.label, entry.checked) {
+                        expanded = false
+                        if (!entry.checked) {
+                            store?.layout(list, entry.layout)
+                            onChange()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneListMenuEntry(label: String, checked: Boolean, onSelect: () -> Unit) {
+    DropdownMenuItem(text = { Text(label) }, onClick = onSelect, modifier = Modifier.semantics { selected = checked },
+        leadingIcon = { if (checked) Icon(painterResource(R.drawable.check_default), null) else Spacer(Modifier.size(24.dp)) })
 }

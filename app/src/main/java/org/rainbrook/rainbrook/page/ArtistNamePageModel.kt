@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.rainbrook.rainbrook.library.defaultListSelections
 import org.rainbrook.rainbrook.search.*
 import uniffi.musicindex_ffi.*
 
@@ -30,6 +31,7 @@ class ArtistNamePageModel(
     language: StateFlow<String>,
     showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
     private val nodeOptions: NodeOptionsModel? = null,
+    selections: StateFlow<ListSelections> = defaultListSelections(),
 ) : OpenPage {
     private val open = RecentFeedsEvent.Open(RecentFeedsQuery(key, "music", null))
     private val runner = ListRunner(RecentFeedsBinding(RecentFeedsList(index)),
@@ -49,7 +51,18 @@ class ArtistNamePageModel(
                 return@launch
             }
             var lastSent = catalogFilter(savedFilter.value, loaded, showExplicit.value)
-            runner.send({ listOf(RecentFeedsEvent.Filter(lastSent), open) })
+            runner.send({ listOf(RecentFeedsEvent.NodeOptions(loaded), RecentFeedsEvent.Lists(selections.value),
+                RecentFeedsEvent.Filter(lastSent), open) })
+            launch { selections.collect { runner.send(RecentFeedsEvent.Lists(it)) } }
+            launch {
+                var configured = loaded
+                options.filterNotNull().collect { updated ->
+                    if (updated != configured) {
+                        configured = updated
+                        runner.send(RecentFeedsEvent.NodeOptions(updated))
+                    }
+                }
+            }
             // The serial dispatcher opens the list before the screen can show its empty state.
             launch(events) { supportedState.value = true }
             combine(savedFilter, showExplicit) { text, show -> catalogFilter(text, loaded, show) }.collect { filter ->

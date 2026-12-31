@@ -24,6 +24,18 @@ class BrowseItemsTest {
         assertTrue(browseItems(emptyList(), emptyList()).isEmpty())
     }
 
+    @Test fun reversedTileLinesStartAtEachLetterAndKeepBothTargets() {
+        val rows = listOf(row("z1", "Z"), row("z2", "Z"), row("z3", "Z"), row("b", "B"), row("none", "#"))
+        val groups = listOf(ArtistBrowseGroup("z", "Z", 0u, 3u),
+            ArtistBrowseGroup("b", "B", 3u, 1u), ArtistBrowseGroup("other", "#", 4u, 1u))
+        val lines = browseItems(rows, groups, tiles = true)
+        assertEquals(listOf("Z", "B", "#"), lines.filterIsInstance<BrowseItem.Heading>().map { it.letter })
+        assertEquals(listOf(listOf("z1", "z2"), listOf("z3"), listOf("b"), listOf("none")),
+            lines.filterIsInstance<BrowseItem.Row>().map { line -> line.entries.map { it.id } })
+        assertEquals(0, jumpIndex(lines, "z2"))
+        assertEquals(5, jumpIndex(lines, "none"))
+    }
+
     @Test fun newestRowsHaveNoHeadingAndArtistNamesOpenTheirPage() {
         val rows = listOf(row("one", null), row("two", null))
         assertTrue(browseItems(rows, emptyList()).all { it is BrowseItem.Row })

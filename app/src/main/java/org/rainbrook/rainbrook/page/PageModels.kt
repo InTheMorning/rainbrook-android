@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import uniffi.musicindex_ffi.FeedPageView
 import org.rainbrook.rainbrook.library.LibraryContent
+import org.rainbrook.rainbrook.library.defaultListSelections
+import uniffi.musicindex_ffi.ListSelections
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.ListHttp
@@ -64,6 +66,7 @@ class PageModels(
     private val readSingles: suspend (String, String) -> SinglesPage? = { _, _ -> null },
     private val libraryChanges: Flow<*> = emptyFlow<Unit>(),
     private val nodeOptions: NodeOptionsModel? = null,
+    private val selections: StateFlow<ListSelections> = defaultListSelections(),
 ) : ViewModel() {
     companion object {
         fun create(
@@ -72,12 +75,13 @@ class PageModels(
             language: StateFlow<String>,
             library: LibraryContent,
             readSingles: suspend (String, String) -> SinglesPage?,
+            selections: StateFlow<ListSelections>,
         ): PageModels {
             val transport = HttpUrlConnectionTransport()
             return PageModels(listHttp(transport), nodeOptions.options, savedFilter.text, NodeOptions::artistNewest,
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
                 ProcessLifecycleOwner.get().lifecycle, nodeOptions.base, language, library::savedItems, savedFilter.showExplicit, library::awaitLoaded, readSingles,
-                library.views, nodeOptions)
+                library.views, nodeOptions, selections)
         }
     }
 
@@ -126,7 +130,7 @@ class PageModels(
         } ?: error("This page has no feed model")
         FeedPageModel(open, http, options, clock, viewModelScope, events, io,
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, savedItems = savedItems,
-            showExplicit = showExplicit, awaitLibrary = awaitLibrary, libraryChanges = libraryChanges)
+            showExplicit = showExplicit, awaitLibrary = awaitLibrary, libraryChanges = libraryChanges, selections = selections)
     } as FeedPageModel
 
     suspend fun readRelease(feedGuid: String, group: MediumGroup, showAll: Boolean = false, ready: (FeedPageView) -> Boolean): FeedPageView =
@@ -136,7 +140,7 @@ class PageModels(
     suspend fun read(open: FeedPageEvent.Open, showAll: Boolean = true, ready: (FeedPageView) -> Boolean): FeedPageView {
         val model = FeedPageModel(open, http, options, clock,
             viewModelScope, events, io, initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, savedItems = savedItems,
-            showExplicit = if (showAll) MutableStateFlow(true) else showExplicit, awaitLibrary = awaitLibrary)
+            showExplicit = if (showAll) MutableStateFlow(true) else showExplicit, awaitLibrary = awaitLibrary, selections = selections)
         reads.add(model)
         return try {
             model.views.first(ready)
@@ -175,7 +179,7 @@ class PageModels(
     fun artistName(page: Page.ArtistName): ArtistNamePageModel = models.getOrPut(page) {
         ArtistNamePageModel(page.key, http, options, savedFilter, artistNewest, clock, viewModelScope, events, io,
             initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, showExplicit = showExplicit,
-            nodeOptions = nodeOptions)
+            nodeOptions = nodeOptions, selections = selections)
     } as ArtistNamePageModel
 
     fun close(pages: List<Any>) {

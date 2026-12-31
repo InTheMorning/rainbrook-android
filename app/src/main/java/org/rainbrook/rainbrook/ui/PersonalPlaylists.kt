@@ -36,6 +36,7 @@ import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.page.PageMenu
 import org.rainbrook.rainbrook.page.PageQueue
 import org.rainbrook.rainbrook.page.PageQueueAction
+import org.rainbrook.rainbrook.page.rowOrder
 import org.rainbrook.rainbrook.page.inShuffleOrder
 import org.rainbrook.rainbrook.page.pageQueueAction
 import org.rainbrook.rainbrook.page.playItem
@@ -158,9 +159,14 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     val playlist = view.playlists.find { it.id == page.id }
     val list = rememberLazyListState()
     val entries = playlist?.entries.orEmpty()
+    val kind = PageKind.PERSONAL_PLAYLIST
+    var reversed by rememberSaveable(page.id) { mutableStateOf(false) }
+    val movable = canMoveRows(kind, reversed)
+    val ordered = remember(entries, reversed) { rowOrder(kind, entries.size, reversed).map { entries[it] } }
+    val playIndexes = remember(ordered) { ordered.mapIndexed { index, entry -> entry.id to index }.toMap() }
     val reorder = remember(page.id) { ListReorder(entries.map { it.id }) }
     LaunchedEffect(entries) { reorder.reset(entries.map { it.id }) }
-    val items = entries.map { it.track.playItem() }
+    val items = ordered.map { it.track.playItem() }
     fun queue(items: List<FeedPageItem>, index: Int) = playlist?.let {
         PageQueue(items, index, keyCoverSource(items.getOrNull(index)?.feedGuid), it.name)
     }
@@ -177,7 +183,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
         complete = playlist != null)
     val trackCount = entries.size.toUInt()
     val actions = pageActions(PageKind.PERSONAL_PLAYLIST, MediumGroup.MUSIC, downloads.states.any { it.playBlock == null }, false, false, trackCount, true, downloads, library = null, privateFeed = false, language = language)
-    val menu = PageMenu.shown(actions.menu, kind = PageKind.PERSONAL_PLAYLIST)
+    val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
     val artwork = remember(playlist) {
         playlist?.let { EntityArtworkInput.personalPlaylist(it).resolve() } ?: EntityCoverArt.Placeholder
@@ -192,7 +198,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
     val selected = entries.filter { it.id in selection.value.selected }
     val byId = remember(entries) { entries.associateBy { it.id } }
     val order = reorder.keys
-    val shown = remember(order, byId) { order.mapNotNull { byId[it] } }
+    val shown = if (movable) remember(order, byId) { order.mapNotNull { byId[it] } } else ordered
     PageScaffold(title, cover, pageSelectionBack(selection, onBack),
         earlyRows = remember(shown) {
             shown.map { entry ->
@@ -209,7 +215,13 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 onDownload = { library.add(LibraryAddTarget.Tracks(tracks), download = true) },
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
                 onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
-                onSelect = { selection.value = selection.value.start() })
+                onSelect = { selection.value = selection.value.start() },
+                reverse = pageReverseItem(kind, trackCount, reversed, language),
+                onReverse = {
+                    reorder.cancel()
+                    reversed = !reversed
+                    list.requestScrollToItem(0)
+                })
             ActionMenuItem(stringResource(R.string.delete_playlist), Removal.DELETE_PLAYLIST.drawable()) {
                 close()
                 library.deletePlaylist(playlist)
@@ -230,8 +242,9 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
             // The rows show the order of the drag. The lib keeps the order, and the index of each action is its index there.
             items(shown, key = { entry -> entry.id }) { entry ->
                 val index = playlist.entries.indexOf(entry)
+                val playIndex = playIndexes.getValue(entry.id)
                 val track = entry.track
-                val lifted = reorder.dragged == entry.id
+                val lifted = movable && reorder.dragged == entry.id
                 // The lifted row follows the finger with elevation, and the other rows move aside with an animation.
                 Surface(Modifier.then(if (lifted) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.translation }
                     else Modifier.animateItem()), shadowElevation = if (lifted) 8.dp else 0.dp) {
@@ -244,7 +257,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                         val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
                             playBlock = block,
                             place = TrackRowPlace.PLAYLIST, title = track.title,
-                            upNext = { onUpNext(listOf(items[index]), it) },
+                            upNext = { onUpNext(listOf(items[playIndex]), it) },
                             playlist = { library.selectPlaylist(listOf(track)) },
                             download = {
                                 if (library.tracks(item).isEmpty()) {
@@ -259,19 +272,21 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                                     EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
                                     playsNow(track.feedGuid, track.trackGuid), item, privateMark = mark, isNew = isNew, playBlock = block,
                                     more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
-                                        ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) { close(); play(index) }
-                                        ActionMenuItem(stringResource(R.string.move_up), R.drawable.arrow_upward_default, enabled = index > 0) {
-                                            close()
-                                            library.movePlaylist(page.id, index, index - 1)
+                                        ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) { close(); play(playIndex) }
+                                        if (movable) {
+                                            ActionMenuItem(stringResource(R.string.move_up), R.drawable.arrow_upward_default, enabled = index > 0) {
+                                                close()
+                                                library.movePlaylist(page.id, index, index - 1)
+                                            }
+                                            ActionMenuItem(stringResource(R.string.move_down), R.drawable.arrow_downward_default,
+                                                enabled = index + 1 < playlist.entries.size) {
+                                                close()
+                                                library.movePlaylist(page.id, index, index + 2)
+                                            }
                                         }
-                                        ActionMenuItem(stringResource(R.string.move_down), R.drawable.arrow_downward_default,
-                                            enabled = index + 1 < playlist.entries.size) {
-                                            close()
-                                            library.movePlaylist(page.id, index, index + 2)
-                                        }
-                                    } }, modifier = modifier) { play(index) }
+                                    } }, modifier = modifier) { play(playIndex) }
                             }
-                            if (!LocalSelecting.current) PlaylistReorderHandle(index, playlist.entries.size, lifted,
+                            if (movable && !LocalSelecting.current) PlaylistReorderHandle(index, playlist.entries.size, lifted,
                                 { from, to -> library.movePlaylist(page.id, from, to) },
                                 Modifier.pointerInput(entry.id) {
                                     fun slots() = list.layoutInfo.visibleItemsInfo.map { ReorderSlot(it.key, it.offset, it.size) }

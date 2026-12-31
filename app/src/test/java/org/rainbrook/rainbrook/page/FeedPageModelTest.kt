@@ -24,6 +24,33 @@ class FeedPageModelTest {
     private fun org.json.JSONArray.answer(index: Int) = getJSONObject(index).getJSONObject("event").getJSONObject("body").toString().toByteArray()
     private fun options(batch: Boolean) = nodeOptions(200u, (if (batch) """{"capabilities":["track_batch"]}""" else """{"capabilities":[]}""").toByteArray())
 
+    @Test fun aShowUsesSavedEpisodeOrderForRowsAndSourceOrderForPlayback() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val selections = MutableStateFlow(readListSelections(null, ListLayout.ROWS).selectSort(PhoneList.EPISODES, ListSort.OLDEST))
+        val cases = steps("Show sort keeps the feed and queue sequence")
+        var requests = 0
+        val model = FeedPageModel(FeedPageEvent.Open(FeedPageKind.RELEASE, "s", null, MediumGroup.PODCAST),
+            { _, _, _ -> HttpResult(200, cases.answer(2 + requests++)) },
+            MutableStateFlow<NodeOptions?>(options(false)), { testScheduler.currentTime }, backgroundScope,
+            dispatcher, dispatcher, language = MutableStateFlow("en"), selections = selections)
+        try {
+            runCurrent()
+            val view = model.views.value
+            val page = view.screenState(CoverSource.Index)
+            val first = page.rows[view.episodes!!.order.first().toInt()]
+            assertEquals("older", first.trackGuid)
+            assertEquals("older", page.queueFrom(first)!!.let { it.items[it.start].trackGuid })
+            assertEquals("e", page.queueFromStart()!!.items.first().trackGuid)
+            selections.value = selections.value.selectSort(PhoneList.EPISODES, ListSort.NEWEST)
+            runCurrent()
+            assertEquals(listOf(0u, 1u), model.views.value.episodes!!.order)
+            assertEquals(3, requests)
+        } finally {
+            model.close()
+            runCurrent()
+        }
+    }
+
     @Test fun knownOptionsSelectBatchOrSingleRequests() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         for (batch in listOf(true, false)) {
