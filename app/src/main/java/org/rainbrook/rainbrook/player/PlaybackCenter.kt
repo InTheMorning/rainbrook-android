@@ -268,7 +268,7 @@ object PlaybackCenter {
     /** Gets the answer of a feed read. The model gives the body to the lib decode. */
     private suspend fun fetchPlayFeed(url: String): HttpResult? = withContext(Dispatchers.IO) {
         try {
-            HttpUrlConnectionTransport().get(url, "application/json", 30.0, Abort())
+            listHttp(HttpUrlConnectionTransport())(url, null, Abort())
         } catch (_: IOException) {
             null
         }

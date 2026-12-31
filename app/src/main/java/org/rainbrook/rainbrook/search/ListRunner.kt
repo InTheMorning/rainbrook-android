@@ -1,8 +1,14 @@
 package org.rainbrook.rainbrook.search
 
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -27,9 +33,30 @@ import uniffi.musicindex_ffi.*
 
 typealias ListHttp = (url: String, body: String?, abort: Abort) -> HttpResult
 
-fun listHttp(transport: RelayTransport): ListHttp = { url, body, abort ->
-    if (body == null) transport.get(url, "application/json", 15.0, abort)
-    else transport.post(url, body.toByteArray(Charsets.UTF_8), 15.0, abort, "application/json")
+/** The time limit of a full index request (musicindex ADR 0125 R-API-4 item 3). */
+const val INDEX_TIMEOUT_MS = 15_000L
+
+private val requests = Executors.newCachedThreadPool { task -> Thread(task, "index-request").apply { isDaemon = true } }
+
+/**
+ * The connect and read timeouts of a connection start again for each address and each read. So a separate thread does
+ * the request, and the caller stops the wait at the time limit.
+ */
+fun listHttp(transport: RelayTransport, timeoutMs: Long = INDEX_TIMEOUT_MS): ListHttp = { url, body, abort ->
+    val seconds = timeoutMs / 1000.0
+    val request = requests.submit(Callable {
+        if (body == null) transport.get(url, "application/json", seconds, abort)
+        else transport.post(url, body.toByteArray(Charsets.UTF_8), seconds, abort, "application/json")
+    })
+    try {
+        request.get(timeoutMs, TimeUnit.MILLISECONDS)
+    } catch (_: TimeoutException) {
+        // A disconnect can block, so the caller does not wait for it.
+        requests.execute(abort::abort)
+        throw SocketTimeoutException("The index request had no full answer in $timeoutMs ms")
+    } catch (error: ExecutionException) {
+        throw error.cause ?: error
+    }
 }
 
 /** The row at a list edge when the screen showed the edge. With no row, `row` is null. */

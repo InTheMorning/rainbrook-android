@@ -602,6 +602,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   shows a fade of 32 dp (item 8).
   `ListRunner` runs the HTTP requests and timers of the search list, recent feeds list, artist browse list, recent
   tracks list and artist names list.
+  `listHttp` ends each index request that has no full answer in 15 seconds (musicindex ADR 0125 R-API-4 item 3).
   `SearchModel` waits after typing and observes the lifecycle of `ProcessLifecycleOwner`.
   The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0013 R-NAV-4).
   `ListRunner` keeps the row at the visible edge of a list. After each event it asks the crate if the list needs a page

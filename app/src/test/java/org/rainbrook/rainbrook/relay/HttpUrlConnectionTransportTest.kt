@@ -49,6 +49,34 @@ class HttpUrlConnectionTransportTest {
         assertTrue(empty.isEmpty())
     }
 
+    // musicindex ADR 0125 R-API-4 item 3: the limit is for the full request, so an answer with slow parts also ends.
+    @Test fun listHttpEndsAnAnswerThatDoesNotComplete() = server { server, base ->
+        assertEquals(15_000L, org.rainbrook.rainbrook.search.INDEX_TIMEOUT_MS)
+        val stopped = CountDownLatch(1)
+        server.createContext("/") { exchange ->
+            exchange.sendResponseHeaders(200, 0)
+            try {
+                while (true) {
+                    exchange.responseBody.write('a'.code)
+                    exchange.responseBody.flush()
+                    Thread.sleep(50)
+                }
+            } catch (_: java.io.IOException) {
+                stopped.countDown()
+            }
+        }
+        val http = org.rainbrook.rainbrook.search.listHttp(HttpUrlConnectionTransport(), 500)
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            val result = worker.submit { http(base, null, Abort()) }
+            val error = assertThrows(java.util.concurrent.ExecutionException::class.java) { result.get(5, TimeUnit.SECONDS) }
+            assertTrue(error.cause is java.net.SocketTimeoutException)
+            assertTrue("The request stops the connection", stopped.await(5, TimeUnit.SECONDS))
+        } finally {
+            worker.shutdownNow()
+        }
+    }
+
     @Test fun sendsHeadersAndReturnsResponses() = server { server, base ->
         val requests = java.util.concurrent.LinkedBlockingQueue<HttpExchange>()
         server.createContext("/") { exchange ->
