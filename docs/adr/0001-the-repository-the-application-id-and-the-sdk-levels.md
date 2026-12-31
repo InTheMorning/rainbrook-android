@@ -8,6 +8,7 @@
 - Revised: 2026-12-07. The operator closed open item 2, the app icon. ADR 0002 closed open item 1.
 - Revised: 2026-12-15. Operator choice: the application ID is `org.musicindex.rainbrook` (R-ANDROID-3). The Kotlin
   package stays `org.rainbrook.rainbrook`.
+- Revised: 2026-12-31. The orchestrator session selected item 4 of R-ANDROID-7, the compile of the `androidTest` code.
 - Changed by: [ADR 0003](archive/0003-the-navigation-the-player-and-the-back-behavior.md)
 - Changed by: [ADR 0013](0013-the-tabs-the-library-the-player-and-the-back-behavior.md), [ADR 0004](archive/0004-design-b-the-tabs-the-library-and-the-back-behavior.md)
   made the change first, and ADR 0013 restates it.
@@ -82,6 +83,8 @@ difficult to change after a release, because it removes the app from the devices
 2. It runs the ADR link check of the `project-baseline` skill with `--bar-from 0001`. Then it runs
    `scripts/build-musicindex-ffi.sh`, the Gradle build, the unit tests and Android lint.
 3. Lint stops the gate on each warning.
+4. The gate compiles the `androidTest` code, but it does not run these tests, because they need an emulator. On
+   2026-12-31, a changed parameter stopped the compile of `AccessibilityAuditTest`, and the gate did not find it.
 
 ### R-ANDROID-8: The binding build
 

@@ -85,7 +85,8 @@ Correct the error above, then run this script again."
 echo "==> Build, unit tests and lint (ADR 0001 R-ANDROID-7)"
 [ -n "${ANDROID_HOME:-}" ] || fail "ADR 0001 R-ANDROID-4: ANDROID_HOME is not set. Set it to the Android SDK folder, \
 then run this script again."
-./gradlew --console=plain assembleDebug testDebugUnitTest lintDebug </dev/null || fail "ADR 0001 R-ANDROID-7: the \
-build, a unit test or lint failed. Correct the error above, then run this script again."
+./gradlew --console=plain assembleDebug testDebugUnitTest compileDebugAndroidTestKotlin lintDebug </dev/null \
+    || fail "ADR 0001 R-ANDROID-7: the build, a unit test, the compile of the androidTest code or lint failed. \
+Correct the error above, then run this script again."
 
 echo "==> All checks passed"
