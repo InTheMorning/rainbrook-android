@@ -181,7 +181,7 @@ class AccessibilityAuditTest {
     @Test fun settingsRoot() {
         content {
             SettingsRoot(rememberLazyListState(), "", WalletState(), false,
-                downloadWhatYouAdd = false, onLibrary = {},
+                downloadSettings = uniffi.musicindex_ffi.defaultDownloadSettings(), onLibrary = {},
                 onBoosts = {}, onPlayback = {}, onWallet = {}, onSavedFilter = {},
                 nodeAddress = uniffi.musicindex_ffi.defaultNode(), onNode = {}, onDiagnostics = {}, onAbout = {})
         }

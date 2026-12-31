@@ -13,6 +13,9 @@
 #                                    $RAINBROOK_AVD (default "test") with no window and stops it at the end.
 #   RAINBROOK_A11Y_NO_BUILD=1 ...    Uses the APKs of an earlier build.
 #
+# Use a screen of 420 dpi and 1080 px or more in width. At 160 dpi, ATF reads small text from few pixels and gives
+# incorrect contrast results (docs/tasks/talkback-task-001.md). On an emulator, "wm size" and "wm density" set these.
+#
 # Output in build/reports/a11y/:
 #   findings.tsv   One line for each result: screen, result type, check class, element, bounds, message.
 #   counts.txt     The count of results for each result type and check class.
