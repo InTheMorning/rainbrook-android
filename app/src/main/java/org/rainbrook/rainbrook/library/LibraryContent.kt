@@ -838,7 +838,8 @@ class LibraryContent(
         else -> emptyList()
     }
 
-    fun showEpisodes(feedGuid: String) = views.map { withContext(events) { model.showEpisodes(feedGuid) } }
+    /** The saved episodes of a show. The flow gives no list before the Library loads, so a page shows no false empty text. */
+    fun showEpisodes(feedGuid: String) = views.map { loaded.await(); withContext(events) { model.showEpisodes(feedGuid) } }
     fun fieldNames(field: LibraryNameField, prefix: String): Flow<List<LibraryNameRow>> =
         combine(views, fieldNamesRevision) { _, _ -> model.fieldNames(field, prefix) }
             .flowOn(events).distinctUntilChanged()

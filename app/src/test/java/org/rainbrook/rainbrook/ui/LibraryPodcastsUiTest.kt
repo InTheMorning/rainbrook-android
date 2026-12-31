@@ -406,6 +406,20 @@ class LibraryPodcastsUiTest {
         compose.onNodeWithText(episodes.last().title).assertExists()
     }
 
+    @Test fun theLastEpisodeOfAShowThatIsNotSavedLeavesTheEmptyText() {
+        val library = openLibrary()
+        tab("Podcasts").performClick()
+        compose.onNodeWithText("2 Minutes").performClick()
+        compose.onNodeWithText("No episodes.").assertDoesNotExist()
+        compose.runOnIdle { library.removeTrack("ep-c") }
+        await { library.views.value.allTracks.none { it.trackGuid == "ep-c" } }
+        assertEquals("show-2", (nav.stacks.getValue(Destination.Library).last() as Page.LibraryShow).feedGuid)
+        compose.onNodeWithText("No episodes.").assertExists()
+        compose.onNodeWithText("Undo").performClick()
+        compose.onNodeWithText("No episodes.").assertDoesNotExist()
+        compose.onNodeWithText("C one").assertExists()
+    }
+
     @Test fun aPrivateShowStaysInReleasesAfterItsLastEpisodeLeaves() {
         val library = openLibrary(seedPrivateShow = true)
         tab("Releases").performClick()

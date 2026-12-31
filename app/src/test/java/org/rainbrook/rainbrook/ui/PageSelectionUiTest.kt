@@ -742,6 +742,29 @@ class PageSelectionUiTest {
         }
     }
 
+    @Test fun thePrivateReleaseMenuStopsTheDownloadAndRemovesTheRelease() {
+        val downloads = downloads()
+        val library = library(privateRelease = true, downloads = downloads.center)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example show" }
+        val task = downloads.start(release.tracks.single())
+        var closed = 0
+        showMenu(library) {
+            PrivateReleaseScreen(Page.PrivateRelease(release.feedGuid, release.title), library, { closed++ }, {}, { _, _ -> })
+        }.use {
+            compose.onNodeWithText("Add to Library").assertDoesNotExist()
+            compose.onNodeWithText("Stop Download").performClick()
+            await { task in downloads.canceled }
+            openMenu()
+            compose.onNodeWithText("Stop Download").assertDoesNotExist()
+            compose.onNodeWithText("Remove from Library").performClick()
+            await { compose.waitForIdle(); closed == 1 }
+            assertTrue(library.views.value.releases.none { it.feedGuid == release.feedGuid })
+            library.undo(requireNotNull(library.pill.value?.undo))
+            await { library.views.value.releases.any { it.feedGuid == release.feedGuid } }
+        }
+    }
+
     @Test fun theReleaseMenuKeepsAddToLibrary() {
         val library = library()
         await { library.views.value.releases.size == 3 }

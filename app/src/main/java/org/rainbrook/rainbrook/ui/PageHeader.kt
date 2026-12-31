@@ -218,8 +218,8 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
             PageMenuItem.SELECT -> if (onSelect != null) DropdownMenuItem(text = { Text(stringResource(R.string.select)) },
                 leadingIcon = leadingIcon,
                 onClick = { close(); onSelect() })
-            // musicindex ADR 0054 R-LIST-14: the text "Reverse", a check in the reversed order, the pressed state and
-            // the accessible name.
+            // musicindex ADR 0054 R-LIST-14: the text "Reverse order", a check in the reversed order, the pressed
+            // state and the accessible name.
             PageMenuItem.REVERSE_ORDER -> if (reverse != null && onReverse != null) {
                 DropdownMenuItem(text = { Text(reverse.title, Modifier.clearAndSetSemantics {}) },
                     leadingIcon = leadingIcon,

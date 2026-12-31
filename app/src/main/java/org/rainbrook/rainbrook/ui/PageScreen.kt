@@ -125,6 +125,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val trackCount = tracks.size.toUInt()
     val facts = PageLibrary(inLibrary = release != null, canAdd = false)
     val trackGuids = tracks.map { it.trackGuid }
+    val onRemove = { library.removeRelease(page.feedGuid) }
     val onRemoveDownloads = { library.removePageDownloads(trackGuids, title, all = trackCount != 1u) }
     val group = release?.group ?: tracks.firstOrNull()?.group ?: MediumGroup.MUSIC
     val actions = pageActions(PageKind.RELEASE, group, downloads.states.any { it.playBlock == null }, false, false, trackCount, true, downloads, library = facts, privateFeed = true, language = language)
@@ -144,6 +145,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 onDownload = { library.downloadTracks(tracks) },
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
                 onRemoveDownloads = onRemoveDownloads,
+                stopDownloadsWord = actions.stopDownloadsWord, onStopDownloads = { library.stopDownloads(trackGuids) },
+                onRemoveFromLibrary = onRemove,
                 onSelect = { selection.value = selection.value.start() },
                 reverse = pageReverseItem(PageKind.RELEASE, tracks.size.toUInt(), reversed, language), onReverse = { reversed = !reversed })
         },
@@ -161,7 +164,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 right = if (release != null) { {
                     val itemState = library.pageReleaseState(LibraryItem.Release(release.feedGuid, release.group), facts.inLibrary, trackGuids)
                     ReleaseStateControl(PageButtonState.Release(itemState, facts, null, trackCount),
-                        onAdd = {}, onRemove = { library.removeRelease(release.feedGuid) }, onRemoveDownloads = onRemoveDownloads,
+                        onAdd = {}, onRemove = onRemove, onRemoveDownloads = onRemoveDownloads,
                         waitReason = library.downloads?.releaseWaitReason(trackGuids, language))
                 } } else null)
         }) {
@@ -304,7 +307,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                 },
                 below = { RowFailureText(release, 0.dp) })
         }) {
-        if (episodes?.isEmpty() == true && show?.isSavedShow == true) item { NoEpisodes() }
+        if (episodes?.isEmpty() == true) item { NoEpisodes() }
         val columnText = numberColumnText(1..tracks.size) ?: "00"
         items(order, key = { tracks[it].trackGuid }) { index ->
             val track = tracks[index]
