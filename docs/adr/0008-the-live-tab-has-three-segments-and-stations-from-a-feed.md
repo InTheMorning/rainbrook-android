@@ -57,7 +57,8 @@ The crate has no rule at this time that changes the live values of a live item i
 2. The segment shows the filter note of `LiveSegmentView.filter` and the failure text of its `state`, as Search does.
 3. A row has **Play** when `canPlay` is true. A row shows the live dot and **Live now** only when `showsLiveDot` is
    true (R-LIVETAB-3 items 1 and 4).
-4. A row has **Add** when `added` is false, and **Added** when it is true. **Add** sends `AddFeed` to the crate station
+4. A row has a plus when `added` is false, and a check mark when it is true. The row shows no word, and **Add** and
+   **Added** are the spoken names (musicindex ADR 0140 R-LIVETAB-5). **Add** sends `AddFeed` to the crate station
    list with the feed GUID, the group, the live item GUID, the feed title and the image of the row. A row
    with no feed title gives its own title. **Added** is not active (R-LIVETAB-3 items 2 and 3). The bell is before
    **Add** (musicindex ADR 0172 R-PUSH-7).
@@ -151,7 +152,7 @@ ADR 0117 R-CORE-1 item 4). The orchestrator gave the move to musicindex-lib.
 These checks need a person with an Android phone:
 
 1. The segmented control with three segments, and with two segments on a node with no group `podcast`.
-2. A row with **Add**, and the same row with **Added** after the tap.
+2. A row of **Music** and a row of **Podcasts** with the plus, and the same rows with the check mark after the tap.
 3. A station from a feed that is off air.
 4. A typed station and a station from a feed in **My Stations**.
 5. The followed sections under the stations.

@@ -213,7 +213,6 @@
     <string name="live_starting_soon">Bientôt en direct</string>
     <string name="live_recently_live">Récemment en direct</string>
     <string name="live_add">Ajouter</string>
-    <string name="live_added">Ajoutée</string>
     <string name="live_empty">Rien n’est en direct ou sur le point de commencer.</string>
     <string name="live_no_follows">Suivez un artiste dans Rechercher pour voir ses éléments en direct ici.</string>
     <string name="playlists_save_error">Impossible d’enregistrer les playlists. Réessayez.</string>

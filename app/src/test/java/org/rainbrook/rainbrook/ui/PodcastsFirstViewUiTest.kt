@@ -154,6 +154,7 @@ class PodcastsFirstViewUiTest {
 
     /** Shows the Live tab. Each request of the tab goes to [http]. */
     private fun live(http: ListHttp, playingStation: String? = null, prepare: (StationList) -> Unit = {},
+        onPage: (Page) -> Unit = {},
         check: (opened: List<String?>) -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val stationStore = StationStore(MemoryStationValues())
@@ -164,11 +165,12 @@ class PodcastsFirstViewUiTest {
         val live = LiveModel(LiveTabBinding(LiveTabList("https://node.example"), unixSeconds), NoSegment, http,
             { System.currentTimeMillis() }, unixSeconds, scope, Dispatchers.Main, Dispatchers.IO, lifecycle, language = MutableStateFlow("en"))
         val library = library(lifecycle)
+        live.observe(library.views, stations.views, MutableStateFlow(null), MutableStateFlow(""))
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val opened = mutableListOf<String?>()
         try {
             controller.get().setContent { RainbrookTheme {
-                LiveRoot(stations, rememberLazyListState(), {}, { opened.add(it) }, {}, live, library, {}, {}, playingStation)
+                LiveRoot(stations, rememberLazyListState(), {}, { opened.add(it) }, {}, live, library, {}, onPage, playingStation)
             } }
             check(opened)
         } finally {
@@ -311,6 +313,22 @@ class PodcastsFirstViewUiTest {
         await("an Add button") { compose.onAllNodes(add).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(add).fetchSemanticsNodes().forEach { node ->
             assertTrue(node.config.toString(), node.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        }
+    }
+
+    @Test fun anAddedMusicRowShowsTheCheckAndLinksToTheRelease() {
+        val pages = mutableListOf<Page>()
+        live({ url, _, _ ->
+            HttpResult(200, liveBody(url).decodeToString().replace("Followed feed", "Feed title").encodeToByteArray())
+        }, onPage = { pages.add(it) }) {
+            compose.onNodeWithContentDescription("Music").performClick()
+            await("the Add control") { shows("Add, Feed title") }
+            compose.onNodeWithContentDescription("Add, Feed title").performClick()
+            val added = compose.onAllNodesWithContentDescription("Added, Feed title")
+            await("the check mark") { added.fetchSemanticsNodes().size == 1 }
+            compose.onAllNodesWithText("Added", useUnmergedTree = true).assertCountEquals(0)
+            compose.onNodeWithText("Feed title").performClick()
+            compose.runOnIdle { assertEquals(listOf(Page.Release("f", "Feed title")), pages) }
         }
     }
 

@@ -50,7 +50,7 @@ private val TARGET_SIZE = 48.dp
 private val TEXT_END_INSET = 12.dp
 
 @Composable
-internal fun LivePodcastRow(
+internal fun LiveSegmentRow(
     row: LiveTabRow,
     adding: Boolean,
     onPlay: () -> Unit,
@@ -75,7 +75,7 @@ internal fun LivePodcastRow(
             }
             Column(Modifier.weight(1f)) {
                 ExplicitTitle(row.title, row.isExplicit, Modifier.padding(end = TEXT_END_INSET))
-                PodcastShowLink(showName, onOpen, Modifier.padding(end = TEXT_END_INSET))
+                LiveFeedLink(showName, onOpen, Modifier.padding(end = TEXT_END_INSET))
                 val status: @Composable () -> Unit = {
                     if (row.section == LiveTabSection.STARTING_SOON) {
                         row.scheduledStart?.let { UpcomingStart(it) }
@@ -84,11 +84,11 @@ internal fun LivePodcastRow(
                     }
                 }
                 val controls: @Composable () -> Unit = {
-                    if (canPlay) PodcastPlayButton(row.title, onPlay)
+                    if (canPlay) LivePlayButton(row.title, onPlay)
                     if (push != null) {
                         LiveFeedBell(push, row.feedGuid, row.group, showName, onNotifications)
                     }
-                    PodcastAddControl(showName, row.added, adding, onAdd)
+                    LiveAddControl(showName, row.added, adding, onAdd)
                 }
                 if (stacked) {
                     Box(Modifier.padding(end = TEXT_END_INSET)) { status() }
@@ -105,7 +105,7 @@ internal fun LivePodcastRow(
 }
 
 @Composable
-private fun PodcastShowLink(name: String, onOpen: () -> Unit, modifier: Modifier) {
+private fun LiveFeedLink(name: String, onOpen: () -> Unit, modifier: Modifier) {
     val color = MaterialTheme.colorScheme.primary
     val linkText = buildAnnotatedString {
         withLink(LinkAnnotation.Clickable(name) { onOpen() }) { append(name) }
@@ -127,7 +127,7 @@ private fun PodcastShowLink(name: String, onOpen: () -> Unit, modifier: Modifier
 }
 
 @Composable
-internal fun PodcastPlayButton(title: String, onClick: () -> Unit, control: MainControl = MainControl.PLAY) {
+internal fun LivePlayButton(title: String, onClick: () -> Unit, control: MainControl = MainControl.PLAY) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier.size(TARGET_SIZE).clickable(role = Role.Button, onClick = onClick),
@@ -148,7 +148,7 @@ internal fun PodcastPlayButton(title: String, onClick: () -> Unit, control: Main
 }
 
 @Composable
-private fun PodcastAddControl(name: String, added: Boolean, adding: Boolean, onAdd: () -> Unit) {
+private fun LiveAddControl(name: String, added: Boolean, adding: Boolean, onAdd: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val action = if (added || adding) {
         Modifier.pointerInput(Unit) { detectTapGestures(onTap = {}) }

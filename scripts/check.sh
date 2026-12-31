@@ -41,7 +41,7 @@ from pathlib import Path
 
 ui = Path("app/src/main/java/org/rainbrook/rainbrook/ui")
 surfaces = ["TrackRowSlide.kt", "LibraryStateIcon.kt", "LibrarySelectionBar.kt", "PageHeader.kt",
-            "FeedPageScreen.kt", "TrackRows.kt", "LiveRoot.kt", "LivePodcastRow.kt"]
+            "FeedPageScreen.kt", "TrackRows.kt", "LiveRoot.kt", "LiveSegmentRow.kt"]
 allowed_circles = {"LibrarySelectionBar.kt": "check_circle_fill1", "PageHeader.kt": "check_circle_default"}
 found = False
 for name in surfaces:

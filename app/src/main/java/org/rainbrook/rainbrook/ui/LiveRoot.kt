@@ -15,8 +15,6 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.search.shownNote
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -236,37 +234,20 @@ internal fun StationListRow(item: StationRow, playing: Boolean, onStation: (Stat
     }
 }
 
-@Composable
-private fun LiveRowLayout(label: @Composable (Modifier) -> Unit, controls: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stacked = maxWidth < 310.dp || LocalDensity.current.fontScale >= 1.5f
-        if (stacked) {
-            Column(Modifier.fillMaxWidth().padding(end = 8.dp)) {
-                label(Modifier.fillMaxWidth())
-                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) { controls() }
-            }
-        } else {
-            Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                label(Modifier.weight(1f))
-                controls()
-            }
-        }
-    }
-}
-
 /** The glyph is only a drawing: a tap on the label plays the row. */
 @Composable
 private fun PlayGlyph() = Icon(painterResource(R.drawable.play_arrow_fill1), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun LiveItemLabel(row: LiveTabRow, cover: Cover?, modifier: Modifier, onClick: () -> Unit,
-    startInset: Dp = CARD_INSET) {
+internal fun FollowedLiveRow(row: LiveTabRow, onPlay: () -> Unit, onOpen: () -> Unit,
+    startInset: Dp = CARD_INSET, endInset: Dp = 8.dp) {
     val playLabel = stringResource(R.string.action_play)
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(modifier.clickable(onClickLabel = if (row.canPlay) playLabel else null, onClick = onClick)
+    Row(Modifier.fillMaxWidth().padding(end = endInset)
+        .clickable(onClickLabel = if (row.canPlay) playLabel else null, onClick = if (row.canPlay) onPlay else onOpen)
         .heightIn(min = 56.dp).padding(start = startInset, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TrackArtwork(cover, CoverUse.Page, size = 44.dp) {
+        TrackArtwork(row.rowCover(), CoverUse.Page, size = 44.dp) {
             MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -395,8 +376,7 @@ internal fun LazyListScope.artistLiveSection(rows: List<LiveTabRow>, onPlay: (Li
     if (rows.isEmpty()) return
     item(key = "section:live") { ReleaseSectionHeading(stringResource(R.string.destination_live)) }
     items(rows, key = ::artistLiveKey) { row ->
-        LiveItemLabel(row, row.rowCover(), Modifier.fillMaxWidth().padding(end = 16.dp),
-            if (row.canPlay) ({ onPlay(row) }) else ({ onPage(row.page()) }), startInset = 16.dp)
+        FollowedLiveRow(row, { onPlay(row) }, { onPage(row.page()) }, startInset = 16.dp, endInset = 16.dp)
     }
 }
 
@@ -406,45 +386,23 @@ private fun LazyListScope.liveRows(title: Int, rows: List<LiveTabRow>, showsAdd:
     if (rows.isEmpty()) return
     item(key = "heading:$title") { CardHeader(stringResource(title), Modifier.padding(top = topSpace)) }
     itemsIndexed(rows, key = { _, row -> liveRowKey(title, row) }) { index, row ->
-        var error by remember(row.id) { mutableStateOf<StationError?>(null) }
-        var adding by remember(row.id) { mutableStateOf(false) }
         CardRow(first = index == 0, last = index == rows.lastIndex, separatorStart = COVER_SEPARATOR) {
             val play = { onPlay(row) }
             val open = { onPage(row.page()) }
-            val add: () -> Unit = {
-                adding = true
-                error = null
-                live.add(row, stations, onError = { error = it }) { adding = false }
-            }
-            if (showsAdd && row.group == MediumGroup.PODCAST) {
-                LivePodcastRow(row, adding, play, open, add, push, onNotifications)
+            if (showsAdd) {
+                var error by remember(row.id) { mutableStateOf<StationError?>(null) }
+                var adding by remember(row.id) { mutableStateOf(false) }
+                val add: () -> Unit = {
+                    adding = true
+                    error = null
+                    live.add(row, stations, onError = { error = it }) { adding = false }
+                }
+                LiveSegmentRow(row, adding, play, open, add, push, onNotifications)
+                error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)),
+                    Modifier.padding(horizontal = CARD_INSET).padding(bottom = 12.dp).politeLiveRegion(),
+                    color = MaterialTheme.colorScheme.error) }
             } else {
-                LiveTabItemRow(row, showsAdd, adding, play, open, add, push, onNotifications)
-            }
-            error?.let { Text(stationErrorText(it, stringResource(R.string.language_tag)),
-                Modifier.padding(horizontal = CARD_INSET).padding(bottom = 12.dp).politeLiveRegion(),
-                color = MaterialTheme.colorScheme.error) }
-        }
-    }
-}
-
-@Composable
-internal fun LiveTabItemRow(row: LiveTabRow, showsAdd: Boolean, adding: Boolean, onPlay: () -> Unit,
-    onOpen: () -> Unit, onAdd: () -> Unit, push: PushCenter?, onNotifications: () -> Unit) {
-    LiveRowLayout(label = { modifier ->
-        LiveItemLabel(row, row.rowCover(), modifier, if (row.canPlay) onPlay else onOpen)
-    }) {
-        if (showsAdd) {
-            if (push != null) {
-                LiveFeedBell(push, row.feedGuid, row.group, row.showTitle, onNotifications)
-            }
-            val addName = stringResource(R.string.live_add_named, row.title)
-            TextButton(enabled = !row.added && !adding, contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.semantics { if (!row.added) contentDescription = addName }, onClick = onAdd) {
-                // Add has the name with the row title, so TalkBack does not read the text "Add" a second time.
-                Text(stringResource(if (row.added) R.string.live_added else R.string.live_add),
-                    if (row.added) Modifier else Modifier.clearAndSetSemantics {},
-                    style = MaterialTheme.typography.bodyLarge)
+                FollowedLiveRow(row, play, open)
             }
         }
     }

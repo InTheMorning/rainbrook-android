@@ -49,7 +49,7 @@ class LivePushUiTest {
     private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
     private fun SemanticsNode.isSwitch() = config.getOrNull(SemanticsProperties.Role) == Role.Switch
 
-    @Test fun onlyAnEligibleRowHasABellBetweenTheLabelAndAdd() {
+    @Test fun onlyAnEligibleRowHasABellBetweenPlayAndAdd() {
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val store = object : PushTextStore {
             override fun read(): String? = null
@@ -77,11 +77,10 @@ class LivePushUiTest {
                     CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                         Box(Modifier.width(360.dp)) {
                             Column {
-                                LiveTabItemRow(live, true, false, {}, {}, {}, center, {})
-                                LiveTabItemRow(live.copy(feedGuid = "private:feed", title = "Private item"),
-                                    true, false, {}, {}, {}, center, {})
-                                LiveTabItemRow(live.copy(feedTitle = "Followed feed", title = "Followed item"),
-                                    false, false, {}, {}, {}, center, {})
+                                LiveSegmentRow(live, false, {}, {}, {}, center, {})
+                                LiveSegmentRow(live.copy(feedGuid = "private:feed", feedTitle = "Private feed",
+                                    title = "Private item"), false, {}, {}, {}, center, {})
+                                FollowedLiveRow(live.copy(feedTitle = "Followed feed", title = "Followed item"), {}, {})
                                 StationListRow(station, false, {}, {}, {}, {})
                             }
                         }
@@ -92,14 +91,18 @@ class LivePushUiTest {
                     assertEquals(listOf(pushBellLabel("Feed title", "en")), bell.descriptions())
                     assertEquals(if (fontScale == 1f) ToggleableState.Off else ToggleableState.On,
                         bell.config[SemanticsProperties.ToggleableState])
-                    val add = initial.single { "Add, Live item title" in it.descriptions() }
-                    val label = initial.first { "Live item title" in it.texts() }
-                    if (fontScale == 1f) assertTrue(label.boundsInRoot.right <= bell.boundsInRoot.left)
-                    // The label plays the row. The glyph gives no second TalkBack stop.
+                    val title = initial.single { "Live item title" in it.texts() }
+                    val play = initial.single { "Play, Live item title" in it.descriptions() }
+                    val add = initial.single { "Add, Feed title" in it.descriptions() }
+                    assertTrue(initial.any { "Add, Private feed" in it.descriptions() })
+                    // The followed row plays from its label. The glyph gives no second TalkBack stop.
                     assertTrue(initial.none { "Play" in it.descriptions() })
+                    assertTrue(initial.none { "Play, Followed item" in it.descriptions() ||
+                        "Add, Followed feed" in it.descriptions() })
+                    assertTrue(play.boundsInRoot.right <= bell.boundsInRoot.left)
                     assertTrue(bell.boundsInRoot.right <= add.boundsInRoot.left)
                     assertTrue(add.boundsInRoot.right <= 360)
-                    assertTrue(initial.any { "Live item title" in it.texts() && it.boundsInRoot.width >= 100 })
+                    assertTrue(title.boundsInRoot.bottom <= play.boundsInRoot.top)
                     assertTrue(initial.none { station.stream in it.texts() })
                     if (fontScale == 1f) {
                         runBlocking { assertTrue(center.setBell("feed", true, MediumGroup.MUSIC, "Feed title")) }
@@ -112,14 +115,14 @@ class LivePushUiTest {
         }
     }
 
-    @Test fun liveTabItemRowOpensAnUpcomingItemAndPlaysAnEligibleItem() {
+    @Test fun followedLiveRowOpensAnUpcomingItemAndPlaysAnEligibleItem() {
         var plays = 0
         var opens = 0
         val upcoming = live.copy(section = LiveTabSection.STARTING_SOON, canPlay = false, showsLiveDot = false)
         withContent({
             Column {
-                LiveTabItemRow(upcoming, false, false, { plays++ }, { opens++ }, {}, null, {})
-                LiveTabItemRow(live, false, false, { plays++ }, { opens++ }, {}, null, {})
+                FollowedLiveRow(upcoming, { plays++ }, { opens++ })
+                FollowedLiveRow(live, { plays++ }, { opens++ })
             }
         }) { nodes ->
             val labels = nodes().filter { "Live item title" in it.texts() && SemanticsActions.OnClick in it.config }

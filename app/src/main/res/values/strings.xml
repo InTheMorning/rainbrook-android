@@ -223,7 +223,6 @@
     <string name="live_starting_soon">Starting soon</string>
     <string name="live_recently_live">Recently live</string>
     <string name="live_add">Add</string>
-    <string name="live_added">Added</string>
     <string name="live_empty">Nothing is live or starting soon.</string>
     <string name="live_no_follows">Follow an artist in Search to see their live items here.</string>
     <string name="playlists_save_error">The playlists could not be saved. Try again.</string>

@@ -89,8 +89,8 @@ internal fun FeedLiveRowView(
                 Text(row.title, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
             }
             // The stream that plays keeps its control, also after the page has no stream for the item.
-            if (playingControl != null) PodcastPlayButton(row.title, onMainAction, playingControl)
-            else if (item != null) PodcastPlayButton(row.title, { onPlay(item) })
+            if (playingControl != null) LivePlayButton(row.title, onMainAction, playingControl)
+            else if (item != null) LivePlayButton(row.title, { onPlay(item) })
         }
     }
 }
