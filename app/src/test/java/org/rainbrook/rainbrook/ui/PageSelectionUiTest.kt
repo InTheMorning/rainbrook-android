@@ -4,9 +4,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.platform.LocalDensity
@@ -14,9 +14,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsMatcher
@@ -66,6 +68,7 @@ import org.rainbrook.rainbrook.library.LibraryRowModel
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.search.LibraryBinding
+import org.rainbrook.rainbrook.search.ListHttp
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -648,90 +651,88 @@ class PageSelectionUiTest {
         }
     }
 
-    /**
-     * musicindex ADR 0126 R-LIBRARY-7: a tap on the state icon of a public release page gives only the text of the
-     * state, in each state.
-     */
-    @Test fun theStateIconOfAReleasePageChangesNothingInEachState() {
-        val states = listOf(LibraryItemState.NotInLibrary, LibraryItemState.InLibrary, LibraryItemState.Queued,
-            LibraryItemState.Downloading(0.5), LibraryItemState.Partly(2u, 3u), LibraryItemState.Downloaded,
-            LibraryItemState.Failed)
-        val shown = mutableListOf<String>()
-        var state by mutableStateOf(states.first())
-        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        try {
-            controller.get().setContent { MaterialTheme {
-                CompositionLocalProvider(LocalReleaseStateNotice provides { shown += it }) {
-                    Box(Modifier.testTag("state-icon")) { ReleaseStatusIcon(state) }
-                }
-            } }
-            states.forEach {
-                state = it
-                compose.waitForIdle()
-                compose.onNode(hasClickAction()).performClick()
-                compose.waitForIdle()
-            }
-            assertEquals(states.map { libraryItemWord(it, "en") }, shown)
-            assertEquals(states.size, shown.distinct().size)
-        } finally { controller.closeComposeActivity() }
-    }
-
-    @Test fun theReleasePageHasItsLibraryActionsOnlyInTheMenu() {
+    @Test fun thePublicButtonAddsThenRemovesAndUndoRestoresTheDownloadQueue() {
         val downloads = downloads()
         val library = library(downloads = downloads.center)
         await { library.views.value.releases.size == 3 }
-        val release = library.views.value.releases.first { it.title == "Example Album" }
-        val (first, second) = release.tracks
-        val state = feedState(PageKind.RELEASE, release.tracks)
-        val boosts = boosts()
-        var pending by mutableStateOf<Pill?>(null)
-        fun saved() = library.views.value.releases.map { it.feedGuid to it.tracks.map { track -> track.trackGuid } }
-        fun stored() = release.tracks.map { library.itemState(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
-
-        fun tapIcon(label: String) {
-            val before = Triple(saved(), stored(), downloads.jobs.toList())
-            compose.onNode(hasContentDescription(label) and hasClickAction() and hasTestTag("release-state-icon")).performClick()
-            compose.waitForIdle()
-            val liveRegion = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
-            compose.onNode(hasText(label) and liveRegion).assertExists()
-            compose.onNodeWithText("Undo").assertDoesNotExist()
-            assertEquals(before, Triple(saved(), stored(), downloads.jobs.toList()))
-            compose.mainClock.advanceTimeBy(3_100)
-            compose.waitForIdle()
-            compose.onNodeWithText(label).assertDoesNotExist()
-        }
-        showMenu(library) {
-            var notice by rememberPushNotice("")
-            CompositionLocalProvider(LocalReleaseStateNotice provides { notice = PushNotice.ReleaseState(it) }) {
-                Box {
-                    FeedPageScreen(state, {}, {}, {}, {}, library, release.feedGuid, { _, _ -> }, { _, _ -> },
-                        onSearch = {}, boosts = boosts)
-                    FrameNoticePill(notice, "", pending, null, Modifier.align(androidx.compose.ui.Alignment.BottomCenter), {}, {})
+        val cases = JSONObject(File(requireNotNull(System.getProperty("musicindex.feedPageCases"))).readText())
+            .getJSONArray("cases")
+        val steps = (0 until cases.length()).map(cases::getJSONObject)
+            .single { it.getString("name") == "album-and-funding-links" }.getJSONArray("steps")
+        val bodies = (1..3).map { index ->
+            steps.getJSONObject(index).getJSONObject("event").getJSONObject("body").apply {
+                val data = getJSONObject("data")
+                listOf("image_url", "track_image_url", "feed_image_url").forEach { data.remove(it) }
+                data.optJSONArray("tracks")?.let { tracks ->
+                    for (i in 0 until tracks.length()) tracks.getJSONObject(i).remove("image_url")
                 }
+            }.toString().toByteArray()
+        }
+        val http: ListHttp = { url, _, _ ->
+            val index = when (url.substringBefore('?').substringAfterLast('/')) {
+                "f" -> 0
+                "a" -> 1
+                "b" -> 2
+                else -> error("Unexpected request: $url")
+            }
+            HttpResult(200, bodies[index])
+        }
+        val template = library.views.value.releases.first { it.tracks.size == 2 }.tracks
+        val state = feedState(PageKind.RELEASE, template.zip(listOf("a", "b")) { track, guid ->
+            track.copy(feedGuid = "f", trackGuid = guid)
+        }).copy(canAddRelease = true)
+        val boosts = boosts()
+        showPage(library, http) {
+            WithLibraryPill(library) {
+                FeedPageScreen(state, {}, {}, {}, {}, library, "f", { _, _ -> }, { _, _ -> },
+                    onSearch = {}, boosts = boosts)
             }
         }.use {
-            compose.onNodeWithText("Add to Library").assertDoesNotExist()
-            compose.onNodeWithText("Stop Downloads").assertDoesNotExist()
-            compose.onNodeWithText("Remove from Library").assertExists()
-            compose.onNodeWithText("Download All").performClick()
-            await { downloads.jobs.any { it.trackGuid == first.trackGuid } && stored().none { it == LibraryItemState.InLibrary } }
+            compose.onNodeWithTag("release-state-button").performClick()
+            await { library.views.value.releases.any { it.feedGuid == "f" } }
+            compose.onNodeWithText("Undo").assertDoesNotExist()
+            assertEquals(null, library.pill.value)
 
-            openMenu()
-            compose.onNodeWithText("Stop Downloads").performClick()
-            await { stored().all { it == LibraryItemState.InLibrary } }
-            pending = Pill(1uL, "Removed", 1uL, "Undo", null)
-            tapIcon("In Library")
-            compose.onNodeWithText("Undo").assertExists()
-
+            val (first, second) = library.views.value.releases.single { it.feedGuid == "f" }.tracks
             downloads.finish(first)
-            compose.waitForIdle()
-            tapIcon("1 of 2 downloaded")
-            downloads.finish(second)
-            compose.waitForIdle()
-            tapIcon("Downloaded")
+            val stopped = downloads.start(second)
+            compose.onNodeWithTag("release-state-button").performClick()
+            await { library.views.value.releases.none { it.feedGuid == "f" } }
+            compose.onNodeWithText("Undo").assertExists()
+            assertTrue(stopped in downloads.canceled)
+            assertTrue(downloads.center.files.file(first.trackGuid) != null)
+            val jobsBeforeUndo = downloads.jobs.size
+            compose.onNodeWithText("Undo").performClick()
+            await { library.views.value.releases.any { it.feedGuid == "f" } && downloads.jobs.size > jobsBeforeUndo }
+            assertEquals(second.trackGuid, downloads.jobs.last().trackGuid)
+            assertEquals(LibraryItemState.Downloaded, downloads.center.trackState(first.trackGuid, true))
+            val running = downloads.center.trackState(second.trackGuid, true)
+            assertTrue(running is LibraryItemState.Downloading)
+            downloads.complete(second, stopped, DownloadOutcome.Stored)
+            assertEquals(running, downloads.center.trackState(second.trackGuid, true))
+            assertEquals(jobsBeforeUndo + 1, downloads.jobs.size)
+        }
+    }
 
-            pending = null
+    @Test fun theReleaseMenuKeepsStopDownloadsAndRemoveFromLibrary() {
+        val downloads = downloads()
+        val library = library(downloads = downloads.center)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.tracks.size == 2 }
+        val running = release.tracks.first()
+        val task = downloads.start(running)
+        val state = feedState(PageKind.RELEASE, release.tracks)
+        val boosts = boosts()
+        showMenu(library) {
+            FeedPageScreen(state, {}, {}, {}, {}, library, release.feedGuid, { _, _ -> }, { _, _ -> },
+                onSearch = {}, boosts = boosts)
+        }.use {
+            compose.onNodeWithText("Add to Library").assertDoesNotExist()
+            compose.onNodeWithText("Remove from Library").assertExists()
+            compose.onNodeWithText("Stop Downloads").performClick()
+            await { task in downloads.canceled }
             openMenu()
+            compose.onNodeWithText("Stop Downloads").assertDoesNotExist()
             compose.onNodeWithText("Remove from Library").performClick()
             await { library.views.value.releases.none { it.feedGuid == release.feedGuid } }
             val pill = requireNotNull(library.pill.value)
@@ -741,27 +742,143 @@ class PageSelectionUiTest {
         }
     }
 
-    @Test fun aReleaseOutsideTheLibraryHasAddToLibraryInTheMenu() {
+    @Test fun theReleaseMenuKeepsAddToLibrary() {
         val library = library()
         await { library.views.value.releases.size == 3 }
-        val release = library.views.value.releases.first { it.title == "Example Album" }
+        val release = library.views.value.releases.first { it.tracks.size == 2 }
         library.removeRelease(release.feedGuid)
         await { library.views.value.releases.none { it.feedGuid == release.feedGuid } }
         val state = feedState(PageKind.RELEASE, release.tracks).copy(canAddRelease = true)
-        val shown = mutableListOf<String>()
         val boosts = boosts()
         showMenu(library) {
-            CompositionLocalProvider(LocalReleaseStateNotice provides { shown += it }) {
+            FeedPageScreen(state, {}, {}, {}, {}, library, release.feedGuid, { _, _ -> }, { _, _ -> },
+                onSearch = {}, boosts = boosts)
+        }.use {
+            compose.onNodeWithText("Add to Library").assertExists()
+            compose.onNodeWithText("Remove from Library").assertDoesNotExist()
+        }
+    }
+
+    /** A new track of the feed is not in the Library. The button shows the state of the Library row. */
+    @Test fun aNewFeedTrackDoesNotChangeTheStateOfASavedRelease() {
+        val downloads = downloads()
+        val library = library(downloads = downloads.center)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.tracks.size == 2 }
+        release.tracks.forEach(downloads::finish)
+        val state = feedState(PageKind.RELEASE, release.tracks + release.tracks.first().copy(trackGuid = "new-track"))
+        val boosts = boosts()
+        showPage(library) {
+            FeedPageScreen(state, {}, {}, {}, {}, library, release.feedGuid, { _, _ -> }, { _, _ -> },
+                onSearch = {}, boosts = boosts)
+        }.use {
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("release-state-button") and hasContentDescription("Downloaded"))
+                    .fetchSemanticsNodes().size == 1
+            }
+        }
+    }
+
+    @Test fun thePublicButtonRemovesDownloadsAndKeepsTheSavedTrack() = removeOnlyPageDownloads(false)
+
+    @Test fun thePublicButtonClearsAFailedDownloadAndKeepsTheSavedTrack() = removeOnlyPageDownloads(true)
+
+    private fun removeOnlyPageDownloads(failed: Boolean) {
+        val downloads = downloads()
+        val library = library(downloads = downloads.center)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.tracks.size == 2 }
+        val track = release.tracks.first()
+        library.removeRelease(release.feedGuid)
+        await { library.views.value.releases.none { it.feedGuid == release.feedGuid } }
+        assertTrue(library.add(LibraryAddTarget.Tracks(listOf(track))))
+        await { library.views.value.allTracks.any { it.trackGuid == track.trackGuid } }
+        if (failed) {
+            downloads.start(track)
+            repeat(3) {
+                downloads.complete(track, downloads.jobs.lastIndex.toString(), DownloadOutcome.Failed(null, null))
+            }
+            assertEquals(LibraryItemState.Failed, downloads.center.trackState(track.trackGuid, true))
+        } else downloads.finish(track)
+        val state = feedState(PageKind.RELEASE, release.tracks).copy(canAddRelease = true)
+        val boosts = boosts()
+        showPage(library) {
+            WithLibraryPill(library) {
                 FeedPageScreen(state, {}, {}, {}, {}, library, release.feedGuid, { _, _ -> }, { _, _ -> },
                     onSearch = {}, boosts = boosts)
             }
         }.use {
-            compose.onNodeWithText("Add to Library").assertExists()
-            compose.onNodeWithText("Remove from Library").assertDoesNotExist()
-            compose.onNodeWithTag("release-state-icon").performClick()
-            compose.waitForIdle()
-            assertEquals("Not in Library", shown.single())
+            val label = if (failed) "Download failed" else "1 of 2 downloaded"
+            compose.onNode(hasTestTag("release-state-button") and hasContentDescription(label)).performClick()
+            await { !downloads.center.hasDownload(track.trackGuid) }
+            compose.onNodeWithText("Undo remove all").assertExists()
+            compose.onNode(hasTestTag("release-state-button") and hasContentDescription("Not in Library")).assertExists()
+            assertTrue(library.views.value.allTracks.any { it.trackGuid == track.trackGuid })
             assertTrue(library.views.value.releases.none { it.feedGuid == release.feedGuid })
+        }
+    }
+
+    @Test fun theUnavailableButtonShowsOnlyTheReasonAndTheUndoPillReturns() {
+        var reason by mutableStateOf<String?>(null)
+        var additions = 0
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            controller.get().setContent {
+                MaterialTheme {
+                    var notice by rememberPushNotice("")
+                    CompositionLocalProvider(LocalReleaseButtonNotice provides { notice = PushNotice.ReleaseButtonReason(it) }) {
+                        Column {
+                            ReleaseStateControl(PageButtonState.Release(LibraryItemState.NotInLibrary, PageLibrary(false, false), reason, 2u),
+                                { additions++ }, { error("Unexpected removal") }, { error("Unexpected removal") })
+                            FrameNoticePill(notice, "", Pill(1uL, "Removed", 1uL, "Undo", null), null,
+                                Modifier, {}, {})
+                        }
+                    }
+                }
+            }
+            val button = compose.onNodeWithTag("release-state-button").assertIsNotEnabled()
+            button.performTouchInput { click() }
+            compose.onNodeWithText("Undo").assertExists()
+            val text = "The full track list is not available."
+            reason = text
+            button.performTouchInput { click() }
+            compose.onNodeWithText(text).assertExists()
+            compose.onNodeWithText("Undo").assertDoesNotExist()
+            compose.mainClock.advanceTimeBy(2_900)
+            compose.onNodeWithText(text).assertExists()
+            compose.mainClock.advanceTimeBy(200)
+            compose.onNodeWithText(text).assertDoesNotExist()
+            compose.onNodeWithText("Undo").assertExists()
+            assertEquals(0, additions)
+        } finally { controller.closeComposeActivity() }
+    }
+
+    @Test fun thePrivateButtonRemovesTheReleaseClosesThePageAndShowsUndo() {
+        val library = library(privateRelease = true)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example show" }
+        var open by mutableStateOf(true)
+        showPage(library) {
+            WithLibraryPill(library) {
+                if (open) PrivateReleaseScreen(Page.PrivateRelease(release.feedGuid, release.title), library,
+                    { open = false }, {}, { _, _ -> })
+            }
+        }.use {
+            compose.onNodeWithTag("release-state-button").performClick()
+            await { !open }
+            compose.onNodeWithTag("release-state-button").assertDoesNotExist()
+            assertTrue(library.views.value.releases.none { it.feedGuid == release.feedGuid })
+            compose.onNodeWithText("Undo").performClick()
+            await { library.views.value.releases.any { it.feedGuid == release.feedGuid } }
+        }
+    }
+
+    @Composable
+    private fun WithLibraryPill(library: LibraryContent, content: @Composable () -> Unit) {
+        val pill by library.pill.collectAsState()
+        Box {
+            content()
+            FrameNoticePill(null, "", pill, null, Modifier.align(androidx.compose.ui.Alignment.BottomCenter), library::undo, {})
         }
     }
 
@@ -817,9 +934,14 @@ class PageSelectionUiTest {
 
     private fun openMenu() = compose.onAllNodesWithContentDescription("More").onLast().performClick()
 
-    private fun showMenu(library: LibraryContent, content: @Composable () -> Unit): AutoCloseable {
+    private fun showMenu(library: LibraryContent, content: @Composable () -> Unit): AutoCloseable =
+        showPage(library, openMenu = true, content = content)
+
+    private fun showPage(library: LibraryContent, http: ListHttp = { _, _, _ -> error("Unexpected request") },
+        openMenu: Boolean = false, content: @Composable () -> Unit): AutoCloseable {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
-        val pages = PageModels({ _, _, _ -> error("Unexpected request") }, MutableStateFlow(null), MutableStateFlow(""),
+        val options = nodeOptions(200u, """{"capabilities":[]}""".toByteArray())
+        val pages = PageModels(http, MutableStateFlow(options), MutableStateFlow(""),
             { false }, { 0L }, Dispatchers.Main, Dispatchers.Main, lifecycle, language = MutableStateFlow("en"))
         val rows = LibraryRowModel(library, pages) { _, _ -> error("Unexpected queue action") }
         store.put("pages", pages)
@@ -829,7 +951,7 @@ class PageSelectionUiTest {
             controller.get().setContent {
                 MaterialTheme { CompositionLocalProvider(LocalLibraryRows provides rows, content = content) }
             }
-            openMenu()
+            if (openMenu) openMenu()
             AutoCloseable { controller.closeComposeActivity() }
         } catch (error: Throwable) {
             controller.closeComposeActivity()
@@ -847,15 +969,24 @@ class PageSelectionUiTest {
         val center = DownloadCenter(files, this, CoroutineScope(Dispatchers.Main)) { 0L }
         override fun create(job: DownloadJob): String = jobs.size.toString().also { jobs.add(job) }
         override fun resume(id: String) = Unit
-        override fun cancel(id: String) = Unit
+        val canceled = mutableListOf<String>()
+        override fun cancel(id: String) { canceled += id }
         override fun recovered() = emptyList<ExistingTask>()
 
-        fun finish(track: LibraryTrack) {
+        fun start(track: LibraryTrack): String {
             val job = downloadJob(track)
             center.send(DownloadEvent.Enqueue(listOf(job), center.now()))
-            val id = jobs.lastIndexOf(job).toString()
-            check(center.store(files.temporary().apply { writeText("audio") }, job, id))
-            center.send(DownloadEvent.Completed(track.trackGuid, id, DownloadOutcome.Stored, center.now()))
+            return jobs.lastIndexOf(job).toString()
+        }
+
+        fun complete(track: LibraryTrack, id: String, outcome: DownloadOutcome) {
+            center.send(DownloadEvent.Completed(track.trackGuid, id, outcome, center.now()))
+        }
+
+        fun finish(track: LibraryTrack) {
+            val id = start(track)
+            check(center.store(files.temporary().apply { writeText("audio") }, downloadJob(track), id))
+            complete(track, id, DownloadOutcome.Stored)
         }
     }
 

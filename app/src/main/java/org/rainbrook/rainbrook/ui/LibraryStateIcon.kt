@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -83,18 +84,16 @@ internal fun libraryStateDrawable(state: LibraryItemState): Int? = when (state) 
     LibraryItemState.Queued, is LibraryItemState.Downloading, is LibraryItemState.Partly -> null
 }
 
-/**
- * The symbol of a state (musicindex ADR 0154 R-GLYPH-2), with no label. An icon whose tap does not stop a download has
- * no [stopMark] (musicindex ADR 0126 R-LIBRARY-7 item 1).
- */
+/** A release button uses the Library sign and a ring with no square (musicindex ADR 0179 R-LIBRARY-7 item 5). */
 @Composable
-internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier, stopMark: Boolean = true) {
-    val color = when (uniffi.musicindex_ffi.libraryItemColorRole(state)) {
+internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier, releaseButton: Boolean = false, tint: Color? = null) {
+    val color = tint ?: when (uniffi.musicindex_ffi.libraryItemColorRole(state)) {
         uniffi.musicindex_ffi.ItemColorRole.SECONDARY -> MaterialTheme.colorScheme.onSurfaceVariant
         uniffi.musicindex_ffi.ItemColorRole.WARNING -> SuiteColors.warning(isSystemInDarkTheme())
         uniffi.musicindex_ffi.ItemColorRole.ACCENT -> MaterialTheme.colorScheme.primary
     }
-    val drawable = libraryStateDrawable(state)
+    val drawable = if (releaseButton && state == LibraryItemState.InLibrary) R.drawable.library_music_fill1
+        else libraryStateDrawable(state)
     if (drawable != null) Icon(painterResource(drawable), null, modifier = modifier, tint = color)
     else Canvas(modifier) {
         val stroke = 2.dp.toPx()
@@ -111,7 +110,7 @@ internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier, sto
             is LibraryItemState.Downloading -> {
                 drawCircle(color.copy(alpha = .25f), diameter / 2, style = Stroke(stroke))
                 drawArc(color, -90f, state.fraction.progress() * 360f, false, start, ring, style = Stroke(stroke))
-                if (stopMark) {
+                if (!releaseButton) {
                     val side = 6.dp.toPx()
                     drawRect(color, Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side))
                 }

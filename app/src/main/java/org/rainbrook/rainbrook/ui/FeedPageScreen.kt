@@ -70,12 +70,12 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
     val choice = boostState.overrides.firstOrNull { it.target == target }?.choice
     val tracks = state.rows.map { it.item }
     val reportTitle = if (episode) tracks.firstOrNull { it?.trackGuid == episodeGuid }?.title ?: episodeTitle else null
-    val newTracks = library.views.collectAsState().value.lists.new.trackGuids()
+    val libraryView by library.views.collectAsState()
+    val newTracks = libraryView.lists.new.trackGuids()
     library.downloads?.revision?.collectAsState()?.value
     val trackCount = state.rows.size.toUInt()
-    val hiddenCount = state.source?.hiddenCount ?: 0u
-    val complete = state.isStored || state.state == ListState.Idle && tracks.all { it != null } &&
-        (state.source?.release?.trackCount ?: trackCount.toULong()) == trackCount.toULong() + hiddenCount.toULong()
+    val trackGuids = tracks.mapNotNull { it?.trackGuid }
+    val complete = state.isStored || (state.source?.completeTracks ?: true)
     val download: (() -> Unit)? = if (rowModel == null) null else {
         {
             val release = if (feedGuid != null && !episode && header?.kind == PageKind.RELEASE) {
@@ -86,8 +86,16 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
     }
     val releaseItem = libraryGuid?.takeIf { header?.kind == PageKind.RELEASE && !withheld }?.let { LibraryItem.Release(it, state.group) }
     val adding = releaseItem != null && rowModel?.addingItems?.collectAsState()?.value?.contains(releaseItem) == true
-    // musicindex ADR 0126 R-LIBRARY-7: ⋯ has the Library actions, and the state icon has none.
     val libraryFacts = releaseItem?.let { PageLibrary(containsFeed, state.canAddRelease && rowModel != null && !adding) }
+    val releaseTrackGuids = releaseItem?.let { item ->
+        val savedTracks = libraryView.allTracks.filter { it.feedGuid == item.feedGuid }
+        (trackGuids + savedTracks.map { it.trackGuid }).distinct()
+    } ?: trackGuids
+    val onAdd: (() -> Unit)? = releaseItem?.let { item -> { rowModel?.add(item) } }
+    val onRemove = releaseItem?.let { item -> { library.removeRelease(item.feedGuid) } }
+    val onRemoveDownloads = {
+        library.removePageDownloads(releaseTrackGuids, header?.title.orEmpty(), all = trackCount != 1u)
+    }
     val actions = header?.let {
         val downloads = library.pageDownloads(state.rows.map { row ->
             row.item?.let { LibraryItem.Track(it.feedGuid, it.trackGuid, it.group) } to row.playBlock
@@ -134,13 +142,10 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 { onPlaylist(state.queue(), state.source) }, header?.fundingLinks.orEmpty(),
                 onDownload = download,
                 downloadWord = actions?.downloadWord, removeDownloadsWord = actions?.removeDownloadsWord,
-                onRemoveDownloads = {
-                    library.removePageDownloads(tracks.mapNotNull { it?.trackGuid }, header?.title.orEmpty(), all = trackCount != 1u)
-                },
+                onRemoveDownloads = onRemoveDownloads,
                 stopDownloadsWord = actions?.stopDownloadsWord,
-                onStopDownloads = { library.stopDownloads(tracks.mapNotNull { it?.trackGuid }) },
-                onAddToLibrary = releaseItem?.let { item -> { rowModel?.add(item) } },
-                onRemoveFromLibrary = releaseItem?.let { item -> { library.removeRelease(item.feedGuid) } },
+                onStopDownloads = { library.stopDownloads(trackGuids) },
+                onAddToLibrary = onAdd, onRemoveFromLibrary = onRemove,
                 onAutoBoost = if (target != null && header?.kind == PageKind.RELEASE) {
                     { boosts.openOverride(target, header.title) }
                 } else null,
@@ -164,9 +169,11 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                 onPlay = { action -> state.queueFromStart()?.copy(action = action.pageQueueAction())?.let(onPlay) },
                 onShuffle = { state.shuffledQueue(Random.nextLong())?.let(onPlay) },
                 right = when (header.actions.right) {
-                    PageRightIcon.LIBRARY -> releaseItem?.let { item ->
-                        { ReleaseStatusIcon(releaseItemState(item, library), adding) }
-                    }
+                    PageRightIcon.LIBRARY -> if (releaseItem != null && libraryFacts != null && onAdd != null && onRemove != null) { {
+                        val itemState = library.pageReleaseState(releaseItem, libraryFacts.inLibrary, releaseTrackGuids)
+                        ReleaseStateControl(PageButtonState.Release(itemState, libraryFacts, state.source?.addReleaseReason, trackCount),
+                            onAdd, onRemove, onRemoveDownloads, adding)
+                    } } else null
                     PageRightIcon.FOLLOW -> follow?.let { { FollowCircleButton(it, library) } }
                     null -> null
                 },

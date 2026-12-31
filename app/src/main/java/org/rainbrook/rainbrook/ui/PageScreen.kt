@@ -120,8 +120,11 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     },
         complete = tracks.isNotEmpty())
     val trackCount = tracks.size.toUInt()
+    val facts = PageLibrary(inLibrary = release != null, canAdd = false)
+    val trackGuids = tracks.map { it.trackGuid }
+    val onRemoveDownloads = { library.removePageDownloads(trackGuids, title, all = trackCount != 1u) }
     val group = release?.group ?: tracks.firstOrNull()?.group ?: MediumGroup.MUSIC
-    val actions = pageActions(PageKind.RELEASE, group, downloads.states.any { it.playBlock == null }, false, false, trackCount, true, downloads, library = null, privateFeed = true, language = language)
+    val actions = pageActions(PageKind.RELEASE, group, downloads.states.any { it.playBlock == null }, false, false, trackCount, true, downloads, library = facts, privateFeed = true, language = language)
     val menu = PageMenu.shown(actions.menu)
     val placeholder = EntityColors.color(RowDotColor.FEED, androidx.compose.foundation.isSystemInDarkTheme())
     val cover = (release?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl)?.let { Cover(it, CoverSource.PrivateFeed) }
@@ -137,7 +140,7 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
             PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.selectPlaylist(tracks) },
                 onDownload = { library.downloadTracks(tracks) },
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
-                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
+                onRemoveDownloads = onRemoveDownloads,
                 onSelect = { selection.value = selection.value.start() },
                 reverse = pageReverseItem(PageKind.RELEASE, tracks.size.toUInt(), reversed, language), onReverse = { reversed = !reversed })
         },
@@ -153,9 +156,9 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                 onPlay = { play(0, it.pageQueueAction()) },
                 onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.PrivateFeed, title, PageQueueAction.PLAY)) },
                 right = if (release != null) { {
-                    ReleaseStateButton(LibraryItem.Release(release.feedGuid, release.group), library) {
-                        library.removeRelease(release.feedGuid)
-                    }
+                    val itemState = library.pageReleaseState(LibraryItem.Release(release.feedGuid, release.group), facts.inLibrary, trackGuids)
+                    ReleaseStateControl(PageButtonState.Release(itemState, facts, null, trackCount),
+                        onAdd = {}, onRemove = { library.removeRelease(release.feedGuid) }, onRemoveDownloads = onRemoveDownloads)
                 } } else null)
         }) {
         // musicindex ADR 0141 R-TRACKROW-4: this page shows the tracks of one release.
@@ -233,6 +236,10 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val trackCount = tracks.size.toUInt()
     val adding = rowModel?.addingItems?.collectAsState()?.value?.contains(release) == true
     val facts = PageLibrary(inLibrary = show?.isSavedShow == true, canAdd = rowModel != null && !adding)
+    val trackGuids = tracks.map { it.trackGuid }
+    val onAdd: () -> Unit = { rowModel?.add(release) }
+    val onRemove = { library.removeRelease(page.feedGuid) }
+    val onRemoveDownloads = { library.removePageDownloads(trackGuids, title, all = trackCount != 1u) }
     val actions = pageActions(PageKind.RELEASE, MediumGroup.PODCAST, downloads.states.any { it.playBlock == null }, false, false, trackCount, true, downloads, facts, privateFeed = false, language = language)
     val menu = PageMenu.shown(actions.menu)
     val cover = show?.artworkUrl?.let { Cover(it, CoverSource.Index) }
@@ -259,9 +266,9 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
             PageMenuItems(menu, close, { place -> onUpNext(items, place) }, { library.selectPlaylist(tracks) },
                 onDownload = if (tracks.isNotEmpty()) { { library.downloadTracks(tracks) } } else null,
                 downloadWord = actions.downloadWord, removeDownloadsWord = actions.removeDownloadsWord,
-                onRemoveDownloads = { library.removePageDownloads(tracks.map { it.trackGuid }, title, all = trackCount != 1u) },
-                stopDownloadsWord = actions.stopDownloadsWord, onStopDownloads = { library.stopDownloads(tracks.map { it.trackGuid }) },
-                onAddToLibrary = { rowModel?.add(release) }, onRemoveFromLibrary = { library.removeRelease(page.feedGuid) },
+                onRemoveDownloads = onRemoveDownloads,
+                stopDownloadsWord = actions.stopDownloadsWord, onStopDownloads = { library.stopDownloads(trackGuids) },
+                onAddToLibrary = onAdd, onRemoveFromLibrary = onRemove,
                 onAutoBoost = { boosts.openOverride(target, title) },
                 autoBoostLabel = overrideLabel, onSelect = { selection.value = selection.value.start() },
                 report = ReportSubject(ReportKind.PODCAST, title, page.feedGuid, null))
@@ -275,7 +282,11 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                 play = actions.play,
                 onPlay = { play(0, it.pageQueueAction()) },
                 onShuffle = { onPlay(PageQueue(items.inShuffleOrder(Random.nextLong()), 0, CoverSource.Index, title, PageQueueAction.PLAY)) },
-                right = { ReleaseStatusIcon(releaseItemState(release, library), adding) },
+                right = {
+                    val itemState = library.pageReleaseState(release, facts.inLibrary, trackGuids)
+                    ReleaseStateControl(PageButtonState.Release(itemState, facts, null, trackCount),
+                        onAdd, onRemove, onRemoveDownloads, adding)
+                },
                 below = { RowFailureText(release, 0.dp) })
         }) {
         val columnText = numberColumnText(1..tracks.size) ?: "00"

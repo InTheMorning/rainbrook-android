@@ -29,6 +29,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uniffi.musicindex_ffi.LibraryItemState
+import uniffi.musicindex_ffi.PageButtonState
+import uniffi.musicindex_ffi.PageLibrary
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -66,7 +68,8 @@ class HeaderPlateTest {
                             CircleButton(R.drawable.shuffle_default, "Shuffle", onClick = {})
                         }
                         Box(Modifier.testTag("Library")) {
-                            ReleaseStateControl(LibraryItemState.NotInLibrary, enabled = true, onClick = {})
+                            ReleaseStateControl(PageButtonState.Release(LibraryItemState.NotInLibrary, PageLibrary(false, true), null, 1u),
+                                {}, {}, {})
                         }
                     }
                 }) {}

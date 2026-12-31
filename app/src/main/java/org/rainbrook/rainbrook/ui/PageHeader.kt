@@ -41,6 +41,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick as semanticsClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.stateDescription
@@ -57,8 +59,6 @@ import org.rainbrook.rainbrook.cover.Cover
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.library.LibraryContent
-import org.rainbrook.rainbrook.library.LibraryItem
-import uniffi.musicindex_ffi.LibraryItemState
 import org.rainbrook.rainbrook.page.pageBarTitle
 import org.rainbrook.rainbrook.player.PlayButtonAction
 import org.rainbrook.rainbrook.player.PlaybackCenter
@@ -450,86 +450,52 @@ internal fun CircleButton(icon: Int, label: String, enabled: Boolean = true, onC
     }
 }
 
-/** Shows the text of the state icon of a public release page in the pill (musicindex ADR 0174 R-NOTICE-8 item 5). */
-internal val LocalReleaseStateNotice = compositionLocalOf<(String) -> Unit> { {} }
-
-/**
- * A tap on the state icon of a public release page shows the state label (musicindex ADR 0126 R-LIBRARY-7).
- */
-@Composable
-internal fun ReleaseStatusIcon(state: LibraryItemState, adding: Boolean = false) {
-    if (adding) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp).loadingLabel(), strokeWidth = 2.dp)
-        }
-        return
-    }
-    val label = libraryStateLabel(state)
-    val show = LocalReleaseStateNotice.current
-    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().clip(CircleShape)
-            .clickable { show(label) }
-            .semantics { contentDescription = label }.testTag("release-state-icon"))
-        ReleaseStateContent(state, stopMark = false)
-    }
-}
-
-/**
- * The symbol of a release state, with the count below it. It has no effect on the size of its parent, so the action row
- * has one height in each state (musicindex ADR 0166 R-PAGEHEADER-3 item 4).
- */
-@Composable
-private fun ReleaseStateContent(state: LibraryItemState, stopMark: Boolean, modifier: Modifier = Modifier) {
-    // The place is on the button and not in it, so the circle does not clip a wide count or a large text.
-    Column(modifier.wrapContentSize(unbounded = true), horizontalAlignment = Alignment.CenterHorizontally) {
-        LibraryStateSymbol(state, Modifier.size(24.dp), stopMark)
-        LibraryPartlyCount(state)
-    }
-}
-
-/** The state of [item], which follows each change of the Library and of the downloads. */
-@Composable
-internal fun releaseItemState(item: LibraryItem, library: LibraryContent): LibraryItemState {
-    library.downloads?.revision?.collectAsState()?.value
-    library.views.collectAsState().value
-    return library.itemState(item)
-}
-
-/**
- * The right button of a private release page: the symbol of the Library state in a circular button with the taps of
- * musicindex ADR 0126 R-LIBRARY-2. Its accessibility label is the label of that state (R-LIBRARY-3).
- */
-@Composable
-internal fun ReleaseStateButton(item: LibraryItem, library: LibraryContent, remove: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val state = releaseItemState(item, library)
-    ReleaseStateControl(state, enabled = true, onClick = {
-        org.rainbrook.rainbrook.library.performLibraryItemTap(uniffi.musicindex_ffi.libraryItemTap(state), {}, { expanded = true },
-            { library.stopDownload(item) }, { library.downloadStored(item) })
-    }) {
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            DownloadMenuItems(item) { expanded = false }
-            LibraryRemoveMenuItem(item) {
-                expanded = false
-                remove()
-            }
-        }
-    }
-}
+/** Shows the message for an unavailable release button (musicindex ADR 0179 R-LIBRARY-7 item 10). */
+internal val LocalReleaseButtonNotice = compositionLocalOf<(String) -> Unit> { {} }
 
 @Composable
 internal fun ReleaseStateControl(
-    state: LibraryItemState,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    menu: @Composable () -> Unit = {},
+    state: PageButtonState.Release,
+    onAdd: () -> Unit,
+    onRemove: () -> Unit,
+    onRemoveDownloads: () -> Unit,
+    adding: Boolean = false,
 ) {
-    val label = libraryStateLabel(state)
+    if (adding) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(24.dp).loadingLabel(), strokeWidth = 2.dp)
+        }
+        return
+    }
+
+    val button = pageButton(state, stringResource(R.string.language_tag))
+    val unavailable = button.action == PageButtonAction.NOT_AVAILABLE
+    val label = libraryStateLabel(state.state)
+    val showReason = LocalReleaseButtonNotice.current
+    val onClick: () -> Unit = {
+        when (button.action) {
+            PageButtonAction.ADD_TO_LIBRARY -> onAdd()
+            PageButtonAction.REMOVE_FROM_LIBRARY -> onRemove()
+            PageButtonAction.REMOVE_DOWNLOADS -> onRemoveDownloads()
+            PageButtonAction.NOT_AVAILABLE -> button.reason?.let(showReason)
+            PageButtonAction.FOLLOW, PageButtonAction.UNFOLLOW -> error("The release button cannot follow a feed.")
+        }
+    }
+    val colors = headerIconButtonColors()
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-        FilledTonalIconButton(onClick = onClick, enabled = enabled, colors = headerIconButtonColors(),
-            modifier = Modifier.fillMaxSize().semantics { contentDescription = label }) {}
-        ReleaseStateContent(state, stopMark = true, Modifier.alpha(if (enabled) 1f else .38f))
-        menu()
+        FilledTonalIconButton(onClick = onClick,
+            colors = if (unavailable) colors.copy(containerColor = colors.disabledContainerColor) else colors,
+            modifier = Modifier.fillMaxSize().testTag("release-state-button").semantics {
+                contentDescription = label
+                if (unavailable) disabled()
+                semanticsClick(label = button.hint) { onClick(); true }
+            }) {}
+        // The count can be wider than the circle. The button stays 48 dp.
+        Column(Modifier.wrapContentSize(unbounded = true), horizontalAlignment = Alignment.CenterHorizontally) {
+            LibraryStateSymbol(state.state, Modifier.size(24.dp), releaseButton = true,
+                tint = colors.disabledContentColor.takeIf { unavailable })
+            LibraryPartlyCount(state.state)
+        }
     }
 }
 

@@ -111,8 +111,8 @@ internal sealed interface PushNotice {
         override val durationMillis = 3_000L
     }
 
-    /** The text of the state icon of a public release page (musicindex ADR 0126 R-LIBRARY-7). */
-    data class ReleaseState(val text: String) : PushNotice {
+    /** The message for an unavailable release button (musicindex ADR 0179 R-LIBRARY-7 item 10). */
+    data class ReleaseButtonReason(val text: String) : PushNotice {
         override val durationMillis = 3_000L
     }
 }
@@ -190,7 +190,7 @@ internal fun FrameNoticePill(
         when (notice) {
             is PushNotice.Blocked ->
                 MessagePill(playBlockText(notice.reason, stringResource(R.string.language_tag)), action = null) {}
-            is PushNotice.ReleaseState -> MessagePill(notice.text, action = null) {}
+            is PushNotice.ReleaseButtonReason -> MessagePill(notice.text, action = null) {}
             is PushNotice.Notifications -> MessagePill(notificationsText, stringResource(R.string.settings),
                 onAction = onNotifications)
             null -> pill?.let { UndoPill(it, artwork?.takeIf { it.first == pill.undo }?.second, onUndo) }
@@ -686,7 +686,7 @@ fun AppFrame(
         CompositionLocalProvider(LocalLibraryRows provides rowModel, LocalPlaylistContent provides libraryContent,
             LocalPushNotReady provides showPushNotice,
             LocalPlayBlockNotice provides showPlayBlock,
-            LocalReleaseStateNotice provides { pushNotice = PushNotice.ReleaseState(it) },
+            LocalReleaseButtonNotice provides { pushNotice = PushNotice.ReleaseButtonReason(it) },
             LocalPlayingTrack provides queue.current?.let { it.feedGuid to it.trackGuid },
             LocalTrackInformation provides pageModels::openTrackInformation,
             LocalInformationTarget provides openInformationTarget) {
@@ -743,7 +743,7 @@ fun AppFrame(
                         }
                     },
                     pill = noticePill,
-                    blockNoticeVisible = pushNotice is PushNotice.Blocked || pushNotice is PushNotice.ReleaseState,
+                    blockNoticeVisible = pushNotice is PushNotice.Blocked || pushNotice is PushNotice.ReleaseButtonReason,
                     canShuffleUpNext = remember(queue) { PlaybackCenter.canShuffleUpNext() },
                     randomAlbum = randomAlbum,
                     history = remember(queue, showExplicit) { PlaybackCenter.queueHistory() },

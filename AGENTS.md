@@ -403,14 +403,15 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   playlist has its page with the reorder, **Remove from Playlist** and **Delete Playlist** with the undo pill.
   **Add to Playlist…** follows **Add to Queue** in the menus and opens a bottom sheet (R-PLAYLIST-3).
 - Each release row and track row of Search and the Library shows its library state icon in a fixed column (ADR 0006,
-  musicindex ADR 0126). The binding gives the item state, tap, word and color role (ADR 0010 R-DOWNLOAD-1). A
+  musicindex ADR 0179). The binding gives the item state, tap, word and color role (ADR 0010 R-DOWNLOAD-1). A
   tap on the plus reads the release page through `PageModels.readRelease` and adds the item (`LibraryRowModel`).
-- The state icon in the header of a public release page has no action and no round shape (musicindex ADR 0126
-  R-LIBRARY-7, ADR 0006 R-STATE-3). A tap shows the text of `libraryItemWord` in the pill position for 3 seconds, and a
-  pending undo pill then comes back. The icon has no stop square, and the count is inside its 48 dp (musicindex ADR 0166
-  R-PAGEHEADER-3 item 4). The saved show page of the Library has the same icon. ⋯ of these pages has Add to Library,
-  Stop Downloads and Remove from Library from the binding (`docs/tasks/release-page-menu-task-001.md`). The private
-  release page keeps its round button with a menu.
+- The round button in the header of a release page and of a show page adds the release, and a second tap removes it with
+  the undo pill (musicindex ADR 0179 R-LIBRARY-7, ADR 0006 R-STATE-3). `pageButton` of the binding gives the action, the
+  hint and the reason. "In the Library" shows the filled sign of the Library tab on this button only. The ring has no
+  stop square, and the count is inside the 48 dp (musicindex ADR 0166 R-PAGEHEADER-3 item 4). When the app cannot add the
+  release, the plus is gray, and a tap shows the reason in the pill position for 3 seconds. A pending undo pill then
+  comes back. The saved show page and the private release page have the same button. ⋯ of these pages has the entries of
+  the binding (`docs/tasks/page-button-task-001.md`).
 - A public release of the Library with no index answer shows its stored header and tracks, with the error and **Try Again**.
   `releaseState` makes this state, and the binding gives its Play button and ⋯ (Rainbrook ADR 0044 §The Library item 4,
   `docs/tasks/release-page-stored-task-001.md`). The page of a private release or a private show closes after its
@@ -458,7 +459,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The lib call `infoMenuState` gives the groups and entries of the menu, and the app only draws them and does the
   actions (ADR 0048 items 49 to 51, musicindex ADR 0117 R-CORE-1). A queue play and a live item give the menu the
   same feed read, in the group of the item (musicindex ADR 0149 R-PODSEARCH-5 item 4). The Library state control uses
-  the song of the menu. Its tap opens a menu in each state (ADR 0006 R-STATE-2, musicindex ADR 0126 R-LIBRARY-6). The
+  the song of the menu. Its tap opens a menu in each state (ADR 0006 R-STATE-2, musicindex ADR 0179 R-LIBRARY-6). The
   route control opens the output switcher of the system through AndroidX MediaRouter, and shows only on Android 11 and
   up.
 - Each text of the player is a link: the title of the top bar, the title line, the artist line and the third line

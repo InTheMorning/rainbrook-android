@@ -142,7 +142,6 @@ class LibraryContent(
         data class Station(val deletion: StationDeletion) : Kept
     }
     private var pendingDownloads: List<String> = emptyList()
-    private var stoppedDownloads: List<LibraryTrack> = emptyList()
     private var kept: Kept? = null
     private sealed interface KeptAddition {
         data class Batch(val changedLibrary: Boolean) : KeptAddition
@@ -478,7 +477,7 @@ class LibraryContent(
                     removal(before)?.let {
                         removed(it, after)
                         val remaining = after.allTracks.map { it.trackGuid }.toSet()
-                        markDownloads(before.allTracks.filterNot { it.trackGuid in remaining }.map { it.trackGuid }, before)
+                        markDownloads(before.allTracks.filterNot { it.trackGuid in remaining }.map { it.trackGuid })
                         kept = Kept.Library(LibraryBeforeRemoval(before))
                     }
                 }
@@ -547,11 +546,9 @@ class LibraryContent(
                 downloads?.let { center ->
                     if (end is UndoEnd.PutBack) {
                         center.send(DownloadEvent.Keep(pendingDownloads, center.now()))
-                        if (stoppedDownloads.isNotEmpty()) center.enqueue(stoppedDownloads)
                     } else center.send(DownloadEvent.Commit(pendingDownloads, center.now()))
                 }
                 pendingDownloads = emptyList()
-                stoppedDownloads = emptyList()
                 kept = null
                 removalUndo = null
             }
@@ -677,6 +674,15 @@ class LibraryContent(
                 tracks(item).map { DownloadTrack(it.trackGuid, true) }) ?: saved.value.state(item)
         }
     }
+
+    /**
+     * The state of the button of a release page. A saved release has the state of its Library row. A release that is not
+     * saved has the state of its page tracks (musicindex ADR 0179 R-LIBRARY-7 item 11).
+     */
+    fun pageReleaseState(release: LibraryItem.Release, inLibrary: Boolean, trackGuids: List<String>): LibraryItemState =
+        if (inLibrary) itemState(release)
+        else downloads?.releaseState(false, trackGuids.map { DownloadTrack(it, true) }) ?: LibraryItemState.NotInLibrary
+
     fun pageDownloads(tracks: List<Pair<LibraryItem.Track?, PlayBlock?>>, complete: Boolean): PageDownloads {
         val ready = downloads?.ready?.let { it.isCompleted && !it.isCancelled } == true
         return PageDownloads(complete, tracks.map { (item, block) ->
@@ -719,20 +725,13 @@ class LibraryContent(
             if (onlyAvailable && removed.isEmpty()) return@send
             val removedCount = if (onlyAvailable) removed.size else count
             removed(Removal(item, title, removedCount.toUInt()), after)
-            markDownloads(removed, after)
+            markDownloads(removed)
         }
     }
-    private fun markDownloads(guids: List<String>, view: LibraryView) {
+    private fun markDownloads(guids: List<String>) {
         val center = downloads ?: return
-        val transfers = guids.filter { guid ->
-            val state = center.trackState(guid, true)
-            state == LibraryItemState.Queued || state is LibraryItemState.Downloading
-        }
-        val stopped = transfers.toSet()
-        stoppedDownloads = view.allTracks.filter { it.trackGuid in stopped }
         pendingDownloads = guids
         center.send(DownloadEvent.MarkForDeletion(guids, center.now()))
-        if (transfers.isNotEmpty()) center.send(DownloadEvent.Stop(transfers, center.now()))
     }
     fun downloadTracks(tracks: List<LibraryTrack>) =
         addResolved(listOf(LibraryAddItems.Tracks(tracks)), tracks, tracks.size, download = true)
