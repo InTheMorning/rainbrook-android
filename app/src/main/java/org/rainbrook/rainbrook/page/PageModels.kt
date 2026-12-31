@@ -22,6 +22,7 @@ import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import org.rainbrook.rainbrook.search.ListHttp
+import org.rainbrook.rainbrook.search.NodeOptionsModel
 import org.rainbrook.rainbrook.search.SavedFilterStore
 import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.ArtistRelease
@@ -62,21 +63,21 @@ class PageModels(
     private val awaitLibrary: suspend () -> Unit = {},
     private val readSingles: suspend (String, String) -> SinglesPage? = { _, _ -> null },
     private val libraryChanges: Flow<*> = emptyFlow<Unit>(),
+    private val nodeOptions: NodeOptionsModel? = null,
 ) : ViewModel() {
     companion object {
         fun create(
-            options: StateFlow<NodeOptions?>,
+            nodeOptions: NodeOptionsModel,
             savedFilter: SavedFilterStore,
-            index: String,
             language: StateFlow<String>,
             library: LibraryContent,
             readSingles: suspend (String, String) -> SinglesPage?,
         ): PageModels {
             val transport = HttpUrlConnectionTransport()
-            return PageModels(listHttp(transport), options, savedFilter.text, NodeOptions::artistNewest,
+            return PageModels(listHttp(transport), nodeOptions.options, savedFilter.text, NodeOptions::artistNewest,
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, index, language, library::savedItems, savedFilter.showExplicit, library::awaitLoaded, readSingles,
-                library.views)
+                ProcessLifecycleOwner.get().lifecycle, nodeOptions.base, language, library::savedItems, savedFilter.showExplicit, library::awaitLoaded, readSingles,
+                library.views, nodeOptions)
         }
     }
 
@@ -173,7 +174,8 @@ class PageModels(
 
     fun artistName(page: Page.ArtistName): ArtistNamePageModel = models.getOrPut(page) {
         ArtistNamePageModel(page.key, http, options, savedFilter, artistNewest, clock, viewModelScope, events, io,
-            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, showExplicit = showExplicit)
+            initiallyPaused = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), index = index, language = language, showExplicit = showExplicit,
+            nodeOptions = nodeOptions)
     } as ArtistNamePageModel
 
     fun close(pages: List<Any>) {

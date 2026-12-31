@@ -349,7 +349,7 @@ class PageSelectionUiTest {
         val library = library(downloads = downloads.center)
         await { library.views.value.releases.size == 3 }
         val release = library.views.value.releases.first { it.title == "Example Album" }
-        val view = FeedPageView(group = release.group, kind = FeedPageKind.RELEASE, state = ListState.Failed("No answer"),
+        val view = FeedPageView(group = release.group, kind = FeedPageKind.RELEASE, state = ListState.Failed("No answer", uniffi.musicindex_ffi.ReadFailure.ANSWER),
             header = null, footer = null, release = null, rows = emptyList(), canPlay = false, isWithheld = false,
             explicitNote = null, hiddenCount = 0u, explicitUnknown = false)
         val state = view.releaseState(release, showExplicit = true, language = "en")

@@ -43,7 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
-import org.rainbrook.rainbrook.node.NodeCenter
+import org.rainbrook.rainbrook.search.NodeOptionsOwner
 import org.rainbrook.rainbrook.search.LibraryBinding
 import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.ListRunner
@@ -91,8 +91,8 @@ class LibraryContent(
     val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
     companion object {
-        fun create(context: Context, savedFilter: SavedFilterStore, node: NodeCenter,
-            options: StateFlow<Pair<String, NodeOptions>?>, language: StateFlow<String>,
+        fun create(context: Context, savedFilter: SavedFilterStore, options: NodeOptionsOwner,
+            language: StateFlow<String>,
             restoreUpNext: (List<IndexedQueueItem>) -> Unit,
             removeAddedFromUpNext: (List<String>) -> Unit,
             restoreStation: (StationDeletion) -> Unit = {}): LibraryContent {
@@ -107,10 +107,8 @@ class LibraryContent(
                 }, restoreUpNext = restoreUpNext, removeAddedFromUpNext = removeAddedFromUpNext,
                 restoreStation = restoreStation, downloads = DownloadCenter.get(context),
                 automaticDownload = { QueueSettingsStore(context).downloadWhatYouAdd() },
-                initialIndex = node.index,
-                catalog = combine(node.services.map { it.index }.distinctUntilChanged(), options) { index, known ->
-                    index to known?.takeIf { it.first == index }?.second
-                }, language = language, publicPlaylists = savedFilter.publicPlaylists, showExplicit = savedFilter.showExplicit)
+                initialIndex = options.model.value.base,
+                catalog = options.catalog, language = language, publicPlaylists = savedFilter.publicPlaylists, showExplicit = savedFilter.showExplicit)
         }
     }
 
@@ -164,7 +162,8 @@ class LibraryContent(
         SavedItems(view.releases.map { it.feedGuid }.toSet(), view.allTracks.map { it.trackGuid }.toSet())
     }.flowOn(events).stateIn(viewModelScope, SharingStarted.Eagerly, SavedItems())
     private val loaded = CompletableDeferred<Unit>()
-    private val configured = CompletableDeferred<Unit>()
+    private var indexReady = false
+    private var shownSegment: LibrarySegment? = null
     private var searchText = ""
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
@@ -188,13 +187,10 @@ class LibraryContent(
             loaded.complete(Unit)
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) runner.pause()
             launch {
-                configured.await()
-                readFollowedFeeds()
                 combine(views.map { it.follows }.distinctUntilChanged(), savedFilter) { follows, text -> follows to text }
                     .drop(1).collect { readFollowedFeeds(refresh = true) }
             }
             var index = initialIndex
-            var indexConfigured = false
             combine(savedFilter, catalog, publicPlaylists, showExplicit) { text, selection, on, show ->
                 Triple(selection, on, catalogFilter(text, selection.second, show))
             }.distinctUntilChanged()
@@ -208,6 +204,7 @@ class LibraryContent(
                     }
                     if (index != base) {
                         runner.replace(http) {
+                            indexReady = false
                             val previous = binding.view(language.value)
                             binding.update(LibraryEvent.AppPaused)
                             val library = files.readLibrary()
@@ -236,19 +233,14 @@ class LibraryContent(
                                 add(LibraryEvent.PodcastView(previous.lists.podcasts.view))
                                 add(LibraryEvent.Search(searchText))
                                 addAll(filterEvents)
-                                pushArtistsOn?.let { add(LibraryEvent.PushArtists(it, clock().toULong(), unixSeconds())) }
+                                addAll(configureIndex(node))
                             }
                         }
                         index = base
-                        indexConfigured = false
                     } else {
-                        runner.dispatch { filterEvents }
+                        runner.dispatch { filterEvents + configureIndex(node) }
                     }
                     fieldNamesRevision.update { it + 1 }
-                    if (node != null && !indexConfigured) {
-                        if (!configured.complete(Unit)) readFollowedFeeds()
-                        indexConfigured = true
-                    }
                 }
         }
         lifecycle.addObserver(observer)
@@ -258,7 +250,7 @@ class LibraryContent(
         loaded.await()
         runner.dispatch {
             pushArtistsOn = on
-            listOf(LibraryEvent.PushArtists(on, clock().toULong(), unixSeconds()))
+            if (indexReady) listOf(LibraryEvent.PushArtists(on, clock().toULong(), unixSeconds())) else emptyList()
         }
     }
 
@@ -399,11 +391,22 @@ class LibraryContent(
     fun readFollowedFeeds(refresh: Boolean = false) {
         viewModelScope.launch {
             loaded.await()
-            configured.await()
-            runner.send(build = {
-                val now = binding.clock(clock().toULong())
-                listOf(now, LibraryEvent.ReadFollowedFeeds(now.nowMs, now.unixSecs, refresh))
-            })
+            runner.dispatch { if (indexReady) followedFeedEvents(refresh) else emptyList() }
+        }
+    }
+
+    private fun followedFeedEvents(refresh: Boolean): List<LibraryEvent> {
+        val now = binding.clock(clock().toULong())
+        return listOf(now, LibraryEvent.ReadFollowedFeeds(now.nowMs, now.unixSecs, refresh))
+    }
+
+    private fun configureIndex(options: NodeOptions?): List<LibraryEvent> {
+        if (indexReady || options == null) return emptyList()
+        indexReady = true
+        return buildList {
+            addAll(followedFeedEvents(refresh = false))
+            shownSegment?.let { addAll(segmentEvents(it)) }
+            pushArtistsOn?.let { add(LibraryEvent.PushArtists(it, clock().toULong(), unixSeconds())) }
         }
     }
 
@@ -780,14 +783,18 @@ class LibraryContent(
     fun shown(segment: LibrarySegment) {
         viewModelScope.launch {
             loaded.await()
-            configured.await()
-            when (segment) {
-                LibrarySegment.Artists -> runner.send(LibraryEvent.ReadArtistFacts(clock().toULong(), unixSeconds(), false))
-                LibrarySegment.Playlists -> runner.send(LibraryEvent.ReadPublicData(clock().toULong(), unixSeconds()))
-                else -> Unit
+            runner.dispatch {
+                shownSegment = segment
+                if (indexReady) segmentEvents(segment) else emptyList()
             }
         }
     }
+    private fun segmentEvents(segment: LibrarySegment): List<LibraryEvent> = when (segment) {
+        LibrarySegment.Artists -> listOf(LibraryEvent.ReadArtistFacts(clock().toULong(), unixSeconds(), false))
+        LibrarySegment.Playlists -> listOf(LibraryEvent.ReadPublicData(clock().toULong(), unixSeconds()))
+        else -> emptyList()
+    }
+
     fun showEpisodes(feedGuid: String) = views.map { withContext(events) { model.showEpisodes(feedGuid) } }
     fun fieldNames(field: LibraryNameField, prefix: String): Flow<List<LibraryNameRow>> =
         combine(views, fieldNamesRevision) { _, _ -> model.fieldNames(field, prefix) }

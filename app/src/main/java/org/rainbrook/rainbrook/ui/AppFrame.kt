@@ -55,6 +55,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.search.NodeOptionsModel
 import org.rainbrook.rainbrook.search.SavedFilterEditor
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
@@ -117,18 +118,18 @@ internal sealed interface PushNotice {
 }
 
 private class IndexModels : ViewModel() {
-    private var index: String? = null
+    private var options: NodeOptionsModel? = null
     private var owner = newOwner()
 
     private fun newOwner(): ViewModelStoreOwner = object : ViewModelStoreOwner {
         override val viewModelStore = ViewModelStore()
     }
 
-    fun forIndex(base: String): ViewModelStoreOwner {
-        if (index != base) {
+    fun forIndex(model: NodeOptionsModel): ViewModelStoreOwner {
+        if (options !== model) {
             owner.viewModelStore.clear()
             owner = newOwner()
-            index = base
+            options = model
         }
         return owner
     }
@@ -295,27 +296,15 @@ fun AppFrame(
     val showExplicit by savedFilter.showExplicit.collectAsState()
     val savedFilterText by savedFilter.text.collectAsState()
     val nodeFields by app.node.fields.collectAsState()
-    val services by app.node.services.collectAsState()
-    val index = services.index
+    val optionsModel by app.nodeOptions.model.collectAsState()
     val libraryContent = app.libraryContent
     val indexModels: IndexModels = viewModel(factory = viewModelFactory { initializer { IndexModels() } })
-    val indexOwner = indexModels.forIndex(index)
+    val indexOwner = indexModels.forIndex(optionsModel)
     val searchModel: SearchModel = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        SearchModel.create(savedFilter, index, app.labelLanguage.tag, libraryContent::search, libraryContent::fieldNames)
+        SearchModel.create(savedFilter, optionsModel, app.labelLanguage.tag, libraryContent::search, libraryContent::fieldNames)
     } })
-    LaunchedEffect(app, index, searchModel) {
-        searchModel.options.collect { options ->
-            if (app.node.index == index) app.libraryOptions.value = options?.let { index to it }
-        }
-    }
     val liveModel = org.rainbrook.rainbrook.live.LiveModel.shared
     val artistLive = org.rainbrook.rainbrook.live.LiveModel.artistPages
-    DisposableEffect(liveModel, libraryContent, searchModel, savedFilter) {
-        val observations = listOf(liveModel, artistLive).map {
-            it.observe(libraryContent.views, StationsModel.shared.views, searchModel.options, savedFilter.text, savedFilter.showExplicit, index)
-        }
-        onDispose { observations.forEach { it.cancel() } }
-    }
     val libraryView by libraryContent.views.collectAsState()
     LaunchedEffect(nav.selected) {
         if (nav.selected == Destination.Library) libraryContent.readFollowedFeeds()
@@ -385,7 +374,7 @@ fun AppFrame(
         }
     }
     val pageModels: PageModels = viewModel(viewModelStoreOwner = indexOwner, factory = viewModelFactory { initializer {
-        PageModels.create(searchModel.options, savedFilter, index, app.labelLanguage.tag, libraryContent, searchModel::singlesPage)
+        PageModels.create(optionsModel, savedFilter, app.labelLanguage.tag, libraryContent, searchModel::singlesPage)
     } })
     val upNext: (List<FeedPageItem>, UpNextPlace) -> Unit = { tracks, place ->
         libraryContent.addedToUpNext(place, PlaybackCenter.addToUpNext(tracks, place))

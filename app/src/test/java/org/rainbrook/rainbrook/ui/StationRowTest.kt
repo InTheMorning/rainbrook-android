@@ -71,7 +71,7 @@ class StationRowTest {
         val nextText = stationNextText(PageDates.startTime(start, now, labelLocale("en", Locale.getDefault())), "en")
         val offAir = feed.copy(rowState = StationRowState.OffAir)
         val next = feed.copy(state = StationState.Loading, rowState = StationRowState.Next(start), canPlay = false)
-        val stream = feed.copy(state = StationState.Failed("Read failed"), rowState = StationRowState.Stream)
+        val stream = feed.copy(state = StationState.Failed("Read failed", uniffi.musicindex_ffi.ReadFailure.ANSWER), rowState = StationRowState.Stream)
         val cases = listOf(
             Triple(offAir, true, "Playing"),
             Triple(feed.copy(rowState = StationRowState.LiveNow, showsLiveDot = false), false, "Live now"),

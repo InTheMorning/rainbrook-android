@@ -30,6 +30,7 @@ import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.search.PodcastSearchCase
+import org.rainbrook.rainbrook.search.testSearchModel
 import org.rainbrook.rainbrook.search.SearchModel
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -114,12 +115,10 @@ class SearchBackstageFailureUiTest {
     private fun search(failedScope: SearchListScope, onRetry: ((String) -> Unit)? = null, assertions: () -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         var retrying = false
-        val model = SearchModel({ url, _, _ ->
+        val model = testSearchModel(store, lifecycle) { url, _, _ ->
             if (retrying) onRetry?.invoke(url)
             response(url, failedScope.takeUnless { retrying })
-        },
-            System::currentTimeMillis, Dispatchers.Main, Dispatchers.Main, lifecycle, language = MutableStateFlow("en"))
-        store.put("search", model)
+        }
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> throw IOException("No network in the test") },
             System::currentTimeMillis, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
             MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") }, language = MutableStateFlow("en"))

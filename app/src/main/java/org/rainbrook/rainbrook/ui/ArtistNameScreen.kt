@@ -51,6 +51,7 @@ fun ArtistNameScreen(
 ) {
     val view by model.views.collectAsState()
     val supported by model.supported.collectAsState()
+    val optionsFailure = model.optionsView?.collectAsState()?.value?.state as? NodeOptionsState.Failed
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var reading by remember { mutableStateOf(false) }
@@ -78,7 +79,7 @@ fun ArtistNameScreen(
     val liveRows by remember(library, follow, liveTab) { library.liveRows(follow, liveTab) }.collectAsState(emptyList())
     val waiting = rememberSinglesScroll(page.singles, listState, view.sections,
         before = 1 + listOfNotNull(view.filter.shownNote(), view.note).size + liveRows.sectionSize(),
-        loading = supported == null || (supported == true && !complete && view.state !is ListState.Failed))
+        loading = (supported == null && optionsFailure == null) || (supported == true && !complete && view.state !is ListState.Failed))
     NeedAtEnd(listState, view.rows.lastOrNull()?.id, model::needRows, model::releaseRows, always = waiting)
     PageScaffold(page.name, null, onBack,
         menu = if (menu.isEmpty()) null else { close ->
@@ -112,7 +113,7 @@ fun ArtistNameScreen(
         }, list = listState, earlyRows = remember(view.rows, view.sections, liveRows) {
             artistLiveEarlyRows(liveRows) + recentFeedEarlyRows(view.sections.shownRows(view.rows))
         }) {
-        recentFeedItems(view, onPage, model::retry, supported, page.name) {
+        recentFeedItems(view, onPage, model::retry, supported, page.name, optionsFailure = optionsFailure) {
             artistLiveSection(liveRows, onLivePlay, onPage)
             releaseSections(view.sections, view.rows, { recentFeedKey("release", it.id) }) { RecentFeedRowContent(it, onPage) }
         }

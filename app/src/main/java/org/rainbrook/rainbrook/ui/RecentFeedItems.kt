@@ -49,6 +49,7 @@ internal fun LazyListScope.recentFeedItems(
     supported: Boolean? = true,
     emptyName: String? = null,
     podcast: Boolean = false,
+    optionsFailure: NodeOptionsState.Failed? = null,
     body: LazyListScope.() -> Unit = { recentFeedRows(view.rows, onPage, if (podcast) "podcast" else "release", podcast) },
 ) {
     view.filter.shownNote()?.let { note -> item(key = "filter") {
@@ -63,6 +64,7 @@ internal fun LazyListScope.recentFeedItems(
     item(key = endKey(view.rows.isEmpty())) {
         when {
             supported == false -> Text(stringResource(R.string.index_not_available), Modifier.padding(16.dp).politeLiveRegion())
+            optionsFailure != null -> ListFailure(optionsFailure.text, retry)
             supported == null -> CircularProgressIndicator(Modifier.padding(16.dp).loadingLabel())
             emptyName != null && view.state == ListState.Idle && view.rows.isEmpty() && !view.canLoadMore ->
                 Text(stringResource(R.string.no_results, emptyName), Modifier.padding(16.dp).politeLiveRegion())
@@ -77,6 +79,15 @@ internal fun BrowseListEnd(state: ListState, retry: () -> Unit) {
         ListState.Loading -> CircularProgressIndicator(Modifier.padding(16.dp).loadingLabel())
         is ListState.Failed -> ListFailure(state.text, retry)
         else -> Unit
+    }
+}
+
+@Composable
+internal fun NodeOptionsStatus(state: NodeOptionsState, retry: () -> Unit) {
+    when (state) {
+        NodeOptionsState.Known -> Unit
+        is NodeOptionsState.Failed -> ListFailure(state.text, retry)
+        else -> BrowseListEnd(ListState.Loading, retry)
     }
 }
 

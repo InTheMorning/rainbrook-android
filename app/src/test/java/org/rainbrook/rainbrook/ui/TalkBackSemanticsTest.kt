@@ -44,7 +44,7 @@ import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.relay.ShownTrack
 import uniffi.musicindex_ffi.BrowseTab
 import org.rainbrook.rainbrook.search.PodcastSearchCase
-import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.search.testSearchModel
 import org.rainbrook.rainbrook.station.MemoryStationValues
 import org.rainbrook.rainbrook.station.StationStore
 import org.rainbrook.rainbrook.station.StationsModel
@@ -456,10 +456,9 @@ class TalkBackSemanticsTest {
     @Test fun searchFieldHasANameAndGroupTitlesAreHeadings() {
         val owner = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val empty = """{"data":[],"pagination":{"has_more":false,"cursor":null,"limit":200},"meta":{"api_version":"1","node_pubkey":"node"}}""".toByteArray()
-        val model = SearchModel({ url, _, _ ->
+        val model = testSearchModel(store, owner) { url, _, _ ->
             if (PodcastSearchCase.isPodcast(url)) HttpResult(200, PodcastSearchCase.body) else HttpResult(200, empty)
-        }, { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, owner, language = MutableStateFlow("en"))
-        store.put("search", model)
+        }
         val library = library(owner)
         withContent({
             SearchRoot(model, library, rememberLazyListState(), BrowseTab.entries.associateWith { rememberLazyListState() }, {}, {})

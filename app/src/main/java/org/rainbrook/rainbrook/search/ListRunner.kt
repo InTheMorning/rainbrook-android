@@ -205,7 +205,7 @@ class ListRunner<E, V>(
     private fun cancelJobs() {
         val pending = jobs.toList()
         jobs.clear()
-        pending.forEach { (job, abort) -> abort?.abort(); job.cancel() }
+        pending.forEach { (job, abort) -> job.cancel(); abort?.abort() }
     }
 
     fun close(after: () -> Unit = {}) {
@@ -454,4 +454,17 @@ class EpisodeSongsBinding(private val songs: EpisodeSongs) : ListBinding<Episode
     override fun paused() = EpisodeSongsEvent.AppPaused
     override fun resumed(nowMs: ULong) = EpisodeSongsEvent.AppResumed(nowMs)
     override fun isClosed(event: EpisodeSongsEvent) = false
+}
+
+class NodeOptionsBinding(private val read: NodeOptionsRead) : ListBinding<NodeOptionsEvent, NodeOptionsView> {
+    override fun update(event: NodeOptionsEvent) = read.update(event)
+    override fun view(language: String) = read.view(language)
+    override fun close() = read.close()
+    override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
+        NodeOptionsEvent.Response(request, status, retryAfter, body, nowMs)
+    override fun networkFailed(request: ULong) = NodeOptionsEvent.NetworkFailed(request)
+    override fun clock(nowMs: ULong) = NodeOptionsEvent.Clock(nowMs)
+    override fun paused() = NodeOptionsEvent.AppPaused
+    override fun resumed(nowMs: ULong) = NodeOptionsEvent.AppResumed(nowMs)
+    override fun isClosed(event: NodeOptionsEvent) = event == NodeOptionsEvent.Closed
 }

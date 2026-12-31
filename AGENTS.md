@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `22df047fec63a95f35cd5b487bc2e83a943a8966`.
+  The binding is at musicindex-lib `ced05c62f459c24ec92e377bc9ab90a9935698b7`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -586,7 +586,13 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0058 item 34). `LibraryModel.liveRows` of the binding selects the rows, and `artistLiveSection` draws
   them. `LiveModel.artistPages` reads the live items of the follows while such a page shows. A row plays, or opens its
   page when it cannot play. It has no bell and no **Add** (`docs/tasks/artist-live-task-001.md`).
-- `PageModels` gives the node options of `SearchModel` to each release and public playlist page. With the
+- `NodeOptionsOwner` of `RainbrookApplication` keeps one `NodeOptionsModel` for each node. It runs `NodeOptionsRead` of
+  the binding, and each user of the node options reads this model (musicindex ADR 0125 R-API-4). A feature shows "not
+  available" only in the state `Known`. In `Failed`, Search, Browse, Live and the name-only artist page show the error
+  with **Try Again**. The songs of an episode use the default options when the read has no answer.
+- `ListRunner` gives `NetworkFailed` only for a read with no complete answer, and gives none for a canceled read. The
+  binding repeats the read one time. The app has no repeat of its own, but it sends each model the pause and the resume.
+- `PageModels` gives the shared node options to each release and public playlist page. With the
   `track_batch` capability, the page model reads the tracks in groups through a POST request of `ListRunner`
   (musicindex ADR 0125 R-API-1). Without it, the page model sends one GET request for each track.
 - In **All**, Search shows `LibraryView.lists.search` first when it has rows (ADR 0013 R-NAV-14 item 2).
@@ -607,9 +613,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The crate owns the row sequence, paging and pauses. A row opens an empty page in the Search stack (ADR 0013 R-NAV-4).
   `ListRunner` keeps the row at the visible edge of a list. After each event it asks the crate if the list needs a page
   (`needsMore`, `needsEarlier`, Rainbrook ADR 0050 items 18 and 24).
-  After a failed search request, Search shows **Try Again**. It also sends the request again at the return of the
-  network.
-- The model reads the node options before it opens the search list. The empty search shows the browse tabs
+  After a failed search request, Search shows **Try Again**. At each return of the network, `retryWhenNetworkReturns`
+  sends one time each shown search that failed from a transport error, and the node options read after such an error.
+  Only this app has this behavior.
+- The model waits for the node options before it opens the search list. The empty search shows the browse tabs
   **Releases**, **Artists**, **Tracks**, **Podcasts** and **Backstage** (Rainbrook ADR 0050, musicindex ADR 0158
   R-AGREED-3 item 7). `browseTabs` of the binding gives the sequence and `browseTabTitle` gives each title.
   **Podcasts** and **Backstage** show from the first view.

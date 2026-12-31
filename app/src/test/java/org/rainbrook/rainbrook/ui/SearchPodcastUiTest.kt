@@ -54,7 +54,7 @@ import uniffi.musicindex_ffi.SearchRowEntity
 import uniffi.musicindex_ffi.exampleQueries
 import uniffi.musicindex_ffi.nodeOptions
 import org.rainbrook.rainbrook.search.PodcastSearchCase
-import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.search.testSearchModel
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -108,9 +108,7 @@ class SearchPodcastUiTest {
     /** Shows the search for "homegrown". The podcast request gets [podcast]. Each other request gets no rows. */
     private fun search(podcast: HttpResult, check: (opened: MutableList<Page>) -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
-        val model = SearchModel({ url, _, _ -> if (PodcastSearchCase.isPodcast(url)) podcast else HttpResult(200, empty) },
-            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle, language = MutableStateFlow("en"))
-        store.put("search", model)
+        val model = testSearchModel(store, lifecycle) { url, _, _ -> if (PodcastSearchCase.isPodcast(url)) podcast else HttpResult(200, empty) }
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> throw IOException("No network in the test") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
             MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") }, language = MutableStateFlow("en"))

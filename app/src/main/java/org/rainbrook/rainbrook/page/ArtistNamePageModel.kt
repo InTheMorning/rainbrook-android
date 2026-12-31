@@ -29,11 +29,13 @@ class ArtistNamePageModel(
     index: String = defaultNode(),
     language: StateFlow<String>,
     showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
+    private val nodeOptions: NodeOptionsModel? = null,
 ) : OpenPage {
     private val open = RecentFeedsEvent.Open(RecentFeedsQuery(key, "music", null))
     private val runner = ListRunner(RecentFeedsBinding(RecentFeedsList(index)),
         http, clock, scope, events, io, language)
     val views = runner.views
+    val optionsView = nodeOptions?.views
     private val supportedState = MutableStateFlow<Boolean?>(null)
     val supported = supportedState.asStateFlow()
     private val optionsWait: Job
@@ -59,7 +61,10 @@ class ArtistNamePageModel(
         }
     }
 
-    fun retry() { if (supported.value == true) runner.send(open) }
+    fun retry() {
+        if (optionsView?.value?.state is NodeOptionsState.Failed) nodeOptions?.open()
+        else if (supported.value == true) runner.send(open)
+    }
 
     fun needRows(lastRow: String?): RowNeed {
         val need = RowNeed(ListEdge(lastRow))

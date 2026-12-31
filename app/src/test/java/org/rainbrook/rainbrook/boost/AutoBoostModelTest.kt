@@ -12,11 +12,14 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.rules.TemporaryFolder
 import org.rainbrook.rainbrook.BuildValues
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.player.AudioClock
 import uniffi.musicindex_ffi.*
+import org.rainbrook.rainbrook.search.NodeOptionsModel
+import org.rainbrook.rainbrook.search.NodeOptionsOwner
 
 internal fun retryableHistoryPart() = BoostPartResult(
     "Example recipient", BoostPartKind.KEYSEND, 100_000, BoostPaymentResult.FAILED,
@@ -885,7 +888,8 @@ class AutoBoostModelTest {
         indexBase = { "https://node.example" },
         readTrack = { _, id -> TrackRead(episodeValue(id, show)) }, fetchPlayFeed = fetch,
         episodeIo = StandardTestDispatcher(testScheduler),
-        episodeHttp = { url, _, _ -> if (url == nodeOptionsUrl("https://node.example")) episodeOptions() else batch() },
+        episodeHttp = { _, _, _ -> batch() },
+        nodeOptions = episodeNodeOptions(),
         walletText = { wallet }, pay = { payer, _ ->
             val effect = payer.start() as BoostPayerEffect.Pay
             val request = effect.payments.filterIsInstance<NwcRequest.PayKeysend>().first()
@@ -893,6 +897,15 @@ class AutoBoostModelTest {
             records += JSONObject(record.value.chunked(2).map { it.toInt(16).toByte() }.toByteArray().toString(Charsets.UTF_8))
             emptyList()
         })
+
+    private fun TestScope.episodeNodeOptions(): NodeOptionsOwner {
+        val base = "https://node.example"
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        return NodeOptionsOwner(base, MutableStateFlow(base), backgroundScope) { index ->
+            NodeOptionsModel(index, { _, _, _ -> episodeOptions() }, { testScheduler.currentTime },
+                backgroundScope, dispatcher, dispatcher, MutableStateFlow("en"))
+        }.also { it.resume() }
+    }
 
     private fun feedWithUrl(url: String) = feedAnswer("""{"data":{"title":"Release","feed_url":"$url"}}""")
 

@@ -1,14 +1,15 @@
 package org.rainbrook.rainbrook.boost
 
-import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
-import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.search.EpisodeSongsBinding
 import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.ListRunner
@@ -42,14 +43,15 @@ interface EpisodePlayerSongs {
 /** The songs and waiting visits of one episode play. The events dispatcher owns this object. */
 internal class EpisodePlaySongs<C> private constructor(
     private val songs: EpisodeSongs,
-    private val base: String,
     private val playId: String,
     private val scope: CoroutineScope,
     private val events: CoroutineDispatcher,
-    private val io: CoroutineDispatcher,
+    io: CoroutineDispatcher,
     language: StateFlow<String>,
-    private val http: ListHttp,
+    http: ListHttp,
     clock: () -> Long,
+    private val options: Flow<NodeOptionsView?>,
+    private val processStarted: StateFlow<Boolean>,
 ) : EpisodePlayerSongs {
     data class Payment<C>(
         val moment: PlayMoment,
@@ -65,7 +67,7 @@ internal class EpisodePlaySongs<C> private constructor(
     private val starts = ranges.associate { it.split to it.start }
     private val runner = ListRunner(EpisodeSongsBinding(songs), http, clock, scope, events, io, language)
     private val waiting = mutableListOf<Visit<C>>()
-    private val optionsAbort = Abort()
+    private var optionsUpdates: Job? = null
     private var reads: Job? = null
     private var ended = false
     private var closed = false
@@ -77,17 +79,26 @@ internal class EpisodePlaySongs<C> private constructor(
     fun start(onUpdate: () -> Unit) {
         check(!closed)
         if (reads != null) return
-        reads = scope.launch(events) {
-            val options = try {
-                val result = runInterruptible(io) { http(nodeOptionsUrl(base), null, optionsAbort) }
-                nodeOptions(result.status.toUShort(), result.body)
-            } catch (_: IOException) {
-                nodeOptions(0u, ByteArray(0))
-            } finally {
-                optionsAbort.abort()
+        optionsUpdates = scope.launch(events) {
+            var opened = false
+            var known: NodeOptions? = null
+            var wasStarted = processStarted.value
+            // Songs skip AppPaused for background playback and use defaults when node options are unavailable.
+            combine(options, processStarted, ::Pair).collect { (view, started) ->
+                val received = view?.options
+                if (received != null && received != known) {
+                    known = received
+                    runner.sendNow(EpisodeSongsEvent.NodeOptions(received))
+                }
+                if (opened && started && !wasStarted) runner.resume()
+                if (!opened && (known != null || view == null || view.state is NodeOptionsState.Failed || !started)) {
+                    opened = true
+                    runner.sendNow(EpisodeSongsEvent.Open)
+                }
+                wasStarted = started
             }
-            runner.sendNow(EpisodeSongsEvent.NodeOptions(options))
-            runner.sendNow(EpisodeSongsEvent.Open)
+        }
+        reads = scope.launch(events) {
             runner.views.collect {
                 onRead?.invoke()
                 onUpdate()
@@ -172,7 +183,7 @@ internal class EpisodePlaySongs<C> private constructor(
         if (closed || held) return
         closed = true
         reads?.cancel()
-        optionsAbort.abort()
+        optionsUpdates?.cancel()
         runner.close()
     }
 
@@ -187,8 +198,10 @@ internal class EpisodePlaySongs<C> private constructor(
             http: ListHttp,
             io: CoroutineDispatcher = Dispatchers.IO,
             clock: () -> Long = { System.nanoTime() / 1_000_000 },
+            options: Flow<NodeOptionsView?> = flowOf(null),
+            processStarted: StateFlow<Boolean> = MutableStateFlow(false),
         ): EpisodePlaySongs<C>? = newEpisodeSongs(base, value)?.let {
-            EpisodePlaySongs(it, base, playId, scope, events, io, language, http, clock)
+            EpisodePlaySongs(it, playId, scope, events, io, language, http, clock, options, processStarted)
         }
     }
 }

@@ -16,7 +16,8 @@ import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.boost.EpisodePlaySongs
 import org.rainbrook.rainbrook.boost.EpisodeSongList
 import org.rainbrook.rainbrook.boost.episodeBatch
-import org.rainbrook.rainbrook.boost.episodeOptions
+import org.rainbrook.rainbrook.boost.knownEpisodeOptions
+import kotlinx.coroutines.flow.flowOf
 import org.rainbrook.rainbrook.boost.episodeValue
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.player.queueMediaItem
@@ -41,8 +42,8 @@ class EpisodeSongServiceTest {
     private fun TestScope.songs() = requireNotNull(EpisodePlaySongs.create<String>(
         "https://node.example", episodeValue(), "play", this, StandardTestDispatcher(testScheduler),
         MutableStateFlow("en"),
-        { url, _, _ -> if (url == nodeOptionsUrl("https://node.example")) episodeOptions() else episodeBatch() },
-        io = StandardTestDispatcher(testScheduler)))
+        { _, _, _ -> episodeBatch() },
+        io = StandardTestDispatcher(testScheduler), options = flowOf(knownEpisodeOptions())))
 
     private class Changes : Player.Listener {
         var transitions = 0

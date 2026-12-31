@@ -7,7 +7,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,9 +23,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
-import org.rainbrook.rainbrook.relay.Abort
 import org.rainbrook.rainbrook.relay.HttpUrlConnectionTransport
 import uniffi.musicindex_ffi.*
 
@@ -42,23 +38,25 @@ class SearchModel(
     private val base: String = defaultNode(),
     private val fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>> = { _, _ -> flowOf(emptyList()) },
     private val language: StateFlow<String>,
+    private val optionsModel: NodeOptionsModel,
     private val showExplicit: StateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
     companion object {
-        fun create(savedFilter: SavedFilterStore, index: String, language: StateFlow<String>, onLibrarySearch: (String) -> Unit,
+        fun create(savedFilter: SavedFilterStore, nodeOptions: NodeOptionsModel, language: StateFlow<String>, onLibrarySearch: (String) -> Unit,
             fieldNames: (LibraryNameField, String) -> Flow<List<LibraryNameRow>>,
         ): SearchModel {
             val transport = HttpUrlConnectionTransport()
             return SearchModel(listHttp(transport),
                 SystemClock::elapsedRealtime, Dispatchers.Default.limitedParallelism(1), Dispatchers.IO,
-                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter.text, index, fieldNames, language, savedFilter.showExplicit)
+                ProcessLifecycleOwner.get().lifecycle, onLibrarySearch, savedFilter.text, nodeOptions.base, fieldNames, language, nodeOptions, savedFilter.showExplicit)
         }
     }
 
     private val indexHttp = http
     private val defaults = nodeOptions(0u, ByteArray(0))
-    private val optionsState = MutableStateFlow<NodeOptions?>(null)
-    val options = optionsState.asStateFlow()
+    val options = optionsModel.options
+    val optionsView = optionsModel.views
+    fun retryOptions() = optionsModel.open()
     private var runner: ListRunner<SearchListEvent, SearchListView>? = null
     private val pending = ArrayDeque<SearchListEvent>()
     private var rowNeed: RowNeed? = null
@@ -116,7 +114,6 @@ class SearchModel(
     private var namesRequest: SearchNameRequest? = null
     private var libraryNaming: Job? = null
     private var libraryNamesRequest: SearchNameRequest? = null
-    private val optionsAbort = Abort()
     private val observer = LifecycleEventObserver { _, event ->
         when (event) {
             Lifecycle.Event.ON_STOP -> {
@@ -153,17 +150,7 @@ class SearchModel(
         }
         lifecycle.addObserver(observer)
         viewModelScope.launch {
-            val loaded = withContext(io) {
-                try {
-                    val result = runInterruptible { indexHttp(nodeOptionsUrl(base), null, optionsAbort) }
-                    nodeOptions(result.status.toUShort(), result.body)
-                } catch (_: IOException) {
-                    nodeOptions(0u, ByteArray(0))
-                } finally {
-                    optionsAbort.abort()
-                }
-            }
-            optionsState.value = loaded
+            val loaded = options.filterNotNull().first()
             tabsState.value = org.rainbrook.rainbrook.search.browseTabs(loaded)
             browseState.value = shownBrowseTab(browseState.value, tabsState.value)
             updateFields()
@@ -218,7 +205,7 @@ class SearchModel(
 
     private fun updateFields() {
         fieldsState.value = fieldListRows(textState.value, cursor.toUInt(), SearchLibrary.ABSENT,
-            (optionsState.value ?: defaults).list.plan, language.value)
+            (options.value ?: defaults).list.plan, language.value)
     }
 
     private fun updateNames(textChanged: Boolean = false) {
@@ -227,7 +214,7 @@ class SearchModel(
         val request = fields.names?.takeIf {
             fields.error == null && when (it.token) {
                 "artist:", "release:" -> true
-                "host:" -> optionsState.value?.hostList == true
+                "host:" -> options.value?.hostList == true
                 else -> false
             }
         }
@@ -241,7 +228,7 @@ class SearchModel(
         if (request != null) {
             naming = viewModelScope.launch {
                 delay(500)
-                val options = optionsState.filterNotNull().first()
+                val known = options.filterNotNull().first()
                 val list = when (request.token) {
                     "release:" -> ArtistNamesList.releases(base)
                     "host:" -> ArtistNamesList.hosts(base)
@@ -251,7 +238,7 @@ class SearchModel(
                 namesRunner = current
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) current.pause()
                 current.send({
-                    val filter = catalogFilter(savedFilter.value, options, showExplicit.value)
+                    val filter = catalogFilter(savedFilter.value, known, showExplicit.value)
                     listOf(ArtistNamesEvent.Filter(if (request.token == "host:") filter.copy(text = "") else filter),
                         ArtistNamesEvent.Open(request.prefix))
                 })
@@ -336,7 +323,7 @@ class SearchModel(
         }
     }
 
-    fun retryTracks() { if (tracksOpened) tracksRunner.send(RecentTracksEvent.Open) }
+    fun retryTracks() { if (runner != null && tracksOpened) tracksRunner.send(RecentTracksEvent.Open) }
     fun needTrackRows(lastRow: String?): RowNeed {
         val need = RowNeed(ListEdge(lastRow))
         tracksRunner.need(need)
@@ -345,7 +332,7 @@ class SearchModel(
     fun releaseTrackRows(need: RowNeed) = tracksRunner.release(need)
 
     private val podcastQuery = RecentFeedsQuery(null, null, null, MediumGroup.PODCAST)
-    fun retryPodcasts() { if (podcastsOpened) podcastsRunner.send(RecentFeedsEvent.Open(podcastQuery)) }
+    fun retryPodcasts() { if (runner != null && podcastsOpened) podcastsRunner.send(RecentFeedsEvent.Open(podcastQuery)) }
     fun needPodcastRows(lastRow: String?): RowNeed {
         val need = RowNeed(ListEdge(lastRow))
         podcastsRunner.need(need)
@@ -365,7 +352,7 @@ class SearchModel(
     suspend fun singlesPage(groupId: String, language: String): SinglesPage? =
         recentRunner.read { recentList.singlesPage(groupId, null, language) }
 
-    fun retryRecent() = recentRunner.send(RecentFeedsEvent.Open(releasesQuery()))
+    fun retryRecent() { if (runner != null) recentRunner.send(RecentFeedsEvent.Open(releasesQuery())) }
     fun needRecentRows(lastRow: String?): RowNeed {
         val need = RowNeed(ListEdge(lastRow))
         recentRunner.need(need)
@@ -373,19 +360,26 @@ class SearchModel(
     }
     fun releaseRecentRows(need: RowNeed) = recentRunner.release(need)
 
-    fun retryFailed(scope: SearchListScope?) {
+    fun retryFailed(scope: SearchListScope?) = retry(scope) { true }
+
+    private fun retry(scope: SearchListScope?, matches: (ListState.Failed) -> Boolean) {
         if (openedState.value != textState.value.trim()) return
         runner?.send({ view ->
-            view.scopes.filter { it.isShownIn(scope) && it.state is ListState.Failed }
+            view.scopes.filter { row -> row.isShownIn(scope) && (row.state as? ListState.Failed)?.let(matches) == true }
                 .map { SearchListEvent.LoadMore(it.scope) }
         })
     }
 
+    /**
+     * The return of the network is a new event, so each return sends one read after a transport error. A search also
+     * needs the node options. An HTTP answer gets no new read (musicindex ADR 0125 R-API-4 item 1).
+     */
     suspend fun retryWhenNetworkReturns(availability: Flow<Boolean>, scope: () -> SearchListScope?) {
         var available = true
         availability.collect { connected ->
             if (connected && !available && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                retryFailed(scope())
+                if ((optionsView.value.state as? NodeOptionsState.Failed)?.failure == ReadFailure.TRANSPORT) retryOptions()
+                retry(scope()) { it.failure == ReadFailure.TRANSPORT }
             }
             available = connected
         }
@@ -408,7 +402,6 @@ class SearchModel(
 
     override fun onCleared() {
         lifecycle.removeObserver(observer)
-        optionsAbort.abort()
         runner?.close()
         recentRunner.close()
         tracksRunner.close()

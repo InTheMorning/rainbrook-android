@@ -63,6 +63,7 @@ internal fun LiveRoot(model: StationsModel, listState: LazyListState, onStation:
     playingStation: String? = null, push: PushCenter? = null, onNotifications: () -> Unit = {}) {
     val stations by model.views.collectAsState()
     val view by live.views.collectAsState()
+    val options by live.options.collectAsState()
     var error by rememberSaveable(stateSaver = StationErrorSaver) { mutableStateOf<StationError?>(null) }
     val content by library.views.collectAsState()
     var libraryLoaded by remember(library) { mutableStateOf(false) }
@@ -123,9 +124,13 @@ internal fun LiveRoot(model: StationsModel, listState: LazyListState, onStation:
                             }, onPage = onPage)
                     }
                 }
-                view.filter.shownNote()?.let { note -> item { CardText(note, Modifier.padding(top = CARD_SPACE)) } }
+                if (options == NodeOptionsState.Known) {
+                    view.filter.shownNote()?.let { note -> item { CardText(note, Modifier.padding(top = CARD_SPACE)) } }
+                }
                 // With no follow, no section can get a row, so one text replaces the sections, as on the iPhone.
-                if (libraryLoaded && content.follows.isEmpty()) item(key = "no-follows") {
+                if (options != NodeOptionsState.Known) item(key = "options") {
+                    NodeOptionsStatus(options, live::retry)
+                } else if (libraryLoaded && content.follows.isEmpty()) item(key = "no-follows") {
                     CardText(stringResource(R.string.live_no_follows), Modifier.padding(top = CARD_SPACE),
                         MaterialTheme.colorScheme.onSurface)
                 } else {
@@ -134,6 +139,8 @@ internal fun LiveRoot(model: StationsModel, listState: LazyListState, onStation:
                     liveRows(R.string.live_starting_soon, view.startingSoon, false, live, model, onPlay, onPage)
                     liveRows(R.string.live_recently_live, view.recentlyLive, false, live, model, onPlay, onPage)
                 }
+            } else if (options != NodeOptionsState.Known) {
+                item(key = "options") { NodeOptionsStatus(options, live::retry) }
             } else {
                 liveSegmentItems(segment, live, model, onPlay, onPage, push, onNotifications)
             }

@@ -8,12 +8,14 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import org.rainbrook.rainbrook.BuildValues
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.player.AudioClock
 import org.rainbrook.rainbrook.player.firstSource
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.search.ListHttp
+import org.rainbrook.rainbrook.search.NodeOptionsOwner
 import uniffi.musicindex_ffi.*
 
 data class TrackRead(val value: BoostTrackValue?, val media: TrackMedia? = null)
@@ -169,6 +171,7 @@ class AutoBoostModel(
     private val episodeIo: CoroutineDispatcher = Dispatchers.IO,
     private val episodeClock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val appVersion: String? = BuildValues.current.version,
+    private val nodeOptions: NodeOptionsOwner? = null,
 ) {
     /** The value read of a play. The lib object [playValues] keeps the value (ADR 0047). */
     private class PlayRecord(val source: PlaySource) {
@@ -592,7 +595,9 @@ class AutoBoostModel(
             if (value != null && value.splits.isNotEmpty()) {
                 val events = scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Main.immediate
                 val songs = EpisodePlaySongs.create<SongSettings>(index, value, playId, scope, events, episodeLanguage,
-                    episodeHttp, episodeIo, episodeClock)
+                    episodeHttp, episodeIo, episodeClock,
+                    nodeOptions?.viewsFor(index) ?: flowOf(null),
+                    nodeOptions?.processStarted ?: MutableStateFlow(false))
                 if (songs != null) {
                     record.hasSongRanges = songs.ranges.isNotEmpty()
                     if (record.ended) songs.close()

@@ -39,6 +39,11 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
     val artistState = rememberSaveableStateHolder()
     Tray(tabs, tab, label = { browseTabTitle(it, language) }, onSelect = model::selectBrowse,
         modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp), fitLabels = true)
+    val optionsView by model.optionsView.collectAsState()
+    if (optionsView.state != NodeOptionsState.Known) {
+        NodeOptionsStatus(optionsView.state, model::retryOptions)
+        return
+    }
     when (tab) {
         BrowseTab.RELEASES -> {
             NeedAtEnd(releasesState, recent.rows.lastOrNull()?.id, model::needRecentRows, model::releaseRecentRows)

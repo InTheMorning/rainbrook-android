@@ -7,6 +7,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import org.rainbrook.rainbrook.push.*
 import uniffi.musicindex_ffi.pushStationFeeds
 import org.rainbrook.rainbrook.node.NodeCenter
@@ -25,7 +26,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import uniffi.musicindex_ffi.NodeOptions
+import org.rainbrook.rainbrook.search.NodeOptionsModel
+import org.rainbrook.rainbrook.search.NodeOptionsOwner
+import org.rainbrook.rainbrook.search.listHttp
 import uniffi.musicindex_ffi.QueueEvent
 import uniffi.musicindex_ffi.StationEvent
 
@@ -61,14 +64,20 @@ open class RainbrookApplication : Application() {
                 }
             })
     }
-    val libraryOptions = MutableStateFlow<Pair<String, NodeOptions>?>(null)
+    val nodeOptions by lazy {
+        val http = listHttp(HttpUrlConnectionTransport())
+        NodeOptionsOwner(node.index, node.services.map { it.index }, scope) { base ->
+            NodeOptionsModel(base, http, SystemClock::elapsedRealtime, scope, Dispatchers.Main.immediate,
+                Dispatchers.IO, labelLanguage.tag)
+        }
+    }
     /** A connection link that waits for its question. It has the wallet secret, so it stays in memory only (ADR 0011). */
     val walletLink = MutableStateFlow<String?>(null)
     /** The action of a Play or Stop link until [MainActivity] runs it. */
     internal val radioLink = MutableStateFlow<RadioLink?>(null)
     internal val livePushTap = MutableStateFlow<LivePushPage?>(null)
     val libraryContent by lazy {
-        LibraryContent.create(this, savedFilter, node, libraryOptions, labelLanguage.tag,
+        LibraryContent.create(this, savedFilter, nodeOptions, labelLanguage.tag,
             restoreUpNext = { PlaybackCenter.queue(QueueEvent.RestoreUpNext(it)) },
             removeAddedFromUpNext = { PlaybackCenter.queue(QueueEvent.RemoveAdded(it)) },
             restoreStation = { StationsModel.shared.send(StationEvent.Restore(it)) })
@@ -82,10 +91,16 @@ open class RainbrookApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         labelLanguage.update(getString(R.string.language_tag))
+        val options = nodeOptions
         scope.launch { node.refreshAtStart() }
         DownloadCenter.get(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = push.opened()
+            override fun onStart(owner: LifecycleOwner) {
+                options.resume()
+                push.opened()
+            }
+
+            override fun onStop(owner: LifecycleOwner) = options.pause()
         })
     }
 }

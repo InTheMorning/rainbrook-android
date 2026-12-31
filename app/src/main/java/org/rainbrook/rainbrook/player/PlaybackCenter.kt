@@ -132,6 +132,7 @@ object PlaybackCenter {
             episodeLanguage = language,
             episodeHttp = listHttp(HttpUrlConnectionTransport()),
             episodeClock = SystemClock::elapsedRealtime,
+            nodeOptions = application?.nodeOptions,
             indexBase = indexBase,
             fetchPlayFeed = ::fetchPlayFeed,
             readTrack = { url, playId -> withContext(Dispatchers.IO) { readPlayingTrack(url, playId, ::fetchPlayFeed) } },

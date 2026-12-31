@@ -14,6 +14,15 @@ import org.junit.Test
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.*
 
+internal fun jsonValue(value: Any?): Any? = when (value) {
+    is JSONObject -> value.keys().asSequence().associateWith { jsonValue(value.get(it)) }
+    is org.json.JSONArray -> (0 until value.length()).map { jsonValue(value.get(it)) }
+    is Number -> value.toString()
+    JSONObject.NULL -> null
+    else -> value
+}
+
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListRunnerTest {
     private fun list() = SearchList("https://node.example", nodeOptions(0u, byteArrayOf()).list.copy(podcasts = false))
@@ -187,6 +196,45 @@ class ListRunnerTest {
             runCurrent()
         }
     }
+    @Test fun canceledRequestDoesNotReportNetworkFailed() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val source = NodeOptionsBinding(NodeOptionsRead("https://node.example"))
+        var failures = 0
+        val binding = object : ListBinding<NodeOptionsEvent, NodeOptionsView> by source {
+            override fun networkFailed(request: ULong): NodeOptionsEvent {
+                failures++
+                return source.networkFailed(request)
+            }
+        }
+        val runner = ListRunner(binding, { _, _, abort ->
+            abort.register { release.countDown() }
+            started.countDown()
+            try {
+                release.await(5, TimeUnit.SECONDS)
+            } finally {
+                finished.countDown()
+            }
+            throw IOException("The request was canceled.")
+        }, { 0 }, backgroundScope, dispatcher, Dispatchers.IO, MutableStateFlow("en"))
+        try {
+            runner.send(NodeOptionsEvent.Open)
+            runCurrent()
+            assertTrue("musicindex ADR 0125 R-API-4", started.await(5, TimeUnit.SECONDS))
+            runner.send(NodeOptionsEvent.Closed)
+            runCurrent()
+            assertTrue("musicindex ADR 0125 R-API-4", finished.await(5, TimeUnit.SECONDS))
+            runCurrent()
+            assertEquals("musicindex ADR 0125 R-API-4", 0, failures)
+            assertEquals("musicindex ADR 0125 R-API-4", NodeOptionsState.Idle, runner.views.value.state)
+        } finally {
+            release.countDown()
+            runner.close()
+        }
+    }
+
     @Test fun recentFeedsCasesRunThroughTheTransport() = runTest {
         var list: RecentFeedsList? = null
         var kept: SinglesPage? = null
@@ -200,7 +248,7 @@ class ListRunnerTest {
                     .put("confirmed_publisher", publisher(row.confirmedPublisher))
                     .put("unconfirmed_publisher", publisher(row.unconfirmedPublisher))
                     .put("newest_item_at", row.newestItemAt ?: JSONObject.NULL).put("kind", row.kind?.name?.lowercase() ?: JSONObject.NULL)
-            })).put("state", stateText(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
+            })).put("state", stateJson(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
                 .put("row_ids", JSONArray(view.rows.map { it.id })).put("items", JSONArray(view.items.map(::recentItem)))
                 .put("release_filters", JSONArray(view.releaseFilters.map {
                     JSONObject().put("filter", it.filter.name.lowercase()).put("label", it.label).put("selected", it.selected)
@@ -280,7 +328,7 @@ class ListRunnerTest {
                     .put("title", row.title).put("subtitle", row.subtitle).put("subtitle_is_fallback", row.subtitleIsFallback)
                     .put("image_url", row.imageUrl ?: JSONObject.NULL).put("duration_secs", row.durationSecs ?: JSONObject.NULL)
                     .put("target", JSONObject().put("kind", "release").put("feed_guid", target.feedGuid).put("title", target.title))
-            })).put("state", stateText(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
+            })).put("state", stateJson(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
         }
     }
 
@@ -329,12 +377,12 @@ class ListRunnerTest {
                                 .put("feed_guid", target.feedGuid).put("name", target.name)
                             else -> error("Unexpected artist target")
                         })
-                })).put("state", stateText(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
+                })).put("state", stateJson(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
                 .put("groups", org.json.JSONArray(view.groups.map {
                     JSONObject().put("id", it.id).put("letter", it.letter).put("first_row", it.firstRow.toLong())
                         .put("rows", it.rows.toLong())
                 })).put("shows_letter_rail", view.showsLetterRail)
-                .put("earlier_state", stateText(view.earlierState)).put("has_earlier", view.hasEarlier)
+                .put("earlier_state", stateJson(view.earlierState)).put("has_earlier", view.hasEarlier)
                 .put("can_load_earlier", view.canLoadEarlier).put("jump", view.jump?.let {
                     JSONObject().put("number", it.number.toLong()).put("row_id", it.rowId)
                 } ?: JSONObject.NULL)
@@ -372,7 +420,7 @@ class ListRunnerTest {
             JSONObject().put("rows", org.json.JSONArray(view.rows.map { row ->
                 JSONObject().put("id", row.id).put("name", row.name)
                     .put("feed_guid", row.feedGuid ?: JSONObject.NULL).put("image_url", row.imageUrl ?: JSONObject.NULL)
-            })).put("state", stateText(view.state))
+            })).put("state", stateJson(view.state))
                 .put("marks", JSONArray(view.rows.map { it.isExplicit })).put("explicit_unknown", view.explicitUnknown)
         }
     }
@@ -428,7 +476,7 @@ class ListRunnerTest {
         fun works(rows: List<PageWork>) = org.json.JSONArray(rows.map {
             JSONObject().put("feed_guid", it.feedGuid).put("kind", it.kind?.name?.lowercase() ?: JSONObject.NULL)
         })
-        return JSONObject().put("state", stateText(view.state)).put("can_play", view.canPlay)
+        return JSONObject().put("state", stateJson(view.state)).put("can_play", view.canPlay)
             .put("has_live_item", view.hasLiveItem)
             .put("live_row", view.liveRow?.let(::feedLiveRowJson) ?: JSONObject.NULL)
             .put("kind", view.kind?.name?.lowercase() ?: JSONObject.NULL)
@@ -625,7 +673,7 @@ class ListRunnerTest {
             val expected = scopes.optJSONObject(scope.scope.name.lowercase()) ?: JSONObject()
             expected.checkKeys("rows", "state", "has_more", "can_load_more", "note")
             assertRows(context, expected.optJSONArray("rows"), scope.rows)
-            assertEquals(context, expected.optString("state", "idle"), stateText(scope.state))
+            assertEquals(context, jsonValue(expected.opt("state") ?: "idle"), jsonValue(stateJson(scope.state)))
             assertEquals(context, expected.optBoolean("has_more"), scope.hasMore)
             assertEquals(context, expected.optBoolean("can_load_more"), scope.canLoadMore)
             assertEquals(context, jsonValue(expected.optJSONObject("note")), jsonValue(scope.note?.let {
@@ -721,11 +769,11 @@ class ListRunnerTest {
             .put("is_explicit", it.isExplicit)
     } ?: JSONObject.NULL
 
-    private fun stateText(state: ListState): String = when (state) {
+    private fun stateJson(state: ListState): Any = when (state) {
         ListState.Idle -> "idle"
         ListState.Loading -> "loading"
         is ListState.Paused -> "paused:${state.untilMs}"
-        is ListState.Failed -> "failed:${state.text}"
+        is ListState.Failed -> caseObject("type" to "failed", "text" to state.text, "failure" to state.failure.name.lowercase())
     }
 
     private fun JSONObject.nullableString(key: String): String? = if (isNull(key)) null else getString(key)
@@ -773,14 +821,6 @@ class ListRunnerTest {
         "app_paused" -> ArtistNamesEvent.AppPaused
         "app_resumed" -> ArtistNamesEvent.AppResumed(event.getLong("now_ms").toULong())
         else -> error(event.toString())
-    }
-
-    private fun jsonValue(value: Any?): Any? = when (value) {
-        is JSONObject -> value.keys().asSequence().associateWith { jsonValue(value.get(it)) }
-        is org.json.JSONArray -> (0 until value.length()).map { jsonValue(value.get(it)) }
-        is Number -> value.toString()
-        JSONObject.NULL -> null
-        else -> value
     }
 
     private class Request(val url: String, val body: String?) {
@@ -911,7 +951,7 @@ class ListRunnerTest {
                             }
                         }
                         if (property != "musicindex.feedPageCases") view else {
-                            JSONObject().put("state", view.getString("state")).put("can_play", view.getBoolean("can_play"))
+                            JSONObject().put("state", view.get("state")).put("can_play", view.getBoolean("can_play"))
                                 .put("can_add_release", view.getBoolean("can_add_release"))
                                 .put("rows", org.json.JSONArray((0 until view.getJSONArray("rows").length()).map { rowIndex ->
                                     val row = view.getJSONArray("rows").getJSONObject(rowIndex)

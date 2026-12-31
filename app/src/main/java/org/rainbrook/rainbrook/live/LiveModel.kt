@@ -31,8 +31,12 @@ class LiveModel(
 ) {
     private val runner = ListRunner(binding, http, clock, scope, events, io, language)
     val views = runner.views
+    private val optionsState = MutableStateFlow<NodeOptionsState>(NodeOptionsState.Known)
+    val options = optionsState.asStateFlow()
+    private var nodeOptions: NodeOptionsModel? = null
     private var opened = false
     private var filterReady = index == null
+    private var reload = false
     private var feeds: List<String> = emptyList()
     private var stationFeeds: List<String> = emptyList()
     private var observation: Job? = null
@@ -49,7 +53,7 @@ class LiveModel(
     init {
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) runner.pause()
         lifecycle.addObserver(observer)
-        runner.send(LiveTabEvent.Filter(filter))
+        if (filterReady) runner.send(LiveTabEvent.Filter(filter))
     }
 
     fun open(feeds: List<String>) {
@@ -92,10 +96,21 @@ class LiveModel(
 
     fun observe(library: StateFlow<LibraryView>, stations: StateFlow<StationListView>,
         options: StateFlow<NodeOptions?>, savedFilter: StateFlow<String>,
-        showExplicit: StateFlow<Boolean> = MutableStateFlow(false), base: String? = null): Job {
+        showExplicit: StateFlow<Boolean> = MutableStateFlow(false), base: String? = null,
+        nodeOptions: NodeOptionsModel? = null): Job {
         observation?.cancel()
-        if (base != index) filterReady = false
+        this.nodeOptions = nodeOptions
+        optionsState.value = nodeOptions?.views?.value?.state ?: NodeOptionsState.Known
+        if (base != null && base != index) filterReady = false
         val job = scope.launch(events) {
+            if (base != null && base != index) {
+                changeIndex(base)
+                index = base
+                reload = true
+            }
+            if (nodeOptions != null) launch {
+                nodeOptions.views.collect { optionsState.value = it.state }
+            }
             launch {
                 library.map { it.followedFeeds }.distinctUntilChanged().collect { feeds ->
                     this@LiveModel.feeds = feeds
@@ -116,12 +131,11 @@ class LiveModel(
                     filter = value
                     val ready = filterReady
                     filterReady = true
-                    if (base != null && base != index) {
-                        changeIndex(base)
-                        index = base
-                    } else {
-                        if (changed) runner.send(LiveTabEvent.Filter(value))
-                        if (!ready && opened) sendOpen()
+                    if (changed || !ready) runner.send(LiveTabEvent.Filter(value))
+                    if (!ready && (opened || reload)) {
+                        reload = false
+                        sendOpen()
+                        if (!opened) closeAfterRead()
                     }
                 }
             }
@@ -135,9 +149,10 @@ class LiveModel(
             row.id, row.showTitle, row.imageUrl), onError) { after() }
     }
 
-    fun retry() = runner.send({
-        listOf(LiveTabEvent.Open(feeds, clock().toULong(), unixSeconds()))
-    })
+    fun retry() {
+        if (options.value is NodeOptionsState.Failed) nodeOptions?.open()
+        else if (filterReady) runner.send(LiveTabEvent.Open(feeds, clock().toULong(), unixSeconds()))
+    }
 
     fun close() {
         observation?.cancel()
@@ -152,13 +167,14 @@ class LiveModel(
             val binding = LiveTabBinding(LiveTabList(index), unixSeconds)
             binding to buildList {
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) add(binding.paused())
-                add(LiveTabEvent.Filter(filter))
                 add(LiveTabEvent.Stations(stationFeeds))
                 add(LiveTabEvent.Segment(store.read() ?: views.value.segment, clock().toULong(), unixSeconds()))
-                add(LiveTabEvent.Open(feeds, clock().toULong(), unixSeconds()))
             }
         }
-        if (!opened) refresh = scope.launch(events) {
+    }
+
+    private fun closeAfterRead() {
+        refresh = scope.launch(events) {
             views.first { view ->
                 val podcastsRead = view.podcasts.readAtMs != null || view.podcasts.note != null
                 podcastsRead && when (view.segment) {
@@ -197,6 +213,14 @@ class LiveModel(
                 Dispatchers.Main.immediate, Dispatchers.IO, ProcessLifecycleOwner.get().lifecycle, app.labelLanguage.tag, index)
             artistPages = model(MyStationsSegment)
             shared = model(LiveSegmentStore.create(context))
+            scope.launch {
+                app.nodeOptions.model.collect { options ->
+                    listOf(shared, artistPages).forEach {
+                        it.observe(app.libraryContent.views, StationsModel.shared.views, options.options, app.savedFilter.text,
+                            app.savedFilter.showExplicit, options.base, options)
+                    }
+                }
+            }
         }
     }
 }

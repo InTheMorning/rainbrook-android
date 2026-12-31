@@ -2,7 +2,9 @@ package org.rainbrook.rainbrook.search
 
 import androidx.lifecycle.*
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,23 @@ import org.junit.Test
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.*
+
+internal fun testSearchModel(store: ViewModelStore, lifecycle: Lifecycle, http: ListHttp): SearchModel {
+    val main = Dispatchers.Main
+    val scope = CoroutineScope(main)
+    val clock = System::currentTimeMillis
+    val language = MutableStateFlow("en")
+    val options = NodeOptionsModel(defaultNode(), http, clock, scope, main, main, language)
+    store.put("search-options", object : ViewModel() {
+        override fun onCleared() {
+            options.close()
+            scope.cancel()
+        }
+    })
+    options.open()
+    return SearchModel(http, clock, main, main, lifecycle, language = language, optionsModel = options)
+        .also { store.put("search", it) }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchModelTest {
@@ -43,11 +62,16 @@ class SearchModelTest {
         val owner = Owner()
         owner.lifecycle.handleLifecycleEvent(if (started) Lifecycle.Event.ON_START else Lifecycle.Event.ON_CREATE)
         val store = ViewModelStore()
-        val model = SearchModel({ url, _, _ -> get(url) }, { testScheduler.currentTime }, dispatcher, dispatcher,
-            owner.lifecycle, onLibrarySearch, savedFilter, index, fieldNames, language = MutableStateFlow("en"), showExplicit = showExplicit)
+        val http: ListHttp = { url, _, _ -> get(url) }
+        val language = MutableStateFlow("en")
+        val options = NodeOptionsModel(index, http, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language)
+        options.open()
+        val model = SearchModel(http, { testScheduler.currentTime }, dispatcher, dispatcher,
+            owner.lifecycle, onLibrarySearch, savedFilter, index, fieldNames, language, options, showExplicit)
         store.put("search", model)
         try { check(model, owner) } finally {
             store.clear()
+            options.close()
             runCurrent()
             Dispatchers.resetMain()
         }
@@ -286,13 +310,14 @@ class SearchModelTest {
                 assertEquals(listOf(1), requests)
                 val first = model.needTrackRows(model.tracks.value.rows.last().id)
                 runCurrent()
-                assertEquals(listOf(1, 2), requests)
+                assertEquals("musicindex ADR 0125 R-API-4", if (fails) listOf(1, 2, 2) else listOf(1, 2), requests)
                 var second = model.needTrackRows(model.tracks.value.rows.last().id)
                 model.releaseTrackRows(first)
                 runCurrent()
                 if (fails) {
-                    assertTrue(model.tracks.value.state is ListState.Failed)
-                    assertEquals(listOf(1, 2), requests)
+                    assertEquals("musicindex ADR 0125 R-API-4", ReadFailure.TRANSPORT,
+                        (model.tracks.value.state as? ListState.Failed)?.failure)
+                    assertEquals(listOf(1, 2, 2), requests)
                     fail = false
                     model.retryTracks()
                     runCurrent()
@@ -300,7 +325,7 @@ class SearchModelTest {
                     second = model.needTrackRows(model.tracks.value.rows.last().id)
                     runCurrent()
                 }
-                assertEquals(if (fails) listOf(1, 2, 2, 3) else listOf(1, 2, 3), requests)
+                assertEquals(if (fails) listOf(1, 2, 2, 2, 3) else listOf(1, 2, 3), requests)
                 assertEquals(3, model.tracks.value.rows.size)
                 assertFalse(model.tracks.value.canLoadMore)
                 model.releaseTrackRows(second)
@@ -367,15 +392,16 @@ class SearchModelTest {
             runCurrent()
             val need = model.needRecentRows(null)
             runCurrent()
-            assertEquals(2, urls.count { it.contains("/feeds/recent") })
-            assertTrue(model.recent.value.state is ListState.Failed)
+            assertEquals("musicindex ADR 0125 R-API-4", 3, urls.count { it.contains("/feeds/recent") })
+            assertEquals("musicindex ADR 0125 R-API-4", ReadFailure.TRANSPORT,
+                (model.recent.value.state as? ListState.Failed)?.failure)
             runCurrent()
-            assertEquals(2, urls.count { it.contains("/feeds/recent") })
+            assertEquals("musicindex ADR 0125 R-API-4", 3, urls.count { it.contains("/feeds/recent") })
             fail = false
             model.retryRecent()
             runCurrent()
-            assertEquals(3, urls.count { it.contains("/feeds/recent") })
-            assertEquals(2, urls.count { it.contains("cursor=next") })
+            assertEquals(4, urls.count { it.contains("/feeds/recent") })
+            assertEquals(3, urls.count { it.contains("cursor=next") })
             assertFalse(model.recent.value.canLoadMore)
             model.releaseRecentRows(need)
         }
@@ -646,20 +672,6 @@ class SearchModelTest {
         }
     }
 
-    @Test fun failedNodeOptionsKeepTheDefaultAndSearchOpens() = runTest {
-        val urls = mutableListOf<String>()
-        withModel(get = { url ->
-            urls.add(url)
-            if (url == nodeOptionsUrl(base)) throw IOException("offline")
-            HttpResult(200, empty)
-        }) { model, _ ->
-            model.submit("rain")
-            runCurrent()
-            assertEquals(nodeOptions(0u, ByteArray(0)), model.options.value)
-            assertEquals(4, urls.count { it.contains("/search?") })
-        }
-    }
-
     @Test fun queuedOpensKeepTheirOrderUntilOptionsArrive() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -677,8 +689,12 @@ class SearchModelTest {
         }
         val urls = mutableListOf<String>()
         val store = ViewModelStore()
-        val model = SearchModel({ url, _, _ -> urls.add(url); HttpResult(200, empty) },
-            { testScheduler.currentTime }, dispatcher, io, owner.lifecycle, language = MutableStateFlow("en"))
+        val http: ListHttp = { url, _, _ -> urls.add(url); HttpResult(200, empty) }
+        val language = MutableStateFlow("en")
+        val options = NodeOptionsModel(base, http, { testScheduler.currentTime }, backgroundScope, dispatcher, io, language)
+        options.open()
+        val model = SearchModel(http, { testScheduler.currentTime }, dispatcher, io, owner.lifecycle,
+            language = language, optionsModel = options)
         store.put("search", model)
         try {
             runCurrent()
@@ -699,6 +715,7 @@ class SearchModelTest {
             assertTrue(searches.drop(4).all { it.contains("q=snow") })
         } finally {
             store.clear()
+            options.close()
             runCurrent()
             Dispatchers.resetMain()
         }
@@ -818,8 +835,11 @@ class SearchModelTest {
             available.value = false
             model.submit("rain")
             runCurrent()
-            val failed = requests.single { it.contains("type=track") }
-            assertTrue(model.views.value.scopes.single { it.scope == SearchListScope.TRACKS }.state is ListState.Failed)
+            val trackRequests = requests.filter { it.contains("type=track") }
+            val failed = trackRequests.first()
+            assertEquals("musicindex ADR 0125 R-API-4", listOf(failed, failed), trackRequests)
+            val trackState = model.views.value.scopes.single { it.scope == SearchListScope.TRACKS }.state
+            assertEquals("musicindex ADR 0125 R-API-4", ReadFailure.TRANSPORT, (trackState as? ListState.Failed)?.failure)
             requests.clear()
             offline = false
             available.value = true
@@ -830,6 +850,53 @@ class SearchModelTest {
             available.value = true
             runCurrent()
             assertEquals(listOf(failed), requests)
+        }
+    }
+
+    @Test fun theNetworkReturnSendsNoSearchAgainAfterAnHttpAnswer() = runTest {
+        val requests = mutableListOf<String>()
+        var status = 500
+        withModel(get = { url ->
+            requests += url
+            if (url.contains("type=track")) HttpResult(status, empty) else HttpResult(200, empty)
+        }) { model, _ ->
+            val available = MutableStateFlow(false)
+            backgroundScope.launch { model.retryWhenNetworkReturns(available) { null } }
+            model.submit("rain")
+            runCurrent()
+            val rule = "musicindex ADR 0125 R-API-4 item 1"
+            val state = model.views.value.scopes.single { it.scope == SearchListScope.TRACKS }.state
+            assertEquals(rule, ReadFailure.ANSWER, (state as? ListState.Failed)?.failure)
+            requests.clear()
+            available.value = true
+            runCurrent()
+            assertEquals(rule, emptyList<String>(), requests)
+            status = 200
+            model.retryFailed(null)
+            runCurrent()
+            assertEquals("Try Again sends each failed search", 1, requests.size)
+        }
+    }
+
+    @Test fun theNetworkReturnReadsTheNodeOptionsOneTimeAfterATransportError() = runTest {
+        val requests = mutableListOf<String>()
+        var offline = true
+        withModel(get = { url ->
+            requests += url
+            if (offline) throw IOException("offline")
+            HttpResult(200, empty)
+        }) { model, _ ->
+            val available = MutableStateFlow(false)
+            backgroundScope.launch { model.retryWhenNetworkReturns(available) { null } }
+            model.submit("rain")
+            runCurrent()
+            assertEquals("musicindex ADR 0125 R-API-4", List(2) { nodeOptionsUrl(base) }, requests)
+            requests.clear()
+            offline = false
+            available.value = true
+            runCurrent()
+            assertEquals(1, requests.count { it == nodeOptionsUrl(base) })
+            assertEquals(4, requests.count { it.contains("/search?") })
         }
     }
 

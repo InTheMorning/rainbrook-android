@@ -64,7 +64,7 @@ import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.BrowseTab
 import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.LiveTabBinding
-import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.search.testSearchModel
 import org.rainbrook.rainbrook.station.MemoryStationValues
 import org.rainbrook.rainbrook.station.StationStore
 import org.rainbrook.rainbrook.station.StationsModel
@@ -342,9 +342,7 @@ class PodcastsFirstViewUiTest {
     /** Shows Search with no query on the browse tab Podcasts. The recent shows request gets [podcasts]. */
     private fun browse(podcasts: HttpResult, check: (opened: MutableList<Page>) -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
-        val model = SearchModel({ url, _, _ -> if ("/podcast/v1/feeds/recent" in url) podcasts else HttpResult(200, empty) },
-            { System.currentTimeMillis() }, Dispatchers.Main, Dispatchers.Main, lifecycle, language = MutableStateFlow("en"))
-        store.put("search", model)
+        val model = testSearchModel(store, lifecycle) { url, _, _ -> if ("/podcast/v1/feeds/recent" in url) podcasts else HttpResult(200, empty) }
         val library = library(lifecycle)
         val opened = mutableListOf<Page>()
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()

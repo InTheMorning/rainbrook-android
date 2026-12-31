@@ -38,7 +38,7 @@ class LiveModelTest {
         else -> "now"
     } + ".json")!!.use { it.readBytes() }
 
-    private fun TestScope.withModel(stored: LiveSegment?, check: TestScope.(LiveModel, Store, Recording, Owner) -> Unit) {
+    private fun TestScope.withModel(stored: LiveSegment?, index: String? = null, check: TestScope.(LiveModel, Store, Recording, Owner) -> Unit) {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val owner = Owner()
@@ -46,11 +46,44 @@ class LiveModelTest {
         val store = Store(stored)
         val binding = Recording(LiveTabBinding(LiveTabList("https://node.example")) { 1000000 })
         val model = LiveModel(binding, store, { url, _, _ -> HttpResult(200, body(url)) },
-            { testScheduler.currentTime }, { 1000000 }, backgroundScope, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"))
+            { testScheduler.currentTime }, { 1000000 }, backgroundScope, dispatcher, dispatcher, owner.lifecycle, language = MutableStateFlow("en"), index = index)
         try { check(model, store, binding, owner) } finally {
             model.close()
             runCurrent()
             Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun optionsFailureReplacesTheEmptySegmentUntilRetrySucceeds() = runTest {
+        val base = "https://node.example"
+        val language = MutableStateFlow("en")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val rule = "musicindex ADR 0125 R-API-4"
+        withModel(LiveSegment.MUSIC, index = base) { model, _, binding, _ ->
+            var requests = 0
+            val options = NodeOptionsModel(base, { _, _, _ ->
+                if (++requests == 1) HttpResult(500, byteArrayOf()) else HttpResult(200, "{}".toByteArray())
+            }, { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language)
+            val library = LibraryModel.withBaseUrl(base)
+            val stations = StationList(base)
+            try {
+                model.observe(MutableStateFlow(library.view("en")), MutableStateFlow(stations.view("en")),
+                    options.options, MutableStateFlow(""), base = base, nodeOptions = options)
+                model.open(emptyList())
+                options.open()
+                runCurrent()
+                assertEquals(rule, ReadFailure.ANSWER, (model.options.value as? NodeOptionsState.Failed)?.failure)
+                assertTrue(rule, binding.events.none { it is LiveTabEvent.Open })
+                model.retry()
+                runCurrent()
+                assertEquals(rule, NodeOptionsState.Known, model.options.value)
+                assertEquals(rule, 2, requests)
+                assertTrue(rule, model.views.value.music.liveNow.isNotEmpty())
+            } finally {
+                options.close()
+                stations.close()
+                library.close()
+            }
         }
     }
 

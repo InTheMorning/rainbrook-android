@@ -143,7 +143,7 @@ class InformationSheetTest {
         var retries = 0
         compose.setContent {
             MaterialTheme {
-                TrackInformationSheet(TrackInformationView("Information", ListState.Failed("It did not load."), null, null,
+                TrackInformationSheet(TrackInformationView("Information", ListState.Failed("It did not load.", uniffi.musicindex_ffi.ReadFailure.ANSWER), null, null,
                     "Try Again"), { retries++ }, {}, {})
             }
         }

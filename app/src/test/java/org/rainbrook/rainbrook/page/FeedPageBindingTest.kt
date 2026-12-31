@@ -48,17 +48,18 @@ class FeedPageBindingTest {
             var calls = 0
             val model = FeedPageModel(FeedPageKind.RELEASE, "f", { url, _, _ ->
                 calls++
-                if (calls == 1) {
+                if (calls <= if (network) 2 else 1) {
                     if (network) throw IOException("test network failure")
                     HttpResult(500, byteArrayOf())
                 } else answer(url)
             }, MutableStateFlow<NodeOptions?>(null), { testScheduler.currentTime }, backgroundScope, dispatcher, dispatcher, language = MutableStateFlow("en"))
             runCurrent()
             assertTrue(model.views.value.state is ListState.Failed)
-            assertEquals(1, calls)
+            val failedReads = if (network) 2 else 1
+            assertEquals("musicindex ADR 0125 R-API-4 item 1", failedReads, calls)
             model.retry()
             runCurrent()
-            assertEquals(4, calls)
+            assertEquals(failedReads + 3, calls)
             assertTrue(model.views.value.canPlay)
             model.close()
             runCurrent()

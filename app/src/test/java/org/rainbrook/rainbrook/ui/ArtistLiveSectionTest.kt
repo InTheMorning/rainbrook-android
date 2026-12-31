@@ -1,6 +1,11 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
@@ -35,7 +40,13 @@ import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.ArtistNamePageModel
 import org.rainbrook.rainbrook.page.FeedPageModel
 import org.rainbrook.rainbrook.relay.HttpResult
+import org.rainbrook.rainbrook.search.ListHttp
 import org.rainbrook.rainbrook.search.LiveTabBinding
+import org.rainbrook.rainbrook.search.NodeOptionsModel
+import org.rainbrook.rainbrook.search.SearchModel
+import org.rainbrook.rainbrook.station.StationStore
+import org.rainbrook.rainbrook.station.StationValues
+import org.rainbrook.rainbrook.station.StationsModel
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.musicindex_ffi.*
@@ -174,6 +185,71 @@ class ArtistLiveSectionTest {
                 assertEquals("a", rows.first().id)
                 assertEquals("r1", rows.first().feedGuid)
             } finally { page?.cancel(); live.close() }
+        }
+    }
+
+    @Test fun catalogScreensShowTheOptionsErrorAndTryAgain() {
+        val base = "https://node.example"
+        val rule = "musicindex ADR 0125 R-API-4"
+        val owner = object : LifecycleOwner { override val lifecycle = LifecycleRegistry.createUnsafe(this) }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val language = MutableStateFlow("en")
+        var requests = 0
+        val catalog: ListHttp = { url, _, _ ->
+            if (url == nodeOptionsUrl(base)) {
+                if (++requests == 1) HttpResult(500, byteArrayOf())
+                else HttpResult(200, """{"capabilities":["artist_newest","artist_role_filter","artist_row_release_artist"]}""".toByteArray())
+            } else HttpResult(200, release.toByteArray())
+        }
+        val options = NodeOptionsModel(base, catalog, { 0L }, scope, main, main, language)
+        val search = SearchModel(catalog, { 0L }, main, main, owner.lifecycle, base = base, language = language, optionsModel = options)
+        store.put("search", search)
+        val library = library()
+        val stationStore = StationStore(object : StationValues {
+            override fun read(key: String): String? = null
+            override fun write(json: String, selected: String?) = Unit
+        })
+        val stations = StationsModel(stationStore.load(base, "en"), stationStore, catalog, { 0L }, scope, main, main, language)
+        val live = LiveModel(LiveTabBinding(LiveTabList(base)) { 1_000_000L }, MyStationsSegment, catalog,
+            { 0L }, { 1_000_000L }, scope, main, main, owner.lifecycle, language, base)
+        live.observe(library.views, stations.views, options.options, MutableStateFlow(""), base = base, nodeOptions = options)
+        val artist = ArtistNamePageModel("name:ada", catalog, options.options, MutableStateFlow(""), NodeOptions::artistNewest,
+            { 0L }, scope, main, main, index = base, language = language, nodeOptions = options)
+        var screen by mutableIntStateOf(0)
+        try {
+            options.open()
+            compose.setContent {
+                MaterialTheme {
+                    val browseStates = BrowseTab.entries.map { it to rememberLazyListState() }.toMap()
+                    when (screen) {
+                        0 -> BrowseTabs(search, browseStates, {}, {})
+                        1 -> SearchRoot(search, library, rememberLazyListState(), browseStates, {}, {})
+                        2 -> LiveRoot(stations, rememberLazyListState(), {}, {}, {}, live, library, {}, {})
+                        else -> ArtistNameScreen(Page.ArtistName("name:ada", "Ada"), artist, {}, {}, library,
+                            {}, { _, _ -> }, { emptyList() }, tab, {})
+                    }
+                }
+            }
+            compose.waitUntil(5_000) { options.views.value.state is NodeOptionsState.Failed }
+            val failure = (options.views.value.state as NodeOptionsState.Failed).text
+            repeat(4) { next ->
+                compose.runOnIdle {
+                    if (next == 1) search.submit("rain")
+                    screen = next
+                }
+                compose.onNodeWithText(failure).assertIsDisplayed()
+                compose.onNodeWithText("Try Again").assertIsDisplayed()
+            }
+            compose.onNodeWithText("Try Again").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("Name Release").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Name Release").assertIsDisplayed()
+            compose.onNodeWithText("Try Again").assertDoesNotExist()
+            assertEquals(rule, 2, requests)
+        } finally {
+            artist.close()
+            live.close()
+            stations.close()
+            options.close()
         }
     }
 

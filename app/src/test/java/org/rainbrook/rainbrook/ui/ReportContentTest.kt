@@ -100,7 +100,7 @@ class ReportContentTest {
     @Test fun onlyAStationOfAFeedHasTheReport() {
         val feed = station(StationKind.Feed(MediumGroup.PODCAST, "feed"), StationState.Loading)
             .copy(liveItemGuid = "live")
-        val failed = feed.copy(state = StationState.Failed("Read failed"))
+        val failed = feed.copy(state = StationState.Failed("Read failed", uniffi.musicindex_ffi.ReadFailure.ANSWER))
         val offAir = feed.copy(state = StationState.OffAir, liveItemGuid = null)
         var shown by mutableStateOf(feed)
         val reports = mutableListOf<ReportSubject>()

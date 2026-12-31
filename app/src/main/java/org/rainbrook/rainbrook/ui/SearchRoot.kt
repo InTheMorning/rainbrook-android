@@ -77,6 +77,7 @@ import org.rainbrook.rainbrook.search.allSections
 import org.rainbrook.rainbrook.search.fieldPanelRows
 import org.rainbrook.rainbrook.search.isShownIn
 import org.rainbrook.rainbrook.search.open
+import uniffi.musicindex_ffi.NodeOptionsState
 import uniffi.musicindex_ffi.ArtistBrowseSort
 import uniffi.musicindex_ffi.BrowseTab
 import uniffi.musicindex_ffi.ListState
@@ -115,6 +116,8 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     val libraryView by library.views.collectAsState()
     val libraryRows = libraryView.lists.search
     val options by model.options.collectAsState()
+    val optionsView by model.optionsView.collectAsState()
+    val optionsKnown = optionsView.state == NodeOptionsState.Known
     val browseTab by model.browseTab.collectAsState()
     val artistBrowser = model.artistBrowser(browseTab)
     val artistView = key(browseTab) { artistBrowser?.views?.collectAsState()?.value }
@@ -304,6 +307,9 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                             Text(value.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } }
+                    if (!optionsKnown) item(key = "options") {
+                        NodeOptionsStatus(optionsView.state, model::retryOptions)
+                    }
                     failed?.let { value -> item(key = "failure") {
                         BrowseListEnd(value) { model.retryFailed(selected) }
                     } }
@@ -334,7 +340,7 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     }
                     // Artists and Backstage use the same HTTP call. The next page can fill an empty scope.
                     selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, null, 0) } }
-                    if (!typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
+                    if (optionsKnown && !typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
                         item(key = "empty") { SearchEmptyResult(query) }
                         if (examples.isNotEmpty()) item(key = "heading:examples") {
                             Text(stringResource(R.string.examples), Modifier.padding(16.dp).semantics { heading() },
