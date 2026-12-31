@@ -15,7 +15,6 @@ enum class LibrarySegment(val binding: BindingSegment, val list: LibraryList?) {
     Podcasts(BindingSegment.PODCASTS, null);
 
     companion object {
-        val first = Releases
         fun fromBinding(segment: BindingSegment): LibrarySegment = entries.first { it.binding == segment }
     }
 }
@@ -52,15 +51,18 @@ data class MenuGroupView(val group: MenuGroup, val entries: List<MenuEntry>, val
 private val listSegments = LibrarySegment.entries.filter { it.list != null }
 
 data class LibraryState(
-    val segment: LibrarySegment = LibrarySegment.first,
+    val segment: LibrarySegment = LibrarySegment.Artists,
     val show: LibraryShow = LibraryShow.AllReleases,
     /** The layout of each segment that has a list. */
     val layouts: Map<LibrarySegment, LibraryLayout> = listSegments.associateWith { LibraryLayout.Rows },
+    val selected: Boolean = false,
 ) {
     /** The layout of the current segment. */
     val view: LibraryLayout get() = layout(segment)
 
-    fun select(segment: LibrarySegment): LibraryState = copy(segment = segment)
+    fun shownSegment(firstSegment: LibrarySegment?): LibrarySegment? = if (selected) segment else firstSegment
+
+    fun select(segment: LibrarySegment): LibraryState = copy(segment = segment, selected = true)
 
     fun menu(sort: ListSort): List<MenuGroupView> {
         val list = segment.list ?: return emptyList()
@@ -83,16 +85,17 @@ data class LibraryState(
     fun layout(segment: LibrarySegment): LibraryLayout = layouts[segment] ?: LibraryLayout.Rows
     fun withLayout(segment: LibrarySegment, layout: LibraryLayout) = copy(layouts = layouts + (segment to layout))
 
-    fun encode(): List<String> = listOf("library3", segment.name, show.name) +
+    fun encode(): List<String> = listOf("library4", segment.name, show.name, selected.toString()) +
         listSegments.map { layout(it).name }
 
     companion object {
         fun decode(values: List<String>): LibraryState = runCatching {
-            require(values.size == 3 + listSegments.size && values[0] == "library3")
+            require(values.size == 4 + listSegments.size && values[0] == "library4")
             LibraryState(
-                LibrarySegment.valueOf(values[1]),
-                LibraryShow.valueOf(values[2]),
-                listSegments.zip(values.drop(3).map(LibraryLayout::valueOf)).toMap(),
+                segment = LibrarySegment.valueOf(values[1]),
+                show = LibraryShow.valueOf(values[2]),
+                selected = values[3].toBooleanStrict(),
+                layouts = listSegments.zip(values.drop(4).map(LibraryLayout::valueOf)).toMap(),
             )
         }.getOrElse { LibraryState() }
     }

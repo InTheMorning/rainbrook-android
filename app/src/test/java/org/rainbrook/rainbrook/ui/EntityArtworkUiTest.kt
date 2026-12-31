@@ -201,7 +201,7 @@ class EntityArtworkUiTest {
 
     private fun showLibrary(segment: LibrarySegment, layout: LibraryLayout = LibraryLayout.Rows) {
         val library = library()
-        show { LibraryRoot(LibraryState(segment = segment).choose(MenuEntry.View(layout)), library, rememberLazyListState(), {}, {}) }
+        show { LibraryRoot(LibraryState().select(segment).choose(MenuEntry.View(layout)), library, rememberLazyListState(), {}, {}) }
     }
 
     private fun show(content: @Composable () -> Unit) = compose.setContent { MaterialTheme { content() } }

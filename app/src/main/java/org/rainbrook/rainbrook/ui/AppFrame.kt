@@ -307,7 +307,10 @@ fun AppFrame(
     val artistLive = org.rainbrook.rainbrook.live.LiveModel.artistPages
     val libraryView by libraryContent.views.collectAsState()
     LaunchedEffect(nav.selected) {
-        if (nav.selected == Destination.Library) libraryContent.readFollowedFeeds()
+        if (nav.selected == Destination.Library) {
+            libraryContent.prepareFirstSegment()
+            libraryContent.readFollowedFeeds()
+        }
     }
     val pill by libraryContent.pill.collectAsState()
     val pillArtwork by libraryContent.pillArtwork.collectAsState()

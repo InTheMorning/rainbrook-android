@@ -33,6 +33,8 @@
   `docs/tasks/version-line-task-001.md` gives the change.
 - Operator choice, 2026-12-18, relayed by the orchestrator session: the **Diagnostics** page has the same content as
   the iPhone page, only the row **Playback log**. `AmountCasesTest` keeps the check of the binding.
+- Revised: 2026-12-31. R-NAV-13 items 1 and 2 follow musicindex ADR 0155 R-NEW-1. Open point 3 is closed. Task
+  `docs/tasks/library-first-segment-task-001.md` gives the change.
 - Class: situational. Supersede this record when the app gets a different set of top-level destinations, a different
   primary screen or a different player form.
 
@@ -222,10 +224,11 @@ These conditions apply to each step:
 
 ### R-NAV-13: The Library root
 
-1. Below the top app bar, the **Library** root has a tray with four segments, in this sequence:
-   **Releases**, **Artists**, **Tracks** and **Playlists** (design B item P-2). The app has no Playlists destination.
-2. The Library opens on **Releases** after a cold start. A change of destination keeps the selected segment
-   (R-NAV-3 item 4).
+1. Below the top app bar, the **Library** root has a tray with the six segments of musicindex ADR 0155 R-NEW-1
+   item 1. The app has no Playlists destination (design B item P-2).
+2. After a cold start, the Library opens on **New** when **New** has a row. If not, it opens on **Artists**
+   (musicindex ADR 0155 R-NEW-1 items 5 to 9). A segment that the listener selected always wins, also after Android
+   restores the app. A change of destination keeps the selected segment (R-NAV-3 item 4).
 3. The top app bar of the Library has two actions: **Select** and the Sort and View menu (design B item P-6). The
    Library has no filter chips and no add button in the title row. **Select** shows only while the selected segment
    has rows.
@@ -297,8 +300,8 @@ different lifetime, so they stay in their own record.
    recommended option. The operator did not answer.
 2. Design B open item 2: the queue is only in the **Queue** sheet (R-NAV-6 item 6). The orchestrator used the recommended
    option. The operator did not answer.
-3. Design B open item 3: the Library opens on **Releases** (R-NAV-13 item 2). The orchestrator used the recommended
-   option. The operator did not answer.
+3. Closed on 2026-12-31. The operator selected the first segment of the Library (musicindex ADR 0155 R-NEW-1 item 5).
+   R-NEW-1 items 6 to 9 are open for the operator in that record.
 4. Design B open item 4: §Auto-boost items 1 to 6 (R-NAV-14 item 3). The operator did not answer.
 5. The Sort and View menu has the same three groups on each segment, and one selection for the Library. Design B
    shows the menu only on **Releases** and gives no groups for the other segments. This session used that option. A
@@ -328,8 +331,8 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
 8. The last review of the diff finds no `onBackPressed` and no `KEYCODE_BACK` in `app/src/main` (R-NAV-8). The rule
    has not broken, so it gets no test (global `CLAUDE.md` §Prefer Guards To Prose).
 9. The Settings model gives the row **Diagnostics** (R-NAV-7 item 3). ADR 0005 criterion 1 tests the rows before it.
-10. The Library model gives the four segments in the sequence of R-NAV-13 item 1, and its first value is **Releases**
-    (design B check 2).
+10. The Library model gives the six segments in the sequence of R-NAV-13 item 1. The Library content gives the first
+    segment of R-NAV-13 item 2.
 11. The menu model gives the three groups and the entries of R-NAV-13 item 4, in sequence, with the first selections
     of item 5. A selection changes only its group (design B check 3).
 12. The Library model gives **Add Private Feed…** as the last row of **Releases** (R-NAV-13 item 6). It gives the
@@ -362,8 +365,8 @@ until a person does that check.
 8. The last row of a long list scrolls above the mini player. The mini player covers no control.
 9. TalkBack reads each destination label, **Open player** on the mini player and **Close player** on the close
    button.
-10. The Library shows the tray with four segments and opens on **Releases**, with **Add Private Feed…** in the
-    primary color (board B2).
+10. The Library shows the tray with the six segments. With an empty **New**, it opens on **Artists**. With a row in
+    **New**, it opens on **New**. **Releases** shows **Add Private Feed…** in the primary color (board B2).
 11. The Sort and View menu shows the three groups with their headings and check marks, and opens fully on the
     smallest supported phone (board B3, design B visual check 3).
 12. **Playlists** shows the three sections and **New** (board P1).

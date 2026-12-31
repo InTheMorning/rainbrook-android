@@ -162,6 +162,8 @@ class LibraryContent(
         SavedItems(view.releases.map { it.feedGuid }.toSet(), view.allTracks.map { it.trackGuid }.toSet())
     }.flowOn(events).stateIn(viewModelScope, SharingStarted.Eagerly, SavedItems())
     private val loaded = CompletableDeferred<Unit>()
+    private val firstSegmentState = MutableStateFlow<LibrarySegment?>(null)
+    val firstSegment = firstSegmentState.asStateFlow()
     private var indexReady = false
     private var shownSegment: LibrarySegment? = null
     private var searchText = ""
@@ -244,6 +246,16 @@ class LibraryContent(
                 }
         }
         lifecycle.addObserver(observer)
+    }
+
+    /** Asks the crate one time for the first segment, after the load (musicindex ADR 0155 R-NEW-1 item 6). */
+    suspend fun prepareFirstSegment() {
+        loaded.await()
+        runner.read {
+            if (firstSegmentState.value == null) {
+                firstSegmentState.value = model.firstSegment()?.let(LibrarySegment::fromBinding) ?: LibrarySegment.Artists
+            }
+        }
     }
 
     internal suspend fun pushArtists(on: Boolean) {

@@ -34,6 +34,78 @@ class LibraryContentTest {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
     }
 
+    @Test fun firstSegmentWaitsForStoredRowsAndDoesNotNeedNodeOptions() = runTest {
+        withFirstSegmentContent(LibraryFiles(temporary.newFolder())) { model, _ ->
+            assertEquals(firstSegmentRule, LibrarySegment.Artists, model.firstSegment.value)
+        }
+        val files = LibraryFiles(temporary.newFolder()).apply { saveFollows(storedNewRow.toByteArray()) }
+        withFirstSegmentContent(files) { model, _ ->
+            assertEquals(firstSegmentRule, 1u, model.views.value.lists.new.count)
+            assertEquals(firstSegmentRule, LibrarySegment.New, model.firstSegment.value)
+        }
+    }
+
+    @Test fun laterNewRowsAndNodeChangesKeepTheFirstSegment() = runTest {
+        val files = LibraryFiles(temporary.newFolder()).apply { saveFollows(storedNewRow.toByteArray()) }
+        withFirstSegmentContent(files, beforeShow = { model ->
+            runCurrent()
+            assertNull(firstSegmentRule, model.firstSegment.value)
+            model.markHeard("curator:list")
+            runCurrent()
+            assertEquals(firstSegmentRule, 0u, model.views.value.lists.new.count)
+        }) { model, catalog ->
+            assertEquals(firstSegmentRule, LibrarySegment.Artists, model.firstSegment.value)
+            val undo = model.pill.value?.undo
+            assertNotNull(firstSegmentRule, undo)
+            model.undo(requireNotNull(undo))
+            runCurrent()
+            assertEquals(firstSegmentRule, 1u, model.views.value.lists.new.count)
+            assertEquals(firstSegmentRule, LibrarySegment.Artists, model.firstSegment.value)
+            model.prepareFirstSegment()
+            assertEquals(firstSegmentRule, LibrarySegment.Artists, model.firstSegment.value)
+
+            catalog.value = "https://new-index.example" to null
+            runCurrent()
+            assertEquals(firstSegmentRule, 1u, model.views.value.lists.new.count)
+            assertEquals(firstSegmentRule, LibrarySegment.Artists, model.firstSegment.value)
+            model.prepareFirstSegment()
+            assertEquals(firstSegmentRule, LibrarySegment.Artists, model.firstSegment.value)
+        }
+    }
+
+    private suspend fun TestScope.withFirstSegmentContent(
+        files: LibraryFiles,
+        beforeShow: (LibraryContent) -> Unit = {},
+        test: suspend (LibraryContent, MutableStateFlow<Pair<String, NodeOptions?>>) -> Unit,
+    ) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val initial = "https://old-index.example"
+        val catalog = MutableStateFlow<Pair<String, NodeOptions?>>(initial to null)
+        val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        val model = LibraryContent(files, { _, _, _ -> error(firstSegmentRule) },
+            { testScheduler.currentTime }, { 1_800_000_000 }, dispatcher, dispatcher, owner.lifecycle,
+            MutableStateFlow(""), initialIndex = initial, catalog = catalog, language = MutableStateFlow("en"))
+        val store = ViewModelStore().apply { put("library", model) }
+        try {
+            beforeShow(model)
+            val show = launch { model.prepareFirstSegment() }
+            assertNull(firstSegmentRule, model.firstSegment.value)
+            show.join()
+            test(model, catalog)
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    private val firstSegmentRule = "musicindex ADR 0155 R-NEW-1"
+    private val storedNewRow = """
+        {"follows":[],"newItems":{"curators":[{"playlistGuid":"list","title":"List",
+        "curatorKey":"key","curatorName":"Name","foundAt":1}]}}
+    """.trimIndent()
+
     @Test fun loadsSearchesSortsAndPersistsEditsThroughOneOwner() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -217,7 +289,7 @@ class LibraryContentTest {
         Dispatchers.setMain(dispatcher)
         val files = LibraryFiles(temporary.newFolder())
         files.saveLibrary(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes())
-        files.saveFollows("""{"follows":[],"newItems":{"curators":[{"playlistGuid":"list","title":"List","curatorKey":"key","curatorName":"Name","foundAt":1}]}}""".toByteArray())
+        files.saveFollows(storedNewRow.toByteArray())
         val owner = Owner().apply { lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val initial = "https://old-index.example"
         val catalog = MutableStateFlow<Pair<String, NodeOptions?>>(initial to null)

@@ -330,6 +330,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 - **Podcasts** shows the saved shows and episodes, and each show opens its saved episodes (musicindex ADR 0151).
   Each episode row of a show page, of the Library and of Search shows the publish date as the first item of its second
   line, after a type word (musicindex ADR 0175). `episodeDate` gives the text. The queue and the playlists show no date.
+- After a cold start, the Library opens on **New** when it has a row, and on **Artists** when it does not (musicindex
+  ADR 0155 R-NEW-1 items 5 to 9). `LibraryContent.firstSegment` asks the binding one time after the load. Before the
+  answer, the Library shows a progress indicator. `LibraryState` stores that the person selected a segment, and that
+  segment always wins.
 - **New** is the first Library segment (musicindex ADR 0155). It shows the sections and rows of `NewView` of the
   crate with a blue dot, and the Library tab shows the count as a badge. A page row of a new track also shows the dot.
   A track row of **New** gets its actions from `trackRowActions` with the place `NEW`. The other rows use `NewRow.menu`.

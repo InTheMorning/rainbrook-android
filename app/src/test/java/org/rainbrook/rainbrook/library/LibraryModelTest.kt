@@ -7,8 +7,17 @@ import uniffi.musicindex_ffi.ListSort
 import uniffi.musicindex_ffi.libraryListSorts
 
 class LibraryModelTest {
-    @Test fun defaultsToReleases() {
-        assertEquals(LibrarySegment.Releases, LibraryState().segment)
+    @Test fun aRestoredStateUsesTheFirstSegmentUntilThePersonSelects() {
+        val automatic = LibraryState(segment = LibrarySegment.New)
+        val restored = LibraryState.decode(automatic.encode())
+        assertFalse(rule, restored.selected)
+        assertNull(rule, restored.shownSegment(null))
+        assertEquals(rule, LibrarySegment.Artists, restored.shownSegment(LibrarySegment.Artists))
+        val tracks = automatic.select(LibrarySegment.Tracks)
+        val restoredTracks = LibraryState.decode(tracks.encode())
+        assertTrue(rule, restoredTracks.selected)
+        assertEquals(rule, LibrarySegment.Tracks, restoredTracks.shownSegment(null))
+        assertEquals(rule, LibrarySegment.Tracks, restoredTracks.shownSegment(LibrarySegment.New))
     }
 
     @Test fun showFiltersKeepMatchingRowsInOrder() {
@@ -50,14 +59,17 @@ class LibraryModelTest {
     @Test fun choicesKeepScreenSelectionsAndLeaveSortToBinding() {
         val state = LibraryState(LibrarySegment.Playlists, LibraryShow.PrivateFeedsOnly)
             .choose(MenuEntry.View(LibraryLayout.Tiles))
-        state.menu(ListSort.Z_TO_A).flatMap { it.entries }.forEach { entry ->
-            assertEquals(when (entry) {
-                is MenuEntry.Sort -> state
-                is MenuEntry.Show -> state.copy(show = entry.value)
-                is MenuEntry.View -> state.copy(layouts = state.layouts + (state.segment to entry.value))
-            }, state.choose(entry))
+        for (current in listOf(state, state.select(state.segment))) {
+            val entries = current.menu(ListSort.Z_TO_A).flatMap { it.entries } + MenuEntry.Show(LibraryShow.AllReleases)
+            entries.forEach { entry ->
+                assertEquals(rule, when (entry) {
+                    is MenuEntry.Sort -> current
+                    is MenuEntry.Show -> current.copy(show = entry.value)
+                    is MenuEntry.View -> current.copy(layouts = current.layouts + (current.segment to entry.value))
+                }, current.choose(entry))
+            }
         }
-        LibrarySegment.entries.forEach { assertEquals(state.copy(segment = it), state.select(it)) }
+        LibrarySegment.entries.forEach { assertEquals(rule, state.copy(segment = it, selected = true), state.select(it)) }
     }
 
     @Test fun aViewChoiceChangesOnlyTheCurrentSegment() {
@@ -78,8 +90,8 @@ class LibraryModelTest {
                 LibrarySegment.entries.filter { it.list != null }.forEach { list ->
                     // Each list has a layout that is different from the layout of the other lists.
                     val state = LibraryState(list, show).choose(MenuEntry.View(layout)).select(segment)
-                    assertEquals(state, LibraryState.decode(state.encode()))
-                    assertEquals(layout, LibraryState.decode(state.encode()).select(list).view)
+                    assertEquals(rule, state, LibraryState.decode(state.encode()))
+                    assertEquals(rule, layout, LibraryState.decode(state.encode()).select(list).view)
                 }
             }
         } }
@@ -88,6 +100,9 @@ class LibraryModelTest {
     @Test fun oldAndInvalidSavedStatesReturnDefaults() {
         assertEquals(LibraryState(), LibraryState.decode(listOf("library1", "Tracks", "Oldest", "DownloadedOnly", "Tiles")))
         assertEquals(LibraryState(), LibraryState.decode(listOf("library2", "Tracks", "DownloadedOnly", "Tiles")))
+        assertEquals(rule, LibraryState(), LibraryState.decode(
+            listOf("library3", "Tracks", "DownloadedOnly", "Rows", "Rows", "Tiles", "Rows"),
+        ))
         val values = LibraryState(LibrarySegment.Tracks, LibraryShow.DownloadedOnly)
             .choose(MenuEntry.View(LibraryLayout.Tiles)).encode()
         values.indices.forEach { index ->
@@ -95,5 +110,9 @@ class LibraryModelTest {
             assertEquals(LibraryState(), LibraryState.decode(values.take(index)))
         }
         assertEquals(LibraryState(), LibraryState.decode(values + "extra"))
+    }
+
+    private companion object {
+        const val rule = "musicindex ADR 0155 R-NEW-1"
     }
 }

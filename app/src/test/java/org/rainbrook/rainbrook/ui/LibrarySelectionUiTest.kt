@@ -39,6 +39,7 @@ import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibraryLayout
+import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.MenuEntry
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.search.LibraryBinding
@@ -116,7 +117,8 @@ class LibrarySelectionUiTest {
     private fun selection(layout: LibraryLayout) {
         val content = library()
         compose.setContent {
-            MaterialTheme { LibraryRoot(LibraryState().choose(MenuEntry.View(layout)), content, rememberLazyListState(), {}, {}) }
+            val state = LibraryState().select(LibrarySegment.Releases).choose(MenuEntry.View(layout))
+            MaterialTheme { LibraryRoot(state, content, rememberLazyListState(), {}, {}) }
         }
         await { content.views.value.releases.size == 3 }
         compose.onAllNodesWithTag("library-select-item").assertCountEquals(0)

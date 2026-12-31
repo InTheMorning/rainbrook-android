@@ -37,6 +37,7 @@ import org.rainbrook.rainbrook.boost.SpendingLimitStore
 import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryItem
+import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.relay.ShownTrack
@@ -252,10 +253,10 @@ class AccessibilityAuditTest {
         lateinit var library: LibraryContent
         compose.runOnUiThread {
             val app = context.applicationContext as RainbrookApplication
-            library = LibraryContent.create(context, app.savedFilter, app.node, MutableStateFlow(null), MutableStateFlow("en"),
+            library = LibraryContent.create(context, app.savedFilter, app.nodeOptions, MutableStateFlow("en"),
                 restoreUpNext = {}, removeAddedFromUpNext = {})
         }
-        var state by mutableStateOf(LibraryState())
+        var state by mutableStateOf(LibraryState().select(LibrarySegment.Releases))
         content { LibraryRoot(state, library, rememberLazyListState(), { state = it }, {}) }
         audit("LibraryRoot")
     }

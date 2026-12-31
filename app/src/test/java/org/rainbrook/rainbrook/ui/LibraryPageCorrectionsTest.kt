@@ -77,7 +77,7 @@ class LibraryPageCorrectionsTest {
         val library = open(files)
         compose.waitUntil(10_000) { library.playlists.value.playlists.isNotEmpty() }
         compose.setContent {
-            MaterialTheme { LibraryRoot(LibraryState(LibrarySegment.Playlists), library, rememberLazyListState(), {}, {}) }
+            MaterialTheme { LibraryRoot(LibraryState().select(LibrarySegment.Playlists), library, rememberLazyListState(), {}, {}) }
         }
         for (sort in listOf(ListSort.A_TO_Z, ListSort.Z_TO_A, ListSort.NEWEST)) {
             compose.runOnUiThread { library.sort(LibraryList.PLAYLISTS, sort) }
@@ -107,7 +107,7 @@ class LibraryPageCorrectionsTest {
                 CompositionLocalProvider(LocalPlaylistContent provides library) {
                     Column {
                         LibrarySearchRow(view.lists.search.first()) {}
-                        LibraryRoot(LibraryState(LibrarySegment.Releases), library, rememberLazyListState(), {}, {})
+                        LibraryRoot(LibraryState().select(LibrarySegment.Releases), library, rememberLazyListState(), {}, {})
                     }
                 }
             }
@@ -175,7 +175,7 @@ class LibraryPageCorrectionsTest {
                 it.follow(Follow(FollowKind.CURATOR, "curator", "Saved curator"))
             }
         }
-        val state = mutableStateOf(LibraryState(LibrarySegment.Playlists))
+        val state = mutableStateOf(LibraryState().select(LibrarySegment.Playlists))
         compose.setContent {
             MaterialTheme { LibraryRoot(state.value, library, rememberLazyListState(), {}, {}) }
         }
@@ -253,7 +253,7 @@ class LibraryPageCorrectionsTest {
         }
     }
 
-    private fun playlistTiles() = LibraryState(LibrarySegment.Playlists).choose(MenuEntry.View(LibraryLayout.Tiles))
+    private fun playlistTiles() = LibraryState().select(LibrarySegment.Playlists).choose(MenuEntry.View(LibraryLayout.Tiles))
 
     private fun saveTwoPlaylists(files: LibraryFiles) {
         PlaylistsModel().use { playlists ->
@@ -281,7 +281,7 @@ class LibraryPageCorrectionsTest {
                 }, language = MutableStateFlow("en")).also { store.put("library", it) }
         }
         compose.setContent {
-            MaterialTheme { LibraryRoot(LibraryState(LibrarySegment.Releases), library, rememberLazyListState(), {}, {}) }
+            MaterialTheme { LibraryRoot(LibraryState().select(LibrarySegment.Releases), library, rememberLazyListState(), {}, {}) }
         }
         compose.waitUntil(10_000) { requests.get() == 1 }
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))

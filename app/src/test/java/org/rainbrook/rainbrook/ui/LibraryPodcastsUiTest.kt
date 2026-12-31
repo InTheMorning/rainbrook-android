@@ -43,12 +43,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -116,7 +118,7 @@ class LibraryPodcastsUiTest {
         labels.forEachIndexed { index, label ->
             assertEquals(index, tab(label).fetchSemanticsNode().config[SemanticsProperties.CollectionItemInfo].columnIndex)
         }
-        tab("Releases").assertIsSelected()
+        assertSelectedSegment("Artists")
         tab("New").performClick()
         compose.onNodeWithText("No New Items").assertExists()
         compose.onNodeWithText("New releases and tracks from what you follow show here.").assertExists()
@@ -127,7 +129,7 @@ class LibraryPodcastsUiTest {
     @Test fun newTrackOpensItsReleaseAndBothRowsShowTheDot() {
         openLibrary(seedNew = true)
         assertEquals(0, tab("New 1").fetchSemanticsNode().config[SemanticsProperties.CollectionItemInfo].columnIndex)
-        tab("New 1").performClick()
+        assertSelectedSegment("New 1")
         compose.onNodeWithText("Today").assertExists()
         libraryTab().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "1 new item"))
         val row = compose.onNodeWithContentDescription("A Song, Ada · New track in Night Songs, New")
@@ -158,6 +160,7 @@ class LibraryPodcastsUiTest {
 
     @Test fun releaseMenuCanFollowAndUnfollow() {
         val library = openLibrary()
+        tab("Releases").performClick()
         compose.onNodeWithText("Night Songs").performClick()
         val more = compose.onAllNodesWithContentDescription("More")[0]
         more.performClick()
@@ -174,9 +177,45 @@ class LibraryPodcastsUiTest {
     @Config(qualifiers = "en-rUS-w600dp-h900dp")
     @Test fun musicFeedRowShowsTheDurationWithoutThePublishDate() {
         openLibrary()
+        tab("Releases").performClick()
         compose.onNodeWithText("Night Songs").performClick()
         compose.onNode(hasText("A Song") and hasText("0:30") and hasClickAction()).assertExists()
         compose.onNodeWithText(PageDates.date(musicPubDate, Locale.US), substring = true).assertDoesNotExist()
+    }
+
+    @Test fun theLibraryShowsOnlyItsTitleAndProgressUntilTheFirstSegmentArrives() {
+        val library = openLibrary(prepareSegment = false)
+        compose.onNodeWithText("Library").assertExists()
+        compose.onNodeWithContentDescription("Loading").assertExists()
+        val tabOrRow = SemanticsMatcher("musicindex ADR 0155 R-NEW-1: Library segment or row") {
+            it.config.contains(SemanticsProperties.CollectionItemInfo)
+        } or hasText("Ada") or hasText("Night Songs") or hasText("A Song")
+        assertEquals(firstSegmentRule, 0, compose.onAllNodes(tabOrRow, useUnmergedTree = true).fetchSemanticsNodes().size)
+        prepareFirstSegment(library)
+        assertSelectedSegment("Artists")
+    }
+
+    @Test fun restoredTracksStaySelectedWhenTheFirstSegmentArrivesLater() {
+        state = LibraryState.decode(LibraryState().select(LibrarySegment.Tracks).encode())
+        val library = openLibrary(prepareSegment = false)
+        assertSelectedSegment("Tracks")
+        prepareFirstSegment(library)
+        assertSelectedSegment("Tracks")
+    }
+
+    @Test fun tracksStaySelectedWhenTheFirstSegmentArrivedEarlier() {
+        openLibrary(seedNew = true)
+        assertSelectedSegment("New 1")
+        tab("Tracks").performClick()
+        assertSelectedSegment("Tracks")
+        compose.runOnIdle { state = LibraryState.decode(state.encode()) }
+        assertSelectedSegment("Tracks")
+    }
+
+    private val firstSegmentRule = "musicindex ADR 0155 R-NEW-1"
+
+    private fun assertSelectedSegment(label: String) {
+        tab(label).assert(SemanticsMatcher(firstSegmentRule) { it.config[SemanticsProperties.Selected] })
     }
 
     private fun assertBlueDot(pixels: androidx.compose.ui.graphics.PixelMap) {
@@ -316,7 +355,12 @@ class LibraryPodcastsUiTest {
         }
     }
 
-    private fun openLibrary(seedNew: Boolean = false): LibraryContent {
+    private fun prepareFirstSegment(library: LibraryContent) {
+        library.viewModelScope.launch { library.prepareFirstSegment() }
+        await { library.firstSegment.value != null }
+    }
+
+    private fun openLibrary(seedNew: Boolean = false, prepareSegment: Boolean = true): LibraryContent {
         val files = LibraryFiles(temporary.newFolder())
         val cases = File(requireNotNull(System.getProperty("musicindex.libraryPodcastCases"))).readText()
         val event = JSONObject(cases).getJSONArray("cases").getJSONObject(0)
@@ -390,6 +434,7 @@ class LibraryPodcastsUiTest {
             }
         }
         await { library.views.value.lists.podcasts.episodes.isNotEmpty() }
+        if (prepareSegment) prepareFirstSegment(library)
         return library
     }
 }

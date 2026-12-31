@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -177,9 +178,29 @@ internal fun playlistLines(sections: PlaylistsSectionsView, headings: Map<String
         },
     )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryRoot(
+    state: LibraryState,
+    content: LibraryContent,
+    listState: LazyListState,
+    onState: (LibraryState) -> Unit,
+    onPage: (Page) -> Unit,
+) {
+    val firstSegment by content.firstSegment.collectAsState()
+    val segment = state.shownSegment(firstSegment)
+    if (segment == null) {
+        Column(Modifier.fillMaxSize()) {
+            RootBar(Destination.Library)
+            CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp).loadingLabel())
+        }
+    } else {
+        LibrarySegmentContent(state.copy(segment = segment), content, listState, onState, onPage)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibrarySegmentContent(
     state: LibraryState,
     content: LibraryContent,
     listState: LazyListState,
