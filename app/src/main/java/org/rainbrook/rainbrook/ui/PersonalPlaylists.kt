@@ -146,7 +146,8 @@ internal fun PlaylistReorderHandle(index: Int, count: Int, active: Boolean, move
 
 @Composable
 fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent, onBack: () -> Unit,
-    onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit) {
+    onPlay: (PageQueue) -> Unit, onUpNext: (List<FeedPageItem>, UpNextPlace) -> Unit,
+    onDeleted: () -> Unit = onBack) {
     val language = stringResource(R.string.language_tag)
     val view by library.playlists.collectAsState()
     val playlist = view.playlists.find { it.id == page.id }
@@ -202,7 +203,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,
             listOf(LibraryAddTarget.Tracks(selected.map { it.track })), true,
             playlistEntries = selected, playlistId = page.id) } } else null,
-        menu = if (playlist == null) null else { close ->
+        menu = if (playlist == null || menu.isEmpty()) null else { close ->
             PageMenuItems(menu, close, { place -> onUpNext(items, place) },
                 { library.selectPlaylist(tracks) },
                 onDownload = { library.add(LibraryAddTarget.Tracks(tracks), download = true) },
@@ -214,11 +215,8 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                     reorder.cancel()
                     reversed = !reversed
                     list.requestScrollToItem(0)
-                })
-            ActionMenuItem(stringResource(R.string.delete_playlist), Removal.DELETE_PLAYLIST.drawable()) {
-                close()
-                library.deletePlaylist(playlist)
-            }
+                },
+                onDeletePlaylist = { library.deletePlaylist(playlist, onDeleted) })
         },
         header = { titlePlaced ->
             PageHeaderContent(titlePlaced,

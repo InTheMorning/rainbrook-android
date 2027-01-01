@@ -181,6 +181,7 @@ internal fun PageMenuItem.menuGlyph(following: Boolean = false): Int? = when (th
     // Only a public release page has this item, so it has the symbol of a public item (ADR 0154 R-SLIDEICON-1).
     PageMenuItem.REMOVE_FROM_LIBRARY -> Removal.LIBRARY.drawable()
     PageMenuItem.REPORT -> TrackRowAction.REPORT.glyph().drawable
+    PageMenuItem.DELETE_PLAYLIST -> Removal.DELETE_PLAYLIST.drawable()
     PageMenuItem.SHARE -> null
 }
 
@@ -197,7 +198,8 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
     downloadWord: String? = null, removeDownloadsWord: String? = null, onRemoveDownloads: (() -> Unit)? = null,
     stopDownloadsWord: String? = null, onStopDownloads: (() -> Unit)? = null,
     onAddToLibrary: (() -> Unit)? = null, onRemoveFromLibrary: (() -> Unit)? = null,
-    follow: Follow? = null, library: LibraryContent? = null, report: ReportSubject? = null) {
+    follow: Follow? = null, library: LibraryContent? = null, report: ReportSubject? = null,
+    onDeletePlaylist: (() -> Unit)? = null) {
     val reportContent = LocalReportContent.current
     val language = stringResource(R.string.language_tag)
     var showLinks by remember { mutableStateOf(false) }
@@ -209,8 +211,10 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
         return
     }
     items.forEach { item ->
-        val glyph = item.menuGlyph() ?: return@forEach
-        val leadingIcon: @Composable () -> Unit = { Icon(painterResource(glyph), null) }
+        val glyph = item.menuGlyph()
+        val leadingIcon: (@Composable () -> Unit)? = if (glyph == null) null else {
+            { Icon(painterResource(glyph), null) }
+        }
         when (item) {
             PageMenuItem.REPORT -> if (report != null) DropdownMenuItem(text = { Text(reportLabel(language)) },
                 leadingIcon = leadingIcon,
@@ -264,6 +268,10 @@ internal fun ColumnScope.PageMenuItems(items: List<PageMenuItem>, close: () -> U
                 text = { Text(stringResource(R.string.support_links)) },
                 leadingIcon = leadingIcon,
                 onClick = { showLinks = true })
+            PageMenuItem.DELETE_PLAYLIST -> if (onDeletePlaylist != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.delete_playlist), color = MaterialTheme.colorScheme.error) },
+                leadingIcon = leadingIcon,
+                onClick = { close(); onDeletePlaylist() })
             PageMenuItem.SHARE -> Unit
         }
     }

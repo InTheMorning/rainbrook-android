@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.page.PageMenu
@@ -9,9 +10,10 @@ import uniffi.musicindex_ffi.PageMenuItem
 import uniffi.musicindex_ffi.TrackRowAction
 
 class PageMenuGlyphTest {
-    @Test fun eachShownPageActionHasAGlyph() {
+    @Test fun shownPageActionsHaveGlyphsExceptDeletePlaylist() {
         PageMenu.shown(PageMenuItem.entries).forEach { item ->
-            assertNotNull(item.name, item.menuGlyph())
+            if (item == PageMenuItem.DELETE_PLAYLIST) assertNull(item.menuGlyph())
+            else assertNotNull(item.name, item.menuGlyph())
         }
         assertEquals(R.drawable.bolt_default, PageMenuItem.AUTO_BOOST.menuGlyph())
         assertEquals(R.drawable.link_default, PageMenuItem.SUPPORT_LINKS.menuGlyph())

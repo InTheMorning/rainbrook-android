@@ -68,6 +68,18 @@ class NavStateTest {
         assertEquals(opened, opened.openPlayer().openWallet())
     }
 
+    @Test fun undoReturnsToTheExistingPlaylistById() {
+        val playlist = Page.PersonalPlaylist("list", "Favorites")
+        val detail = Page.Release("release", "Release")
+        val before = NavState().select(Destination.Library).state.push(playlist).push(detail)
+            .select(Destination.Search).state.openPlayer()
+        val result = before.openRestoredPlaylist(playlist.copy(name = "New name"))
+        assertEquals(listOf(Page.Root(Destination.Library), playlist), result.state.stacks.getValue(Destination.Library))
+        assertEquals(listOf(detail), result.closedPages)
+        assertEquals(Destination.Library, result.state.selected)
+        assertFalse(result.state.playerOpen)
+    }
+
     @Test fun reselectClosesPagesThenScrollsToTop() {
         Destination.entries.forEach { destination ->
             val first = if (destination == Destination.Settings) Page.Diagnostics else Page.Release("f", "Release")

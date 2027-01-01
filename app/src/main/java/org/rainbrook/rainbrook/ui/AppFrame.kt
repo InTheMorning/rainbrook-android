@@ -501,7 +501,11 @@ fun AppFrame(
                             pageModels::publisherItems, artistLive.viewsWhileShown, playLive)
                         is Page.LibraryShow -> LibraryShowScreen(page, libraryContent, boosts, onBack, onPlay, upNext)
                         is Page.PrivateRelease -> PrivateReleaseScreen(page, libraryContent, onBack, onPlay, upNext)
-                        is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, onPlay, upNext)
+                        is Page.PersonalPlaylist -> PersonalPlaylistScreen(page, libraryContent, onBack, onPlay, upNext) {
+                            val result = nav.closePersonalPlaylist(destination, page.id)
+                            pageModels.close(result.closedPages)
+                            nav = result.state
+                        }
                         is Page.StationEditor -> StationEditorScreen(page.id, StationsModel.shared, libraryContent::removedStation, onBack)
                         is Page.ArtistName -> ArtistNameScreen(page, pageModels.artistName(page), onBack,
                             { nav = nav.push(it) }, libraryContent, playArtistQueue, artistUpNext, pageModels::artistItems,
@@ -548,7 +552,13 @@ fun AppFrame(
         if (nav.playerOpen) add(Layer.Player)
     }
     val noticePill: @Composable (Modifier) -> Unit = { modifier ->
-        FrameNoticePill(pushNotice, pushNoticeText, pill, pillArtwork, modifier, libraryContent::undo) {
+        FrameNoticePill(pushNotice, pushNoticeText, pill, pillArtwork, modifier, onUndo = { number ->
+            libraryContent.undo(number) { playlist ->
+                val result = nav.openRestoredPlaylist(Page.PersonalPlaylist(playlist.id, playlist.name))
+                pageModels.close(result.closedPages)
+                nav = result.state
+            }
+        }) {
             pushNotice = null
             nav = nav.openNotifications()
         }

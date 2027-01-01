@@ -146,7 +146,7 @@ class LibraryContent(
     private sealed interface Kept {
         data class Library(val items: LibraryBeforeRemoval) : Kept
         data class Heard(val rowId: String) : Kept
-        data class Playlists(val snapshot: PlaylistsSnapshot) : Kept
+        data class Playlists(val snapshot: PlaylistsSnapshot, val reopenId: String?) : Kept
         data class UpNext(val items: List<IndexedQueueItem>) : Kept
         data class Station(val deletion: StationDeletion) : Kept
     }
@@ -327,13 +327,14 @@ class LibraryContent(
         playlistErrorState.value = true
     }
 
-    private suspend fun changePlaylist(event: PlaylistsEvent, removal: Removal? = null): Boolean = withContext(events) {
+    private suspend fun changePlaylist(event: PlaylistsEvent, removal: Removal? = null,
+        reopenId: String? = null): Boolean = withContext(events) {
         loaded.await()
         val before = playlistsModel.snapshot()
         if (savePlaylistChange { playlistsModel.update(event) }) {
             if (removal != null) {
                 removed(removal, views.value)
-                kept = Kept.Playlists(before)
+                kept = Kept.Playlists(before, reopenId)
             } else updatePill(PillEvent.Action, views.value)
             true
         } else false
@@ -373,8 +374,12 @@ class LibraryContent(
         viewModelScope.launch { changePlaylist(PlaylistsEvent.Remove(id, entries.map { it.id }),
             Removal(RemovedItem.TRACK, entries.first().track.title, entries.size.toUInt())) }
     }
-    fun deletePlaylist(playlist: PersonalPlaylist) {
-        viewModelScope.launch { changePlaylist(PlaylistsEvent.Delete(playlist.id), Removal(RemovedItem.PLAYLIST, playlist.name, 1u)) }
+    fun deletePlaylist(playlist: PersonalPlaylist, onPageDeleted: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            val removed = changePlaylist(PlaylistsEvent.Delete(playlist.id), Removal(RemovedItem.PLAYLIST, playlist.name, 1u),
+                reopenId = playlist.id.takeIf { onPageDeleted != null })
+            if (removed) onPageDeleted?.invoke()
+        }
     }
 
     private val privateRefresh = Mutex()
@@ -547,7 +552,8 @@ class LibraryContent(
     }
 
     private fun updatePill(event: PillEvent, now: LibraryView,
-        artwork: Pair<ULong, EntityCoverArt>? = pillArtworkState.value): List<LibraryEvent> {
+        artwork: Pair<ULong, EntityCoverArt>? = pillArtworkState.value,
+        onPlaylistRestored: ((PersonalPlaylist) -> Unit)? = null): List<LibraryEvent> {
         val restore = mutableListOf<LibraryEvent>()
         for (end in pillModel.update(event)) {
             val undo = when (end) {
@@ -564,7 +570,14 @@ class LibraryContent(
                     when (val value = kept) {
                         is Kept.Library -> restore += restoreEvents(value.items, now)
                         is Kept.Heard -> restore += LibraryEvent.UndoMarkHeard(value.rowId)
-                        is Kept.Playlists -> savePlaylistChange { playlistsModel.restore(value.snapshot) }
+                        is Kept.Playlists -> {
+                            val saved = savePlaylistChange { playlistsModel.restore(value.snapshot) }
+                            if (saved && value.reopenId != null && onPlaylistRestored != null) {
+                                playlistState.value.playlists.find { it.id == value.reopenId }?.let { playlist ->
+                                    viewModelScope.launch(Dispatchers.Main.immediate) { onPlaylistRestored(playlist) }
+                                }
+                            }
+                        }
                         is Kept.Station -> viewModelScope.launch(Dispatchers.Main.immediate) {
                             restoreStation(value.deletion)
                         }
@@ -598,10 +611,10 @@ class LibraryContent(
         return restore
     }
 
-    private fun pillEvent(event: PillEvent) {
+    private fun pillEvent(event: PillEvent, onPlaylistRestored: ((PersonalPlaylist) -> Unit)? = null) {
         viewModelScope.launch {
             loaded.await()
-            runner.send({ updatePill(event, it) })
+            runner.send({ updatePill(event, it, onPlaylistRestored = onPlaylistRestored) })
         }
     }
 
@@ -682,7 +695,8 @@ class LibraryContent(
     private var shown = 0uL
     /** Returns true one time for each pill. A new activity does not announce the same pill again (ADR 0007 R-UNDO-3). */
     fun firstShow(number: ULong): Boolean = (number != shown).also { shown = number }
-    fun undo(number: ULong) = pillEvent(PillEvent.Undo(number, clock().toULong()))
+    fun undo(number: ULong, onPlaylistRestored: ((PersonalPlaylist) -> Unit)? = null) =
+        pillEvent(PillEvent.Undo(number, clock().toULong()), onPlaylistRestored)
     fun action() = pillEvent(PillEvent.Action)
     private fun sendAction(event: LibraryEvent) {
         viewModelScope.launch {

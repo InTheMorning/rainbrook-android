@@ -91,7 +91,8 @@ object PageMenu {
     val supported = setOf(PageMenuItem.PLAY_NEXT, PageMenuItem.ADD_TO_QUEUE, PageMenuItem.ADD_TO_PLAYLIST,
         PageMenuItem.SUPPORT_LINKS, PageMenuItem.DOWNLOAD, PageMenuItem.AUTO_BOOST, PageMenuItem.SELECT,
         PageMenuItem.REVERSE_ORDER, PageMenuItem.REMOVE_DOWNLOADS, PageMenuItem.FOLLOW, PageMenuItem.REPORT,
-        PageMenuItem.ADD_TO_LIBRARY, PageMenuItem.STOP_DOWNLOADS, PageMenuItem.REMOVE_FROM_LIBRARY)
+        PageMenuItem.ADD_TO_LIBRARY, PageMenuItem.STOP_DOWNLOADS, PageMenuItem.REMOVE_FROM_LIBRARY,
+        PageMenuItem.DELETE_PLAYLIST)
 
     fun shown(menu: List<PageMenuItem>): List<PageMenuItem> = menu.filter { it in supported }
 }

@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `110a0a3defa81677ff211e42104a4a4e2cb30daa`.
+  The binding is at musicindex-lib `fba6f1ed3f799874af52fca7690dbda7fe6b9c5b`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -418,6 +418,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `SavePlaylists` (ADR 0009 R-PLAYLIST-1). **Playlists** shows the sections of `playlistsSections`. With a
   name sort, the personal playlists have letter headings (Rainbrook ADR 0044 item 12). A personal
   playlist has its page with the reorder, **Remove from Playlist** and **Delete Playlist** with the undo pill.
+  The crate gives **Delete Playlist** as the last entry of ⋯ of that page, also with no tracks. **Undo** then opens the
+  page again (musicindex ADR 0166 R-PAGEHEADER-1 item 3).
   **Add to Playlist…** follows **Add to Queue** in the menus and opens a bottom sheet (R-PLAYLIST-3).
 - Each release row and track row of Search and the Library shows its library state icon in a fixed column (ADR 0006,
   musicindex ADR 0179). The binding gives the item state, tap, word and color role (ADR 0010 R-DOWNLOAD-1). A

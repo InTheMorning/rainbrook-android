@@ -129,6 +129,22 @@ data class NavState(
             playerOpen = false), closedPages = closed)
     }
 
+    fun closePersonalPlaylist(destination: Destination, id: String): NavResult {
+        val stack = stacks.getValue(destination)
+        val closed = stack.filter { it is Page.PersonalPlaylist && it.id == id }
+        return NavResult(copy(stacks = stacks + (destination to (stack - closed.toSet()))),
+            closedPages = closed.asReversed())
+    }
+
+    fun openRestoredPlaylist(page: Page.PersonalPlaylist): NavResult {
+        val stack = stacks.getValue(Destination.Library)
+        val index = stack.indexOfFirst { it is Page.PersonalPlaylist && it.id == page.id }
+        val pages = if (index >= 0) stack.take(index + 1) else stack + page
+        val closed = if (index >= 0) stack.drop(index + 1).asReversed() else emptyList()
+        return NavResult(copy(selected = Destination.Library, stacks = stacks + (Destination.Library to pages),
+            playerOpen = false), closedPages = closed)
+    }
+
     fun closePlayer() = copy(playerOpen = false)
     fun back(): NavResult = when {
         playerOpen -> NavResult(closePlayer())

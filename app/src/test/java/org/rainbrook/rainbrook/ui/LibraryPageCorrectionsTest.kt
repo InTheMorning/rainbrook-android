@@ -1,12 +1,19 @@
 package org.rainbrook.rainbrook.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -14,7 +21,10 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyListState
@@ -52,6 +62,8 @@ import org.rainbrook.rainbrook.library.MenuEntry
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.listIndex
+import org.rainbrook.rainbrook.navigation.Destination
+import org.rainbrook.rainbrook.navigation.NavState
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.search.LibraryBinding
@@ -116,6 +128,27 @@ class LibraryPageCorrectionsTest {
         }
         compose.onAllNodesWithText("of the saved filter", substring = true).assertCountEquals(0)
         compose.onNodeWithText("Matching song").assertExists()
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun savedShowInSearchDrawsTheMatchedEpisodeOnTheThirdLine() {
+        val cases = File(requireNotNull(System.getProperty("musicindex.libraryPodcastCases"))).readText()
+        val stored = org.json.JSONObject(cases).getJSONArray("cases").getJSONObject(0).getJSONArray("steps")
+            .getJSONObject(0).getJSONObject("event").getJSONObject("library")
+        val row = LibraryModel().use { model ->
+            model.update(LibraryEvent.Load(stored.toString().toByteArray(), null))
+            model.update(LibraryEvent.Search("B one"))
+            model.view("en").lists.search.filterIsInstance<LibrarySearchRow.Release>().single()
+        }
+        assertEquals("B one", row.matchedTrack)
+        compose.setContent { MaterialTheme { LibrarySearchRow(row) {} } }
+        val title = compose.onNodeWithText(row.release.title, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val textLayout = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        val credit = compose.onNode(hasText("Show · ${row.release.artist}") and textLayout, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val match = compose.onNode(hasText("B one") and textLayout, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(title.bottom <= credit.top && credit.bottom <= match.top)
     }
 
     // Musicindex ADR 0180 R-ROWTEXT-4 gives the show name before the date.
@@ -328,6 +361,76 @@ class LibraryPageCorrectionsTest {
         reverse(true)
         compose.onAllNodes(drag, useUnmergedTree = true).assertCountEquals(2)
         compose.onAllNodes(moves, useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun deletePlaylistClosesThePageAndUndoRestoresItsTracks() =
+        checkPlaylistDeletion(listOf(privateTrack().copy(title = "Playlist track")))
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun deletePlaylistIsAvailableOnAnEmptyPlaylistPage() = checkPlaylistDeletion(emptyList())
+
+    private fun checkPlaylistDeletion(tracks: List<LibraryTrack>) {
+        val files = LibraryFiles(temporary.root)
+        val page = Page.PersonalPlaylist("playlist", "Favorites")
+        savePlaylist(files, page.name, tracks)
+        val library = open(files)
+        compose.waitUntil(10_000) { library.playlists.value.playlists.isNotEmpty() }
+        val original = library.playlists.value
+        var nav by mutableStateOf(NavState().select(Destination.Library).state.push(page))
+        val errorColor = Color.Red
+        compose.setContent {
+            MaterialTheme(colorScheme = lightColorScheme(error = errorColor)) {
+                val pill by library.pill.collectAsState()
+                Box(Modifier.fillMaxSize()) {
+                    val shown = nav.stacks.getValue(nav.selected).last()
+                    if (shown is Page.PersonalPlaylist && !nav.playerOpen) {
+                        PersonalPlaylistScreen(shown, library, { nav = nav.back().state }, {}, { _, _ -> }) {
+                            nav = nav.closePersonalPlaylist(Destination.Library, shown.id).state
+                        }
+                    }
+                    FrameNoticePill(null, "", pill, null, Modifier.align(Alignment.BottomCenter), onUndo = { number ->
+                        library.undo(number) { restored ->
+                            nav = nav.openRestoredPlaylist(Page.PersonalPlaylist(restored.id, restored.name)).state
+                        }
+                    }, onNotifications = {})
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("More").performClick()
+        val menuItem = hasAnyAncestor(isPopup()) and hasClickAction()
+        val delete = compose.onNode(menuItem and hasText("Delete Playlist"))
+        val last = compose.onAllNodes(menuItem).fetchSemanticsNodes().maxBy { it.boundsInRoot.top }
+        assertEquals(last.id, delete.fetchSemanticsNode().id)
+        compose.onAllNodesWithText("Delete Playlist").assertCountEquals(1)
+        assertTrue(compose.onNodeWithText("Delete Playlist", useUnmergedTree = true).colors().any { it.near(errorColor) })
+        delete.performClick()
+        compose.onNodeWithText(page.name).assertDoesNotExist()
+        compose.onNodeWithText("Delete Playlist").assertDoesNotExist()
+        compose.onNodeWithText("Deleted \"${page.name}\"").assertExists()
+        compose.runOnIdle {
+            assertEquals(listOf(Page.Root(Destination.Library)), nav.stacks.getValue(Destination.Library))
+            assertTrue(library.playlists.value.playlists.isEmpty())
+            nav = nav.select(Destination.Search).state.openPlayer()
+        }
+        compose.onNodeWithText("Undo").performClick()
+        compose.onNodeWithText(page.name).assertExists()
+        compose.runOnIdle {
+            assertEquals(original, library.playlists.value)
+            assertEquals(listOf(Page.Root(Destination.Library), page), nav.stacks.getValue(Destination.Library))
+            assertEquals(Destination.Library, nav.selected)
+            assertEquals(false, nav.playerOpen)
+        }
+        tracks.singleOrNull()?.let {
+            compose.onNodeWithText(it.title).assertExists()
+            compose.runOnIdle {
+                library.removePlaylistEntry(page.id, original.playlists.single().entries.single())
+                nav = nav.back().state
+            }
+            compose.onNodeWithText("Undo").performClick()
+            compose.onNodeWithText(page.name).assertDoesNotExist()
+            compose.runOnIdle { assertEquals(original, library.playlists.value) }
+        }
     }
 
     @Test fun privateMarksAreSpokenInThePlaylistAndQueue() {
