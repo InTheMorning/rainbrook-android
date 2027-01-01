@@ -392,7 +392,7 @@ class SearchModelTest {
             runCurrent()
             assertEquals(1, urls.count { it.contains("/artist-names") })
             assertEquals(listOf(ListSort.A_TO_Z, ListSort.Z_TO_A, ListSort.NEWEST, ListSort.OLDEST),
-                artists.views.value!!.menu?.sorts?.map { it.sort })
+                artists.views.value!!.menu?.groups?.first()?.entries?.map { (it.choice as ListMenuChoice.Sort).sort })
             owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
             selections.value = selections.value.selectSort(PhoneList.BROWSE_ARTISTS, ListSort.NEWEST)
             runCurrent()

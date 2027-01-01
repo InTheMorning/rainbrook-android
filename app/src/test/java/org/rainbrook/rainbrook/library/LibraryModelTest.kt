@@ -3,8 +3,7 @@ package org.rainbrook.rainbrook.library
 import org.junit.Assert.*
 import org.junit.Test
 import uniffi.musicindex_ffi.LibraryItemState
-import uniffi.musicindex_ffi.ListSort
-import uniffi.musicindex_ffi.libraryListSorts
+import uniffi.musicindex_ffi.ListShow
 
 class LibraryModelTest {
     @Test fun aRestoredStateUsesTheFirstSegmentUntilThePersonSelects() {
@@ -29,67 +28,37 @@ class LibraryModelTest {
             "private and downloaded" to LibraryItemState.Downloaded,
         )
         val privateRows = setOf("private with no download", "private and downloaded")
-        fun filtered(show: LibraryShow) = show.filterRows(rows.keys.toList(), rows::getValue, privateRows::contains)
+        fun filtered(show: ListShow) = show.filterRows(rows.keys.toList(), rows::getValue, privateRows::contains)
 
-        assertEquals(rows.keys.toList(), filtered(LibraryShow.AllReleases))
-        assertEquals(listOf("partly downloaded", "downloaded", "private and downloaded"), filtered(LibraryShow.DownloadedOnly))
-        assertEquals(listOf("private with no download", "private and downloaded"), filtered(LibraryShow.PrivateFeedsOnly))
+        assertEquals(rows.keys.toList(), filtered(ListShow.ALL_RELEASES))
+        assertEquals(listOf("partly downloaded", "downloaded", "private and downloaded"), filtered(ListShow.DOWNLOADED_ONLY))
+        assertEquals(listOf("private with no download", "private and downloaded"), filtered(ListShow.PRIVATE_FEEDS_ONLY))
     }
 
-    @Test fun eachMenuUsesBindingSortsAndCurrentSelection() {
-        LibrarySegment.entries.forEach { segment ->
-            val state = LibraryState(segment)
-            val list = segment.list
-            if (list == null) {
-                assertTrue(state.menu(ListSort.NEWEST).isEmpty())
-                return@forEach
-            }
-            libraryListSorts(list).forEach { sort ->
-                val menu = state.menu(sort)
-                val expectedGroups = if (segment == LibrarySegment.Releases)
-                    listOf(MenuGroup.Sort, MenuGroup.Show, MenuGroup.View)
-                else listOf(MenuGroup.Sort, MenuGroup.View)
-                assertEquals(expectedGroups, menu.map { it.group })
-                assertEquals(libraryListSorts(list).map { MenuEntry.Sort(it) }, menu.first().entries)
-                assertEquals(MenuEntry.Sort(sort), menu.first().selected)
-            }
-        }
-    }
-
-    @Test fun choicesKeepScreenSelectionsAndLeaveSortToBinding() {
-        val state = LibraryState(LibrarySegment.Playlists, LibraryShow.PrivateFeedsOnly)
-            .choose(MenuEntry.View(LibraryLayout.Tiles))
-        for (current in listOf(state, state.select(state.segment))) {
-            val entries = current.menu(ListSort.Z_TO_A).flatMap { it.entries } + MenuEntry.Show(LibraryShow.AllReleases)
-            entries.forEach { entry ->
-                assertEquals(rule, when (entry) {
-                    is MenuEntry.Sort -> current
-                    is MenuEntry.Show -> current.copy(show = entry.value)
-                    is MenuEntry.View -> current.copy(layouts = current.layouts + (current.segment to entry.value))
-                }, current.choose(entry))
-            }
-        }
+    @Test fun aSegmentChangeKeepsTheFilterAndLayouts() {
+        val state = LibraryState(LibrarySegment.Playlists, ListShow.PRIVATE_FEEDS_ONLY)
+            .withLayout(LibrarySegment.Playlists, LibraryLayout.Tiles)
         LibrarySegment.entries.forEach { assertEquals(rule, state.copy(segment = it, selected = true), state.select(it)) }
     }
 
     @Test fun aViewChoiceChangesOnlyTheCurrentSegment() {
         val lists = LibrarySegment.entries.filter { it.list != null }
         lists.forEach { chosen ->
-            val state = LibraryState(chosen).choose(MenuEntry.View(LibraryLayout.Tiles))
+            val state = LibraryState(chosen).withLayout(chosen, LibraryLayout.Tiles)
             lists.forEach { segment ->
                 val expected = if (segment == chosen) LibraryLayout.Tiles else LibraryLayout.Rows
                 assertEquals("$chosen, $segment", expected, state.select(segment).view)
             }
-            assertEquals(LibraryState(chosen), state.choose(MenuEntry.View(LibraryLayout.Rows)))
+            assertEquals(LibraryState(chosen), state.withLayout(chosen, LibraryLayout.Rows))
         }
     }
 
     @Test fun savedStateRestoresScreenSelectionsWithoutSort() {
-        LibrarySegment.entries.forEach { segment -> LibraryShow.entries.forEach { show ->
+        LibrarySegment.entries.forEach { segment -> ListShow.entries.forEach { show ->
             LibraryLayout.entries.forEach { layout ->
                 LibrarySegment.entries.filter { it.list != null }.forEach { list ->
                     // Each list has a layout that is different from the layout of the other lists.
-                    val state = LibraryState(list, show).choose(MenuEntry.View(layout)).select(segment)
+                    val state = LibraryState(list, show).withLayout(list, layout).select(segment)
                     assertEquals(rule, state, LibraryState.decode(state.encode()))
                     assertEquals(rule, layout, LibraryState.decode(state.encode()).select(list).view)
                 }
@@ -103,8 +72,8 @@ class LibraryModelTest {
         assertEquals(rule, LibraryState(), LibraryState.decode(
             listOf("library3", "Tracks", "DownloadedOnly", "Rows", "Rows", "Tiles", "Rows"),
         ))
-        val values = LibraryState(LibrarySegment.Tracks, LibraryShow.DownloadedOnly)
-            .choose(MenuEntry.View(LibraryLayout.Tiles)).encode()
+        val values = LibraryState(LibrarySegment.Tracks, ListShow.DOWNLOADED_ONLY)
+            .withLayout(LibrarySegment.Tracks, LibraryLayout.Tiles).encode()
         values.indices.forEach { index ->
             assertEquals(LibraryState(), LibraryState.decode(values.toMutableList().also { it[index] = "unknown" }))
             assertEquals(LibraryState(), LibraryState.decode(values.take(index)))

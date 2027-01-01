@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,7 +31,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +41,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -192,9 +196,13 @@ class SinglesUiTest {
             }
         }
         val albums = sections(store.selections.value).first().menu!!
-        compose.onAllNodes(hasContentDescription(albums.accessibleName))[0].assertIsDisplayed().performClick()
-        compose.onNodeWithText(albums.sortTitle).assertIsDisplayed()
-        compose.onNodeWithText(albums.viewTitle).assertIsDisplayed()
+        val titleLayouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Albums and EPs", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(titleLayouts)) }
+        assertTrue(!titleLayouts.single().hasVisualOverflow)
+        compose.onAllNodes(hasContentDescription(albums.accessibleName))[0].assertIsDisplayed()
+            .assertWidthIsEqualTo(48.dp).performClick()
+        albums.groups.mapNotNull { it.title }.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         compose.onNodeWithText("Oldest").performClick()
         fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
         assertEquals(listOf("Old album", "New album", "New single", "Old single"), rows.sortedBy(::top))

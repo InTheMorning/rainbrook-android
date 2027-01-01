@@ -64,7 +64,7 @@ private fun queueEarlyRow(key: String, item: QueueItem) = earlyCoverRow(key, 44.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<QueueSelectedRow>, String) -> QueueSelection,
-    onClose: () -> Unit, onEvent: (QueueEvent) -> Unit, pill: @Composable (Modifier) -> Unit, canShuffleUpNext: Boolean,
+    onClose: () -> Unit, onEvent: (QueueEvent) -> Unit, pill: @Composable (Modifier) -> Unit, listMenu: (Boolean, String) -> ListMenu?,
     randomAlbum: RandomAlbum, onAddRandomAlbum: () -> Unit,
     more: QueueMore, history: QueueHistory, readingAlbum: Boolean,
     onMoreFrom: (QueueMoreAlbum?, (QueueAlbumFailure) -> Unit) -> Unit, blockNoticeVisible: Boolean = false) {
@@ -96,6 +96,8 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
     model?.views?.collectAsState()?.value
     model?.downloadRevision?.collectAsState()?.value
     val language = stringResource(R.string.language_tag)
+    val selecting = selectedIds != null
+    val menu = remember(queue, rows, listMenu, selecting, language) { listMenu(selecting, language) }
     val byId = listRows.associateBy { it.id }
     val selectedRows = selectedIds.orEmpty().map { id ->
         val state = byId[id]?.item?.let { model?.state(LibraryItem.Track(it.feedGuid, it.trackGuid, it.group)) }
@@ -135,11 +137,7 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
         containerColor = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxHeight()) {
         BackHandler(enabled = selectedIds != null) { selectedIds = null }
         Column(Modifier.fillMaxSize()) {
-            QueueTopBar(selecting = selectedIds != null, canSelect = listRows.isNotEmpty(), onSelect = {
-                dragged = null
-                insertion = null
-                selectedIds = emptyList()
-            }, onCancel = { selectedIds = null }, onClose = onClose)
+            QueueTopBar(selecting = selecting, onCancel = { selectedIds = null }, onClose = onClose)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 EarlyCovers(list, earlyRows)
                 LazyColumn(state = list, contentPadding = PaddingValues(bottom = 88.dp),
@@ -189,7 +187,18 @@ internal fun UpNextSheet(queue: QueueView, rows: List<QueueRow>, select: (List<Q
                         }
                     }
                     item {
-                        UpNextHeader(selectedIds == null && upNextRows.isNotEmpty(), canShuffleUpNext, onEvent)
+                        UpNextHeader(menu) { choice ->
+                            when (choice) {
+                                ListMenuChoice.Shuffle -> onEvent(QueueEvent.ShuffleUpNext(Random.nextLong().toULong()))
+                                ListMenuChoice.Clear -> onEvent(QueueEvent.ClearUpNext)
+                                ListMenuChoice.Select -> {
+                                    dragged = null
+                                    insertion = null
+                                    selectedIds = emptyList()
+                                }
+                                else -> Unit
+                            }
+                        }
                     }
                     if (upNextRows.isEmpty()) item {
                         Text(stringResource(R.string.queue_empty), Modifier.padding(16.dp),
@@ -333,46 +342,27 @@ private fun QueueHistorySheet(rows: List<QueueRow>, onEvent: (QueueEvent) -> Uni
 }
 
 @Composable
-private fun UpNextHeader(showActions: Boolean, canShuffle: Boolean, onEvent: (QueueEvent) -> Unit) {
-    val heading: @Composable (Modifier) -> Unit = { modifier ->
-        Text(stringResource(R.string.queue), modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-    }
-    val actions: @Composable () -> Unit = {
-        if (showActions) {
-            TextButton(enabled = canShuffle, onClick = { onEvent(QueueEvent.ShuffleUpNext(Random.nextLong().toULong())) }) {
-                Text(stringResource(R.string.shuffle))
-            }
-            TextButton(onClick = { onEvent(QueueEvent.ClearUpNext) }) { Text(stringResource(R.string.clear)) }
-        }
-    }
-    val modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp)
-    if (showActions && stacksBars()) {
-        Column(modifier.padding(top = 8.dp)) {
-            heading(Modifier)
-            Row(Modifier.align(Alignment.End)) { actions() }
-        }
-    } else {
-        Row(modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            heading(Modifier.weight(1f))
-            actions()
-        }
+private fun UpNextHeader(menu: ListMenu?, onChoice: (ListMenuChoice) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.queue), Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall)
+        ListMenuButton(menu, onChoice)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueTopBar(selecting: Boolean, canSelect: Boolean, onSelect: () -> Unit, onCancel: () -> Unit,
-    onClose: () -> Unit) {
+private fun QueueTopBar(selecting: Boolean, onCancel: () -> Unit, onClose: () -> Unit) {
     val start: @Composable () -> Unit = {
         if (selecting) TextButton(onClick = onCancel) { Text(stringResource(R.string.boost_override_cancel)) }
-        else TextButton(onClick = onSelect, enabled = canSelect) { Text(stringResource(R.string.select)) }
     }
     val end: @Composable () -> Unit = { TextButton(onClick = onClose) { Text(stringResource(R.string.done)) } }
     val title = stringResource(R.string.queue)
     if (stacksBars()) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                start()
+                Box { start() }
                 end()
             }
             Text(title, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge)

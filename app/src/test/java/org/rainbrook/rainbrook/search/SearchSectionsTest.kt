@@ -15,7 +15,8 @@ class SearchSectionsTest {
     private val releases = listOf(row("release", SearchRowEntity.FEED, RowDotColor.FEED))
     private val tracks = listOf(row("track", SearchRowEntity.TRACK, RowDotColor.TRACK))
     private val publishers = listOf(row("publisher", SearchRowEntity.PUBLISHER, RowDotColor.ARTIST))
-    private val all = SearchListAllView(false, FilterState.Off, releases, tracks, publishers, null, null)
+    private val all = SearchListAllView(menu = null, explicitUnknown = false, filter = FilterState.Off,
+        releases = releases, tracks = tracks, publishers = publishers, podcasts = null, note = null)
 
     @Test fun libraryPrecedesReleasesTracksAndPublishers() {
         val library = LibraryModel().use { model ->
@@ -54,8 +55,8 @@ class SearchSectionsTest {
     }
 
     @Test fun emptySectionsAreOmitted() {
-        assertTrue(allSections(emptyList(), SearchListAllView(false, FilterState.Off, emptyList(), emptyList(), emptyList(), null, null)).isEmpty())
+        assertTrue(allSections(emptyList(), all.copy(releases = emptyList(), tracks = emptyList(), publishers = emptyList())).isEmpty())
         assertEquals(listOf(AllSection.Index(R.string.scope_tracks, tracks)),
-            allSections(emptyList(), SearchListAllView(false, FilterState.Off, emptyList(), tracks, emptyList(), null, null)))
+            allSections(emptyList(), all.copy(releases = emptyList(), publishers = emptyList())))
     }
 }

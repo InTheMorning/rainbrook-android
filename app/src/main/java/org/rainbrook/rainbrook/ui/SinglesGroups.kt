@@ -155,7 +155,7 @@ internal fun SinglesScreen(page: Page.Singles, model: SinglesPageModel, onBack: 
         val early = remember(lines, sizes) { lines.earlyRows(sizes) { it.coverArt() } }
         PageScaffold(page.artist, null, onBack, menu = null, list = list, earlyRows = early,
             listMenu = arrangement?.menu?.let { menu -> {
-                PhoneListMenu(PhoneList.SINGLES_GROUP, menu, inPageBar = true) { list.requestScrollToItem(0) }
+                PhoneListMenu(PhoneList.SINGLES_GROUP, menu) { list.requestScrollToItem(0) }
             } },
             header = { titlePlaced ->
                 if (shown != null) PageHeaderContent(titlePlaced,

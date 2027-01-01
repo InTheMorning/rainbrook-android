@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `8c3b257588bb738cd157c288e4958a7beec80c4e`.
+  The binding is at musicindex-lib `c4f0d1b2f632239609ae7f24d3c8f61785f69e2c`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -324,9 +324,9 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   **Releases**, **Artists**, **Tracks** and **Playlists** each keep their view, and `LibraryViewStore` keeps the four
   views through a cold start. The first view of each list is **Rows**. In **Tiles**, the three sections of
   **Playlists** show two tiles on each line.
-  **Select** starts the selection of **Releases**, **Artists** or **Tracks** in **Rows** and in **Tiles** (Rainbrook
-  ADR 0044 items 17 to 24). `LibrarySelection` keeps the selected ids, and the selection bar has **Download**,
-  **Remove Download** and **Remove from Library**. A selection removal gives one undo pill with the count.
+  **Select** in the list menu starts the selection of **Releases**, **Artists** or **Tracks** in **Rows** and in **Tiles**
+  (Rainbrook ADR 0044 items 17 to 24). `LibrarySelection` keeps the selected ids, and the selection bar has
+  **Download**, **Remove Download** and **Remove from Library**. A selection removal gives one undo pill with the count.
   In a Library list, the slot of the state icon is empty for an item that is "In the Library" (musicindex ADR 0179
   R-LIBRARY-1 item 4, `LocalLibraryList`). The Library lists are the segments, the Library page of a show, the page of a
   private release and the page of a personal playlist. A release row of the Library has ⋯, and a long press on a release
@@ -528,7 +528,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `HISTORY`. The current row has no tap, slide or ⋯. No row has a duration or a state icon. The handle of a **Queue** row
   is at its end.
 
-  The header of **Queue** has **Shuffle** and **Clear**. `QueueToolBar` at the lower edge has the tools
+  The header of **Queue** has the list menu with **Shuffle**, **Clear** and **Select**. `PlaybackQueue.listMenu` gives it
+  (musicindex ADR 0181 R-PHONEMENU-4). `QueueToolBar` at the lower edge has the tools
   **Random Album**, **More from…** and **History** (musicindex ADR 0171 R-QUEUELOOK-3). A tool that is not available
   stays in its position and is gray. A tap on it shows its reason above the bar for 3 seconds. The binding gives the
   reason, and a pending undo pill then comes back (musicindex ADR 0148 R-UICHECK-8 and ADR 0174 R-NOTICE-8). In Select
@@ -543,12 +544,13 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
 
   **History** opens a second sheet with the rows of the history and no Select mode. While it is open, it shows the pill.
 
-  **Select** starts the Select mode of the sheet. The crate gives the row ids, the count, the labels and the active
-  actions (`PlaybackQueue.rows` and `selection`). `QueueEvent.Batch` does the action with a new UUID as the copy ID.
-  `LibraryRowModel.runBatch` does Add to Playlist, Add to Library and Download. `libraryBatchPageOpens` and
-  `libraryBatchTracks` of the binding select the pages and the tracks. A track that the batch cannot use does not stop
-  the other tracks (musicindex ADR 0171 R-QUEUESELECT-2 item 11). These three actions show the addition pill for
-  more than one track, and no message after a failure (musicindex ADR 0174 R-NOTICE-6).
+  **Select** in the list menu starts the Select mode of the sheet, and **Cancel** ends it. The crate gives the row
+  ids, the count, the labels and the active actions (`PlaybackQueue.rows` and `selection`). `QueueEvent.Batch` does
+  the action with a new UUID as the copy ID. `LibraryRowModel.runBatch` does Add to Playlist, Add to Library and
+  Download. `libraryBatchPageOpens` and `libraryBatchTracks` of the binding select the pages and the tracks. A track
+  that the batch cannot use does not stop the other tracks (musicindex ADR 0171 R-QUEUESELECT-2 item 11). These three
+  actions show the addition pill for more than one track, and no message after a failure (musicindex ADR 0174
+  R-NOTICE-6).
 - `MainActivity` reads the picture track, picture size and first picture from the Media3 controller.
   `PlayerScreen` shows the cover until the first picture. A blurred copy of the cover (`BlurredCover`) fills the
   square behind the picture. Audio continues in the background.
@@ -657,8 +659,12 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `SearchModel` gives the flag `browseAgreedRoleOtherThan` of the node options to the list, and the search list gets
   `searchAgreedRoleOtherThan` in the list options. The crate sends the node filter only with a flag (Stophammer
   ADR 0133). A curator row opens the curator page (Rainbrook ADR 0050 item 19).
+- `ListMenuButton` is the one control of the list menu, with the Material Symbol `sort` (musicindex ADR 0181). The
+  Library, Search, the sections, the pages with one list and **Queue** use it. The crate gives the groups, the labels,
+  the check marks and the accessible name. `filterActive` shows a dot, for example with **Downloaded only** in the
+  Library.
 - Browse **Releases**, **Podcasts**, **Artists** and **Backstage**, the sections of an artist page and a Backstage page,
-  and the page of a group of singles have one menu with **Sort** and **View** (musicindex ADR 0180 R-CLIENT-6 and
+  and the page of a group of singles have the list menu with **Sort** and **View** (musicindex ADR 0180 R-CLIENT-6 and
   R-CLIENT-7). A show page has the menu with **Sort** for its episodes. The crate gives the entries, the check marks and
   the shown sequence. `ListSelectionsStore` keeps the `ListSelections` of the crate for each kind of list through a cold
   start. Browse and the Library do not share a view. Browse **Tracks** has no menu.

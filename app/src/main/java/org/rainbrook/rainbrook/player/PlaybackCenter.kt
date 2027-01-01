@@ -201,9 +201,9 @@ object PlaybackCenter {
         return model.history()
     }
 
-    fun canShuffleUpNext(): Boolean {
+    fun queueListMenu(selecting: Boolean, language: String): ListMenu? {
         checkMainThread()
-        return model.canShuffleUpNext()
+        return model.listMenu(selecting, language)
     }
 
     fun queueRows(): List<QueueRow> {

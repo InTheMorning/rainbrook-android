@@ -44,12 +44,6 @@
     <string name="search_in_library">Dans votre bibliothèque</string>
     <string name="search_field">Rechercher</string>
     <string name="clear">Effacer</string>
-    <string name="sort">Tri</string>
-    <string name="sort_relevance">Pertinence</string>
-    <string name="sort_a_to_z">De A à Z</string>
-    <string name="sort_z_to_a">De Z à A</string>
-    <string name="sort_newest">Plus récents</string>
-    <string name="sort_oldest">Plus anciens</string>
     <string name="scope_all">Tout</string>
     <string name="scope_releases">Sorties</string>
     <string name="scope_tracks">Pistes</string>
@@ -72,14 +66,6 @@
     <string name="select">Sélectionner</string>
     <string name="select_all">Tout sélectionner</string>
     <string name="clear_selection">Tout désélectionner</string>
-    <string name="sort_and_view">Tri et affichage</string>
-    <string name="menu_show">Afficher</string>
-    <string name="menu_view">Affichage</string>
-    <string name="show_all_releases">Toutes les sorties</string>
-    <string name="show_downloaded_only">Téléchargées uniquement</string>
-    <string name="show_private_feeds_only">Flux privés uniquement</string>
-    <string name="view_rows">Liste</string>
-    <string name="view_tiles">Grille</string>
     <string name="add_private_feed_row">Ajouter un flux privé…</string>
     <string name="add_private_feed">Ajouter un flux privé</string>
     <string name="new_action">Nouvelle</string>

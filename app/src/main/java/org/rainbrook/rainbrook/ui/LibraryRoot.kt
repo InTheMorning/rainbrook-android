@@ -15,10 +15,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +40,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,8 +53,12 @@ import org.rainbrook.rainbrook.cover.EntityCoverArt
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
 import org.rainbrook.rainbrook.library.LibrarySegment
-import org.rainbrook.rainbrook.library.LibraryShow
+import uniffi.musicindex_ffi.LibraryMenuState
+import uniffi.musicindex_ffi.ListLayout
+import uniffi.musicindex_ffi.ListMenuChoice
+import uniffi.musicindex_ffi.ListShow
 import uniffi.musicindex_ffi.ListSort
+import uniffi.musicindex_ffi.libraryListMenu
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.library.LibraryContent
@@ -71,8 +71,6 @@ import uniffi.musicindex_ffi.FollowKind
 import uniffi.musicindex_ffi.isPrivateKey
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import org.rainbrook.rainbrook.library.MenuEntry
-import org.rainbrook.rainbrook.library.MenuGroup
 import uniffi.musicindex_ffi.PlaylistsSection
 import uniffi.musicindex_ffi.PlaylistsSectionsView
 import uniffi.musicindex_ffi.PersonalPlaylist
@@ -234,7 +232,6 @@ private fun LibrarySegmentContent(
     val playlistHeadings = remember(sections.personal, sort) { personalPlaylistHeadings(sections.personal, sort) }
     LaunchedEffect(content) { content.refreshPrivateFeeds() }
     LaunchedEffect(state.segment) { content.shown(state.segment) }
-    var menuOpen by remember { mutableStateOf(false) }
     // Rainbrook ADR 0044 items 17 to 24. A change of the segment or of Show ends the selection.
     var selection by rememberPageSelection(state.segment, state.show)
     BackHandler(enabled = selection.isActive) { selection = selection.end() }
@@ -264,44 +261,33 @@ private fun LibrarySegmentContent(
     }
     Column(Modifier.fillMaxSize()) {
         RootBar(Destination.Library, actions = {
-            // R-NAV-13 item 3: Select shows while the segment has rows. Playlists has no selection, as on the iPhone.
-            val hasRows = when (state.segment) {
-                LibrarySegment.Releases -> releases.isNotEmpty()
-                LibrarySegment.Artists -> rows.artists.isNotEmpty()
-                LibrarySegment.Tracks -> rows.tracks.isNotEmpty()
-                LibrarySegment.New, LibrarySegment.Playlists, LibrarySegment.Podcasts -> false
-            }
             if (selection.isActive) TextButton(onClick = { selection = selection.toggleAll(selectable) }) {
                 Text(stringResource(if (selection.allSelected(selectable)) R.string.clear_selection else R.string.select_all))
-            } else if (hasRows) TextButton(onClick = { selection = selection.start() }) { Text(stringResource(R.string.select)) }
-            val list = state.segment.list
-            if (list != null) Box {
-                AccentIconButton(onClick = { menuOpen = true }) {
-                    Icon(painterResource(R.drawable.sort_default), stringResource(R.string.sort_and_view))
+            }
+            state.segment.list?.let { list ->
+                val rowCount = when (state.segment) {
+                    LibrarySegment.Releases -> releases.size
+                    LibrarySegment.Artists -> rows.artists.size
+                    LibrarySegment.Tracks -> rows.tracks.size
+                    LibrarySegment.Playlists -> sections.personal.size + sections.curators.size + sections.publicRows.size
+                    LibrarySegment.New, LibrarySegment.Podcasts -> 0
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    state.menu(rows.sorts[state.segment.listIndex]).forEachIndexed { index, group ->
-                        if (index > 0) HorizontalDivider()
-                        Text(
-                            stringResource(group.group.title),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        group.entries.forEach { entry ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(entry.title)) },
-                                onClick = {
-                                    if (entry is MenuEntry.Sort) content.sort(list, entry.value)
-                                    else onState(state.choose(entry))
-                                    menuOpen = false
-                                },
-                                modifier = Modifier.semantics { selected = entry == group.selected },
-                                leadingIcon = if (entry == group.selected) {
-                                    { Icon(painterResource(R.drawable.check_default), null) }
-                                } else null,
-                            )
-                        }
+                val menuState = LibraryMenuState(
+                    sort = rows.sorts[state.segment.listIndex],
+                    show = state.show,
+                    layout = if (state.view == LibraryLayout.Tiles) ListLayout.TILES else ListLayout.ROWS,
+                    rowCount = rowCount.toUInt(),
+                    selectableCount = selectable.size.toUInt(),
+                    selecting = selection.isActive,
+                )
+                val menu = remember(list, menuState, language) { libraryListMenu(list, menuState, language) }
+                ListMenuButton(menu) { choice ->
+                    when (choice) {
+                        is ListMenuChoice.Sort -> content.sort(list, choice.sort)
+                        is ListMenuChoice.Show -> onState(state.copy(show = choice.show))
+                        is ListMenuChoice.View -> onState(state.withLayout(state.segment, choice.layout.libraryLayout))
+                        ListMenuChoice.Select -> selection = selection.start()
+                        else -> Unit
                     }
                 }
             }
@@ -354,13 +340,13 @@ private fun LibrarySegmentContent(
             }
             fun androidx.compose.foundation.lazy.LazyListScope.showNote(empty: Boolean, defaultText: Int, filterText: Int) {
                 if (!empty) return
-                if (state.show == LibraryShow.AllReleases) {
+                if (state.show == ListShow.ALL_RELEASES) {
                     note(true, defaultText)
                 } else {
                     note(true, filterText)
                     item {
                         TextButton(
-                            onClick = { onState(state.choose(MenuEntry.Show(LibraryShow.AllReleases))) },
+                            onClick = { onState(state.copy(show = ListShow.ALL_RELEASES)) },
                             modifier = Modifier.padding(horizontal = 8.dp),
                         ) { Text(stringResource(R.string.show_all_releases_action)) }
                     }
@@ -608,33 +594,6 @@ private val LibrarySegment.title: Int get() = when (this) {
 private val PodcastView.title: Int get() = when (this) {
     PodcastView.SHOWS -> R.string.library_shows
     PodcastView.EPISODES -> R.string.library_episodes
-}
-
-private val MenuGroup.title: Int get() = when (this) {
-    MenuGroup.Sort -> R.string.sort
-    MenuGroup.Show -> R.string.menu_show
-    MenuGroup.View -> R.string.menu_view
-}
-
-private val MenuEntry.title: Int get() = when (this) {
-    is MenuEntry.Sort -> when (value) {
-        ListSort.NEWEST -> R.string.sort_newest
-        ListSort.OLDEST -> R.string.sort_oldest
-        ListSort.A_TO_Z -> R.string.sort_a_to_z
-        ListSort.Z_TO_A -> R.string.sort_z_to_a
-        ListSort.PAGE_ORDER, ListSort.PAGE_ORDER_REVERSED -> error("Page order is unavailable in the Library menu.")
-    }
-    is MenuEntry.Show -> when (value) {
-        LibraryShow.AllReleases -> R.string.show_all_releases
-        LibraryShow.DownloadedOnly -> R.string.show_downloaded_only
-        LibraryShow.PrivateFeedsOnly -> R.string.show_private_feeds_only
-    }
-    is MenuEntry.View -> value.title
-}
-
-internal val LibraryLayout.title: Int get() = when (this) {
-    LibraryLayout.Rows -> R.string.view_rows
-    LibraryLayout.Tiles -> R.string.view_tiles
 }
 
 @Composable

@@ -62,7 +62,7 @@
 - A **segment** is one button of a tray, and the list that it shows. It is an established term.
 - The **mini player** is the row above the navigation bar that shows the loaded source. It is a project term from
   Rainbrook ADR 0040 item 2.
-- The **Sort and View menu** is the one menu of the Library title row (design B item P-6). It is a project term.
+- The **list menu** is the one control of a list and its menu (musicindex ADR 0181). It is a project term.
 - **TalkBack** is the screen reader of Android. It is the Android equal of VoiceOver. It is an established term.
 
 ## Context
@@ -99,7 +99,7 @@ This record puts the rules and the changes in one text. It adds no new rule.
 3. A tap on the selected item goes back to the root of that destination. A tap on the item at the root scrolls the
    root list to the top.
 4. The app keeps the back stacks, the selected destination and the open state of the player screen. It also keeps
-   the selected Library segment and the selections of the Sort and View menu. They survive a rotation, a change of the window size and the
+   the selected Library segment and the selections of the list menu. They survive a rotation, a change of the window size and the
    end of the process by the system.
 
 ### R-NAV-4: The top app bar
@@ -233,16 +233,13 @@ These conditions apply to each step:
 2. After a cold start, the Library opens on **New** when **New** has a row. If not, it opens on **Artists**
    (musicindex ADR 0155 R-NEW-1 items 5 to 9). A segment that the listener selected always wins, also after Android
    restores the app. A change of destination keeps the selected segment (R-NAV-3 item 4).
-3. The top app bar of the Library has two actions: **Select** and the Sort and View menu (design B item P-6). The
-   Library has no filter chips and no add button in the title row. **Select** shows only while the selected segment
-   has rows.
-4. The Sort and View menu opens from one icon button with the TalkBack label **Sort and View**. It is a Material 3
-   dropdown menu with these groups. Each group has a heading:
-   - **Sort**: **Newest**, **Oldest**, **A to Z** and **Z to A**.
-   - **Show**, only on **Releases** (Rainbrook ADR 0046 item 11.2): **All releases**, **Downloaded only** and
-     **Private feeds only**.
-   - **View**: **Rows** and **Tiles**.
-5. Each group has one selected entry, with a check mark. The first selections are **Newest**, **All releases** and
+3. The top app bar of the Library has one action, the list menu. The Library has no filter chips and no add button in
+   the title row. In Select mode, **Select all** or **Clear Selection** shows immediately before the list menu
+   (musicindex ADR 0181 R-PHONEMENU-1 and R-PHONEMENU-5).
+4. The list menu opens from the Material Symbol `sort`. It is a Material 3 dropdown menu. The crate gives its groups,
+   its entries, its TalkBack label and the state of its filter dot (musicindex ADR 0181 R-PHONEMENU-2, R-PHONEMENU-3
+   and R-PHONEMENU-6). The app keeps the view of each segment and the selection of **Show**.
+5. The groups **Sort**, **Show** and **View** each have one selected entry, with a check mark. The first selections are **Newest**, **All releases** and
    **Rows**. A tap on an entry selects it at once, does not change the other groups, and closes the menu.
 6. The last row of **Releases** is **Add Private Feed…**, in the primary color of the theme (design B item P-7).
    A tap opens the **Add Private Feed** page in the Library back stack. ADR 0009
@@ -280,7 +277,7 @@ R-NAV-8 follows the Android back rules, but its steps name the screens of this d
 | Page back | Back button at the top | Up button, with the same result as system back | Android Up rule |
 | Player screen | A sheet with a close button and a swipe down | A full-screen layer with the look of a sheet. It closes with the close button, back and a drag down (ADR 0012 R-LOOK-5) | Compose has no sheet that covers the full screen with a stack |
 | Segmented control | The tray of Rainbrook ADR 0041 | The same tray (ADR 0012 R-LOOK-3) | None |
-| Sort and View menu | A pull-down menu with sections | A Material 3 dropdown menu with a heading for each group | Material 3 |
+| List menu | A pull-down menu with sections | A Material 3 dropdown menu with the same groups | Material 3 |
 | Wide window | The same tab bar | The navigation rail | Material 3 window size classes |
 | Notification tap | Opens the app | Opens the player screen | Media3 session activity |
 
@@ -308,9 +305,7 @@ different lifetime, so they stay in their own record.
 3. Closed on 2026-12-31. The operator selected the first segment of the Library (musicindex ADR 0155 R-NEW-1 item 5).
    R-NEW-1 items 6 to 9 are open for the operator in that record.
 4. Design B open item 4: §Auto-boost items 1 to 6 (R-NAV-14 item 3). The operator did not answer.
-5. The Sort and View menu has the same three groups on each segment, and one selection for the Library. Design B
-   shows the menu only on **Releases** and gives no groups for the other segments. This session used that option. A
-   subsequent revision of Rainbrook ADR 0044 can give a menu for each segment.
+5. Closed on 2027-01-01. musicindex ADR 0181 gives the groups of the list menu for each segment.
 6. The dismiss of the mini player waits for the iPhone decision of operator finding 11 (R-NAV-5 item 6).
 7. Closed on 2026-12-18. R-NAV-7 item 3 adds the version line. The release does not need a reproducible build
    (ADR 0002 R-FDROID-4). The input values of the F-Droid recipe are open in `docs/tasks/version-line-task-001.md`.
@@ -338,8 +333,8 @@ Each criterion is a JVM unit test of the class that it names, unless it names a 
 9. The Settings model gives the row **Diagnostics** (R-NAV-7 item 3). ADR 0005 criterion 1 tests the rows before it.
 10. The Library model gives the six segments in the sequence of R-NAV-13 item 1. The Library content gives the first
     segment of R-NAV-13 item 2.
-11. The menu model gives the three groups and the entries of R-NAV-13 item 4, in sequence, with the first selections
-    of item 5. A selection changes only its group (design B check 3).
+11. **Select** of the list menu starts Select mode of the Library, and **Done** ends it. The bar has no control
+    **Select** outside the menu (musicindex ADR 0181 checks 7 and 8).
 12. The Library model gives **Add Private Feed…** as the last row of **Releases** (R-NAV-13 item 6). It gives the
     three sections of **Playlists** in sequence, with **New** on **Your playlists** (R-NAV-13 item 7).
 13. Under the scope **All**, the sections of the search model start with the Library section, then the releases,
@@ -372,8 +367,7 @@ until a person does that check.
    button.
 10. The Library shows the tray with the six segments. With an empty **New**, it opens on **Artists**. With a row in
     **New**, it opens on **New**. **Releases** shows **Add Private Feed…** in the primary color (board B2).
-11. The Sort and View menu shows the three groups with their headings and check marks, and opens fully on the
-    smallest supported phone (board B3, design B visual check 3).
+11. The list menu of **Releases** opens fully on the smallest supported phone (musicindex ADR 0181, visual check 3).
 12. **Playlists** shows the three sections and **New** (board P1).
 13. The root of **Settings** ends with the footer and the version line, in the form
     `Rainbrook 0.1.0 (a1b2c3d, 2026-12-18)`. A long press selects the text, and **Copy** puts the line on the

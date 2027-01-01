@@ -3,8 +3,7 @@ package org.rainbrook.rainbrook.library
 import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.LibraryList
 import uniffi.musicindex_ffi.LibrarySegment as BindingSegment
-import uniffi.musicindex_ffi.ListSort
-import uniffi.musicindex_ffi.libraryListSorts
+import uniffi.musicindex_ffi.ListShow
 
 enum class LibrarySegment(val binding: BindingSegment, val list: LibraryList?) {
     New(BindingSegment.NEW, null),
@@ -19,40 +18,28 @@ enum class LibrarySegment(val binding: BindingSegment, val list: LibraryList?) {
     }
 }
 
-enum class LibraryShow { AllReleases, DownloadedOnly, PrivateFeedsOnly }
-
-internal fun <T> LibraryShow.filterRows(
+internal fun <T> ListShow.filterRows(
     rows: List<T>,
     itemState: (T) -> LibraryItemState,
     isPrivate: (T) -> Boolean,
 ): List<T> = when (this) {
-    LibraryShow.AllReleases -> rows
-    LibraryShow.DownloadedOnly -> rows.filter {
+    ListShow.ALL_RELEASES -> rows
+    ListShow.DOWNLOADED_ONLY -> rows.filter {
         when (itemState(it)) {
             LibraryItemState.Downloaded, is LibraryItemState.Partly -> true
             else -> false
         }
     }
-    LibraryShow.PrivateFeedsOnly -> rows.filter(isPrivate)
+    ListShow.PRIVATE_FEEDS_ONLY -> rows.filter(isPrivate)
 }
 
 enum class LibraryLayout { Rows, Tiles }
-enum class MenuGroup { Sort, Show, View }
-
-sealed interface MenuEntry {
-    data class Sort(val value: ListSort) : MenuEntry
-    data class Show(val value: LibraryShow) : MenuEntry
-    data class View(val value: LibraryLayout) : MenuEntry
-}
-
-data class MenuGroupView(val group: MenuGroup, val entries: List<MenuEntry>, val selected: MenuEntry)
-
 
 private val listSegments = LibrarySegment.entries.filter { it.list != null }
 
 data class LibraryState(
     val segment: LibrarySegment = LibrarySegment.Artists,
-    val show: LibraryShow = LibraryShow.AllReleases,
+    val show: ListShow = ListShow.ALL_RELEASES,
     /** The layout of each segment that has a list. */
     val layouts: Map<LibrarySegment, LibraryLayout> = listSegments.associateWith { LibraryLayout.Rows },
     val selected: Boolean = false,
@@ -63,24 +50,6 @@ data class LibraryState(
     fun shownSegment(firstSegment: LibrarySegment?): LibrarySegment? = if (selected) segment else firstSegment
 
     fun select(segment: LibrarySegment): LibraryState = copy(segment = segment, selected = true)
-
-    fun menu(sort: ListSort): List<MenuGroupView> {
-        val list = segment.list ?: return emptyList()
-        // Rainbrook ADR 0046 item 11.2: the Show group is only on Releases.
-        return listOfNotNull(
-            MenuGroupView(MenuGroup.Sort, libraryListSorts(list).map { MenuEntry.Sort(it) }, MenuEntry.Sort(sort)),
-            if (segment == LibrarySegment.Releases)
-                MenuGroupView(MenuGroup.Show, LibraryShow.entries.map { MenuEntry.Show(it) }, MenuEntry.Show(show))
-            else null,
-            MenuGroupView(MenuGroup.View, LibraryLayout.entries.map { MenuEntry.View(it) }, MenuEntry.View(view)),
-        )
-    }
-
-    fun choose(entry: MenuEntry): LibraryState = when (entry) {
-        is MenuEntry.Sort -> this
-        is MenuEntry.Show -> copy(show = entry.value)
-        is MenuEntry.View -> if (segment.list == null) this else withLayout(segment, entry.value)
-    }
 
     fun layout(segment: LibrarySegment): LibraryLayout = layouts[segment] ?: LibraryLayout.Rows
     fun withLayout(segment: LibrarySegment, layout: LibraryLayout) = copy(layouts = layouts + (segment to layout))
@@ -93,7 +62,7 @@ data class LibraryState(
             require(values.size == 4 + listSegments.size && values[0] == "library4")
             LibraryState(
                 segment = LibrarySegment.valueOf(values[1]),
-                show = LibraryShow.valueOf(values[2]),
+                show = ListShow.valueOf(values[2]),
                 selected = values[3].toBooleanStrict(),
                 layouts = listSegments.zip(values.drop(4).map(LibraryLayout::valueOf)).toMap(),
             )

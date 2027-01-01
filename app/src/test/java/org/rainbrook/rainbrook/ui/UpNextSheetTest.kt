@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -103,7 +104,6 @@ class UpNextSheetTest {
             val french = language == "fr"
             val random = if (french) "Ajouter un album au hasard" else "Add a Random Album"
             val history = if (french) "Historique" else "History"
-            val select = if (french) "Sélectionner" else "Select"
             val menuItem = if (french) "Continuer avec «\u00a0An Album\u00a0»" else "More from “An Album”"
             val moreFrom = if (french) "Continuer avec…" else "More from…"
             val album = QueueMoreAlbum("feed", "An Album", null)
@@ -189,7 +189,7 @@ class UpNextSheetTest {
             compose.onAllNodesWithTag("pill-artwork").assertCountEquals(1)
             screenshot("history", language)
             compose.onNode(hasText(if (french) "Terminé" else "Done") and inHistory).performClick()
-            compose.onNodeWithText(select).performClick()
+            startSelection(language)
             bar.assertDoesNotExist()
             button.assertDoesNotExist()
             compose.onNodeWithTag("queue-selection-bar").assertIsDisplayed()
@@ -437,43 +437,46 @@ class UpNextSheetTest {
         compose.onNodeWithText("Read failed").assertDoesNotExist()
     }
 
-    @Test fun shuffleAppearsNextToClearAndHidesInSelectMode(): Unit = PlaybackQueue().use { queue ->
+    @Test fun theMenuSendsShuffleAndClear(): Unit = PlaybackQueue().use { queue ->
         seed(queue)
         queue.update(QueueEvent.AddToQueue(listOf(track("Second queued"))))
         val events = mutableListOf<QueueEvent>()
         show(queue, events)
 
-        val shuffle = compose.onNodeWithText("Shuffle").assertIsDisplayed().assertIsEnabled()
-        val clear = compose.onNodeWithText("Clear").assertIsDisplayed()
-        val shuffleBounds = shuffle.fetchSemanticsNode().boundsInRoot
-        val clearBounds = clear.fetchSemanticsNode().boundsInRoot
-        assertTrue(shuffleBounds.right <= clearBounds.left)
-        assertEquals(shuffleBounds.center.y, clearBounds.center.y, 0.5f)
-        shuffle.performClick()
+        compose.onNodeWithText("Shuffle").assertDoesNotExist()
+        compose.onNodeWithText("Clear").assertDoesNotExist()
+        openListMenu()
+        compose.onNodeWithText("Shuffle").assertIsEnabled().performClick()
         compose.runOnIdle { assertTrue(events.single() is QueueEvent.ShuffleUpNext) }
 
-        compose.onNodeWithText("Select").performClick()
-        shuffle.assertDoesNotExist()
-        clear.assertDoesNotExist()
-    }
-
-    @Test fun shuffleIsInactiveWithOneItemAndHiddenWithNoItems(): Unit = PlaybackQueue().use { queue ->
-        seed(queue)
-        show(queue)
-        compose.onNodeWithText("Shuffle").assertIsNotEnabled()
+        openListMenu()
         compose.onNodeWithText("Clear").performClick()
+        compose.runOnIdle { assertEquals(QueueEvent.ClearUpNext, events.last()) }
+        openListMenu()
         compose.onNodeWithText("Shuffle").assertDoesNotExist()
+        compose.onNodeWithText("Clear").assertDoesNotExist()
+        compose.onNodeWithText("Select").assertIsDisplayed()
     }
 
-    @Test @Config(qualifiers = "fr-rFR-w360dp-h891dp", fontScale = 2f)
-    fun shuffleAndClearAreBelowTheHeadingWithLargeFrenchText(): Unit = PlaybackQueue().use { queue ->
+    @Test fun theMenuHasNoShuffleWithOneQueueRow(): Unit = PlaybackQueue().use { queue ->
         seed(queue)
         show(queue)
-        val heading = compose.onAllNodesWithText("File d’attente").onLast().fetchSemanticsNode().boundsInRoot
-        val shuffle = compose.onNodeWithText("Aléatoire").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val clear = compose.onNodeWithText("Effacer").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(heading.bottom <= shuffle.top)
-        assertTrue(shuffle.right <= clear.left)
+        openListMenu()
+        compose.onNodeWithText("Shuffle").assertDoesNotExist()
+        compose.onNodeWithText("Clear").assertIsDisplayed()
+        compose.onNodeWithText("Select").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "fr-rFR-w320dp-h891dp", fontScale = 2f)
+    fun theHeadingAndListMenuFitWithLargeFrenchText(): Unit = PlaybackQueue().use { queue ->
+        seed(queue)
+        show(queue)
+        val heading = compose.onAllNodesWithText("File d’attente").onLast()
+        val menu = compose.onNodeWithContentDescription("Options de la liste").assertIsDisplayed().assertWidthIsEqualTo(48.dp)
+        val layouts = mutableListOf<TextLayoutResult>()
+        assertTrue(heading.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
+        assertTrue(!layouts.single().hasVisualOverflow)
+        assertTrue(heading.fetchSemanticsNode().boundsInRoot.right <= menu.fetchSemanticsNode().boundsInRoot.left)
     }
 
     @Test fun aTapInQueuePlaysThatRow() = checkPlay("Queued track")
@@ -562,7 +565,7 @@ class UpNextSheetTest {
         seed(queue)
         show(queue)
         val before = queue.view()
-        compose.onNodeWithText("Select").performClick()
+        startSelection()
         listOf("Queued track", "Context track").forEach { row(it).performClick() }
         compose.onNodeWithText("2 selected").assertIsDisplayed()
         compose.onNodeWithText("Remove").assertIsEnabled().performClick()
@@ -577,7 +580,7 @@ class UpNextSheetTest {
     @Test fun aTapInSelectModeDoesNotChangeTheCurrentItem(): Unit = PlaybackQueue().use { queue ->
         seed(queue)
         val results = show(queue)
-        compose.onNodeWithText("Select").performClick()
+        startSelection()
         listOf("Queued track", "Context track").forEach {
             row(it).assertIsOff().performClick().assertIsOn()
         }
@@ -592,16 +595,16 @@ class UpNextSheetTest {
         seed(queue)
         val results = show(queue)
         val before = queue.view()
-        compose.onNodeWithText("Clear").assertIsDisplayed()
-        compose.onNodeWithText("Select").performClick()
+        compose.onNodeWithText("Select").assertDoesNotExist()
+        startSelection()
         row("Queued track").performClick()
         compose.onAllNodesWithContentDescription("More,", substring = true, useUnmergedTree = true).assertCountEquals(0)
         compose.onAllNodesWithContentDescription("Reorder", useUnmergedTree = true).assertCountEquals(0)
-        compose.onNodeWithText("Clear").assertDoesNotExist()
+        compose.onNodeWithContentDescription("List Options").assertDoesNotExist()
         compose.onNodeWithText("Select").assertDoesNotExist()
         compose.onNodeWithText("Cancel").performClick()
         assertModeEnded()
-        compose.onNodeWithText("Select").performClick()
+        startSelection()
         compose.onNodeWithText("0 selected").assertIsDisplayed()
         compose.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
         assertModeEnded()
@@ -617,7 +620,7 @@ class UpNextSheetTest {
         val events = mutableListOf<QueueEvent>()
         show(queue, events)
         repeat(2) {
-            compose.onNodeWithText("Select").performClick()
+            startSelection()
             // The sequence of the taps is not the sequence of the screen.
             compose.onAllNodesWithContentDescription("Context track, Unknown artist").onLast().performClick()
             compose.onAllNodesWithContentDescription("Queued track, Unknown artist").onLast().performClick()
@@ -638,7 +641,7 @@ class UpNextSheetTest {
     @Test fun removeAndActionsNeedARowThatTheyCanUse(): Unit = PlaybackQueue().use { queue ->
         seed(queue)
         show(queue)
-        compose.onNodeWithText("Select").performClick()
+        startSelection()
         compose.onNodeWithText("Remove").assertIsNotEnabled()
         compose.onNodeWithText("Actions").assertIsNotEnabled()
         row("Context track").performClick()
@@ -651,7 +654,7 @@ class UpNextSheetTest {
         queue.update(QueueEvent.AddToQueue(listOf(track("Second queued"))))
         val view = mutableStateOf(queue.view())
         show(queue, view = view)
-        compose.onNodeWithText("Select").performClick()
+        startSelection()
         listOf("Queued track", "Second queued", "Context track").forEach { row(it).performClick() }
         compose.onNodeWithText("3 selected").assertIsDisplayed()
         compose.runOnIdle {
@@ -667,14 +670,14 @@ class UpNextSheetTest {
 
     @Test fun selectIsNotActiveWithNoRow(): Unit = PlaybackQueue().use { queue ->
         show(queue)
-        compose.onNodeWithText("Select").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("List Options").assertDoesNotExist()
     }
 
     @Test fun selectIsNotActiveWithOnlyHistoryRows(): Unit = PlaybackQueue().use { queue ->
         queue.update(QueueEvent.StartContext(listOf(track("History track")), 0u, null))
         queue.update(QueueEvent.StartContext(listOf(track("Current track")), 0u, null))
         show(queue)
-        compose.onNodeWithText("Select").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("List Options").assertDoesNotExist()
         openHistory()
         compose.onNodeWithText("History track").assertIsDisplayed()
     }
@@ -682,10 +685,9 @@ class UpNextSheetTest {
     @Test fun aLargeTextPutsTheTitleBelowTheButtons(): Unit = PlaybackQueue().use { queue ->
         RuntimeEnvironment.setFontScale(1.5f)
         show(queue)
-        val select = compose.onNodeWithText("Select").fetchSemanticsNode().boundsInRoot
+        val done = compose.onNodeWithText("Done").fetchSemanticsNode().boundsInRoot
         val title = compose.onAllNodesWithText("Queue")[0].fetchSemanticsNode().boundsInRoot
-        assertTrue("At this scale, the French title breaks inside a word between the two buttons.",
-            title.top >= select.bottom)
+        assertTrue(title.top >= done.bottom)
     }
 
     @Test fun theContextHeadingHasTheTitle(): Unit = PlaybackQueue().use { queue ->
@@ -712,7 +714,7 @@ class UpNextSheetTest {
         queue.update(QueueEvent.AddToQueue(listOf(track("Second queued"))))
         val results = show(queue)
         val handle = compose.onAllNodesWithContentDescription("Reorder")[1].fetchSemanticsNode().boundsInRoot.center
-        compose.onNodeWithText("Select").performClick()
+        startSelection()
         val row = row("Second queued")
         val origin = row.fetchSemanticsNode().boundsInRoot.topLeft
         row.performTouchInput {
@@ -727,10 +729,20 @@ class UpNextSheetTest {
         }
     }
 
+    private fun openListMenu(language: String = "en") {
+        val name = if (language == "fr") "Options de la liste" else "List Options"
+        compose.onNodeWithContentDescription(name).performClick()
+    }
+
+    private fun startSelection(language: String = "en") {
+        openListMenu(language)
+        compose.onNodeWithText(if (language == "fr") "Sélectionner" else "Select").performClick()
+    }
+
     private fun row(title: String) = compose.onNodeWithContentDescription("$title, Unknown artist")
 
     private fun assertModeEnded() {
-        compose.onNodeWithText("Select").assertIsDisplayed()
+        compose.onNodeWithText("Select").assertDoesNotExist()
         compose.onNodeWithText("Cancel").assertDoesNotExist()
         compose.onNodeWithText("Actions").assertDoesNotExist()
     }
@@ -805,7 +817,7 @@ class UpNextSheetTest {
                         events.add(event)
                         results.add(queue.update(event))
                         view.value = queue.view()
-                    }, pill = pill, canShuffleUpNext = remember(view.value) { queue.canShuffleUpNext() },
+                    }, pill = pill, listMenu = queue::listMenu,
                     randomAlbum = randomAlbum(), onAddRandomAlbum = onAddRandomAlbum,
                     more = more(), history = remember(view.value) { queue.history() },
                     readingAlbum = reading(), onMoreFrom = onMoreFrom)

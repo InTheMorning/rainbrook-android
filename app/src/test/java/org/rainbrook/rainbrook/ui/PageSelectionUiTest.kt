@@ -290,7 +290,7 @@ class PageSelectionUiTest {
             compose.onNodeWithText("Select all").performClick()
             compose.onNode(item("Unavailable")).assert(toggle(ToggleableState.Off))
             compose.onNodeWithText("1 track").assertExists()
-            compose.onNodeWithText("Clear").assertExists()
+            compose.onNodeWithText("Clear Selection").assertExists()
         } finally { controller.closeComposeActivity() }
     }
 

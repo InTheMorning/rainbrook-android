@@ -1,21 +1,9 @@
 package org.rainbrook.rainbrook.ui
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import org.rainbrook.rainbrook.navigation.Destination
 import android.net.ConnectivityManager
 import android.net.Network
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.Role
-import androidx.compose.runtime.staticCompositionLocalOf
-import org.rainbrook.rainbrook.library.ListSelectionsStore
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -29,8 +17,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,9 +50,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -90,25 +74,15 @@ import org.rainbrook.rainbrook.search.open
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.SearchListRowTarget
 import uniffi.musicindex_ffi.NodeOptionsState
-import uniffi.musicindex_ffi.ListMenu
-import uniffi.musicindex_ffi.ListLayout
+import uniffi.musicindex_ffi.ListMenuChoice
 import uniffi.musicindex_ffi.PhoneList
 import uniffi.musicindex_ffi.BrowseTab
 import uniffi.musicindex_ffi.ListState
 import uniffi.musicindex_ffi.LibrarySearchRow
 import uniffi.musicindex_ffi.SearchListScope
-import uniffi.musicindex_ffi.SearchListSort
 import uniffi.musicindex_ffi.exampleQueries
 import uniffi.musicindex_ffi.nodeOptions
 import uniffi.musicindex_ffi.searchScopeTitle
-
-private val SearchListSort.title: Int get() = when (this) {
-    SearchListSort.RELEVANCE -> R.string.sort_relevance
-    SearchListSort.A_TO_Z -> R.string.sort_a_to_z
-    SearchListSort.Z_TO_A -> R.string.sort_z_to_a
-    SearchListSort.NEWEST -> R.string.sort_newest
-    SearchListSort.OLDEST -> R.string.sort_oldest
-}
 
 /** Asks for more rows of `scope` while the end of the list is in the composition. */
 @Composable
@@ -210,7 +184,9 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
     Column(Modifier.fillMaxSize()) {
         RootBar(Destination.Search, actions = {
             if (query.isNotEmpty()) {
-                SortMenu(stringResource(view.sort.title), SearchListSort.entries, { stringResource(it.title) }, model::sort)
+                ListMenuButton(if (selected == null) view.all.menu else scopeView?.menu) { choice ->
+                    if (choice is ListMenuChoice.Sort) model.sort(choice.sort)
+                }
             } else {
                 browseList?.let { (list, menu) ->
                     PhoneListMenu(list, menu) { browseStates.getValue(browseTab).requestScrollToItem(0) }
@@ -406,87 +382,4 @@ internal fun FilterNoteRow(note: String) {
 internal fun SearchEmptyResult(query: String) {
     Text(stringResource(R.string.no_results, query), Modifier.padding(16.dp).politeLiveRegion(),
         maxLines = 3, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-internal fun <T> SortMenu(currentTitle: String, values: List<T>, title: @Composable (T) -> String,
-    onSelect: (T) -> Unit, label: String = stringResource(R.string.sort)) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        AccentIconButton(onClick = { expanded = true }, modifier = Modifier.semantics { stateDescription = currentTitle }) {
-            Icon(painterResource(R.drawable.sort_default), label)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            values.forEach { value ->
-                val valueTitle = title(value)
-                DropdownMenuItem(text = { Text(valueTitle) }, onClick = {
-                    expanded = false
-                    onSelect(value)
-                }, modifier = Modifier.semantics { selected = valueTitle == currentTitle }, leadingIcon = if (valueTitle == currentTitle) { {
-                    Icon(painterResource(R.drawable.check_default), null)
-                } } else null)
-            }
-        }
-    }
-}
-
-internal val LocalListSelections = staticCompositionLocalOf<ListSelectionsStore?> { null }
-
-@Composable
-internal fun PhoneListMenu(list: PhoneList, menu: ListMenu?, inPageBar: Boolean = false, onChange: () -> Unit) {
-    if (menu == null) return
-    // The page bar also has the back button and three buttons of 48 dp. The name gets the remaining width.
-    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val nameWidth = if (inPageBar) (windowWidth - 240.dp).coerceIn(48.dp, 160.dp) else 160.dp
-    val store = LocalListSelections.current
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { expanded = true }, modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
-            .clearAndSetSemantics {
-                contentDescription = menu.accessibleName
-                role = Role.Button
-                onClick { expanded = true; true }
-            }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (menu.sortName.isNotEmpty()) {
-                    Text(menu.sortName, Modifier.widthIn(max = nameWidth).padding(end = 6.dp), maxLines = if (inPageBar) 1 else Int.MAX_VALUE,
-                        overflow = TextOverflow.Ellipsis)
-                }
-                Icon(painterResource(if (menu.layout == ListLayout.TILES) R.drawable.grid_view_default
-                    else R.drawable.format_list_bulleted_default), null, Modifier.size(20.dp))
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            if (menu.sorts.isNotEmpty()) {
-                Text(menu.sortTitle, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() })
-                menu.sorts.forEach { entry ->
-                    PhoneListMenuEntry(entry.label, entry.checked) {
-                        expanded = false
-                        if (!entry.checked) {
-                            store?.sort(list, entry.sort)
-                            onChange()
-                        }
-                    }
-                }
-            }
-            if (menu.layouts.isNotEmpty()) {
-                Text(menu.viewTitle, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() })
-                menu.layouts.forEach { entry ->
-                    PhoneListMenuEntry(entry.label, entry.checked) {
-                        expanded = false
-                        if (!entry.checked) {
-                            store?.layout(list, entry.layout)
-                            onChange()
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PhoneListMenuEntry(label: String, checked: Boolean, onSelect: () -> Unit) {
-    DropdownMenuItem(text = { Text(label) }, onClick = onSelect, modifier = Modifier.semantics { selected = checked },
-        leadingIcon = { if (checked) Icon(painterResource(R.drawable.check_default), null) else Spacer(Modifier.size(24.dp)) })
 }

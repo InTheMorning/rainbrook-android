@@ -78,7 +78,7 @@ internal fun ReleaseSectionHeading(title: String, count: UInt? = null, menu: @Co
         Row(Modifier.weight(1f).padding(vertical = 8.dp).semantics(mergeDescendants = true) { heading() },
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, Modifier.weight(1f, fill = false).alignByBaseline(),
-                style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                style = MaterialTheme.typography.titleMedium)
             count?.let {
                 Text(NumberFormat.getIntegerInstance(locale).format(it.toLong()), Modifier.alignByBaseline(),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,

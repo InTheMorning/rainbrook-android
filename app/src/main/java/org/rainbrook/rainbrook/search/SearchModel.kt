@@ -407,7 +407,7 @@ class SearchModel(
         }
     }
 
-    fun sort(value: SearchListSort) = send(SearchListEvent.Sort(value))
+    fun sort(value: ListSort) = send(SearchListEvent.Sort(value))
 
     /** Keeps the last row and row count that the screen saw for this scope. */
     fun needRows(scope: SearchListScope, lastRow: String?, rows: Int): RowNeed {

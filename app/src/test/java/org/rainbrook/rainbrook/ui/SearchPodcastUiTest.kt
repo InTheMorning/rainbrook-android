@@ -6,26 +6,26 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -46,24 +46,27 @@ import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.navigation.Page
 import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.relay.HttpResult
-import uniffi.musicindex_ffi.BrowseTab
-import uniffi.musicindex_ffi.RowDotColor
-import uniffi.musicindex_ffi.RowItem
-import uniffi.musicindex_ffi.RowItemKind
-import uniffi.musicindex_ffi.RowList
-import uniffi.musicindex_ffi.rowLines
-import uniffi.musicindex_ffi.SearchListRow
-import uniffi.musicindex_ffi.SearchListRowTarget
-import uniffi.musicindex_ffi.SearchRowEntity
-import uniffi.musicindex_ffi.exampleQueries
-import uniffi.musicindex_ffi.nodeOptions
 import org.rainbrook.rainbrook.search.PodcastSearchCase
+import org.rainbrook.rainbrook.search.SearchModel
 import org.rainbrook.rainbrook.search.testSearchModel
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import uniffi.musicindex_ffi.BrowseTab
+import uniffi.musicindex_ffi.ListSort
+import uniffi.musicindex_ffi.RowDotColor
+import uniffi.musicindex_ffi.RowItem
+import uniffi.musicindex_ffi.RowItemKind
+import uniffi.musicindex_ffi.RowList
+import uniffi.musicindex_ffi.SearchListRow
+import uniffi.musicindex_ffi.SearchListRowTarget
+import uniffi.musicindex_ffi.SearchListScope
+import uniffi.musicindex_ffi.SearchRowEntity
+import uniffi.musicindex_ffi.exampleQueries
+import uniffi.musicindex_ffi.nodeOptions
+import uniffi.musicindex_ffi.rowLines
 
 /** The scope Podcasts and the section Podcasts of All with fixed data (musicindex ADR 0149 §How This Decision Is Checked). */
 @RunWith(RobolectricTestRunner::class)
@@ -110,7 +113,7 @@ class SearchPodcastUiTest {
     }
 
     /** Shows the search for "homegrown". The podcast request gets [podcast]. Each other request gets no rows. */
-    private fun search(podcast: HttpResult, check: (opened: MutableList<Page>) -> Unit) {
+    private fun search(podcast: HttpResult, check: (opened: MutableList<Page>, model: SearchModel) -> Unit) {
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }
         val model = testSearchModel(store, lifecycle) { url, _, _ -> if (PodcastSearchCase.isPodcast(url)) podcast else HttpResult(200, empty) }
         val library = LibraryContent(LibraryFiles(temporary.newFolder()), { _, _, _ -> throw IOException("No network in the test") },
@@ -126,12 +129,12 @@ class SearchPodcastUiTest {
             } }
             model.submit(PodcastSearchCase.TEXT)
             await("the search opened") { model.openedText.value == PodcastSearchCase.TEXT && !model.typingDelay.value }
-            check(opened)
+            check(opened, model)
         } finally { controller.closeComposeActivity() }
     }
 
     // musicindex ADR 0118 R-QUERY-21 item 2: the results with no rows show the example queries below their heading.
-    @Test fun noResultsShowTheHeadingOfTheExamples() = search(HttpResult(200, empty)) {
+    @Test fun noResultsShowTheHeadingOfTheExamples() = search(HttpResult(200, empty)) { _, _ ->
         await("the empty result") { shows("No results for") }
         val heading = compose.onNode(hasText("Examples") and isHeading()).fetchSemanticsNode().boundsInRoot
         val firstExample = exampleQueries(nodeOptions(0u, ByteArray(0)).list.plan).first()
@@ -142,8 +145,21 @@ class SearchPodcastUiTest {
         compose.onNode(hasText(firstExample) and hasClickAction()).assertHeightIsAtLeast(48.dp)
     }
 
+    @Test fun theSearchMenusUseTheBindingSort() = search(HttpResult(200, PodcastSearchCase.body)) { _, model ->
+        await("the podcast rows") { shows(PodcastSearchCase.SHOW) }
+        val allMenu = requireNotNull(model.views.value.all.menu)
+        compose.onNodeWithContentDescription(allMenu.accessibleName).performClick()
+        compose.onNodeWithText("Oldest").performClick()
+        await("the sort changed") { model.views.value.sort == ListSort.OLDEST }
+        compose.onNodeWithContentDescription(podcastsScope).performClick()
+        val scopeMenu = requireNotNull(model.views.value.scopes.first { it.scope == SearchListScope.PODCASTS }.menu)
+        compose.onNodeWithContentDescription(scopeMenu.accessibleName).performClick()
+        compose.onNodeWithText("Relevance").performClick()
+        await("the sort changed") { model.views.value.sort == ListSort.RELEVANCE }
+    }
+
     @Config(qualifiers = "en-rUS-w480dp-h1000dp")
-    @Test fun allHasThePodcastSectionAndTheTabShowsAShowAndAnEpisode() = search(HttpResult(200, PodcastSearchCase.body)) { opened ->
+    @Test fun allHasThePodcastSectionAndTheTabShowsAShowAndAnEpisode() = search(HttpResult(200, PodcastSearchCase.body)) { opened, _ ->
         await("the podcast rows") { shows(PodcastSearchCase.SHOW) }
         // R-PODSEARCH-1 item 3: the section heading "Podcasts" in All, after the music sections, which have no rows.
         compose.onNode(hasText("Podcasts")).assertExists()
@@ -200,7 +216,7 @@ class SearchPodcastUiTest {
      * Podcasts into view with its complete label.
      */
     @Config(qualifiers = "w320dp-h800dp")
-    @Test fun theScopeRowMovesPodcastsIntoView() = search(HttpResult(200, PodcastSearchCase.body)) { _ ->
+    @Test fun theScopeRowMovesPodcastsIntoView() = search(HttpResult(200, PodcastSearchCase.body)) { _, _ ->
         await("the tab Podcasts") { shows(podcastsScope) }
         val width = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
         // The bounds before the clip of the row.
@@ -228,7 +244,7 @@ class SearchPodcastUiTest {
     }
 
     @Config(qualifiers = "w900dp-h800dp")
-    @Test fun aRowThatFitsShowsNoFade() = search(HttpResult(200, PodcastSearchCase.body)) { _ ->
+    @Test fun aRowThatFitsShowsNoFade() = search(HttpResult(200, PodcastSearchCase.body)) { _, _ ->
         await("the tab Podcasts") { shows(podcastsScope) }
         compose.waitForIdle()
         compose.onNodeWithTag("tray-fade-start").assertDoesNotExist()
@@ -236,7 +252,7 @@ class SearchPodcastUiTest {
     }
 
     /** R-PODSEARCH-2: after a 404 the scope Podcasts stays and shows the note, with no section in All. */
-    @Test fun a404KeepsThePodcastScopeWithTheNote() = search(HttpResult(404, ByteArray(0))) { _ ->
+    @Test fun a404KeepsThePodcastScopeWithTheNote() = search(HttpResult(404, ByteArray(0))) { _, _ ->
         await("the music tabs") { shows("Backstage") }
         compose.waitForIdle()
         compose.onAllNodesWithContentDescription("Podcasts", substring = true).assertCountEquals(1)

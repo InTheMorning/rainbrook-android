@@ -282,7 +282,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val selected = tracks.filter { it.trackGuid in selection.value.selected }
     PageScaffold(title, cover, pageSelectionBack(selection, onBack), list = list,
         listMenu = arrangement.menu?.let { menu -> {
-            PhoneListMenu(PhoneList.EPISODES, menu, inPageBar = true) { list.requestScrollToItem(0) }
+            PhoneListMenu(PhoneList.EPISODES, menu) { list.requestScrollToItem(0) }
         } },
         earlyRows = remember(tracks, order) {
             order.map { index ->

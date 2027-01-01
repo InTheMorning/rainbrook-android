@@ -45,12 +45,6 @@
     <string name="search_in_library">In your Library</string>
     <string name="search_field">Search</string>
     <string name="clear">Clear</string>
-    <string name="sort">Sort</string>
-    <string name="sort_relevance">Relevance</string>
-    <string name="sort_a_to_z">A to Z</string>
-    <string name="sort_z_to_a">Z to A</string>
-    <string name="sort_newest">Newest</string>
-    <string name="sort_oldest">Oldest</string>
     <string name="scope_all">All</string>
     <string name="scope_releases">Releases</string>
     <string name="scope_tracks">Tracks</string>
@@ -72,15 +66,7 @@
     <string name="select">Select</string>
     <string name="select_all">Select all</string>
     <!-- The opposite of Select all. -->
-    <string name="clear_selection">Clear</string>
-    <string name="sort_and_view">Sort and View</string>
-    <string name="menu_show">Show</string>
-    <string name="menu_view">View</string>
-    <string name="show_all_releases">All releases</string>
-    <string name="show_downloaded_only">Downloaded only</string>
-    <string name="show_private_feeds_only">Private feeds only</string>
-    <string name="view_rows">Rows</string>
-    <string name="view_tiles">Tiles</string>
+    <string name="clear_selection">Clear Selection</string>
     <string name="add_private_feed_row">Add Private Feed…</string>
     <string name="add_private_feed">Add Private Feed</string>
     <string name="new_action">New</string>

@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
+import org.rainbrook.rainbrook.listMenuJSON
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -495,7 +496,7 @@ class ListRunnerTest {
                 })).put("filter_no_row", view.filter == FilterState.NoRow).put("sections", sections(view.sections))
                 .apply { view.note?.let { put("note", it) } }
                 .put("marks", JSONArray(view.rows.map { it.isExplicit })).put("explicit_unknown", view.explicitUnknown)
-                .put("layout", layoutText(view.layout)).put("menu", view.menu?.let(::menuJson) ?: JSONObject.NULL)
+                .put("layout", layoutText(view.layout)).put("menu", view.menu?.let(::listMenuJSON) ?: JSONObject.NULL)
                 .put("section_lists", JSONArray(view.sections.map(::sectionControls)))
         }
     }
@@ -505,28 +506,8 @@ class ListRunnerTest {
         ListLayout.TILES -> "Tiles"
     }
 
-    private fun sortText(sort: ListSort): String = when (sort) {
-        ListSort.A_TO_Z -> "AToZ"
-        ListSort.Z_TO_A -> "ZToA"
-        ListSort.NEWEST -> "Newest"
-        ListSort.OLDEST -> "Oldest"
-        ListSort.PAGE_ORDER -> "PageOrder"
-        ListSort.PAGE_ORDER_REVERSED -> "PageOrderReversed"
-    }
-
-    private fun menuJson(menu: ListMenu) = caseObject(
-        "sort_title" to menu.sortTitle, "view_title" to menu.viewTitle, "sort_name" to menu.sortName,
-        "layout" to layoutText(menu.layout), "accessible_name" to menu.accessibleName,
-        "sorts" to JSONArray(menu.sorts.map { caseObject(
-            "sort" to sortText(it.sort), "label" to it.label, "checked" to it.checked,
-        ) }),
-        "layouts" to JSONArray(menu.layouts.map { caseObject(
-            "layout" to layoutText(it.layout), "label" to it.label, "checked" to it.checked,
-        ) }),
-    )
-
     private fun arrangementJson(order: List<UInt>, layout: ListLayout, menu: ListMenu?) = caseObject(
-        "order" to JSONArray(order.map { it.toLong() }), "layout" to layoutText(layout), "menu" to menu?.let(::menuJson),
+        "order" to JSONArray(order.map { it.toLong() }), "layout" to layoutText(layout), "menu" to menu?.let(::listMenuJSON),
     )
 
     private fun sectionControls(section: ReleaseSection) = arrangementJson(section.rows, section.layout, section.menu)
@@ -646,7 +627,7 @@ class ListRunnerTest {
                 FilterState.Full -> "full"
                 else -> error("Unexpected filter state")
             }).put("sort", view.sort.name.lowercase()).put("layout", layoutText(view.layout))
-                .put("menu", view.menu?.let(::menuJson) ?: JSONObject.NULL).put("row_ids", JSONArray(view.rows.map { it.id }))
+                .put("menu", view.menu?.let(::listMenuJSON) ?: JSONObject.NULL).put("row_ids", JSONArray(view.rows.map { it.id }))
                 .put("rows", org.json.JSONArray(view.rows.map { row ->
                     JSONObject().put("id", row.id).put("name", row.name).put("image_url", row.imageUrl ?: JSONObject.NULL)
                         .put("cover_image_urls", JSONArray(row.coverImageUrls))
@@ -943,7 +924,7 @@ class ListRunnerTest {
         val data = JSONObject(File(requireNotNull(System.getProperty("musicindex.searchCases"))).readText())
         val cases = data.getJSONArray("cases")
         for (index in 0 until cases.length()) {
-            val case = cases.getJSONObject(index).checkKeys("name", "owner", "source", "base_url", "options", "steps", "expected_rows")
+            val case = cases.getJSONObject(index).checkKeys("name", "owner", "source", "base_url", "options", "steps", "expected_rows", "language")
             val given = (case.optJSONObject("options") ?: JSONObject()).checkKeys(
                 "send_exclusions_only", "search_medium", "search_role_filter", "playlist_links", "podcasts",
                 "search_agreed_role_other_than",
@@ -955,18 +936,19 @@ class ListRunnerTest {
                 searchAgreedRoleOtherThan = given.optBoolean("search_agreed_role_other_than"),
             )
             val options = if (given.has("podcasts")) defaults.copy(podcasts = given.getBoolean("podcasts")) else defaults
+            val language = case.optString("language", "en")
             val expectedRows = case.optJSONObject("expected_rows") ?: JSONObject()
             val seen = mutableSetOf<String>()
             SearchList(case.optString("base_url", data.getString("base_url")), options).use { list ->
                 val binding = SearchListBinding(list)
                 val steps = case.getJSONArray("steps")
                 for (stepIndex in 0 until steps.length()) {
-                    val step = steps.getJSONObject(stepIndex).checkKeys("event", "effects", "view", "needs", "publishers", "all", "sort")
+                    val step = steps.getJSONObject(stepIndex).checkKeys("event", "effects", "view", "needs", "publishers", "all", "sort", "menus")
                     val context = "${case.getString("name")} step $stepIndex"
                     val effects = binding.update(searchEvent(step.getJSONObject("event")))
                     assertEquals(context, jsonValue(step.getJSONArray("effects")), jsonValue(JSONArray(effects.map(::searchEffect))))
                     checkNeeds(binding, step, context)
-                    val view = list.view("en")
+                    val view = list.view(language)
                     checkSearchView(view, step, options.podcasts, context)
                     val rows = view.scopes.flatMap { it.rows } + view.publishers +
                         view.all.releases + view.all.tracks + view.all.publishers + view.all.podcasts.orEmpty()
@@ -1013,6 +995,11 @@ class ListRunnerTest {
         assertEquals(context, jsonValue(all.optJSONObject("note")), jsonValue(view.all.note?.let {
             caseObject("title" to it.title, "text" to it.text)
         }))
+        step.optJSONObject("menus")?.checkKeys("releases", "all")?.let { menus ->
+            val releases = view.scopes.first { it.scope == SearchListScope.RELEASES }
+            assertEquals(context, jsonValue(menus.get("releases")), jsonValue(releases.menu?.let(::listMenuJSON)))
+            assertEquals(context, jsonValue(menus.get("all")), jsonValue(view.all.menu?.let(::listMenuJSON)))
+        }
         assertRows(context, step.optJSONArray("publishers"), view.publishers)
         assertEquals(context, step.optString("sort", "relevance"), view.sort.name.lowercase())
     }
@@ -1067,7 +1054,7 @@ class ListRunnerTest {
         "filter" -> SearchListEvent.Filter(caseFilter(event))
         "open" -> SearchListEvent.Open(event.getString("text"))
         "load_more" -> SearchListEvent.LoadMore(SearchListScope.valueOf(event.getString("scope").uppercase()))
-        "sort" -> SearchListEvent.Sort(SearchListSort.valueOf(event.getString("sort").uppercase()))
+        "sort" -> SearchListEvent.Sort(ListSort.valueOf(event.getString("sort").uppercase()))
         "response" -> SearchListEvent.Response(event.getLong("request").toULong(), event.getInt("status").toUShort(),
             event.nullableString("retry_after"), event.body(), event.getLong("now_ms").toULong())
         "network_failed" -> SearchListEvent.NetworkFailed(event.getLong("request").toULong())

@@ -59,7 +59,6 @@ import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibraryLayout
-import org.rainbrook.rainbrook.library.MenuEntry
 import org.rainbrook.rainbrook.library.LibrarySegment
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.library.listIndex
@@ -219,7 +218,7 @@ class LibraryPageCorrectionsTest {
         val note = requireNotNull(library.views.value.publicFilter.shownNote())
         val heading = compose.onNodeWithText(playlistsSectionTitle(PlaylistsSection.PUBLIC_LIST, "en"))
         for (layout in LibraryLayout.entries) {
-            compose.runOnIdle { state.value = state.value.choose(MenuEntry.View(layout)) }
+            compose.runOnIdle { state.value = state.value.withLayout(LibrarySegment.Playlists, layout) }
             compose.onNodeWithText("Favorites").assertExists()
             compose.onNodeWithText("Saved curator").assertExists()
             compose.onAllNodesWithText(note).assertCountEquals(1)
@@ -289,7 +288,7 @@ class LibraryPageCorrectionsTest {
         }
     }
 
-    private fun playlistTiles() = LibraryState().select(LibrarySegment.Playlists).choose(MenuEntry.View(LibraryLayout.Tiles))
+    private fun playlistTiles() = LibraryState().select(LibrarySegment.Playlists).withLayout(LibrarySegment.Playlists, LibraryLayout.Tiles)
 
     private fun saveTwoPlaylists(files: LibraryFiles) {
         PlaylistsModel().use { playlists ->

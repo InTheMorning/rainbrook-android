@@ -747,7 +747,7 @@ fun AppFrame(
                     },
                     pill = noticePill,
                     blockNoticeVisible = pushNotice is PushNotice.Blocked || pushNotice is PushNotice.ReleaseButtonReason,
-                    canShuffleUpNext = remember(queue) { PlaybackCenter.canShuffleUpNext() },
+                    listMenu = PlaybackCenter::queueListMenu,
                     randomAlbum = randomAlbum,
                     history = remember(queue, showExplicit) { PlaybackCenter.queueHistory() },
                     onAddRandomAlbum = {

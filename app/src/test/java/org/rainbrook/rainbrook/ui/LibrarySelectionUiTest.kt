@@ -1,6 +1,9 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -40,7 +44,6 @@ import org.rainbrook.rainbrook.library.LibraryContent
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.library.LibraryLayout
 import org.rainbrook.rainbrook.library.LibrarySegment
-import org.rainbrook.rainbrook.library.MenuEntry
 import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.search.LibraryBinding
 import org.robolectric.RobolectricTestRunner
@@ -117,12 +120,22 @@ class LibrarySelectionUiTest {
     private fun selection(layout: LibraryLayout) {
         val content = library()
         compose.setContent {
-            val state = LibraryState().select(LibrarySegment.Releases).choose(MenuEntry.View(layout))
+            val state = LibraryState().select(LibrarySegment.Releases).withLayout(LibrarySegment.Releases, layout)
             MaterialTheme { LibraryRoot(state, content, rememberLazyListState(), {}, {}) }
         }
         await { content.views.value.releases.size == 3 }
         compose.onAllNodesWithTag("library-select-item").assertCountEquals(0)
-        compose.onNodeWithText("Select").performClick()
+        compose.onNodeWithText("Select").assertDoesNotExist()
+        openListMenu()
+        compose.onNodeWithText("Select").performScrollTo().performClick()
+        compose.onNodeWithText("Select all").assertIsDisplayed()
+        openListMenu()
+        compose.onNodeWithText("Select").assertDoesNotExist()
+        compose.onNodeWithText("All releases").performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithTag("library-selection-bar").assertDoesNotExist()
+        openListMenu()
+        compose.onNodeWithText("Select").performScrollTo().performClick()
 
         compose.onAllNodesWithTag("library-select-item").assertCountEquals(3)
         compose.onNode(item("Example Album")).assert(toggle(ToggleableState.Off)).assertIsEnabled()
@@ -141,7 +154,7 @@ class LibrarySelectionUiTest {
 
         compose.onNodeWithText("Select all").performClick()
         compose.onNodeWithText("2 releases").assertExists()
-        compose.onNodeWithText("Clear").assertExists()
+        compose.onNodeWithText("Clear Selection").assertExists()
         compose.onNode(item("Empty Album")).assert(toggle(ToggleableState.Off))
 
         compose.onNodeWithContentDescription("Remove from Library").performClick()
@@ -150,6 +163,29 @@ class LibrarySelectionUiTest {
         compose.onAllNodesWithTag("library-select-item").assertCountEquals(0)
         assertEquals("Removed 2 releases", content.pill.value?.text)
         assertEquals(listOf("empty-release"), content.views.value.releases.map { it.feedGuid })
+    }
+
+    @Test fun theDotStaysWhenTheFilterHidesEachRelease() {
+        val content = library()
+        var state by mutableStateOf(LibraryState().select(LibrarySegment.Releases))
+        compose.setContent {
+            MaterialTheme { LibraryRoot(state, content, rememberLazyListState(), { state = it }, {}) }
+        }
+        await { content.views.value.releases.size == 3 }
+        val dot = compose.onNodeWithTag("list-menu-filter-dot", useUnmergedTree = true)
+        dot.assertDoesNotExist()
+        openListMenu()
+        compose.onNodeWithText("Downloaded only").performClick()
+        compose.onNodeWithText("Show All Releases").assertIsDisplayed()
+        dot.assertIsDisplayed()
+        openListMenu()
+        compose.onNodeWithText("All releases").performClick()
+        dot.assertDoesNotExist()
+        compose.onNodeWithText("Example Album").assertIsDisplayed()
+    }
+
+    private fun openListMenu() {
+        compose.onNodeWithContentDescription("List Options", substring = true).performClick()
     }
 
     /** Three releases: the fixture release, a copy with other keys, and a release with no tracks. */

@@ -145,7 +145,7 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
         information = header?.information.takeIf { actions?.information == true },
         beforeInformation = bell,
         listMenu = episodes?.menu?.let { menu -> {
-            PhoneListMenu(PhoneList.EPISODES, menu, inPageBar = true) { list.requestScrollToItem(0) }
+            PhoneListMenu(PhoneList.EPISODES, menu) { list.requestScrollToItem(0) }
         } },
         selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
         bottomBar = if (selection.value.isActive) { { PageSelectionBar(selection, library,

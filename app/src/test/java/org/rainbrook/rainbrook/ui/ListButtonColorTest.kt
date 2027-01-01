@@ -40,7 +40,8 @@ class ListButtonColorTest {
             Column {
                 Row {
                     LibraryTrackMenu("Song", actions, false, {})
-                    SortMenu("Sort", listOf("Sort"), { it }, {})
+                    ListMenuButton(libraryListMenu(LibraryList.RELEASES,
+                        LibraryMenuState(ListSort.NEWEST, ListShow.ALL_RELEASES, ListLayout.ROWS, 2u, 2u, false), "en")) {}
                 }
                 LibrarySelectionBar("1 track", canDownload = true, canRemoveDownload = true, canRemove = true,
                     onDone = {}, onDownload = {}, onRemoveDownload = {}, onRemove = {}, canAdd = true)
@@ -63,7 +64,7 @@ class ListButtonColorTest {
         }
         assertEquals("ADR 0012 R-LOOK-8 item 1 and R-LOOK-2 item 3: the color of each icon button and of the Add Station button. " +
             "Use AccentIconButton in place of IconButton. Only the menu of a track row has the text color.",
-            mapOf("More, Song" to "default", "Sort" to "accent", "Done" to "accent", "Add to Library" to "accent",
+            mapOf("More, Song" to "default", "List Options, now Newest, Rows" to "accent", "Done" to "accent", "Add to Library" to "accent",
                 "Download" to "accent", "Remove Download" to "accent", "Remove from Library" to "danger",
                 "Back" to "default", "Add Station" to "accent", "Information" to "accent", "More" to "accent").toSortedMap(), found.toSortedMap())
     }

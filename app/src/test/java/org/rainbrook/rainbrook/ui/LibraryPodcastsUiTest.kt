@@ -144,7 +144,7 @@ class LibraryPodcastsUiTest {
         tab("New").performClick()
         compose.onNodeWithText("No New Items").assertExists()
         compose.onNodeWithText("New releases and tracks from what you follow show here.").assertExists()
-        compose.onNodeWithContentDescription("Sort and View").assertDoesNotExist()
+        compose.onNodeWithContentDescription("List Options", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Select").assertDoesNotExist()
     }
 
