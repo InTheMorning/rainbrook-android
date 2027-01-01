@@ -455,8 +455,8 @@ fun PublisherPageScreen(
             }
             if (sections.isEmpty()) items(listed, key = { publisherWorkKey("listed", it) }) { PublisherWorkRow(it, onPage, onSearch) }
             else releaseSections(sections, listed, listedKey, scrollSection, tile = { work ->
-                LibraryTile(work.title, work.rowText, work.imageUrl?.let { Cover(it, CoverSource.Index) },
-                    work.dot, work.hollow, null, { work.target.open(onPage, onSearch) }, linkState = work.state,
+                LibraryTile(work.title, work.line?.let { rowLineText(it) }, work.imageUrl?.let { Cover(it, CoverSource.Index) },
+                    work.line?.dot?.color, work.line?.dot?.hollow == true, null, { work.target.open(onPage, onSearch) }, linkState = work.state,
                     isExplicit = work.isExplicit, stateInSubtitle = true)
             }) { PublisherWorkRow(it, onPage, onSearch) }
             if (!works?.claims.isNullOrEmpty()) {
@@ -482,9 +482,9 @@ private fun publisherEarlyRow(section: String, work: PageWork) = earlyCoverRow(p
 
 @Composable
 private fun PublisherWorkRow(work: PageWork, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
-    // ADR 0143 R-LINKSTATE-3 item 2: each works row has a text line, so a confirmed row is not only a filled dot.
-    // The lib gives the text (R-LINKSTATE-2 item 2), and the dot of the first role.
-    EntityRow(work.title, work.rowText, false, work.imageUrl, work.dot to work.hollow, null, null,
+    // The crate gives the dot and the parts of the line (musicindex ADR 0180 R-ROWTEXT-4).
+    EntityRow(work.title, work.line?.let { rowLineText(it) }, false, work.imageUrl,
+        work.line?.dot?.let { it.color to it.hollow }, null, null,
         linkState = work.state, hasStateWord = true, isExplicit = work.isExplicit) {
         work.target.open(onPage, onSearch)
     }

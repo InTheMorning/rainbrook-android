@@ -12,6 +12,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.rainbrook.rainbrook.relay.HttpResult
+import org.rainbrook.rainbrook.ui.json
 import uniffi.musicindex_ffi.*
 
 internal fun jsonValue(value: Any?): Any? = when (value) {
@@ -629,6 +630,7 @@ class ListRunnerTest {
             } ?: JSONObject.NULL)
         fun works(rows: List<PageWork>) = org.json.JSONArray(rows.map {
             JSONObject().put("feed_guid", it.feedGuid).put("kind", it.kind?.name?.lowercase() ?: JSONObject.NULL)
+                .put("line", it.line?.json() ?: JSONObject.NULL)
         })
         return JSONObject().put("state", stateJson(view.state)).put("can_play", view.canPlay)
             .put("has_live_item", view.hasLiveItem)
