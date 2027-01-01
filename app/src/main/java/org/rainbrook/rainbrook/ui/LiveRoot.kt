@@ -31,6 +31,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.res.painterResource
@@ -234,26 +236,24 @@ internal fun StationListRow(item: StationRow, playing: Boolean, onStation: (Stat
     }
 }
 
-/** The glyph is only a drawing: a tap on the label plays the row. */
-@Composable
-private fun PlayGlyph() = Icon(painterResource(R.drawable.play_arrow_fill1), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-
 @Composable
 internal fun FollowedLiveRow(row: LiveTabRow, onPlay: () -> Unit, onOpen: () -> Unit,
     startInset: Dp = CARD_INSET, endInset: Dp = 8.dp) {
-    val playLabel = stringResource(R.string.action_play)
-    Row(Modifier.fillMaxWidth().padding(end = endInset)
-        .clickable(onClickLabel = if (row.canPlay) playLabel else null, onClick = if (row.canPlay) onPlay else onOpen)
-        .heightIn(min = 56.dp).padding(start = startInset, top = 12.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TrackArtwork(row.rowCover(), CoverUse.Page, size = 44.dp) {
-            MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
+    Box(Modifier.fillMaxWidth().padding(end = endInset)) {
+        if (row.canPlay) Box(Modifier.matchParentSize().clearAndSetSemantics {}
+            .focusProperties { canFocus = false }.clickable(onClick = onPlay))
+        Row(Modifier.fillMaxWidth().then(if (row.canPlay) Modifier else Modifier.clickable(onClick = onOpen))
+            .heightIn(min = 56.dp).padding(start = startInset, top = 12.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            TrackArtwork(row.rowCover(), CoverUse.Page, size = 44.dp) {
+                MarkPlaceholder(EntityColors.color(RowDotColor.FEED, isSystemInDarkTheme()))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ExplicitTitle(row.title, row.isExplicit)
+                row.lines.forEach { RowTextLine(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+            if (row.canPlay) LivePlayButton(row.title, onPlay)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            ExplicitTitle(row.title, row.isExplicit)
-            row.lines.forEach { RowTextLine(it, style = MaterialTheme.typography.bodyMedium) }
-        }
-        if (row.canPlay) PlayGlyph()
     }
 }
 

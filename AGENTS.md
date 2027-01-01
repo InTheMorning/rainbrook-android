@@ -224,7 +224,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   icons: **Play**, the bell, and a plain plus or a plain check. **Add** and **Added** are only the spoken names. The
   release name or the show name is a link to its page. A tap on the remaining part of a row with **Play** starts the
   playback, and an upcoming row has no **Play** (`docs/tasks/live-task-013.md`). `FollowedLiveRow` draws the live rows of
-  **My Stations** and of an artist page, with a gray triangle.
+  **My Stations** and of an artist page, with the same round **Play** button (musicindex ADR 0140 R-LIVETAB-5 item 10).
 - The crate gives the three Live segments from the first view. After a 404, **Podcasts** shows the `note` of the
   segment and no rows (musicindex ADR 0140 R-LIVETAB-1 items 3 and 4).
 - For each station, `PlaybackService` reads the master playlist (`MasterPlaylistReader`). The crate selects the
@@ -327,6 +327,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   **Select** starts the selection of **Releases**, **Artists** or **Tracks** in **Rows** and in **Tiles** (Rainbrook
   ADR 0044 items 17 to 24). `LibrarySelection` keeps the selected ids, and the selection bar has **Download**,
   **Remove Download** and **Remove from Library**. A selection removal gives one undo pill with the count.
+  In a Library list, the slot of the state icon is empty for an item that is "In the Library" (musicindex ADR 0179
+  R-LIBRARY-1 item 4, `LocalLibraryList`). The Library lists are the segments, the Library page of a show, the page of a
+  private release and the page of a personal playlist. A release row of the Library has ⋯, and a long press on a release
+  tile opens the same menu (ADR 0006 R-STATE-1 item 5).
   A track tile has no ⋯ button and no state icon. A long press opens the items of ⋯ of the track row, and TalkBack
   gets them as custom actions (Rainbrook ADR 0044 item 13).
 - **Podcasts** shows the saved shows and episodes, and each show opens its saved episodes (musicindex ADR 0151).
@@ -420,7 +424,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   tap on the plus reads the release page through `PageModels.readRelease` and adds the item (`LibraryRowModel`).
 - The round button in the header of a release page and of a show page adds the release, and a second tap removes it with
   the undo pill (musicindex ADR 0179 R-LIBRARY-7, ADR 0006 R-STATE-3). `pageButton` of the binding gives the action, the
-  hint and the reason. "In the Library" shows the filled sign of the Library tab on this button only. The ring has no
+  hint and the reason. "In the Library" shows the filled sign of the Library tab, as on each row. The ring has no
   stop square, and the count is inside the 48 dp (musicindex ADR 0166 R-PAGEHEADER-3 item 4). When the app cannot add the
   release, the plus is gray, and a tap shows the reason in the pill position for 3 seconds. A pending undo pill then
   comes back. The saved show page and the private release page have the same button. ⋯ of these pages has the entries of
@@ -600,7 +604,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   The binding gives the key, and it gives a search when the name page does not list the release (musicindex ADR 0143
   R-LINKSTATE-2 item 5).
 - The release page adds and removes releases and tracks through the binding. Curator and artist publisher title
-  pages have the Follow button. They show the publisher header and the works of the binding.
+  pages have the Follow button, a person with a plus or a filled person (ADR 0006 R-STATE-4). They show the publisher header and the works of the binding.
   The artwork of the two pages is round. A curator page has the heading **Playlists** (Rainbrook ADR 0058 items 31 and
   34). Below the rows of **Claims**, the page shows the help text of the binding (`docs/tasks/curator-page-task-001.md`).
 - The artist page and the name-only artist page of a followed artist show the section **Live** above **Albums and EPs**

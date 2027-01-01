@@ -100,10 +100,10 @@ class LivePushUiTest {
                     val play = initial.single { "Play, Live item title" in it.descriptions() }
                     val add = initial.single { "Add, Feed title" in it.descriptions() }
                     assertTrue(initial.any { "Add, Private feed" in it.descriptions() })
-                    // The followed row plays from its label. The glyph gives no second TalkBack stop.
-                    assertTrue(initial.none { "Play" in it.descriptions() })
-                    assertTrue(initial.none { "Play, Followed item" in it.descriptions() ||
-                        "Add, Followed feed" in it.descriptions() })
+                    val followedPlay = initial.single { "Play, Followed item" in it.descriptions() }
+                    assertTrue(SemanticsActions.OnClick in followedPlay.config)
+                    assertTrue(initial.none { "Add, Followed feed" in it.descriptions() })
+                    assertTrue(initial.none { "Followed item" in it.texts() && SemanticsActions.OnClick in it.config })
                     assertTrue(play.boundsInRoot.right <= bell.boundsInRoot.left)
                     assertTrue(bell.boundsInRoot.right <= add.boundsInRoot.left)
                     assertTrue(add.boundsInRoot.right <= 360)
@@ -131,11 +131,12 @@ class LivePushUiTest {
             }
         }) { nodes ->
             val labels = nodes().filter { "Live item title" in it.texts() && SemanticsActions.OnClick in it.config }
-            assertEquals(2, labels.size)
-            assertTrue(labels[0].config[SemanticsActions.OnClick].action!!.invoke())
+            val open = labels.single()
+            val play = nodes().single { "Play, Live item title" in it.descriptions() }
+            assertTrue(open.config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(0, plays)
             assertEquals(1, opens)
-            assertTrue(labels[1].config[SemanticsActions.OnClick].action!!.invoke())
+            assertTrue(play.config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(1, plays)
             assertEquals(1, opens)
         }

@@ -348,6 +348,28 @@ class PageSelectionUiTest {
         } finally { controller.closeComposeActivity() }
     }
 
+    // musicindex ADR 0179 §Terms: the two pages are Library lists.
+    @Test fun aPrivateReleasePageAndAPersonalPlaylistPageShowNoLibrarySign() {
+        val library = library(privateRelease = true)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.feedGuid != "second-release" && it.feedGuid != "empty-release" }
+        library.playlistDraft = PlaylistSelection(release.tracks)
+        CoroutineScope(Dispatchers.Main).launch { library.createPlaylist("Saved tracks") }
+        await { library.playlists.value.playlists.isNotEmpty() }
+        val playlist = library.playlists.value.playlists.single()
+        var showsPlaylist by mutableStateOf(false)
+        showPage(library) {
+            if (showsPlaylist) PersonalPlaylistScreen(Page.PersonalPlaylist(playlist.id, playlist.name), library, {}, {}, { _, _ -> })
+            else PrivateReleaseScreen(Page.PrivateRelease(release.feedGuid, release.title), library, {}, {}, { _, _ -> })
+        }.use {
+            for (page in listOf(false, true)) {
+                compose.runOnIdle { showsPlaylist = page }
+                assertTrue(compose.onAllNodesWithTag("library-state-frame", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+                compose.onAllNodesWithTag("library-state-symbol", useUnmergedTree = true).assertCountEquals(0)
+            }
+        }
+    }
+
     @Test fun aLibraryReleaseWithNoIndexAnswerHasItsMenuAndTryAgain() {
         val downloads = downloads()
         val library = library(downloads = downloads.center)

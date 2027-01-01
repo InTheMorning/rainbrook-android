@@ -129,18 +129,14 @@ internal fun TrackWaitReasonText(reason: String?) {
     }
 }
 
-/** The library state icon of a track row. A tap on the check opens a menu with Remove from Library. */
+/** The library state icon of a track row. A tap on the Library sign opens the menu. */
 @Composable
-internal fun TrackStateIcon(item: LibraryItem?, waitReason: String?, episode: Boolean = false, hideSaved: Boolean = false) {
+internal fun TrackStateIcon(item: LibraryItem?, waitReason: String?) {
     if (item == null) return
     val control = rememberRowState(item)
     val state = control.state ?: return
-    if (hideSaved && state == LibraryItemState.InLibrary) {
-        Spacer(Modifier.width(LIBRARY_STATE_FRAME_SIZE))
-        return
-    }
     Box {
-        LibraryStateIcon(state, control.click, waitReason = waitReason, showLibrarySign = episode)
+        LibraryStateIcon(state, control.click, waitReason = waitReason)
         DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
             DownloadMenuItems(item) { control.menu = false }
             LibraryRemoveMenuItem(item) {

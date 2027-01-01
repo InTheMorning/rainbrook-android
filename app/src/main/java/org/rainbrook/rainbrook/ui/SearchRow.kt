@@ -14,12 +14,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.res.stringResource
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.navigation.Page
@@ -33,6 +38,7 @@ import uniffi.musicindex_ffi.RowList
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.LibraryView
 import uniffi.musicindex_ffi.PlayBlock
+import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.TrackRowAction
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.SearchListRow
@@ -78,7 +84,7 @@ internal fun DiscoveryEpisodeRow(
             stateIcon = {
                 control.state?.let { state ->
                     Box {
-                        LibraryStateIcon(state, control.click, waitReason = reason, showLibrarySign = true)
+                        LibraryStateIcon(state, control.click, waitReason = reason)
                         EntityStateMenu(control, item)
                     }
                 }
@@ -108,13 +114,22 @@ fun EntityRow(
     val controls = (item as? LibraryItem.Track)?.let {
         trackRowControls(it, playable, control = control, title = title, playBlock = block)
     }
+    val releaseMore = item is LibraryItem.Release && LocalLibraryList.current
     TrackRowSlide(controls?.actions, controls?.privateItem == true, { controls?.run?.invoke(it) }) { modifier ->
         Column {
             EntityRowContent(title, lines, imageUrl,
                 modifier = modifier, entity = entity, state = control.state, waitReason = trackWaitReason(item),
-                stateClick = control.click, stateMenu = { EntityStateMenu(control, item) }, coverSource = coverSource,
+                stateClick = control.click, stateMenu = { if (!releaseMore) EntityStateMenu(control, item) }, coverSource = coverSource,
                 privateMark = privateMark, linkState = linkState,
-                more = controls?.let { { LibraryTrackMenu(title, it.actions, it.privateItem, it.run) } },
+                more = if (releaseMore) { {
+                    Box {
+                        IconButton(onClick = { control.menu = true }, Modifier.size(48.dp)) {
+                            Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title),
+                                Modifier.rotate(90f))
+                        }
+                        EntityStateMenu(control, item)
+                    }
+                } } else controls?.let { { LibraryTrackMenu(title, it.actions, it.privateItem, it.run) } },
                 artwork = artwork, titleMaxLines = titleMaxLines, isExplicit = isExplicit,
                 playBlock = block, onClick = onClick)
             RowFailureText(item, 80.dp)
@@ -125,6 +140,10 @@ fun EntityRow(
 /** The menu of the library icon of a release or an artist: the item actions and Remove from Library. */
 @Composable
 internal fun EntityStateMenu(control: RowStateControl, item: LibraryItem?) {
+    if (item is LibraryItem.Release) {
+        ReleaseStateMenu(control, releaseStateActions(item, control))
+        return
+    }
     DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
         if (item != null) LibraryItemActions(item, null) { control.menu = false }
         LibraryRemoveMenuItem(item) {
@@ -162,33 +181,74 @@ internal fun rememberRowState(item: LibraryItem?,
     return RowStateControl(model, state, click, menu)
 }
 
+internal class LibraryMenuAction(
+    val label: String,
+    val drawable: Int?,
+    val enabled: Boolean = true,
+    val run: () -> Unit,
+) {
+    fun accessibilityAction() = CustomAccessibilityAction(label) { run(); true }
+}
+
+@Composable
+internal fun releaseStateActions(item: LibraryItem.Release, control: RowStateControl): List<LibraryMenuAction> {
+    val actions = libraryItemActions(item, null)
+    val model = control.model
+    val libraryAction = if (control.state == LibraryItemState.NotInLibrary) {
+        LibraryMenuAction(stringResource(R.string.library_add), R.drawable.add_default, model != null) { model?.add(item) }
+    } else {
+        LibraryMenuAction(stringResource(R.string.library_remove), item.libraryRemoval().drawable(), model != null) {
+            model?.remove(item)
+        }
+    }
+    return actions + libraryAction
+}
+
+@Composable
+internal fun ReleaseStateMenu(control: RowStateControl, actions: List<LibraryMenuAction>) {
+    DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
+        LibraryMenuItems(actions) { control.menu = false }
+    }
+}
+
+@Composable
+private fun LibraryMenuItems(actions: List<LibraryMenuAction>, close: () -> Unit) {
+    actions.forEach { action ->
+        ActionMenuItem(action.label, action.drawable, action.enabled) {
+            close()
+            action.run()
+        }
+    }
+}
+
 /** The play, Up Next and playlist actions of a Library item. */
 @Composable
 internal fun LibraryItemActions(item: LibraryItem, onPlay: (() -> Unit)?, close: () -> Unit) {
+    LibraryMenuItems(libraryItemActions(item, onPlay), close)
+}
+
+@Composable
+private fun libraryItemActions(item: LibraryItem, onPlay: (() -> Unit)?): List<LibraryMenuAction> {
     val model = LocalLibraryRows.current
     val playlists = LocalPlaylistContent.current
-    DownloadMenuItems(item, close)
     val contents = model?.views?.collectAsState()?.value
-    val canQueue = when (item) {
-        is LibraryItem.Release -> contents?.releases?.any { it.feedGuid == item.feedGuid && it.tracks.isNotEmpty() } == true
-        is LibraryItem.Track -> contents?.allTracks?.any { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid } == true
+    val tracks = when (item) {
+        is LibraryItem.Release -> contents?.releases?.find { it.feedGuid == item.feedGuid }?.tracks.orEmpty()
+        is LibraryItem.Track -> contents?.allTracks?.filter { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }.orEmpty()
     }
-    if (onPlay != null) ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) {
-        close()
-        onPlay()
+    val canQueue = tracks.isNotEmpty()
+    val downloadActions = downloadMenuActions(item)
+    val play = onPlay?.let { LibraryMenuAction(stringResource(R.string.action_play), R.drawable.play_arrow_default, run = it) }
+    val playNext = LibraryMenuAction(stringResource(R.string.play_next), TrackRowAction.PLAY_NEXT.glyph().drawable, canQueue) {
+        model?.upNext(item, UpNextPlace.NEXT)
     }
-    UpNextMenuItems(canQueue) { place ->
-        close()
-        model?.upNext(item, place)
+    val addToQueue = LibraryMenuAction(stringResource(R.string.add_to_queue), TrackRowAction.ADD_TO_QUEUE.glyph().drawable, canQueue) {
+        model?.upNext(item, UpNextPlace.END)
     }
-    ActionMenuItem(stringResource(R.string.add_to_playlist), TrackRowAction.ADD_TO_PLAYLIST.glyph().drawable, canQueue) {
-        close()
-        val tracks = when (item) {
-            is LibraryItem.Release -> contents?.releases?.find { it.feedGuid == item.feedGuid }?.tracks.orEmpty()
-            is LibraryItem.Track -> contents?.allTracks?.filter { it.feedGuid == item.feedGuid && it.trackGuid == item.trackGuid }.orEmpty()
-        }
-        if (tracks.isNotEmpty()) playlists?.selectPlaylist(tracks)
+    val addToPlaylist = LibraryMenuAction(stringResource(R.string.add_to_playlist), TrackRowAction.ADD_TO_PLAYLIST.glyph().drawable, canQueue) {
+        playlists?.selectPlaylist(tracks)
     }
+    return downloadActions + listOfNotNull(play, playNext, addToQueue, addToPlaylist)
 }
 
 /** The failure text of an add, below the row of that item. */
@@ -362,7 +422,7 @@ internal fun LibraryTracksSegmentRow(row: LibraryTrack, list: RowList = RowList.
         val more: @Composable () -> Unit = { LibraryTrackMenu(title, controls.actions, controls.privateItem, controls.run) }
         if (list == RowList.LibraryEpisodes) {
             EpisodeRow(title, row.isExplicit, lines, notStartedEpisodeLook(), row.artworkUrl?.let { Cover(it, source) },
-                placeholder, item, modifier, playing = playing, privateMark = text?.mark, inLibraryList = true,
+                placeholder, item, modifier, playing = playing, privateMark = text?.mark,
                 playBlock = block, more = more, onClick = onClick)
         } else PlaylistTrackRow(title, row.isExplicit, lines, row.artworkUrl, source, placeholder, playing, item,
             privateMark = text?.mark, more = more, modifier = modifier, enabled = onClick != null, playBlock = block,
@@ -386,17 +446,21 @@ fun LibrarySearchRow(row: uniffi.musicindex_ffi.LibrarySearchRow, onPage: (org.r
 
 @Composable
 internal fun DownloadMenuItems(item: LibraryItem, close: () -> Unit) {
-    val model = LocalLibraryRows.current ?: return
+    LibraryMenuItems(downloadMenuActions(item), close)
+}
+
+@Composable
+private fun downloadMenuActions(item: LibraryItem): List<LibraryMenuAction> {
+    val model = LocalLibraryRows.current ?: return emptyList()
     model.views.collectAsState().value
     model.downloadRevision?.collectAsState()?.value
-    if (model.canDownload(item)) ActionMenuItem(stringResource(R.string.download), TrackRowAction.DOWNLOAD.glyph().drawable) {
-        close()
-        model.download(item)
-    }
-    if (model.hasDownload(item)) ActionMenuItem(stringResource(R.string.remove_download), Removal.DOWNLOAD.drawable()) {
-        close()
-        model.removeDownload(item)
-    }
+    val download = if (model.canDownload(item)) {
+        LibraryMenuAction(stringResource(R.string.download), TrackRowAction.DOWNLOAD.glyph().drawable) { model.download(item) }
+    } else null
+    val remove = if (model.hasDownload(item)) {
+        LibraryMenuAction(stringResource(R.string.remove_download), Removal.DOWNLOAD.drawable()) { model.removeDownload(item) }
+    } else null
+    return listOfNotNull(download, remove)
 }
 
 @Composable

@@ -260,6 +260,37 @@ class LiveSegmentRowTest {
         }
     }
 
+    @Test fun aFollowedRowHasOnePlayActionWithA48DpTarget() {
+        for (scale in listOf(1f, 2f)) {
+            var plays = 0
+            lateinit var view: View
+            withContent({
+                view = LocalView.current
+                RowFrame(scale = scale) { FollowedLiveRow(live, { plays++ }, { error("Unexpected open") }) }
+            }) { nodes ->
+                val all = nodes()
+                val play = all.named(playName)
+                play.assertTargetSize()
+                assertEquals(listOf(play.id), all.filter { SemanticsActions.OnClick in it.config }.map { it.id })
+                assertTrue(play.config[SemanticsActions.OnClick].action!!.invoke())
+                view.tap(all.text(live.title).boundsInRoot.center)
+                assertEquals(2, plays)
+            }
+        }
+    }
+
+    @Test fun aFollowedRowThatCannotPlayHasNoPlayButton() {
+        var opens = 0
+        withContent({
+            RowFrame { FollowedLiveRow(live.copy(canPlay = false), { error("Unexpected play") }, { opens++ }) }
+        }) { nodes ->
+            val all = nodes()
+            assertFalse(all.any { it.hasDescription(playName) })
+            assertTrue(all.single { SemanticsActions.OnClick in it.config }.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(1, opens)
+        }
+    }
+
     @Composable
     private fun RowFrame(width: Int = 328, scale: Float = 1f, content: @Composable () -> Unit) {
         CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {

@@ -248,54 +248,56 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                     val lines = track.lines(RowList.PlaylistPage, language)
                     val label = listOfNotNull(title.withExplicitLabel(track.isExplicit), mark, lines.spoken())
                         .joinToString(", ").withNewTrackLabel(isNew)
-                    PageSelectionRow(selection, selectable, entry.id, label) {
-                        val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
-                        val block = playBlock(track.isExplicit, showExplicit)
-                        val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
-                            playBlock = block,
-                            place = TrackRowPlace.PLAYLIST, title = track.title,
-                            upNext = { onUpNext(listOf(items[playIndex]), it) },
-                            playlist = { library.selectPlaylist(listOf(track)) },
-                            download = {
-                                if (library.tracks(item).isEmpty()) {
-                                    library.add(LibraryAddTarget.Tracks(listOf(track)), download = true)
-                                } else library.downloadStored(item)
-                            },
-                            removeFromPlace = { library.removePlaylistEntry(page.id, entry) })
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TrackRowSlide(controls.actions, controls.privateItem, controls.run, Modifier.weight(1f)) { modifier ->
-                                PlaylistTrackRow(title, track.isExplicit, lines,
-                                    track.artworkUrl, keyCoverSource(track.feedGuid),
-                                    EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
-                                    playsNow(track.feedGuid, track.trackGuid), item, privateMark = mark, isNew = isNew, playBlock = block,
-                                    more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
-                                        ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) { close(); play(playIndex) }
-                                        if (movable) {
-                                            ActionMenuItem(stringResource(R.string.move_up), R.drawable.arrow_upward_default, enabled = index > 0) {
-                                                close()
-                                                library.movePlaylist(page.id, index, index - 1)
+                    CompositionLocalProvider(LocalLibraryList provides true) {
+                        PageSelectionRow(selection, selectable, entry.id, label) {
+                            val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
+                            val block = playBlock(track.isExplicit, showExplicit)
+                            val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
+                                playBlock = block,
+                                place = TrackRowPlace.PLAYLIST, title = track.title,
+                                upNext = { onUpNext(listOf(items[playIndex]), it) },
+                                playlist = { library.selectPlaylist(listOf(track)) },
+                                download = {
+                                    if (library.tracks(item).isEmpty()) {
+                                        library.add(LibraryAddTarget.Tracks(listOf(track)), download = true)
+                                    } else library.downloadStored(item)
+                                },
+                                removeFromPlace = { library.removePlaylistEntry(page.id, entry) })
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TrackRowSlide(controls.actions, controls.privateItem, controls.run, Modifier.weight(1f)) { modifier ->
+                                    PlaylistTrackRow(title, track.isExplicit, lines,
+                                        track.artworkUrl, keyCoverSource(track.feedGuid),
+                                        EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
+                                        playsNow(track.feedGuid, track.trackGuid), item, privateMark = mark, isNew = isNew, playBlock = block,
+                                        more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
+                                            ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) { close(); play(playIndex) }
+                                            if (movable) {
+                                                ActionMenuItem(stringResource(R.string.move_up), R.drawable.arrow_upward_default, enabled = index > 0) {
+                                                    close()
+                                                    library.movePlaylist(page.id, index, index - 1)
+                                                }
+                                                ActionMenuItem(stringResource(R.string.move_down), R.drawable.arrow_downward_default,
+                                                    enabled = index + 1 < playlist.entries.size) {
+                                                    close()
+                                                    library.movePlaylist(page.id, index, index + 2)
+                                                }
                                             }
-                                            ActionMenuItem(stringResource(R.string.move_down), R.drawable.arrow_downward_default,
-                                                enabled = index + 1 < playlist.entries.size) {
-                                                close()
-                                                library.movePlaylist(page.id, index, index + 2)
-                                            }
+                                        } }, modifier = modifier) { play(playIndex) }
+                                }
+                                if (movable && !LocalSelecting.current) PlaylistReorderHandle(index, playlist.entries.size, lifted,
+                                    { from, to -> library.movePlaylist(page.id, from, to) },
+                                    Modifier.pointerInput(entry.id) {
+                                        fun slots() = list.layoutInfo.visibleItemsInfo.map { ReorderSlot(it.key, it.offset, it.size) }
+                                        detectDragGestures(onDragStart = {
+                                            slots().find { it.key == entry.id }?.let { reorder.start(entry.id, it) }
+                                        }, onDragCancel = { reorder.cancel() }, onDragEnd = {
+                                            reorder.end()?.let { (from, to) -> library.movePlaylist(page.id, from, to) }
+                                        }) { change, amount ->
+                                            change.consume()
+                                            reorder.dragBy(amount.y, slots())
                                         }
-                                    } }, modifier = modifier) { play(playIndex) }
+                                    })
                             }
-                            if (movable && !LocalSelecting.current) PlaylistReorderHandle(index, playlist.entries.size, lifted,
-                                { from, to -> library.movePlaylist(page.id, from, to) },
-                                Modifier.pointerInput(entry.id) {
-                                    fun slots() = list.layoutInfo.visibleItemsInfo.map { ReorderSlot(it.key, it.offset, it.size) }
-                                    detectDragGestures(onDragStart = {
-                                        slots().find { it.key == entry.id }?.let { reorder.start(entry.id, it) }
-                                    }, onDragCancel = { reorder.cancel() }, onDragEnd = {
-                                        reorder.end()?.let { (from, to) -> library.movePlaylist(page.id, from, to) }
-                                    }) { change, amount ->
-                                        change.consume()
-                                        reorder.dragBy(amount.y, slots())
-                                    }
-                                })
                         }
                     }
                 }

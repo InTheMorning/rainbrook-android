@@ -42,7 +42,7 @@ class EntityRowLayoutTest {
 
     @Test fun stateSymbolsUsePlainGlyphsAndRings() {
         assertEquals(R.drawable.add_default, libraryStateDrawable(LibraryItemState.NotInLibrary))
-        assertEquals(R.drawable.check_default, libraryStateDrawable(LibraryItemState.InLibrary))
+        assertEquals(R.drawable.library_music_fill1, libraryStateDrawable(LibraryItemState.InLibrary))
         assertEquals(R.drawable.arrow_downward_default, libraryStateDrawable(LibraryItemState.Downloaded))
         assertEquals(R.drawable.priority_high_default, libraryStateDrawable(LibraryItemState.Failed))
         assertNull(libraryStateDrawable(LibraryItemState.Queued))

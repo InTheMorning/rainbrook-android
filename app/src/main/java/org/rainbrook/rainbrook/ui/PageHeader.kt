@@ -177,7 +177,7 @@ internal fun PageMenuItem.menuGlyph(following: Boolean = false): Int? = when (th
     PageMenuItem.SUPPORT_LINKS -> R.drawable.link_default
     PageMenuItem.SELECT -> R.drawable.check_circle_default
     PageMenuItem.REVERSE_ORDER -> R.drawable.swap_vert_default
-    PageMenuItem.FOLLOW -> if (following) R.drawable.check_default else R.drawable.add_default
+    PageMenuItem.FOLLOW -> followGlyph(following)
     // Only a public release page has this item, so it has the symbol of a public item (ADR 0154 R-SLIDEICON-1).
     PageMenuItem.REMOVE_FROM_LIBRARY -> Removal.LIBRARY.drawable()
     PageMenuItem.REPORT -> TrackRowAction.REPORT.glyph().drawable
@@ -275,7 +275,7 @@ internal fun ReleaseFollowMenuItem(follow: Follow, library: LibraryContent, clos
     val glyph = requireNotNull(PageMenuItem.FOLLOW.menuGlyph(selected))
     DropdownMenuItem(
         text = { Text(pageFollowWord(selected, stringResource(R.string.language_tag))) },
-        leadingIcon = { Icon(painterResource(glyph), null) },
+        leadingIcon = { Icon(painterResource(glyph), null, tint = MenuDefaults.itemColors().textColor) },
         onClick = {
             close()
             if (selected) library.unfollow(follow) else library.follow(follow)
@@ -441,14 +441,14 @@ private fun headerIconButtonColors(): IconButtonColors {
 /** A circular button with an icon and no text. Its word is the accessibility label (R-PAGEHEADER-3 item 2). */
 @Composable
 internal fun CircleButton(icon: Int, label: String, enabled: Boolean = true, onClick: () -> Unit,
-    toggled: Boolean? = null, state: String? = null) {
+    toggled: Boolean? = null, state: String? = null, tint: Color = Color.Unspecified) {
     FilledTonalIconButton(onClick = onClick, enabled = enabled, colors = headerIconButtonColors(),
         modifier = Modifier.size(48.dp).semantics {
             contentDescription = label
             toggled?.let { toggleableState = ToggleableState(it) }
             state?.let { stateDescription = it }
         }) {
-        Icon(painterResource(icon), null)
+        Icon(painterResource(icon), null, tint = if (tint == Color.Unspecified) LocalContentColor.current else tint)
     }
 }
 
@@ -502,12 +502,15 @@ internal fun ReleaseStateControl(
     }
 }
 
+internal fun followGlyph(following: Boolean): Int =
+    if (following) R.drawable.person_fill1 else R.drawable.person_add_default
+
 /** The right button of an artist page and a public playlist page (R-PAGEHEADER-3). */
 @Composable
 internal fun FollowCircleButton(follow: Follow, library: LibraryContent) {
     val selected by remember(library, follow) { library.isFollowed(follow) }.collectAsState(false)
-    CircleButton(if (selected) R.drawable.check_default else R.drawable.add_default,
-        stringResource(R.string.follow), toggled = selected,
+    CircleButton(followGlyph(selected), stringResource(R.string.follow), toggled = selected,
+        tint = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
         state = stringResource(if (selected) R.string.followed else R.string.not_followed),
         onClick = { if (selected) library.unfollow(follow) else library.follow(follow) })
 }

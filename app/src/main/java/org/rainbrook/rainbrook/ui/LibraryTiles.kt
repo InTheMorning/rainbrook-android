@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -81,6 +82,8 @@ internal fun LibraryTile(
     trackControls: TrackRowControls? = null,
     playBlock: PlayBlock? = null,
     isExplicit: Boolean = false,
+    releaseActions: List<CustomAccessibilityAction> = emptyList(),
+    openReleaseMenu: (() -> Unit)? = null,
     stateIcon: (@Composable () -> Unit)? = null,
 ) {
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
@@ -92,11 +95,13 @@ internal fun LibraryTile(
     val menuControls = trackControls?.takeIf { !selecting && it.actions.menu.isNotEmpty() }
     var expanded by remember(item, menuControls != null) { mutableStateOf(false) }
     val click = trackClick(playBlock, onClick)
+    val longClick = if (menuControls != null) ({ expanded = true }) else openReleaseMenu
+    val actions = menuControls?.actions?.menu?.accessibilityActions(menuControls.run) ?: releaseActions
     val interaction = when {
         selecting -> Modifier
-        menuControls == null -> Modifier.clickable(onClick = click)
-        else -> Modifier.combinedClickable(onClick = click, onLongClick = { expanded = true })
-            .semantics { customActions = menuControls.actions.menu.accessibilityActions(menuControls.run) }
+        longClick == null -> Modifier.clickable(onClick = click)
+        else -> Modifier.combinedClickable(onClick = click, onLongClick = longClick)
+            .semantics { customActions = actions }
     }
     Column(Modifier.fillMaxWidth().testTag("library-tile").then(interaction).blockedTrackSemantics(playBlock),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -130,15 +135,24 @@ internal fun LibraryTile(
     }
 }
 
-/** The tile of a release. The state icon has the menu of the release row. */
+/** The tile of a release. A long press opens the menu. */
 @Composable
 internal fun LibraryReleaseTile(row: uniffi.musicindex_ffi.LibraryRelease, onClick: () -> Unit) {
     val language = stringResource(R.string.language_tag)
     val text = privateReleaseText(row, language)
     val item = LibraryItem.Release(row.feedGuid, row.group)
+    val control = rememberRowState(item)
+    val actions = if (LocalSelecting.current) emptyList() else releaseStateActions(item, control)
     LibraryTile(text?.title ?: row.title, row.lines(RowList.LibraryReleases, language),
         row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.FEED, onClick, privateMark = text?.mark,
-        item = item, isExplicit = row.isExplicit) { EntityStateIcon(item) }
+        item = item, isExplicit = row.isExplicit,
+        releaseActions = actions.filter { it.enabled }.map { it.accessibilityAction() },
+        openReleaseMenu = { control.menu = true }) {
+        Box {
+            control.state?.let { LibraryStateIcon(it, control.click) }
+            ReleaseStateMenu(control, actions)
+        }
+    }
 }
 
 /** The tile of an artist, with the same marks as the artist row. */

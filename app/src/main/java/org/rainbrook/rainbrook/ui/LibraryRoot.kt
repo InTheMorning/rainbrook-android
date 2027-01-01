@@ -28,6 +28,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -195,7 +196,9 @@ fun LibraryRoot(
             CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp).loadingLabel())
         }
     } else {
-        LibrarySegmentContent(state.copy(segment = segment), content, listState, onState, onPage)
+        CompositionLocalProvider(LocalLibraryList provides true) {
+            LibrarySegmentContent(state.copy(segment = segment), content, listState, onState, onPage)
+        }
     }
 }
 

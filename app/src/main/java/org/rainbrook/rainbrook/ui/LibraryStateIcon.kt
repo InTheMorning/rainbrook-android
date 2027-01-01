@@ -8,6 +8,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -46,9 +47,15 @@ internal fun libraryTapLabel(tap: DownloadTap): String = stringResource(when (ta
 
 internal val LIBRARY_STATE_FRAME_SIZE = 48.dp
 
+internal val LocalLibraryList = staticCompositionLocalOf { false }
+
 @Composable
 fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?, tap: DownloadTap = libraryItemTap(state),
-    waitReason: String? = null, showLibrarySign: Boolean = false) {
+    waitReason: String? = null) {
+    if (LocalLibraryList.current && state == LibraryItemState.InLibrary) {
+        Box(Modifier.size(LIBRARY_STATE_FRAME_SIZE).testTag("library-state-frame"))
+        return
+    }
     val description = libraryStateLabel(state, waitReason)
     val onClickLabel = libraryTapLabel(tap)
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -63,7 +70,7 @@ fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?, tap: Downl
                     semanticsClick(label = onClickLabel) { onClick(); true }
                 }
             }), contentAlignment = Alignment.Center) {
-            LibraryStateSymbol(state, Modifier.size(24.dp).testTag("library-state-symbol"), showLibrarySign = showLibrarySign)
+            LibraryStateSymbol(state, Modifier.size(24.dp).testTag("library-state-symbol"))
         }
     }
 }
@@ -82,23 +89,21 @@ internal fun LibraryPartlyCount(state: LibraryItemState) {
 
 internal fun libraryStateDrawable(state: LibraryItemState): Int? = when (state) {
     LibraryItemState.NotInLibrary -> R.drawable.add_default
-    LibraryItemState.InLibrary -> R.drawable.check_default
+    LibraryItemState.InLibrary -> R.drawable.library_music_fill1
     LibraryItemState.Downloaded -> R.drawable.arrow_downward_default
     LibraryItemState.Failed -> R.drawable.priority_high_default
     LibraryItemState.Queued, is LibraryItemState.Downloading, is LibraryItemState.Partly -> null
 }
 
-/** A release button uses the Library sign and a ring with no square (musicindex ADR 0179 R-LIBRARY-7 item 5). */
+/** A release button uses a ring with no square (musicindex ADR 0179 R-LIBRARY-7 item 5). */
 @Composable
-internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier, releaseButton: Boolean = false, tint: Color? = null,
-    showLibrarySign: Boolean = releaseButton) {
+internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier, releaseButton: Boolean = false, tint: Color? = null) {
     val color = tint ?: when (uniffi.musicindex_ffi.libraryItemColorRole(state)) {
         uniffi.musicindex_ffi.ItemColorRole.SECONDARY -> MaterialTheme.colorScheme.onSurfaceVariant
         uniffi.musicindex_ffi.ItemColorRole.WARNING -> SuiteColors.warning(isSystemInDarkTheme())
         uniffi.musicindex_ffi.ItemColorRole.ACCENT -> MaterialTheme.colorScheme.primary
     }
-    val drawable = if (showLibrarySign && state == LibraryItemState.InLibrary) R.drawable.library_music_fill1
-        else libraryStateDrawable(state)
+    val drawable = libraryStateDrawable(state)
     if (drawable != null) Icon(painterResource(drawable), null, modifier = modifier, tint = color)
     else Canvas(modifier) {
         val stroke = if (state == LibraryItemState.Queued) size.minDimension * (80f / 960f) else 2.dp.toPx()

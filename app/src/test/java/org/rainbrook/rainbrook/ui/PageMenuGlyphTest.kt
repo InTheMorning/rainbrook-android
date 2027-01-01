@@ -38,7 +38,9 @@ class PageMenuGlyphTest {
     }
 
     @Test fun followGlyphShowsTheCurrentState() {
-        assertEquals(R.drawable.add_default, PageMenuItem.FOLLOW.menuGlyph(following = false))
-        assertEquals(R.drawable.check_default, PageMenuItem.FOLLOW.menuGlyph(following = true))
+        assertEquals(R.drawable.person_add_default, followGlyph(false))
+        assertEquals(R.drawable.person_fill1, followGlyph(true))
+        assertEquals(R.drawable.person_add_default, PageMenuItem.FOLLOW.menuGlyph(following = false))
+        assertEquals(R.drawable.person_fill1, PageMenuItem.FOLLOW.menuGlyph(following = true))
     }
 }
