@@ -134,3 +134,6 @@ The main session runs the gate.
 - Code still reads these fields of the earlier interface: `LibraryRelease.typeWord` for the stored facts and the release header,
   `subtitle` for **New**, feed headers and the player title, `dot` of the artist rows for the cover placeholder, and
   `feedTitle` and `showsLiveDot` for live playback.
+- `AccessibilityAuditTest` uses the colors of the app. With the default Material 3 colors, it gave a contrast of 4.36 for
+  "Unknown artist" in **Queue**. The app does not show those colors. With its own `outline`, the lowest contrast of this
+  text is 4.54.

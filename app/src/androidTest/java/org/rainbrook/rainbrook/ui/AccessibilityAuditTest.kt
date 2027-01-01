@@ -1,13 +1,11 @@
 package org.rainbrook.rainbrook.ui
 
 import android.util.Log
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,7 +105,8 @@ class AccessibilityAuditTest {
         Log.i(TAG, "$name\tDONE")
     }
 
-    private fun content(body: @Composable () -> Unit) = compose.setContent { MaterialTheme { body() } }
+    /** The app theme, because the contrast check must measure the colors that the app shows. */
+    private fun content(body: @Composable () -> Unit) = compose.setContent { RainbrookTheme { body() } }
 
     /** The cases of EntityRowLayoutTest: each library state, with and without a tap, in light and dark. */
     @Test fun entityRow() {
@@ -115,8 +114,8 @@ class AccessibilityAuditTest {
             LibraryItemState.Downloading(.4), LibraryItemState.Partly(2u, 3u), LibraryItemState.Downloaded, LibraryItemState.Failed)
         var case by mutableStateOf(Triple<LibraryItemState, Boolean, Boolean>(states.first(), false, false))
         compose.setContent {
-            MaterialTheme(colorScheme = if (case.third) darkColorScheme() else lightColorScheme()) {
-                Box(Modifier.fillMaxWidth()) {
+            MaterialTheme(colorScheme = SuiteColors.scheme(case.third)) {
+                Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
                     EntityRowContent("Title", rowLines(RowList.PlaylistPage, RowItem(RowItemKind.TRACK, credit = "Artist", durationSecs = 185L), "en"), null,
                         state = case.first, stateClick = if (case.second) ({}) else null) {}
                 }
