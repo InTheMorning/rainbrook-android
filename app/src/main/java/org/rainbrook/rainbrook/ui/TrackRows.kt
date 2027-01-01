@@ -12,8 +12,7 @@ import uniffi.musicindex_ffi.TrackRowInput
 import uniffi.musicindex_ffi.TrackRowPlace
 import uniffi.musicindex_ffi.UpNextPlace
 import uniffi.musicindex_ffi.trackRowActions
-import uniffi.musicindex_ffi.playTimeSpoken
-import uniffi.musicindex_ffi.playTimeText
+import uniffi.musicindex_ffi.RowLine
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,7 +48,6 @@ import org.rainbrook.rainbrook.cover.CoverSource
 import org.rainbrook.rainbrook.cover.CoverUse
 import org.rainbrook.rainbrook.cover.keyCoverSource
 import org.rainbrook.rainbrook.library.LibraryItem
-import org.rainbrook.rainbrook.page.PageDates
 import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.NewView
@@ -84,36 +82,6 @@ internal fun Modifier.blockedTrackSemantics(block: PlayBlock?): Modifier {
 internal fun trackClick(block: PlayBlock?, onClick: () -> Unit): () -> Unit {
     val show = LocalPlayBlockNotice.current
     return if (block == null) onClick else ({ show(block) })
-}
-
-/** The publish date of an episode, or null for a music track (musicindex ADR 0175 R-EPISODEDATE-2). */
-@Composable
-internal fun episodeDate(group: MediumGroup?, pubDate: Long?): String? =
-    if (group == MediumGroup.PODCAST && pubDate != null) PageDates.date(pubDate, labelLocale()) else null
-
-/**
- * The text of a track row (musicindex ADR 0141). A release row has a number and no artist. A playlist row has no
- * number, and its second line is "artist · duration" (R-TRACKROW-3). The date of an episode is the first item of the
- * second line (musicindex ADR 0175 R-EPISODEDATE-3).
- */
-data class TrackRowText(val number: Int?, val title: String, val artist: String?, val durationSeconds: Long?,
-    val isExplicit: Boolean = false, val date: String? = null) {
-    val duration: String? get() = durationSeconds?.let { playTimeText(it.toDouble()) }
-    val secondLine: String? get() = secondLineParts(duration).joinToString(" · ").ifEmpty { null }
-
-    @Composable
-    internal fun spokenSecondLine(): String? =
-        secondLineParts(durationSeconds?.let { playTimeSpoken(it.toDouble(), stringResource(R.string.language_tag)) })
-            .joinToString(", ").ifEmpty { null }
-
-    private fun secondLineParts(duration: String?) = listOfNotNull(date, artist, duration).filter { it.isNotBlank() }
-
-    companion object {
-        fun release(number: Int, title: String, durationSeconds: Long?, isExplicit: Boolean = false, date: String? = null) =
-            TrackRowText(number, title, null, durationSeconds, isExplicit, date)
-        fun playlist(title: String, artist: String?, durationSeconds: Long?, isExplicit: Boolean = false, date: String? = null) =
-            TrackRowText(null, title, artist, durationSeconds, isExplicit, date)
-    }
 }
 
 /**
@@ -200,14 +168,18 @@ internal val RELEASE_TRACK_COVER_SIZE = 44.dp
  */
 @Composable
 internal fun ReleaseTrackRow(
-    text: TrackRowText,
+    title: String,
+    isExplicit: Boolean,
+    lines: List<RowLine>,
+    number: Int,
     columnText: String,
     playing: Boolean,
     artwork: @Composable (Dp) -> Unit,
     item: LibraryItem?,
     titleColor: Color,
-    secondaryColor: Color,
+    numberColor: Color,
     modifier: Modifier = Modifier,
+    privateMark: String? = null,
     loading: Boolean = false,
     enabled: Boolean = true,
     isNew: Boolean = false,
@@ -219,26 +191,23 @@ internal fun ReleaseTrackRow(
     val selecting = LocalSelecting.current
     val click = trackClick(playBlock, onClick)
     val muted = if (playBlock != null) blockedTrackColor() else null
-    val shownSecondary = muted ?: secondaryColor
+    val shownSecondary = muted ?: numberColor
     val waitReason = trackWaitReason(item)
     Column {
-        Row(modifier.newTrackLabel(isNew, text, playing).fillMaxWidth().heightIn(min = 64.dp)
+        Row(modifier.newTrackLabel(isNew, title, isExplicit, lines, playing, privateMark, number).fillMaxWidth().heightIn(min = 64.dp)
             .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled || playBlock != null, onClick = click))
             .blockedTrackSemantics(playBlock)
             .padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clearNewTrackText(isNew)) { NumberColumn(text.number, columnText, playing, shownSecondary) }
+            Box(Modifier.clearNewTrackText(isNew)) { NumberColumn(number, columnText, playing, shownSecondary) }
             artwork(RELEASE_TRACK_COVER_SIZE)
             Column(Modifier.weight(1f).clearNewTrackText(isNew)) {
-                ExplicitTitle(text.title, text.isExplicit, style = MaterialTheme.typography.bodyLarge,
+                ExplicitTitle(title, isExplicit, style = MaterialTheme.typography.bodyLarge,
                     color = muted ?: if (playing) MaterialTheme.colorScheme.primary else titleColor,
                     maxLines = if (wraps) Int.MAX_VALUE else 2)
+                privateMark?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = shownSecondary) }
                 if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp).loadingLabel(), strokeWidth = 2.dp)
-                else if (!text.date.isNullOrBlank()) text.secondLine?.let { line ->
-                    WordWrapText(line, style = MaterialTheme.typography.bodySmall, color = shownSecondary,
-                        spoken = text.spokenSecondLine() ?: line)
-                }
-                else text.durationSeconds?.let { RowDuration(it, MaterialTheme.typography.bodySmall, shownSecondary) }
+                else lines.forEach { RowTextLine(it, style = MaterialTheme.typography.bodySmall, partColor = muted) }
                 TrackWaitReasonText(waitReason)
             }
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -257,7 +226,9 @@ internal fun ReleaseTrackRow(
  */
 @Composable
 internal fun PlaylistTrackRow(
-    text: TrackRowText,
+    title: String,
+    isExplicit: Boolean,
+    lines: List<RowLine>,
     imageUrl: String?,
     coverSource: CoverSource,
     placeholder: Color,
@@ -282,7 +253,7 @@ internal fun PlaylistTrackRow(
     val shownSecondary = muted ?: secondaryColor
     val waitReason = trackWaitReason(item)
     Column {
-        Row(modifier.newTrackLabel(isNew, text, playing, privateMark).fillMaxWidth().heightIn(min = 64.dp)
+        Row(modifier.newTrackLabel(isNew, title, isExplicit, lines, playing, privateMark).fillMaxWidth().heightIn(min = 64.dp)
             .then(if (selecting) Modifier else Modifier.clickable(enabled = enabled || playBlock != null, onClick = click))
             .blockedTrackSemantics(playBlock)
             .padding(start = 16.dp, end = if (selecting) 16.dp else 0.dp, top = 8.dp, bottom = 8.dp),
@@ -297,18 +268,14 @@ internal fun PlaylistTrackRow(
                 // A line breaks only at a space, so the row with its controls does not cut a word.
                 val titleStyle = MaterialTheme.typography.bodyLarge
                 val shownColor = muted ?: if (playing) MaterialTheme.colorScheme.primary else titleColor
-                val lines = if (wraps) Int.MAX_VALUE else 2
-                ExplicitTitle(text.title, text.isExplicit, style = titleStyle, color = shownColor,
-                    maxLines = lines) { titleModifier, onEnd ->
-                    WordWrapText(text.title, titleModifier, style = titleStyle, color = shownColor, maxLines = lines,
+                val titleLines = if (wraps) Int.MAX_VALUE else 2
+                ExplicitTitle(title, isExplicit, style = titleStyle, color = shownColor,
+                    maxLines = titleLines) { titleModifier, onEnd ->
+                    WordWrapText(title, titleModifier, style = titleStyle, color = shownColor, maxLines = titleLines,
                         onLastLineEnd = onEnd)
                 }
                 privateMark?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = shownSecondary) }
-                // A long second line wraps, and the duration stays in view (R-TRACKROW-3 item 1.2).
-                text.secondLine?.let { line ->
-                    WordWrapText(line, style = MaterialTheme.typography.bodyMedium, color = shownSecondary,
-                        spoken = text.spokenSecondLine() ?: line)
-                }
+                lines.forEach { RowTextLine(it, style = MaterialTheme.typography.bodyMedium, partColor = muted) }
                 TrackWaitReasonText(waitReason)
             }
             // In the selection, the circle replaces the controls (Rainbrook ADR 0044 item 17).
@@ -396,13 +363,14 @@ internal fun NewTrackDot(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Modifier.newTrackLabel(isNew: Boolean, text: TrackRowText, playing: Boolean, privateMark: String? = null): Modifier {
+private fun Modifier.newTrackLabel(isNew: Boolean, title: String, isExplicit: Boolean, lines: List<RowLine>,
+    playing: Boolean, privateMark: String?, number: Int? = null): Modifier {
     if (!isNew) return this
     val label = listOfNotNull(
-        if (playing) stringResource(R.string.now_playing) else text.number?.toString(),
-        text.title.withExplicitLabel(text.isExplicit),
+        if (playing) stringResource(R.string.now_playing) else number?.toString(),
+        title.withExplicitLabel(isExplicit),
         privateMark,
-        text.spokenSecondLine(),
+        lines.spoken(),
     ).joinToString(", ").withNewTrackLabel(true)
     return semantics { contentDescription = label }
 }

@@ -555,7 +555,8 @@ private fun QueueBatchAction.rowAction() = when (this) {
 
 @Composable
 private fun QueueSelectRow(item: QueueItem, block: PlayBlock?, selected: Boolean, toggle: () -> Unit) {
-    val label = listOfNotNull(item.title.withExplicitLabel(item.isExplicit), privateRowMark(item.feedGuid), item.artist)
+    val label = listOfNotNull(item.title.withExplicitLabel(item.isExplicit), privateRowMark(item.feedGuid),
+        item.lines(stringResource(R.string.language_tag)).spoken())
         .joinToString(", ")
     SelectableRow(ItemSelect(selected, enabled = true, label, toggle)) { QueueItemRow(item, playBlock = block) }
 }
@@ -602,9 +603,9 @@ internal fun QueueItemRow(item: QueueItem, modifier: Modifier = Modifier, endPad
         Column(Modifier.weight(1f)) {
             ExplicitTitle(item.title, item.isExplicit, color = muted ?: androidx.compose.ui.graphics.Color.Unspecified,
                 maxLines = if (wraps) Int.MAX_VALUE else 1)
-            item.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                color = muted ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (wraps) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis) }
+            item.lines(stringResource(R.string.language_tag)).forEach {
+                RowTextLine(it, style = MaterialTheme.typography.bodySmall, partColor = muted)
+            }
             privateRowMark(item.feedGuid)?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                 color = muted ?: MaterialTheme.colorScheme.onSurfaceVariant) }
         }

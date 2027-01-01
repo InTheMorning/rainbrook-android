@@ -109,6 +109,10 @@ import uniffi.musicindex_ffi.PlaylistsEffect
 import uniffi.musicindex_ffi.PlaylistsEvent
 import uniffi.musicindex_ffi.PlaylistsModel
 import uniffi.musicindex_ffi.PodcastView
+import uniffi.musicindex_ffi.RowItem
+import uniffi.musicindex_ffi.RowItemKind
+import uniffi.musicindex_ffi.RowList
+import uniffi.musicindex_ffi.rowLines
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w600dp-h900dp")
@@ -195,7 +199,7 @@ class LibraryPodcastsUiTest {
         openLibrary()
         tab("Releases").performClick()
         compose.onNodeWithText("Night Songs").performClick()
-        compose.onNode(hasText("A Song") and hasText("0:30") and hasClickAction()).assertExists()
+        compose.onNode(hasText("A Song") and hasText("30 seconds") and hasClickAction()).assertExists()
         compose.onNodeWithText(PageDates.date(musicPubDate, Locale.US), substring = true).assertDoesNotExist()
     }
 
@@ -206,7 +210,7 @@ class LibraryPodcastsUiTest {
         val tabOrRow = SemanticsMatcher("musicindex ADR 0155 R-NEW-1: Library segment or row") {
             it.config.contains(SemanticsProperties.CollectionItemInfo)
         } or hasText("Ada") or hasText("Night Songs") or hasText("A Song")
-        assertEquals(firstSegmentRule, 0, compose.onAllNodes(tabOrRow, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(firstSegmentRule, 0, compose.onAllNodes(tabOrRow, useUnmergedTree = false).fetchSemanticsNodes().size)
         prepareFirstSegment(library)
         assertSelectedSegment("Artists")
     }
@@ -295,17 +299,19 @@ class LibraryPodcastsUiTest {
     }
 
     @Config(qualifiers = "en-rUS-w600dp-h900dp")
-    @Test fun episodeRowsPutThePublishDateBeforeTheAuthor() {
+    @Test fun episodeRowsPutTheShowNameBeforeThePublishDate() {
         val library = openLibrary()
         tab("Podcasts").performClick()
         tab("Episodes").performClick()
         await { library.views.value.lists.podcasts.view == PodcastView.EPISODES }
         val episode = library.views.value.lists.podcasts.episodes.single { it.title == "B two" }
         val date = PageDates.date(requireNotNull(episode.pubDate), Locale.US)
-        compose.onNode(hasText("B two") and hasText("$date, Host B") and hasClickAction()).assertExists()
+        val dated = compose.onNode(hasText("B two") and hasClickAction()).fetchSemanticsNode()
+        assertEquals(listOf("B two", "beta Talk", date), dated.config[SemanticsProperties.Text].map { it.text })
         // "B one" and "B two" have the same date.
-        assertEquals(2, compose.onAllNodes(hasText("$date · Host B"), useUnmergedTree = true).fetchSemanticsNodes().size)
-        compose.onNode(hasText("B undated") and hasText("Host B") and hasClickAction()).assertExists()
+        compose.onNode(hasText("B one") and hasText(date) and hasClickAction()).assertExists()
+        val undated = compose.onNode(hasText("B undated") and hasClickAction()).fetchSemanticsNode()
+        assertEquals(listOf("B undated", "beta Talk"), undated.config[SemanticsProperties.Text].map { it.text })
     }
 
     @Test fun playlistKeepsItsEpisode() {
@@ -550,7 +556,8 @@ class LibraryPodcastsUiTest {
                                 val pageState = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
                                     FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = track.title, titleIsFallback = false, artist = "Ada",
                                         artistIsFallback = false, durationSecs = 30, imageUrl = null, pending = false,
-                                        item = track, queueIndex = 0u, isExplicit = track.isExplicit)),
+                                        item = track, queueIndex = 0u, isExplicit = track.isExplicit,
+                                        lines = rowLines(RowList.ReleasePage, RowItem(RowItemKind.TRACK, durationSecs = 30), "en"))),
                                     ListState.Idle, true, false)
                                 FeedPageScreen(pageState, back, {}, {}, {}, library, page.feedGuid, { _, _ -> },
                                     { _, _ -> }, onSearch = {}, boosts = boosts)

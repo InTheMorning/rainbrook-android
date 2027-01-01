@@ -31,8 +31,8 @@ class ExplicitContentTest {
     @Test fun theRowAndHeaderReadTheExplicitLabel() {
         withContent({
             Column {
-                EntityRow("Marked row", null, false, null, null, null, null, isExplicit = true, onClick = {})
-                EntityRow("Other row", null, false, null, null, null, null, onClick = {})
+                EntityRow("Marked row", emptyList(), null, isExplicit = true, onClick = {})
+                EntityRow("Other row", emptyList(), null, onClick = {})
                 PageHeaderContent({}, null, "Marked page", play = PagePlay.NONE,
                     onPlay = {}, onShuffle = {}, isExplicit = true)
             }

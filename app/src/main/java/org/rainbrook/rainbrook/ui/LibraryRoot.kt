@@ -86,6 +86,7 @@ import org.rainbrook.rainbrook.library.LibrarySelection
 import org.rainbrook.rainbrook.library.LibrarySelectionItems
 import uniffi.musicindex_ffi.PodcastView
 import uniffi.musicindex_ffi.RowDotColor
+import uniffi.musicindex_ffi.RowList
 import uniffi.musicindex_ffi.LibrarySection
 import uniffi.musicindex_ffi.LibraryFollowRow
 import uniffi.musicindex_ffi.LibraryTrack
@@ -397,17 +398,18 @@ private fun LibrarySegmentContent(
                     entries(trackLines, { it.trackGuid }, { trackLabel(it, language) },
                         { row ->
                             val page = libraryTrackPage(row, view)
-                            LibraryTracksSegmentRow(row, page?.let { { onPage(it) } })
+                            LibraryTracksSegmentRow(row, onClick = page?.let { { onPage(it) } })
                         },
                         { row -> LibraryTrackTile(row) { libraryTrackPage(row, view)?.let(onPage) } })
                     note(rows.tracks.isEmpty(), R.string.note_tracks)
                 }
                 LibrarySegment.Artists -> {
-                    entries(artistLines, { it.id }, { it.title }, { row ->
+                    entries(artistLines, { it.id }, { row ->
+                        listOfNotNull(row.title.withExplicitLabel(row.isExplicit), row.lines.spoken()).joinToString(", ")
+                    }, { row ->
                         val artwork = remember(row, releasesById) { EntityArtworkInput.libraryArtist(row, releasesById).resolve() }
-                        EntityRow(row.title, null, false, null, row.linkState?.let { RowDotColor.ARTIST to row.hollow },
-                            row.typeWord, null, linkState = row.linkState, artwork = artwork, isExplicit = row.isExplicit,
-                            typeFromHeading = true) {
+                        EntityRow(row.title, row.lines, null, entity = row.linkState?.let { RowDotColor.ARTIST },
+                            linkState = row.linkState, artwork = artwork, isExplicit = row.isExplicit) {
                             openArtist(row.route, onPage)
                         }
                     }, { row ->
@@ -419,8 +421,7 @@ private fun LibrarySegmentContent(
                 LibrarySegment.Podcasts -> when (podcasts.view) {
                     PodcastView.SHOWS -> {
                         items(podcasts.shows, key = { it.feedGuid }) { show ->
-                            EntityRow(show.title, show.artist, false, show.artworkUrl, null, null, null,
-                                entity = RowDotColor.FEED, isExplicit = show.isExplicit) {
+                            LibraryShowEntry(show) {
                                 onPage(Page.LibraryShow(show.feedGuid, show.title))
                             }
                         }
@@ -430,7 +431,7 @@ private fun LibrarySegmentContent(
                         items(podcasts.episodes, key = { it.trackGuid }) { episode ->
                             val page = if (keyCoverSource(episode.feedGuid) == CoverSource.PrivateFeed)
                                 libraryTrackPage(episode, view) else Page.LibraryShow(episode.feedGuid, episode.releaseTitle)
-                            LibraryTracksSegmentRow(episode, page?.let { { onPage(it) } })
+                            LibraryTracksSegmentRow(episode, RowList.LibraryEpisodes, page?.let { { onPage(it) } })
                         }
                         note(podcasts.episodesEmpty, R.string.library_episodes_empty)
                     }
@@ -461,7 +462,7 @@ private fun LibrarySegmentContent(
                             })
                         }
                         entries(shownPlaylists.follows.getValue(section), { it.id }, { it.title }, { row ->
-                            EntityRow(row.title, row.note, false, row.artworkUrl, row.curator?.dot(), row.curator?.label, null,
+                            EntityRow(row.title, row.lines, row.artworkUrl, entity = row.curator?.dot()?.first,
                                 isExplicit = row.isExplicit, titleMaxLines = 2.takeIf { row.route.kind != FollowKind.CURATOR }) {
                                 openFollow(row, onPage)
                             }

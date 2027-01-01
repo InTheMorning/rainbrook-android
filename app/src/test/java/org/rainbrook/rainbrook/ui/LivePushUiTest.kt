@@ -39,11 +39,15 @@ class LivePushUiTest {
         id = "live-item", section = LiveTabSection.LIVE_NOW, feedGuid = "feed", title = "Live item title",
         feedTitle = "Feed title", imageUrl = null, scheduledStart = null, scheduledEnd = null,
         streamUrl = "https://stream.example/live", candidates = emptyList(), liveValues = emptyList(),
-        showsLiveDot = true, canPlay = true, versions = emptyList())
+        showsLiveDot = true, canPlay = true, versions = emptyList(),
+        lines = liveLines("Feed title"))
     private val station = StationRow(stream = "https://stream.example/live", alternateStream = null, id = "station",
         kind = StationKind.Feed(MediumGroup.MUSIC, "station-feed"), name = "Station", imageUrl = null, state = StationState.Unread,
         candidates = emptyList(), versions = emptyList(), liveValues = emptyList(), trackInfo = null,
         canPlay = true, showsLiveDot = false)
+
+    private fun liveLines(feed: String) =
+        rowLines(RowList.LiveItems, RowItem(RowItemKind.LIVE, feedTitle = feed, live = RowLive.Now), "en")
 
     private fun SemanticsNode.descriptions() = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
     private fun SemanticsNode.texts() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
@@ -79,8 +83,9 @@ class LivePushUiTest {
                             Column {
                                 LiveSegmentRow(live, false, {}, {}, {}, center, {})
                                 LiveSegmentRow(live.copy(feedGuid = "private:feed", feedTitle = "Private feed",
-                                    title = "Private item"), false, {}, {}, {}, center, {})
-                                FollowedLiveRow(live.copy(feedTitle = "Followed feed", title = "Followed item"), {}, {})
+                                    title = "Private item", lines = liveLines("Private feed")), false, {}, {}, {}, center, {})
+                                FollowedLiveRow(live.copy(feedTitle = "Followed feed", title = "Followed item",
+                                    lines = liveLines("Followed feed")), {}, {})
                                 StationListRow(station, false, {}, {}, {}, {})
                             }
                         }

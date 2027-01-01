@@ -330,8 +330,12 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   A track tile has no ⋯ button and no state icon. A long press opens the items of ⋯ of the track row, and TalkBack
   gets them as custom actions (Rainbrook ADR 0044 item 13).
 - **Podcasts** shows the saved shows and episodes, and each show opens its saved episodes (musicindex ADR 0151).
-  Each episode row of a show page, of the Library and of Search shows the publish date as the first item of its second
-  line, after a type word (musicindex ADR 0175). `episodeDate` gives the text. The queue and the playlists show no date.
+- The crate gives the text lines of each row and each tile as `RowLine` parts (musicindex ADR 0180 R-ROWTEXT-1 to
+  R-ROWTEXT-4). `RowTextLine` of `RowLines.kt` draws a line: the dot, the parts, and the separator. The app writes only
+  the dates, the play times and the start times in the language of the labels. A row of the index has its `lines`. For a
+  saved item, a personal playlist, a queue item and a live row of a page, the functions `lines` of `RowLines.kt` give the
+  facts to `rowLines`. TalkBack reads the spoken play time and a comma for each separator. The duration is a part of the
+  line, and no list has a duration column. **New** and the station rows keep their own fields.
 - After a cold start, the Library opens on **New** when it has a row, and on **Artists** when it does not (musicindex
   ADR 0155 R-NEW-1 items 5 to 9). `LibraryContent.firstSegment` asks the binding one time after the load. Before the
   answer, the Library shows a progress indicator. `LibraryState` stores that the person selected a segment, and that
@@ -423,8 +427,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   removal (Rainbrook ADR 0045 item 18).
 - The release page and the private release page show the tracks of one release with `ReleaseTrackRow`. The public
   playlist page, the personal playlist page and the Library **Tracks** segment show tracks from many releases with
-  `PlaylistTrackRow` (musicindex ADR 0141 R-TRACKROW-1 to R-TRACKROW-4). `TrackRowText` and `numberColumnText` give
-  the row text and the width of the number column. Search, the Browse **Tracks** tab and the queue screen keep their rows.
+  `PlaylistTrackRow` (musicindex ADR 0141 R-TRACKROW-1 to R-TRACKROW-4). `numberColumnText` gives
+  the width of the number column. Search, the Browse **Tracks** tab and the queue screen keep their rows.
 - The release page, the private release page, the artist page and the two playlist pages show the page header of
   musicindex ADR 0166 through `PageScaffold` and `PageHeaderContent`. The crate gives the action row, the items of ⋯,
   the words of the metadata line, the total time and the plain description. `PageDates` formats each date in the
@@ -433,7 +437,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   and Auto-boost. Support links is in ⋯ only on a page
   with no Information button (R-PAGEHEADER-1 item 3).
   The app has no Share. Reverse order shows from 2 tracks on a release page, a public playlist page and a private
-  release page, and reverses all rows (musicindex ADR 0122 R-CLIENT-6 item 3). A personal
+  release page, and reverses all rows (musicindex ADR 0180 R-CLIENT-6 item 3). A personal
   playlist also has it. While it is on, `canMoveRows` of the binding is false, and the drag handles and the move
   actions of TalkBack do not show. The crate gives the limit, the order and the name (`pageReverseItem`,
   `pageTrackOrder`).
@@ -644,7 +648,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   `searchAgreedRoleOtherThan` in the list options. The crate sends the node filter only with a flag (Stophammer
   ADR 0133). A curator row opens the curator page (Rainbrook ADR 0050 item 19).
 - Browse **Releases**, **Podcasts**, **Artists** and **Backstage**, the sections of an artist page and a Backstage page,
-  and the page of a group of singles have one menu with **Sort** and **View** (musicindex ADR 0122 R-CLIENT-6 and
+  and the page of a group of singles have one menu with **Sort** and **View** (musicindex ADR 0180 R-CLIENT-6 and
   R-CLIENT-7). A show page has the menu with **Sort** for its episodes. The crate gives the entries, the check marks and
   the shown sequence. `ListSelectionsStore` keeps the `ListSelections` of the crate for each kind of list through a cold
   start. Browse and the Library do not share a view. Browse **Tracks** has no menu.
@@ -661,8 +665,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   a search for the name when the binding gives that target. Play and Shuffle keep the sequence of all releases.
 - The search scopes are **All**, **Releases**, **Tracks**, **Artists**, **Backstage** and **Podcasts**.
   `searchScopeTitle` of the binding gives each title (musicindex ADR 0158 R-AGREED-3 items 6 and 7).
-  From a font scale of 1.8, the text of a list row wraps and the duration is below the second line (Rainbrook ADR 0044
-  item 51).
+  From a font scale of 1.8, the text of a list row wraps with no limit (Rainbrook ADR 0044 item 51). Below it, a row
+  line can use two text lines.
   The field panel uses `fieldListRows`, `ArtistNamesList` and `applyFieldRow` of the binding (musicindex ADR 0049).
   It shows no panel for an empty field and no field rows for a term with no letters. Each row is one line (musicindex
   ADR 0118 R-QUERY-7 items 4 and 7).

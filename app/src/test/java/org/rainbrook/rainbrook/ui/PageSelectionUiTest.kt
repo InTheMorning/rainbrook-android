@@ -294,7 +294,7 @@ class PageSelectionUiTest {
         } finally { controller.closeComposeActivity() }
     }
 
-    /** Musicindex ADR 0122 R-CLIENT-6 item 3 gives the minimum of two tracks. */
+    /** Musicindex ADR 0180 R-CLIENT-6 item 3 gives the minimum of two tracks. */
     @Test fun reverseOrderReversesTheRowsAndShowsItsState() {
         val library = library()
         val context = RuntimeEnvironment.getApplication()

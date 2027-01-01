@@ -65,7 +65,7 @@ class PageHeaderTextTest {
     }
 
     /**
-     * Musicindex ADR 0122 R-CLIENT-6 item 3 gives the minimum of two tracks.
+     * Musicindex ADR 0180 R-CLIENT-6 item 3 gives the minimum of two tracks.
      * The binding gives the rows in the opposite sequence (musicindex ADR 0054 R-LIST-13 item 7).
      */
     @Test fun theMenuKeepsTheReverseOfTheCrate() {

@@ -22,6 +22,10 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.R
+import uniffi.musicindex_ffi.RowItem
+import uniffi.musicindex_ffi.RowItemKind
+import uniffi.musicindex_ffi.RowList
+import uniffi.musicindex_ffi.rowLines
 import uniffi.musicindex_ffi.LibraryItemState
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -53,10 +57,10 @@ class EntityRowLayoutTest {
         val activity = controller.get()
         var case by mutableStateOf(Case(states.first(), 185, false, 1f, false))
         activity.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f, case.scale), LocalDurationColumn provides "00:00") {
+            CompositionLocalProvider(LocalDensity provides Density(1f, case.scale)) {
                 MaterialTheme(colorScheme = if (case.dark) darkColorScheme() else lightColorScheme()) {
                     Box(Modifier.fillMaxWidth()) {
-                        EntityRowContent("Title", "Artist", false, null, null, null, case.duration,
+                        EntityRowContent("Title", rowLines(RowList.PlaylistPage, RowItem(RowItemKind.TRACK, credit = "Artist", durationSecs = case.duration), "en"), null,
                             state = case.state, stateClick = if (case.click) ({}) else null) {}
                     }
                 }

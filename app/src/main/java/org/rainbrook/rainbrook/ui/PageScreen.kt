@@ -175,18 +175,23 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
             val track = tracks[index]
             val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
             val isNew = track.trackGuid in newTracks
-            PageSelectionRow(selection, selectable, track.trackGuid, track.title.withExplicitLabel(track.isExplicit).withNewTrackLabel(isNew)) {
+            val lines = track.lines(if (release?.isSavedShow() == true) RowList.ShowPage else RowList.ReleasePage, language)
+            val privateText = privateTrackText(track, language)
+            val title = privateText?.title ?: track.title
+            val label = listOfNotNull(title.withExplicitLabel(track.isExplicit), privateText?.mark, lines.spoken())
+                .joinToString(", ").withNewTrackLabel(isNew)
+            PageSelectionRow(selection, selectable, track.trackGuid, label) {
                 val block = playBlock(track.isExplicit, showExplicit)
                 val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
                     playBlock = block, title = track.title,
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.selectPlaylist(listOf(track)) })
                 TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
-                    ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit), columnText,
+                    ReleaseTrackRow(title, track.isExplicit, lines, index + 1, columnText,
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) },
                             CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
-                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, isNew = isNew, playBlock = block,
+                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, privateMark = privateText?.mark, isNew = isNew, playBlock = block,
                         more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
                             ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) { close(); play(index) }
                         } }, modifier = modifier) { play(index) }
@@ -312,8 +317,8 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
         items(order, key = { tracks[it].trackGuid }) { index ->
             val track = tracks[index]
             val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
-            val date = episodeDate(track.group, track.pubDate)
-            val selectionLabel = listOfNotNull(track.title.withExplicitLabel(track.isExplicit), date).joinToString(", ")
+            val lines = track.lines(RowList.ShowPage, language)
+            val selectionLabel = listOfNotNull(track.title.withExplicitLabel(track.isExplicit), lines.spoken()).joinToString(", ")
             PageSelectionRow(selection, selectable, track.trackGuid, selectionLabel) {
                 val block = playBlock(track.isExplicit, showExplicit)
                 val controls = trackRowControls(item, track.audioUrl.isNotBlank() || track.candidates.isNotEmpty(),
@@ -321,7 +326,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.selectPlaylist(listOf(track)) })
                 TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
-                    ReleaseTrackRow(TrackRowText.release(index + 1, track.title, track.durationSeconds, track.isExplicit, date), columnText,
+                    ReleaseTrackRow(track.title, track.isExplicit, lines, index + 1, columnText,
                         playsNow(track.feedGuid, track.trackGuid),
                         { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.Index) },
                             CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
@@ -455,9 +460,8 @@ fun PublisherPageScreen(
             }
             if (sections.isEmpty()) items(listed, key = { publisherWorkKey("listed", it) }) { PublisherWorkRow(it, onPage, onSearch) }
             else releaseSections(sections, listed, listedKey, scrollSection, tile = { work ->
-                LibraryTile(work.title, work.line?.let { rowLineText(it) }, work.imageUrl?.let { Cover(it, CoverSource.Index) },
-                    work.line?.dot?.color, work.line?.dot?.hollow == true, null, { work.target.open(onPage, onSearch) }, linkState = work.state,
-                    isExplicit = work.isExplicit, stateInSubtitle = true)
+                LibraryTile(work.title, listOfNotNull(work.line), work.imageUrl?.let { Cover(it, CoverSource.Index) },
+                    work.entity, { work.target.open(onPage, onSearch) }, linkState = work.state, isExplicit = work.isExplicit)
             }) { PublisherWorkRow(it, onPage, onSearch) }
             if (!works?.claims.isNullOrEmpty()) {
                 item {
@@ -480,12 +484,14 @@ private fun publisherEarlyRow(section: String, work: PageWork) = earlyCoverRow(p
     work.imageUrl?.let { Cover(it, CoverSource.Index) }
 }
 
+private val PageWork.entity: RowDotColor
+    get() = line?.dot?.color ?: if (target is SearchListRowTarget.Playlist) RowDotColor.PLAYLIST else RowDotColor.FEED
+
 @Composable
-private fun PublisherWorkRow(work: PageWork, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
+internal fun PublisherWorkRow(work: PageWork, onPage: (Page) -> Unit, onSearch: (String) -> Unit) {
     // The crate gives the dot and the parts of the line (musicindex ADR 0180 R-ROWTEXT-4).
-    EntityRow(work.title, work.line?.let { rowLineText(it) }, false, work.imageUrl,
-        work.line?.dot?.let { it.color to it.hollow }, null, null,
-        linkState = work.state, hasStateWord = true, isExplicit = work.isExplicit) {
+    EntityRow(work.title, listOfNotNull(work.line), work.imageUrl, entity = work.entity,
+        linkState = work.state, isExplicit = work.isExplicit) {
         work.target.open(onPage, onSearch)
     }
 }

@@ -258,11 +258,11 @@ class TalkBackSemanticsTest {
     // Criterion 2: the second line has its own spoken text, and the merged row keeps the title.
     @Test fun playlistTrackRowKeepsTheTitleWithASecondLine() {
         withContent({
-            PlaylistTrackRow(TrackRowText.playlist("Song title", "Some artist", 185L), null, CoverSource.Index,
+            PlaylistTrackRow("Song title", false, rowLines(RowList.PlaylistPage, RowItem(RowItemKind.TRACK, credit = "Some artist", durationSecs = 185L), "en"), null, CoverSource.Index,
                 androidx.compose.ui.graphics.Color.Gray, false, null, more = {}, onClick = {})
         }) { nodes ->
             val row = requireNotNull(nodes().withText("Song title"))
-            assertTrue(row.texts().toString(), row.texts().any { it.startsWith("Some artist") })
+            assertTrue(row.texts().toString(), row.texts().contains("Some artist, 3 minutes 5 seconds"))
             assertTrue(row.description().toString(), row.description().isEmpty())
             assertNull(row.config.getOrNull(SemanticsProperties.ContentDescription))
         }
@@ -406,7 +406,7 @@ class TalkBackSemanticsTest {
 
     // The link marker: TalkBack adds a period after the description, so the description has no period at its end.
     @Test fun linkMarkerDescriptionHasNoPeriodAtItsEnd() {
-        val marker = LinkMarkerPresentation(LinkMarker.FILLED, null, "The credit is linked to the release.")
+        val marker = LinkMarkerPresentation(LinkMarker.FILLED, "The credit is linked to the release.")
         withContent({ LinkStateMarker(marker, androidx.compose.ui.graphics.Color.Red) }) { nodes ->
             val descriptions = nodes().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
             assertEquals(listOf("The credit is linked to the release"), descriptions)

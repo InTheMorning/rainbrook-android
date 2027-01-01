@@ -9,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -42,6 +41,10 @@ import org.rainbrook.rainbrook.library.LibraryState
 import org.rainbrook.rainbrook.player.PlaybackCenter
 import org.rainbrook.rainbrook.relay.ShownTrack
 import org.rainbrook.rainbrook.wallet.WalletState
+import uniffi.musicindex_ffi.RowItem
+import uniffi.musicindex_ffi.RowItemKind
+import uniffi.musicindex_ffi.RowList
+import uniffi.musicindex_ffi.rowLines
 import uniffi.musicindex_ffi.MainControl
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.PlayerScreenView
@@ -112,12 +115,10 @@ class AccessibilityAuditTest {
             LibraryItemState.Downloading(.4), LibraryItemState.Partly(2u, 3u), LibraryItemState.Downloaded, LibraryItemState.Failed)
         var case by mutableStateOf(Triple<LibraryItemState, Boolean, Boolean>(states.first(), false, false))
         compose.setContent {
-            CompositionLocalProvider(LocalDurationColumn provides "00:00") {
-                MaterialTheme(colorScheme = if (case.third) darkColorScheme() else lightColorScheme()) {
-                    Box(Modifier.fillMaxWidth()) {
-                        EntityRowContent("Title", "Artist", false, null, null, null, 185L,
-                            state = case.first, stateClick = if (case.second) ({}) else null) {}
-                    }
+            MaterialTheme(colorScheme = if (case.third) darkColorScheme() else lightColorScheme()) {
+                Box(Modifier.fillMaxWidth()) {
+                    EntityRowContent("Title", rowLines(RowList.PlaylistPage, RowItem(RowItemKind.TRACK, credit = "Artist", durationSecs = 185L), "en"), null,
+                        state = case.first, stateClick = if (case.second) ({}) else null) {}
                 }
             }
         }
@@ -239,7 +240,7 @@ class AccessibilityAuditTest {
     /** A row of a personal playlist with the drag handle and More (talkback-task-001 steps 1 and 4). */
     @Test fun personalPlaylistRow() {
         content {
-            PlaylistTrackRow(TrackRowText.playlist("Song title", "Some artist", 185L), null, CoverSource.Index,
+            PlaylistTrackRow("Song title", false, rowLines(RowList.PlaylistPage, RowItem(RowItemKind.TRACK, credit = "Some artist", durationSecs = 185L), "en"), null, CoverSource.Index,
                 MaterialTheme.colorScheme.outline, false, null,
                 trailing = { PlaylistReorderHandle(1, 3, false, { _, _ -> }, Modifier) },
                 more = { LibraryItemMore(LibraryItem.Track("feed", "track"), "Song title", null) }, onClick = {})

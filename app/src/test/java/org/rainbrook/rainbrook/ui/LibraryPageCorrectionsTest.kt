@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -114,12 +115,12 @@ class LibraryPageCorrectionsTest {
             }
         }
         compose.onAllNodesWithText("of the saved filter", substring = true).assertCountEquals(0)
-        compose.onNodeWithText("track \"Matching song\"", substring = true).assertExists()
+        compose.onNodeWithText("Matching song").assertExists()
     }
 
-    // musicindex ADR 0175 R-EPISODEDATE-3: the date is after the type word, and the author and the show name stay.
+    // Musicindex ADR 0180 R-ROWTEXT-4 gives the show name before the date.
     @Config(qualifiers = "en-rUS-w400dp-h900dp-mdpi")
-    @Test fun savedEpisodesInSearchShowThePublishDateFirst() {
+    @Test fun savedEpisodesInSearchShowTheShowNameBeforeTheDate() {
         val files = LibraryFiles(temporary.root)
         val cases = File(requireNotNull(System.getProperty("musicindex.libraryPodcastCases"))).readText()
         files.saveLibrary(org.json.JSONObject(cases).getJSONArray("cases").getJSONObject(0).getJSONArray("steps")
@@ -134,9 +135,9 @@ class LibraryPageCorrectionsTest {
             }
         }
         val date = org.rainbrook.rainbrook.page.PageDates.date(requireNotNull(dated.pubDate), java.util.Locale.US)
-        compose.onNode(hasText("B two") and hasText("Episode · $date · Host B · beta Talk")).assertExists()
-        compose.onNode(hasText("B undated") and hasText("Episode") and hasText("· Host B · beta Talk")).assertExists()
-        compose.onNode(hasText("B Song") and hasText("Track") and hasText("· Bea · Bea Single")).assertExists()
+        compose.onNode(hasText("B two") and hasText("Episode, beta Talk") and hasText(date)).assertExists()
+        compose.onNode(hasText("B undated") and hasText("Episode, beta Talk") and !hasText(date)).assertExists()
+        compose.onNode(hasText("B Song") and hasText("Track, Bea")).assertExists()
     }
 
     // musicindex ADR 0149 R-PODSEARCH-1 item 6: an episode stored with the word "Show" gets "Episode" at the load.
@@ -154,8 +155,8 @@ class LibraryPageCorrectionsTest {
         compose.waitUntil(10_000) { library.views.value.lists.search.isNotEmpty() }
         val row = library.views.value.lists.search.filterIsInstance<LibrarySearchRow.Track>().single { it.track.title == "B two" }
         compose.setContent { MaterialTheme { Column { LibrarySearchRow(row) {} } } }
-        compose.onNode(hasText("B two") and hasText("Episode · ", substring = true)).assertExists()
-        compose.onAllNodesWithText("Show · ", substring = true).assertCountEquals(0)
+        compose.onNode(hasText("B two") and hasText("Episode, beta Talk")).assertExists()
+        compose.onAllNodesWithText("Show, ", substring = true).assertCountEquals(0)
     }
 
     @Test fun savedFilterNoteAppearsOnlyBelowThePublicPlaylistsHeadingInBothLayouts() {
@@ -210,9 +211,9 @@ class LibraryPageCorrectionsTest {
         val second = compose.onNodeWithText("Beta").fetchSemanticsNode().boundsInRoot
         assertEquals(first.top, second.top, .01f)
         assertNotEquals(first.left, second.left)
-        for (text in listOf("1 track", "Your playlist · on this phone")) {
-            compose.onNodeWithText("Alpha").assert(hasText(text))
-        }
+        compose.onNodeWithText("Alpha").assert(hasText("1 track"))
+        compose.onNodeWithText("Your playlist · on this phone").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Your playlist · on this phone").assertDoesNotExist()
         compose.onNodeWithText("Alpha").performClick()
         compose.onNodeWithText("Beta").performClick()
         assertEquals(listOf<Page>(Page.PersonalPlaylist("alpha", "Alpha"), Page.PersonalPlaylist("beta", "Beta")), pages)

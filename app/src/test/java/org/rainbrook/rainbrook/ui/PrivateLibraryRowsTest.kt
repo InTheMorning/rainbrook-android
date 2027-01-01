@@ -67,15 +67,17 @@ class PrivateLibraryRowsTest {
         }
     }
 
-    /** musicindex ADR 0122 R-CLIENT-3 item 1: the crate gives the credit of a stored track with no artist. */
+    /** musicindex ADR 0180 R-CLIENT-3 item 1: the crate gives the credit of a stored track with no artist. */
     @Test fun aStoredTrackWithNoArtistShowsTheCreditOfTheCrate() {
         LibraryModel().use { library ->
             library.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphonePrivateLibrary"))).readBytes(), null))
             val track = library.view("en").releases.single().tracks.single()
             val song = track.copy(group = MediumGroup.MUSIC, medium = "music", artist = "")
-            assertEquals("Unknown artist", storedTrackCredit(song, "en"))
-            assertEquals("Ada", storedTrackCredit(song.copy(artist = "Ada"), "en"))
-            assertNull(storedTrackCredit(song.copy(group = MediumGroup.PODCAST), "en"))
+            fun credit(track: LibraryTrack, list: RowList) =
+                track.lines(list, "en").flatMap { it.parts }.filterIsInstance<RowPart.Credit>().singleOrNull()
+            assertEquals(RowPart.Credit("Unknown artist", true), credit(song, RowList.LibraryTracks))
+            assertEquals(RowPart.Credit("Ada", false), credit(song.copy(artist = "Ada"), RowList.LibraryTracks))
+            assertNull(credit(song.copy(group = MediumGroup.PODCAST), RowList.LibraryEpisodes))
         }
     }
 }

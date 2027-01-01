@@ -35,8 +35,10 @@
   the iPhone page, only the row **Playback log**. `AmountCasesTest` keeps the check of the binding.
 - Revised: 2026-12-31. R-NAV-13 items 1 and 2 follow musicindex ADR 0155 R-NEW-1. Open point 3 is closed. Task
   `docs/tasks/library-first-segment-task-001.md` gives the change.
-- Revised: 2026-12-31. R-NAV-14 item 1 follows musicindex ADR 0122, "ADR 0053: Sort, Reverse And View": a personal
+- Revised: 2026-12-31. R-NAV-14 item 1 follows musicindex ADR 0180, "ADR 0053: Sort, Reverse And View": a personal
   playlist page has **Reverse order**. Task `docs/tasks/list-sort-task-001.md` gives the change.
+- Revised: 2027-01-01. R-NAV-14 item 1 follows musicindex ADR 0180 R-ROWTEXT-4: the row of a personal playlist shows
+  only its track count. Task `docs/tasks/row-lines-task-001.md` gives the change.
 - Class: situational. Supersede this record when the app gets a different set of top-level destinations, a different
   primary screen or a different player form.
 
@@ -253,10 +255,10 @@ These conditions apply to each step:
 
 ### R-NAV-14: The playlists, the Library section of Search and auto-boost
 
-1. A personal playlist shows a lock icon and "Your playlist · on this phone". Its rows have a drag handle, but not
-   while **Reverse order** is on (musicindex ADR 0122, "ADR 0053: Sort, Reverse And View"). A public playlist shows
-   the playlist dot, **Follow** and **Support**, and the listener cannot change it. **Add to Playlist** shows only the
-   personal playlists (design B item P-4).
+1. The row of a personal playlist shows its track count (musicindex ADR 0180 R-ROWTEXT-4). The rows on its page have
+   a drag handle, but not while **Reverse order** is on (musicindex ADR 0180, "ADR 0053: Sort, Reverse And View").
+   A public playlist shows the playlist dot, **Follow** and **Support**, and the listener cannot change it.
+   **Add to Playlist** shows only the personal playlists (design B item P-4).
 2. Under the scope **All**, the search view model gives the section **In your Library** first, then the sections of
    the index (design B item P-9). `libraryMatch` of the binding selects the Library rows (musicindex ADR 0117
    R-CORE-1). The screen shows the section only when it has rows.

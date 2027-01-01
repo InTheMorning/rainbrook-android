@@ -181,11 +181,17 @@ class FeedLiveRowTest {
                         FeedLiveRowView(row, control, {}, {})
                     }
                 }
-            }) { nodes ->
+            }, useUnmergedTree = true) { nodes ->
                 assertEquals(language, tag)
                 val all = nodes()
-                val title = all.single { it.hasText(row.title) }
-                val label = all.single { node ->
+                val textNodes = all.filter { SemanticsActions.GetTextLayoutResult in it.config }
+                val titleLines = textNodes.filter { node ->
+                    val text = node.textLayout().layoutInput.text.text
+                    row.title.contains(text)
+                }.sortedBy { it.boundsInRoot.top }
+                assertTrue(titleLines.size > 1)
+                assertEquals(row.title, titleLines.joinToString(" ") { it.textLayout().layoutInput.text.text })
+                val label = textNodes.single { node ->
                     val text = node.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text
                     when {
                         control != null -> text == playingLabel
@@ -193,8 +199,7 @@ class FeedLiveRowTest {
                         else -> text?.startsWith(if (language == "en") "Next:" else "Prochaine diffusion") == true
                     }
                 }
-                assertTrue(title.textLayout().lineCount > 1)
-                for (node in listOf(label, title)) {
+                for (node in listOf(label) + titleLines) {
                     val layout = node.textLayout()
                     val bounds = node.boundsInRoot
                     val text = "$language: ${layout.layoutInput.text}"

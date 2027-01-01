@@ -44,7 +44,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -289,13 +288,6 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
         if (query.isEmpty()) {
             BrowseTabs(model, browseStates, onPage, onSearch)
         } else {
-            val durations = groups.flatMap { section -> when (section) {
-                is AllSection.Index -> section.rows.map { it.durationSecs }
-                is AllSection.Library -> section.rows.map { row -> when (row) {
-                    is uniffi.musicindex_ffi.LibrarySearchRow.Track -> row.track.durationSeconds
-                    is uniffi.musicindex_ffi.LibrarySearchRow.Release -> null
-                } }
-            } }
             EarlyCovers(listState, remember(groups, selected) {
                 groups.flatMap { section ->
                     when (section) {
@@ -308,65 +300,63 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     }
                 }
             })
-            CompositionLocalProvider(LocalDurationColumn provides durationColumnText(durations)) {
-                LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-                    // The list keeps this fixed first item in view, so rows that arrive later go in below it.
-                    item(key = "top") { Spacer(Modifier.fillMaxWidth().height(1.dp)) }
-                    filterNote?.let { value -> item(key = "filter") {
-                        FilterNoteRow(value)
-                    } }
-                    note?.let { value -> item(key = "note") {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(value.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                            Text(value.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    } }
-                    if (!optionsKnown) item(key = "options") {
-                        NodeOptionsStatus(optionsView.state, model::retryOptions)
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                // The first item stays in view when the list adds rows below it.
+                item(key = "top") { Spacer(Modifier.fillMaxWidth().height(1.dp)) }
+                filterNote?.let { value -> item(key = "filter") {
+                    FilterNoteRow(value)
+                } }
+                note?.let { value -> item(key = "note") {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(value.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                        Text(value.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    failed?.let { value -> item(key = "failure") {
-                        BrowseListEnd(value) { model.retryFailed(selected) }
-                    } }
-                    groups.forEach { section ->
-                        when (section) {
-                            is AllSection.Library -> {
-                                item(key = "heading:library") {
-                                    Text(stringResource(R.string.search_in_library), Modifier.padding(16.dp).semantics { heading() },
-                                        style = MaterialTheme.typography.titleMedium)
-                                }
-                                items(section.rows, key = ::librarySearchKey) { row -> LibrarySearchRow(row, onPage) }
+                } }
+                if (!optionsKnown) item(key = "options") {
+                    NodeOptionsStatus(optionsView.state, model::retryOptions)
+                }
+                failed?.let { value -> item(key = "failure") {
+                    BrowseListEnd(value) { model.retryFailed(selected) }
+                } }
+                groups.forEach { section ->
+                    when (section) {
+                        is AllSection.Library -> {
+                            item(key = "heading:library") {
+                                Text(stringResource(R.string.search_in_library), Modifier.padding(16.dp).semantics { heading() },
+                                    style = MaterialTheme.typography.titleMedium)
                             }
-                            is AllSection.Index -> {
-                                val title = section.title
-                                val rows = section.rows
-                                if (rows.isNotEmpty()) {
-                                    if (title != null) item(key = "heading:$title") {
-                                        Text(stringResource(title), Modifier.padding(16.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                                    }
-                                    items(rows, key = { indexSearchKey(title, selected, it.id) }) { row ->
-                                        SearchRow(row) { row.target.open(onPage, onSearch) }
-                                        // As on iPhone, the last row asks for more rows when it appears.
-                                        selected?.let { if (row.id == rows.last().id) NeedRows(model, it, rows.lastOrNull()?.id, rows.size) }
-                                    }
+                            items(section.rows, key = ::librarySearchKey) { row -> LibrarySearchRow(row, onPage) }
+                        }
+                        is AllSection.Index -> {
+                            val title = section.title
+                            val rows = section.rows
+                            if (rows.isNotEmpty()) {
+                                if (title != null) item(key = "heading:$title") {
+                                    Text(stringResource(title), Modifier.padding(16.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                                }
+                                items(rows, key = { indexSearchKey(title, selected, it.id) }) { row ->
+                                    SearchRow(row) { row.target.open(onPage, onSearch) }
+                                    // As on iPhone, the last row asks for more rows when it appears.
+                                    selected?.let { if (row.id == rows.last().id) NeedRows(model, it, rows.lastOrNull()?.id, rows.size) }
                                 }
                             }
                         }
                     }
-                    // Artists and Backstage use the same HTTP call. The next page can fill an empty scope.
-                    selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, null, 0) } }
-                    if (optionsKnown && !typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
-                        item(key = "empty") { SearchEmptyResult(query) }
-                        if (examples.isNotEmpty()) item(key = "heading:examples") {
-                            Text(stringResource(R.string.examples), Modifier.padding(16.dp).semantics { heading() },
-                                style = MaterialTheme.typography.titleMedium)
-                        }
-                        items(examples, key = { "example:$it" }) { example ->
-                            TextButton(
-                                onClick = { model.submit(example) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            ) { Text(example) }
-                        }
+                }
+                // Artists and Backstage use the same HTTP call. The next page can fill an empty scope.
+                selected?.let { scope -> if (empty) item(key = "more") { NeedRows(model, scope, null, 0) } }
+                if (optionsKnown && !typingDelay && !canLoadMore && openedText == query && shown.all { it.state == ListState.Idle } && empty && note == null) {
+                    item(key = "empty") { SearchEmptyResult(query) }
+                    if (examples.isNotEmpty()) item(key = "heading:examples") {
+                        Text(stringResource(R.string.examples), Modifier.padding(16.dp).semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium)
+                    }
+                    items(examples, key = { "example:$it" }) { example ->
+                        TextButton(
+                            onClick = { model.submit(example) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        ) { Text(example) }
                     }
                 }
             }

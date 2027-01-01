@@ -39,10 +39,9 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.cover.CoverUse
-import org.rainbrook.rainbrook.live.showTitle
 import org.rainbrook.rainbrook.push.PushCenter
 import uniffi.musicindex_ffi.LiveTabRow
-import uniffi.musicindex_ffi.LiveTabSection
+import uniffi.musicindex_ffi.RowPart
 import uniffi.musicindex_ffi.MainControl
 import uniffi.musicindex_ffi.RowDotColor
 
@@ -59,7 +58,7 @@ internal fun LiveSegmentRow(
     push: PushCenter?,
     onNotifications: () -> Unit,
 ) {
-    val showName = row.showTitle
+    val showName = row.lines.firstNotNullOfOrNull { (it.parts.singleOrNull() as? RowPart.FeedName)?.text }
     val canPlay = row.canPlay
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 310.dp || LocalDensity.current.fontScale >= 1.5f
@@ -75,20 +74,22 @@ internal fun LiveSegmentRow(
             }
             Column(Modifier.weight(1f)) {
                 ExplicitTitle(row.title, row.isExplicit, Modifier.padding(end = TEXT_END_INSET))
-                LiveFeedLink(showName, onOpen, Modifier.padding(end = TEXT_END_INSET))
+                row.lines.forEach { line ->
+                    if (line.parts.singleOrNull() is RowPart.FeedName) {
+                        RowTextLine(line, feedLink = { LiveFeedLink(it, onOpen, Modifier.padding(end = TEXT_END_INSET)) })
+                    }
+                }
                 val status: @Composable () -> Unit = {
-                    if (row.section == LiveTabSection.STARTING_SOON) {
-                        row.scheduledStart?.let { UpcomingStart(it) }
-                    } else if (row.showsLiveDot) {
-                        LiveNowLabel()
+                    row.lines.forEach { line ->
+                        if (line.parts.singleOrNull() !is RowPart.FeedName) RowTextLine(line)
                     }
                 }
                 val controls: @Composable () -> Unit = {
                     if (canPlay) LivePlayButton(row.title, onPlay)
                     if (push != null) {
-                        LiveFeedBell(push, row.feedGuid, row.group, showName, onNotifications)
+                        LiveFeedBell(push, row.feedGuid, row.group, showName ?: row.title, onNotifications)
                     }
-                    LiveAddControl(showName, row.added, adding, onAdd)
+                    LiveAddControl(showName ?: row.title, row.added, adding, onAdd)
                 }
                 if (stacked) {
                     Box(Modifier.padding(end = TEXT_END_INSET)) { status() }

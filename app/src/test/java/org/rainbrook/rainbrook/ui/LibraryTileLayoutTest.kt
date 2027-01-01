@@ -38,6 +38,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import uniffi.musicindex_ffi.RowItem
+import uniffi.musicindex_ffi.RowItemKind
+import uniffi.musicindex_ffi.RowList
+import uniffi.musicindex_ffi.rowLines
 import uniffi.musicindex_ffi.RowDotColor
 
 /**
@@ -80,6 +84,9 @@ class LibraryTileLayoutTest {
         workers.shutdownNow()
     }
 
+    private fun exampleLines(type: String) = rowLines(RowList.LibraryReleases,
+        RowItem(RowItemKind.RELEASE, typeWord = type, credit = "Artist"), "en")
+
     @Test fun wideAndTallCoversKeepTheColumnWidthAndASquare() {
         val base = "http://127.0.0.1:${server.address.port}"
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -88,10 +95,10 @@ class LibraryTileLayoutTest {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
                 MaterialTheme {
                     LibraryTileRow(listOf(
-                        { LibraryTile("A wide cover with a long title that wraps", "Artist", Cover("$base/wide.png", CoverSource.Index),
-                            RowDotColor.FEED, false, "Album", {}, dates = "Nov 14, 2023") },
-                        { LibraryTile("Tall", "Artist", Cover("$base/tall.png", CoverSource.Index),
-                            RowDotColor.FEED, false, "Single", {}) },
+                        { LibraryTile("A wide cover with a long title that wraps", exampleLines("Album"), Cover("$base/wide.png", CoverSource.Index),
+                            RowDotColor.FEED, {}) },
+                        { LibraryTile("Tall", exampleLines("Single"), Cover("$base/tall.png", CoverSource.Index),
+                            RowDotColor.FEED, {}) },
                     ))
                 }
             }

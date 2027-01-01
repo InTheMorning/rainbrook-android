@@ -4,7 +4,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.toSize
@@ -48,6 +47,10 @@ import org.rainbrook.rainbrook.page.PageDates
 import org.rainbrook.rainbrook.relay.HttpResult
 import uniffi.musicindex_ffi.BrowseTab
 import uniffi.musicindex_ffi.RowDotColor
+import uniffi.musicindex_ffi.RowItem
+import uniffi.musicindex_ffi.RowItemKind
+import uniffi.musicindex_ffi.RowList
+import uniffi.musicindex_ffi.rowLines
 import uniffi.musicindex_ffi.SearchListRow
 import uniffi.musicindex_ffi.SearchListRowTarget
 import uniffi.musicindex_ffi.SearchRowEntity
@@ -148,7 +151,7 @@ class SearchPodcastUiTest {
         compose.onNodeWithContentDescription(podcastsScope).performClick()
         await("the tab Podcasts") { shows("Show") && shows("Episode") }
         val date = PageDates.date(1_694_656_819L, Locale.US)
-        compose.onNode(hasText("Ho-Ho-Homegrown Hits") and hasText("Episode · $date · DuhLaurien"))
+        compose.onNode(hasText("Ho-Ho-Homegrown Hits") and hasText("Episode, Homegrown Hits") and hasText(date))
             .assertExists()
         // R-PODSEARCH-1 item 5: a tap opens the show page and the episode page in the group podcast.
         compose.onNodeWithText(PodcastSearchCase.SHOW).performClick()
@@ -161,34 +164,34 @@ class SearchPodcastUiTest {
     @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
     @Test fun theFullEpisodeDateFitsAt360Dp() {
         val title = "Ho-Ho-Homegrown Hits"
-        val author = "DuhLaurien, Mary-Kate Ultra, and the Homegrown Hits team"
+        val show = "Homegrown Hits"
         val pubDate = 1_694_656_819L
         val date = PageDates.date(pubDate, Locale.US)
         val row = SearchListRow(isExplicit = false, id = "episode", entity = SearchRowEntity.TRACK, entityId = "e1",
             feedGuid = "s1", feedTitle = "Homegrown Hits", title = title, typeWord = "Episode", dot = RowDotColor.TRACK,
-            hollow = false, subtitle = author, subtitleIsFallback = false, imageUrl = null, pubDate = pubDate,
-            durationSecs = 6_130, target = SearchListRowTarget.Episode("s1", "e1", title))
+            hollow = false, subtitle = "DuhLaurien", subtitleIsFallback = false, imageUrl = null, pubDate = pubDate,
+            durationSecs = 6_130, target = SearchListRowTarget.Episode("s1", "e1", title),
+            lines = rowLines(RowList.SearchPodcasts, RowItem(RowItemKind.EPISODE, feedTitle = show,
+                date = pubDate, durationSecs = 6_130), "en"))
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
             controller.get().setContent {
                 MaterialTheme {
-                    CompositionLocalProvider(LocalDurationColumn provides durationColumnText(listOf(row.durationSecs))) {
-                        SearchRow(row) {}
-                    }
+                    SearchRow(row) {}
                 }
             }
             compose.onNodeWithText(title).assertExists()
-            compose.onNodeWithText("1:42:10", useUnmergedTree = true).assertExists()
+            compose.onNodeWithText("$date · 1:42:10", useUnmergedTree = true).assertExists()
             compose.onNodeWithTag("library-state-frame", useUnmergedTree = true).assertExists()
             compose.onNodeWithContentDescription("More, $title").assertExists()
 
-            val prefix = "Episode · $date"
+            val detail = "$date · 1:42:10"
             val layouts = mutableListOf<TextLayoutResult>()
-            compose.onNodeWithText("$prefix · $author", useUnmergedTree = true)
+            compose.onNodeWithText(detail, useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
             val layout = layouts.single()
-            assertEquals(2, layout.lineCount)
-            assertTrue(layout.getLineEnd(layout.lineCount - 1, visibleEnd = true) >= prefix.length)
+            assertEquals(1, layout.lineCount)
+            assertEquals(detail.length, layout.getLineEnd(0, visibleEnd = true))
         } finally { controller.closeComposeActivity() }
     }
 

@@ -120,7 +120,6 @@
     <string name="route_hide_address">Hide address</string>
     <string name="route_custom_key">Custom key</string>
     <string name="route_custom_value">Custom value</string>
-    <string name="library_matched_track">track \"%1$s\"</string>
     <!-- TalkBack state of a row that opens in place. -->
     <string name="state_open">Open</string>
     <string name="state_closed">Closed</string>
@@ -233,11 +232,6 @@
     <string name="delete_playlist">Delete Playlist</string>
     <string name="remove_from_playlist">Remove from Playlist</string>
     <string name="playlist_deleted">This playlist was deleted.</string>
-    <string name="your_playlist_phone">Your playlist · on this phone</string>
-    <plurals name="playlist_count">
-        <item quantity="one">%1$d track</item>
-        <item quantity="other">%1$d tracks</item>
-    </plurals>
     <string name="feed_url">Feed URL</string>
     <string name="download">Download</string>
     <string name="stop_download">Stop Download</string>

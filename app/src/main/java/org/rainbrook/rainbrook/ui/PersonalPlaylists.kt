@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -111,21 +110,15 @@ private fun PlaylistName(name: String) {
 fun PersonalPlaylistRow(playlist: PersonalPlaylist, onClick: () -> Unit) {
     val artwork = remember(playlist) { EntityArtworkInput.personalPlaylist(playlist).resolve() }
     val color = EntityColors.color(RowDotColor.PLAYLIST, isSystemInDarkTheme())
+    val lines = playlist.lines(stringResource(R.string.language_tag))
     ListItem(modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
             EntityArtworkView(artwork, 48.dp, color) {
                 MarkPlaceholder(color)
             }
-        }, supportingContent = {
-            Column {
-                Text(pluralStringResource(R.plurals.playlist_count, playlist.entries.size, playlist.entries.size))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.lock_default), null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.your_playlist_phone))
-                }
-            }
-        }) { PlaylistName(playlist.name) }
+        }, supportingContent = if (lines.isEmpty()) null else { {
+            Column { lines.forEach { RowTextLine(it) } }
+        } }) { PlaylistName(playlist.name) }
 }
 
 /**
@@ -249,8 +242,12 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                 Surface(Modifier.then(if (lifted) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.translation }
                     else Modifier.animateItem()), shadowElevation = if (lifted) 8.dp else 0.dp) {
                     val isNew = track.trackGuid in newTracks
-                    val mark = privateRowMark(track.feedGuid)
-                    val label = listOfNotNull(track.title.withExplicitLabel(track.isExplicit), storedTrackCredit(track, language), mark).joinToString(", ").withNewTrackLabel(isNew)
+                    val privateText = privateTrackText(track, language)
+                    val mark = privateText?.mark
+                    val title = privateText?.title ?: track.title
+                    val lines = track.lines(RowList.PlaylistPage, language)
+                    val label = listOfNotNull(title.withExplicitLabel(track.isExplicit), mark, lines.spoken())
+                        .joinToString(", ").withNewTrackLabel(isNew)
                     PageSelectionRow(selection, selectable, entry.id, label) {
                         val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
                         val block = playBlock(track.isExplicit, showExplicit)
@@ -267,7 +264,7 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
                             removeFromPlace = { library.removePlaylistEntry(page.id, entry) })
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TrackRowSlide(controls.actions, controls.privateItem, controls.run, Modifier.weight(1f)) { modifier ->
-                                PlaylistTrackRow(TrackRowText.playlist(track.title, storedTrackCredit(track, language), track.durationSeconds, track.isExplicit),
+                                PlaylistTrackRow(title, track.isExplicit, lines,
                                     track.artworkUrl, keyCoverSource(track.feedGuid),
                                     EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
                                     playsNow(track.feedGuid, track.trackGuid), item, privateMark = mark, isNew = isNew, playBlock = block,

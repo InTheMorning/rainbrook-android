@@ -16,7 +16,6 @@
     <string name="delete_playlist">Supprimer la liste de lecture</string>
     <string name="remove_from_playlist">Retirer de la liste de lecture</string>
     <string name="playlist_deleted">Cette liste de lecture a été supprimée.</string>
-    <string name="your_playlist_phone">Votre liste de lecture · sur ce téléphone</string>
     <string name="wallet_scan">Balayer le code QR</string>
     <string name="wallet_scan_help">Balayez le code QR de connexion de votre portefeuille.</string>
     <string name="wallet_camera_access">Autorisez l’accès à l’appareil photo dans les paramètres du téléphone pour balayer un code QR.</string>

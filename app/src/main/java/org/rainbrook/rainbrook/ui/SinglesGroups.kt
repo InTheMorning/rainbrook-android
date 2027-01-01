@@ -77,8 +77,8 @@ internal fun LazyListScope.releaseItems(view: RecentFeedsView, lines: List<Libra
 internal fun RecentFeedTile(row: RecentFeedRow, onPage: (Page) -> Unit, podcast: Boolean = false) {
     val item = LibraryItem.Release(row.feedGuid, if (podcast) MediumGroup.PODCAST else null)
     val target = if (podcast) Page.Podcast(row.feedGuid, null, row.title) else Page.Release(row.feedGuid, row.title)
-    LibraryTile(row.title, row.subtitle, row.imageUrl?.let { Cover(it, CoverSource.Index) }, RowDotColor.FEED, null,
-        row.typeWord, { onPage(target) }, item = item, isExplicit = row.isExplicit) {
+    LibraryTile(row.title, row.lines, row.imageUrl?.let { Cover(it, CoverSource.Index) }, RowDotColor.FEED,
+        { onPage(target) }, item = item, isExplicit = row.isExplicit) {
         EntityStateIcon(item)
     }
 }
@@ -96,16 +96,20 @@ internal fun SinglesGroupEntry(group: SinglesGroup, layout: LibraryLayout, onPag
         role = Role.Button
         onClick { open(); true }
     }) {
-        if (layout == LibraryLayout.Rows) EntityRow(group.artist, "${group.countText} · $dates", false, null, null, null, null, RowDotColor.FEED,
+        if (layout == LibraryLayout.Rows) EntityRow(group.artist, group.lines, null, entity = RowDotColor.FEED,
             artwork = artwork, onClick = open)
-        else SinglesGroupTile(group, dates, artwork, open)
+        else SinglesGroupTile(group, artwork, open)
     }
 }
 
-/** The tile of a group: the artist, the count and the date range, each on its own line. */
+/** The tile of a group uses the same parts as its row. */
 @Composable
-internal fun SinglesGroupTile(group: SinglesGroup, dates: String, artwork: EntityCoverArt, onClick: () -> Unit) =
-    LibraryTile(group.artist, group.countText, null, RowDotColor.FEED, false, null, onClick, artwork = artwork, dates = dates)
+internal fun SinglesGroupTile(group: SinglesGroup, artwork: EntityCoverArt, onClick: () -> Unit) {
+    val lines = group.lines.flatMap { line ->
+        line.parts.mapIndexed { index, part -> RowLine(line.dot.takeIf { index == 0 }, listOf(part)) }
+    }
+    LibraryTile(group.artist, lines, null, RowDotColor.FEED, onClick, artwork = artwork)
+}
 
 /**
  * The page of a group of singles (musicindex ADR 0169 R-SINGLES-6): the artist, the date range, "Play n Singles", the

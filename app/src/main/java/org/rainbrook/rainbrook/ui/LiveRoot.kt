@@ -242,7 +242,6 @@ private fun PlayGlyph() = Icon(painterResource(R.drawable.play_arrow_fill1), nul
 internal fun FollowedLiveRow(row: LiveTabRow, onPlay: () -> Unit, onOpen: () -> Unit,
     startInset: Dp = CARD_INSET, endInset: Dp = 8.dp) {
     val playLabel = stringResource(R.string.action_play)
-    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().padding(end = endInset)
         .clickable(onClickLabel = if (row.canPlay) playLabel else null, onClick = if (row.canPlay) onPlay else onOpen)
         .heightIn(min = 56.dp).padding(start = startInset, top = 12.dp, bottom = 12.dp),
@@ -252,9 +251,7 @@ internal fun FollowedLiveRow(row: LiveTabRow, onPlay: () -> Unit, onOpen: () -> 
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ExplicitTitle(row.title, row.isExplicit)
-            row.feedTitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary) }
-            if (row.showsLiveDot) LiveNowLabel()
-            else if (row.section == LiveTabSection.STARTING_SOON) row.scheduledStart?.let { UpcomingStart(it) }
+            row.lines.forEach { RowTextLine(it, style = MaterialTheme.typography.bodyMedium) }
         }
         if (row.canPlay) PlayGlyph()
     }

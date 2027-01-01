@@ -200,7 +200,7 @@ private fun InformationCreditRow(
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     // The binding puts the state word in the role text. A name with no link has no marker.
-                    LinkStateMarker(LinkMarkerPresentation(credit.marker, credit.label, credit.helpText),
+                    LinkStateMarker(LinkMarkerPresentation(credit.marker, credit.helpText),
                         MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(credit.name)
                 }

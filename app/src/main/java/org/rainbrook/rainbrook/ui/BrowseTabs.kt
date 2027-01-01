@@ -88,20 +88,16 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
             EarlyCovers(tracksState, remember(tracks.rows) {
                 tracks.rows.map { row -> earlyCoverRow(row.id) { row.imageUrl?.let { Cover(it, CoverSource.Index) } } }
             })
-            CompositionLocalProvider(LocalDurationColumn provides durationColumnText(tracks.rows.map { it.durationSecs })) {
-                LazyColumn(state = tracksState, modifier = Modifier.fillMaxSize()) {
-                    tracks.filter.shownNote()?.let { note -> item(key = "filter") {
-                        Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } }
-                    items(tracks.rows, key = { it.id }) { row ->
-                        EntityRow(row.title, row.subtitle, row.subtitleIsFallback, row.imageUrl,
-                            RowDotColor.TRACK to false, null, row.durationSecs,
-                            item = LibraryItem.Track(row.feedGuid, row.trackGuid), isExplicit = row.isExplicit,
-                            hasStateWord = true) { row.target.open(onPage, onSearch) }
-                    }
-                    item(key = endKey(tracks.rows.isEmpty())) { BrowseListEnd(tracks.state, model::retryTracks) }
+            LazyColumn(state = tracksState, modifier = Modifier.fillMaxSize()) {
+                tracks.filter.shownNote()?.let { note -> item(key = "filter") {
+                    Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } }
+                items(tracks.rows, key = { it.id }) { row ->
+                    EntityRow(row.title, row.lines, row.imageUrl, entity = RowDotColor.TRACK,
+                        item = LibraryItem.Track(row.feedGuid, row.trackGuid), isExplicit = row.isExplicit) { row.target.open(onPage, onSearch) }
                 }
+                item(key = endKey(tracks.rows.isEmpty())) { BrowseListEnd(tracks.state, model::retryTracks) }
             }
         }
         BrowseTab.ARTISTS, BrowseTab.BACKSTAGE -> artistState.SaveableStateProvider(tab.name) {
@@ -202,14 +198,14 @@ private fun ArtistBrowseRows(model: ArtistBrowseModel, view: ArtistBrowseView, s
                             style = MaterialTheme.typography.titleSmall)
                         is BrowseItem.Row -> if (layout == LibraryLayout.Tiles) LibraryTileRow(line.entries.map { row -> {
                             with(row) {
-                                LibraryTile(name, subtitle, null, dot, hollow, null, { target.open(onPage, onSearch) },
+                                LibraryTile(name, this.lines, null, dot, { target.open(onPage, onSearch) },
                                     linkState = linkState, artwork = remember(row) { row.tileArtwork() },
-                                    isExplicit = isExplicit, stateInSubtitle = true)
+                                    isExplicit = isExplicit)
                             }
                         } })
                         else with(line.row) {
-                            EntityRow(name, subtitle, false, imageUrl, dot to hollow, null, null, linkState = linkState,
-                                hasStateWord = true, isExplicit = isExplicit) { target.open(onPage, onSearch) }
+                            EntityRow(name, this.lines, imageUrl, entity = dot, linkState = linkState,
+                                isExplicit = isExplicit) { target.open(onPage, onSearch) }
                         }
                     }
                 }

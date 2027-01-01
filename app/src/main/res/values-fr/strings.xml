@@ -113,7 +113,6 @@
     <string name="route_hide_address">Masquer l’adresse</string>
     <string name="route_custom_key">Clé personnalisée</string>
     <string name="route_custom_value">Valeur personnalisée</string>
-    <string name="library_matched_track">piste «\u00A0%1$s\u00A0»</string>
     <string name="state_open">Ouvert</string>
     <string name="state_closed">Fermé</string>
     <string name="now_playing">En cours de lecture</string>
@@ -223,12 +222,6 @@
     <string name="delete_playlist">Supprimer la playlist</string>
     <string name="remove_from_playlist">Retirer de la playlist</string>
     <string name="playlist_deleted">Cette playlist a été supprimée.</string>
-    <string name="your_playlist_phone">Votre playlist · sur ce téléphone</string>
-    <plurals name="playlist_count">
-        <item quantity="one">%1$d piste</item>
-        <item quantity="many">%1$d pistes</item>
-        <item quantity="other">%1$d pistes</item>
-    </plurals>
     <string name="feed_url">URL du flux</string>
     <string name="download">Télécharger</string>
     <string name="stop_download">Arrêter le téléchargement</string>

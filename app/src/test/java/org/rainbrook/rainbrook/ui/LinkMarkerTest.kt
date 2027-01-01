@@ -5,24 +5,14 @@ import org.junit.Test
 import uniffi.musicindex_ffi.*
 
 class LinkMarkerTest {
-    @Test fun eachStateUsesLibMarkerAndWords() {
-        for (state in LinkState.entries) {
-            val expected = linkStateView(state, "en")
-            val marker = linkMarkerPresentation(state, false, false, "en")
-            assertEquals(expected.marker, marker.marker)
-            assertEquals(expected.helpText, marker.helpText)
-            assertEquals(expected.label, marker.label)
-            assertEquals(if (state == LinkState.CONFIRMED || state == LinkState.NAME) null else linkRowText(state, "", "en"), marker.word)
-            assertNull(linkMarkerPresentation(state, true, true, "en").word)
+    @Test fun aRowDotKeepsItsFillAndTheLinkHelpText() {
+        for (state in listOf(null) + LinkState.entries) {
+            for (hollow in listOf(false, true)) {
+                val presentation = RowLineDot(RowDotColor.ARTIST, hollow).presentation(state, "en")
+                assertEquals(if (hollow) LinkMarker.HOLLOW else LinkMarker.FILLED, presentation.marker)
+                assertEquals(state?.let { linkStateView(it, "en").helpText }, presentation.helpText)
+            }
         }
-        assertEquals(LinkMarker.NONE, linkMarkerPresentation(LinkState.NAME, false, false, "en").marker)
-    }
-
-    @Test fun absentStateKeepsDotAndRing() {
-        assertEquals(LinkMarker.FILLED, linkMarkerPresentation(null, false, false, "en").marker)
-        assertEquals(LinkMarker.HOLLOW, linkMarkerPresentation(null, true, false, "en").marker)
-        assertEquals(LinkMarker.NONE, linkMarkerPresentation(null, null, false, "en").marker)
-        assertNull(linkMarkerPresentation(null, true, false, "en").helpText)
     }
 
     @Test fun subtitleShowsOnlyUnconfirmedStateWords() {

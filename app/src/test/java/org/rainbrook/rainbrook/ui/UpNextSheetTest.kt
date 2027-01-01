@@ -619,8 +619,8 @@ class UpNextSheetTest {
         repeat(2) {
             compose.onNodeWithText("Select").performClick()
             // The sequence of the taps is not the sequence of the screen.
-            compose.onAllNodesWithContentDescription("Context track").onLast().performClick()
-            compose.onAllNodesWithContentDescription("Queued track").onLast().performClick()
+            compose.onAllNodesWithContentDescription("Context track, Unknown artist").onLast().performClick()
+            compose.onAllNodesWithContentDescription("Queued track, Unknown artist").onLast().performClick()
             compose.onNodeWithText("Actions").performClick()
             compose.onNodeWithText("Play Next").performClick()
             assertModeEnded()
@@ -727,7 +727,7 @@ class UpNextSheetTest {
         }
     }
 
-    private fun row(title: String) = compose.onNodeWithContentDescription(title)
+    private fun row(title: String) = compose.onNodeWithContentDescription("$title, Unknown artist")
 
     private fun assertModeEnded() {
         compose.onNodeWithText("Select").assertIsDisplayed()

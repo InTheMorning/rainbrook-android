@@ -1,6 +1,7 @@
 package org.rainbrook.rainbrook.page
 
 import org.rainbrook.rainbrook.cover.*
+import org.rainbrook.rainbrook.ui.lines
 import uniffi.musicindex_ffi.*
 
 data class PageScreenState(
@@ -60,7 +61,8 @@ fun FeedPageView.releaseState(stored: LibraryRelease?, showExplicit: Boolean, la
         FeedPageRow(playBlock = playBlock(track.isExplicit, showExplicit), isExplicit = track.isExplicit, id = index.toULong(),
             feedGuid = track.feedGuid, trackGuid = track.trackGuid, title = track.title, titleIsFallback = false,
             artist = track.artist.ifBlank { null }, artistIsFallback = false, durationSecs = track.durationSeconds,
-            imageUrl = track.artworkUrl, pending = false, item = track.playItem(), queueIndex = index.toULong())
+            imageUrl = track.artworkUrl, pending = false, item = track.playItem(), queueIndex = index.toULong(),
+            lines = track.lines(RowList.ReleasePage, language))
     }
     val canPlay = rows.any { it.playBlock == null && it.item?.isPlayable() == true }
     val word = stored.typeWord.ifBlank { null }?.let { storedTypeWordText(it, language) }

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -103,10 +104,12 @@ class SinglesUiTest {
 
     @Test fun theTileOfAGroupHasTheCountThenTheDatesAndNoDot() {
         val group = list.view("en").items.filterIsInstance<RecentFeedItem.Singles>().single().group
-        show { LibraryTileRow(listOf({ SinglesGroupTile(group, "Dec 18 to Dec 24", EntityCoverArt.Placeholder) {} })) }
-        fun top(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
-        val lines = listOf("Dec 18 to Dec 24", "Ada", "3 Singles")
-        assertEquals(listOf("Ada", "3 Singles", "Dec 18 to Dec 24"), lines.sortedBy(::top))
+        show { LibraryTileRow(listOf({ SinglesGroupTile(group, EntityCoverArt.Placeholder) {} })) }
+        fun top(text: String) = compose.onNode(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        val dates = PageDates.span(group.oldestDate, group.newestDate, Locale.US, "en")
+        val lines = listOf(dates, "Ada", "3 Singles")
+        assertEquals(listOf("Ada", "3 Singles", dates), lines.sortedBy(::top))
         compose.onAllNodes(hasTestTag("type-dot"), useUnmergedTree = true).assertCountEquals(0)
     }
 
@@ -183,7 +186,7 @@ class SinglesUiTest {
                 LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 LazyColumn {
                     releaseSections(sections(selections), rows, { it }, tile = { row ->
-                        LibraryTile(row, null, null, null, null, null, {})
+                        LibraryTile(row, emptyList(), null, null, {})
                     }) { row -> Text(row, Modifier.clickable { opened += Page.Release(row, row) }) }
                 }
             }

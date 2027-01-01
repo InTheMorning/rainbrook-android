@@ -36,16 +36,19 @@ class LibraryTrackTileTest {
         compose.onNodeWithContentDescription("More, First Track", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("library-state-frame", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("library-state-symbol", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithText("Artist · Release").assertExists()
-        compose.onNodeWithText("Track · 1:05").assertExists()
+        compose.onNodeWithText("Artist · 1:05", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Artist, 1 minute 5 seconds").assertExists()
+        compose.onNodeWithText("Track").assertDoesNotExist()
+        compose.onNodeWithText("Release").assertDoesNotExist()
         compose.onNodeWithText("1:05").assertDoesNotExist()
     }
 
-    @Test fun trackWithNoArtistShowsUnknownArtistAndTheRelease() {
+    @Test fun trackWithNoArtistShowsUnknownArtist() {
         show(track.copy(artist = "", durationSeconds = null))
 
-        compose.onNodeWithText("Unknown artist · Release").assertExists()
-        compose.onNodeWithText("Track").assertExists()
+        compose.onNodeWithText("Unknown artist").assertExists()
+        compose.onNodeWithText("Track").assertDoesNotExist()
+        compose.onNodeWithText("Release").assertDoesNotExist()
     }
 
     @Test fun privateTrackUsesThePrivateMarkAsTheLockDescription() {
@@ -56,7 +59,7 @@ class LibraryTrackTileTest {
 
         compose.onNodeWithContentDescription("Private", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Private", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithText("Track · 1:05").assertExists()
+        compose.onNodeWithText("Artist · 1:05", useUnmergedTree = true).assertExists()
     }
 
     // Musicindex ADR 0164 R-EXPLICIT-5 item 1: a tile has the mark of its row.

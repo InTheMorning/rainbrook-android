@@ -401,7 +401,7 @@ class LibraryCasesTest {
     }
 
     // The Playlists segment shows the note of a public row as its second line (LibraryRoot).
-    // A placeholder release artist gives no note (musicindex ADR 0122 R-CLIENT-3 item 2).
+    // A placeholder release artist gives no note (musicindex ADR 0180 R-CLIENT-3 item 2).
     @Test fun publicPlaylistRowWithPlaceholderArtistHasNoNote() {
         val file = File(requireNotNull(System.getProperty("musicindex.libraryCases")))
         val root = requireNotNull(file.parentFile)

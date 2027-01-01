@@ -1,9 +1,14 @@
 package org.rainbrook.rainbrook.ui
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
+import uniffi.musicindex_ffi.RowItem
+import uniffi.musicindex_ffi.RowItemKind
+import uniffi.musicindex_ffi.RowList
+import uniffi.musicindex_ffi.RowPart
+import uniffi.musicindex_ffi.rowLines
 
-/** musicindex ADR 0141 "How This Decision Is Checked", the two mechanical checks. */
 class TrackRowTextTest {
     @Test fun numberColumnHasTwoDigitsAndGrowsOnlyForThreeDigits() {
         assertEquals("00", numberColumnText(1..9))
@@ -12,27 +17,17 @@ class TrackRowTextTest {
         assertNull(numberColumnText(emptyList()))
     }
 
-    @Test fun playlistRowHasArtistAndDurationAndNoNumber() {
-        val row = TrackRowText.playlist("Song", "Artist", 185)
-        assertEquals("Artist · 3:05", row.secondLine)
-        assertNull(row.number)
-        assertEquals("3:05", TrackRowText.playlist("Song", null, 185).secondLine)
-        assertEquals("Artist", TrackRowText.playlist("Song", "Artist", null).secondLine)
+    @Test fun playlistLineHasTheCreditAndAnyDuration() {
+        val item = RowItem(RowItemKind.TRACK, credit = "Artist", durationSecs = 185)
+        fun parts(item: RowItem) = rowLines(RowList.PlaylistPage, item, "en").single().parts
+        assertEquals(listOf(RowPart.Credit("Artist", false), RowPart.Duration(185)), parts(item))
+        assertEquals(listOf(RowPart.Credit("Unknown artist", true), RowPart.Duration(185)), parts(item.copy(credit = null)))
+        assertEquals(listOf(RowPart.Credit("Artist", false)), parts(item.copy(durationSecs = null)))
     }
 
-    @Test fun releaseRowHasNumberAndDurationOnly() {
-        val row = TrackRowText.release(4, "Song", 185)
-        assertEquals(4, row.number)
-        assertEquals("3:05", row.secondLine)
-    }
-
-    @Test fun dateComesFirstAndOnlyPresentPartsHaveSeparators() {
-        val date = "Dec 5, 2025"
-        assertEquals("$date · Artist · 3:05", TrackRowText.playlist("Episode", "Artist", 185, date = date).secondLine)
-        assertEquals("Artist · 3:05", TrackRowText.playlist("Episode", "Artist", 185, date = null).secondLine)
-        assertEquals("$date · 3:05", TrackRowText.release(4, "Episode", 185, date = date).secondLine)
-        assertEquals("$date · Artist", TrackRowText.playlist("Episode", "Artist", null, date = date).secondLine)
-        assertEquals(date, TrackRowText.release(4, "Episode", null, date = date).secondLine)
-        assertNull(TrackRowText.release(4, "Episode", null).secondLine)
+    @Test fun releaseLineHasOnlyTheDuration() {
+        val item = RowItem(RowItemKind.TRACK, credit = "Artist", durationSecs = 185)
+        assertEquals(listOf(RowPart.Duration(185)), rowLines(RowList.ReleasePage, item, "en").single().parts)
+        assertEquals(emptyList<RowPart>(), rowLines(RowList.ReleasePage, item.copy(durationSecs = null), "en").flatMap { it.parts })
     }
 }

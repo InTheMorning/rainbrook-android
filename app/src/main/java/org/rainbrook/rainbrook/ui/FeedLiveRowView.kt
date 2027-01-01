@@ -86,7 +86,7 @@ internal fun FeedLiveRowView(
                         Text(stationNextText(start, language), style = labelStyle, color = muted)
                     }
                 }
-                Text(row.title, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                row.lines(language).forEach { RowTextLine(it, style = MaterialTheme.typography.titleSmall, partColor = colors.onSurface) }
             }
             // The stream that plays keeps its control, also after the page has no stream for the item.
             if (playingControl != null) LivePlayButton(row.title, onMainAction, playingControl)

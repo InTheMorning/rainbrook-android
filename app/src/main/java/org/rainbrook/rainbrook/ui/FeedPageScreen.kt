@@ -222,10 +222,8 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
             val isNew = track?.trackGuid in newTracks
             val playing = playsNow(track?.feedGuid, track?.trackGuid)
             val play = { state.queueFrom(row)?.let(onPlay); Unit }
-            val date = if (manyReleases) null else episodeDate(track?.group, track?.pubDate)
-            val label = if (manyReleases) listOfNotNull(row.title, row.artist).joinToString(", ") else row.title
-            val selectionLabel = listOfNotNull(label.withExplicitLabel(row.isExplicit).withNewTrackLabel(isNew), date)
-                .joinToString(", ")
+            val selectionLabel = listOfNotNull(row.title.withExplicitLabel(row.isExplicit).withNewTrackLabel(isNew),
+                row.lines.spoken()).joinToString(", ")
             PageSelectionRow(selection, selectable, row.id.toString(), selectionLabel) {
                 val controls = if (track != null && item != null) trackRowControls(item, playable = true, title = row.title,
                     playBlock = row.playBlock,
@@ -244,10 +242,10 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                         menuControls.privateItem, menuControls.run, tint = titleColor)
                 }
                 TrackRowSlide(controls?.actions, controls?.privateItem == true, { controls?.run?.invoke(it) }) { modifier ->
-                    if (manyReleases) PlaylistTrackRow(TrackRowText.playlist(row.title, row.artist, row.durationSecs, row.isExplicit),
+                    if (manyReleases) PlaylistTrackRow(row.title, row.isExplicit, row.lines,
                         row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
                         enabled = track != null, isNew = isNew, playBlock = row.playBlock, more = more, modifier = modifier, onClick = play)
-                    else ReleaseTrackRow(TrackRowText.release(index + 1, row.title, row.durationSecs, row.isExplicit, date), columnText, playing,
+                    else ReleaseTrackRow(row.title, row.isExplicit, row.lines, index + 1, columnText, playing,
                         { edge -> PageArtwork(row.imageUrl?.let { Cover(it, state.coverSource) }, edge.value.toInt(), entity) },
                         item, titleColor, secondary, loading = state.showsLoading(row), enabled = track != null, isNew = isNew, playBlock = row.playBlock, more = more,
                         modifier = modifier, onClick = play)

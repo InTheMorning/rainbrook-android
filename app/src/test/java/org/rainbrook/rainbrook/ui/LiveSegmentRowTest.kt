@@ -36,6 +36,11 @@ import org.robolectric.annotation.GraphicsMode
 import uniffi.musicindex_ffi.LiveTabRow
 import uniffi.musicindex_ffi.LiveTabSection
 import uniffi.musicindex_ffi.MediumGroup
+import uniffi.musicindex_ffi.RowItem
+import uniffi.musicindex_ffi.RowItemKind
+import uniffi.musicindex_ffi.RowList
+import uniffi.musicindex_ffi.RowLive
+import uniffi.musicindex_ffi.rowLines
 import uniffi.musicindex_ffi.pushBellLabel
 
 @RunWith(RobolectricTestRunner::class)
@@ -47,7 +52,11 @@ class LiveSegmentRowTest {
         feedTitle = "Feed title", imageUrl = null, scheduledStart = null, scheduledEnd = null,
         streamUrl = "https://stream.example/live", candidates = emptyList(), liveValues = emptyList(),
         showsLiveDot = true, canPlay = true, versions = emptyList(),
+        lines = liveLines("Feed title"),
     )
+
+    private fun liveLines(feed: String?) =
+        rowLines(RowList.LiveItems, RowItem(RowItemKind.LIVE, feedTitle = feed, live = RowLive.Now), "en")
 
     private val playName = "Play, Live item title"
     private val bellName = pushBellLabel("Feed title", "en")
@@ -86,7 +95,7 @@ class LiveSegmentRowTest {
             var adds = 0
             lateinit var view: View
             val feedTitle = if (scale == 1f) "The Weekend Podcast Show" else "A long show name that wraps across several lines"
-            val row = live.copy(feedTitle = feedTitle, feedGuid = "feed-$scale")
+            val row = live.copy(feedTitle = feedTitle, feedGuid = "feed-$scale", lines = liveLines(feedTitle))
             lateinit var permission: PushPermission
             withContent({
                 view = LocalView.current
@@ -136,13 +145,13 @@ class LiveSegmentRowTest {
     }
 
     @Test fun theShowNameHasOneAccessibilityLinkAcrossItsText() {
-        for (title in listOf("Feed title", null)) {
+        for (title in listOf("Feed title", "The Weekend Podcast Show")) {
             lateinit var view: View
             var opens = 0
-            val name = title ?: live.title
+            val name = title
             withContent({
                 view = LocalView.current
-                RowFrame { LiveSegmentRow(live.copy(feedTitle = title), false, {}, { opens++ }, {}, null, {}) }
+                RowFrame { LiveSegmentRow(live.copy(feedTitle = title, lines = liveLines(title)), false, {}, { opens++ }, {}, null, {}) }
             }) { nodes ->
                 val show = nodes().single { it.hasText(name) && SemanticsActions.OnClick in it.config }
                 assertFalse(SemanticsProperties.Role in show.config)
@@ -158,25 +167,25 @@ class LiveSegmentRowTest {
         }
     }
 
-    @Test fun upcomingRowHasOnlyTheShowLinkAndAddAction() {
+    @Test fun upcomingRowWithoutAFeedNameHasOnlyTheAddAction() {
         var plays = 0
         var opens = 0
         lateinit var view: View
         val upcoming = live.copy(section = LiveTabSection.STARTING_SOON, scheduledStart = 1_800_000_000L,
-            showsLiveDot = false, feedTitle = null, canPlay = false)
+            showsLiveDot = false, feedTitle = null, canPlay = false,
+            lines = rowLines(RowList.LiveItems, RowItem(RowItemKind.LIVE, live = RowLive.Starts(1_800_000_000L)), "en"))
         withContent({
             view = LocalView.current
             RowFrame { LiveSegmentRow(upcoming, false, { plays++ }, { opens++ }, {}, null, {}) }
         }) { nodes ->
             val all = nodes()
-            val (show, title) = all.filter { it.hasText("Live item title") }
-                .partition { SemanticsActions.OnClick in it.config }
-            assertEquals(2, all.count { SemanticsActions.OnClick in it.config })
+            val title = all.single { it.hasText("Live item title") }
+            assertEquals(1, all.count { SemanticsActions.OnClick in it.config })
+            assertTrue(SemanticsActions.OnClick in all.named("Add, Live item title").config)
             assertFalse(all.any { it.hasDescription(playName) || it.hasDescription(bellName) })
-            view.tap(title.single().boundsInRoot.center)
-            view.tap(show.single().boundsInRoot.center)
+            view.tap(title.boundsInRoot.center)
             assertEquals(0, plays)
-            assertEquals(1, opens)
+            assertEquals(0, opens)
         }
     }
 
