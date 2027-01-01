@@ -7,7 +7,7 @@ import uniffi.musicindex_ffi.*
 
 class BrowseItemsTest {
     private fun row(id: String, heading: String?) = ArtistBrowseRow(false, id, id, null, RowDotColor.ARTIST,
-        false, LinkState.NAME, "Artist name", heading, SearchListRowTarget.ArtistName(id, id))
+        LinkState.NAME, heading, SearchListRowTarget.ArtistName(id, id))
 
     @Test fun headingsUseGroupsAndKeepRepeatedLettersUnique() {
         val rows = listOf(row("a1", "A"), row("a2", "A"), row("b", "B"), row("a3", "A"), row("none", null))

@@ -56,7 +56,7 @@ class RowLinesUiTest {
         val date = PageDates.date(requireNotNull(episode.pubDate), Locale.US)
         val dateAndTime = TextPair("$date · 3:45", "$date, 3 minutes 45 seconds")
         val releaseCredit = TextPair("Album · Ava Lark", "Album, Ava Lark")
-        val browseEpisode = RecentTrackRow(false, "episode", "show", "episode", episode.title, "", false, null, 225,
+        val browseEpisode = RecentTrackRow(false, "episode", "show", "episode", episode.title, null,
             SearchListRowTarget.Episode("show", "episode", episode.title), episode.lines(RowList.LibraryEpisodes, "en"))
         val examples = listOf(
             Example({ LibraryTracksSegmentRow(track) {} }, listOf(creditAndTime)),

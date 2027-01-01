@@ -11,8 +11,7 @@ class LibraryItemTest {
         val targets = listOf(release, playlist, SearchListRowTarget.ArtistPublisher("a", "Artist"),
             SearchListRowTarget.Search("Artist"), SearchListRowTarget.Curator("c", "Curator"), SearchListRowTarget.ArtistName("name:a", "A"))
         for (entity in SearchRowEntity.entries) for (target in targets) {
-            val row = SearchListRow(false, "id", entity, "t", "f", null, "Title", null, RowDotColor.TRACK, false,
-                null, null, false, null, null, null, target)
+            val row = SearchListRow(false, "id", entity, "t", "f", "Title", RowDotColor.TRACK, null, null, target)
             val expected = when (entity) {
                 SearchRowEntity.TRACK -> LibraryItem.Track("f", "t")
                 SearchRowEntity.FEED -> if (target == release) LibraryItem.Release("f") else null

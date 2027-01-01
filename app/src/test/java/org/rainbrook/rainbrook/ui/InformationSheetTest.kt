@@ -125,7 +125,7 @@ class InformationSheetTest {
 
     @Test fun informationOfANewRowDoesNotMarkItAsHeard() {
         val open = FeedPageEvent.Open(FeedPageKind.RELEASE, "feed", null, MediumGroup.MUSIC)
-        val row = NewRow(isExplicit = false, id = "new", kind = NewRowKind.RELEASE, title = "Album", subtitle = "Ada",
+        val row = NewRow(isExplicit = false, id = "new", kind = NewRowKind.RELEASE, title = "Album",
             imageUrl = null, newCount = 1u, foundAt = 0, accessibilityLabel = "Album", pageOpen = open,
             menu = listOf(TrackRowItem(TrackRowAction.INFORMATION, "Information", false)))
         val heard = mutableListOf<String>()

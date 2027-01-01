@@ -28,8 +28,3 @@ private fun RowPart.json(): JSONObject = when (this) {
 }
 
 private fun part(type: String) = JSONObject().put("type", type)
-
-// Row text task 005 lists these fields. Remove them from the expected test data.
-internal fun JSONObject.withoutOldRowText(vararg keys: String): JSONObject = apply {
-    keys.forEach { remove(it) }
-}

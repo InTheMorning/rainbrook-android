@@ -89,9 +89,8 @@ class LibraryStatusIconTest {
             val release = releases.first()
             SearchRow(SearchListRow(
                 isExplicit = false, id = release.feedGuid, entity = SearchRowEntity.FEED, entityId = release.feedGuid,
-                feedGuid = release.feedGuid, feedTitle = release.title, title = release.title, typeWord = release.typeWord,
-                dot = RowDotColor.FEED, hollow = false, subtitle = null, subtitleIsFallback = false, imageUrl = null,
-                pubDate = null, durationSecs = null, target = SearchListRowTarget.Release(release.feedGuid, release.title),
+                feedGuid = release.feedGuid, title = release.title,
+                dot = RowDotColor.FEED, imageUrl = null, target = SearchListRowTarget.Release(release.feedGuid, release.title),
             )) {}
         }
 

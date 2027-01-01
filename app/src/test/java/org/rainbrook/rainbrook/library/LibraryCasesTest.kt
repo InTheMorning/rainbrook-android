@@ -8,7 +8,6 @@ import org.junit.Assert.*
 import org.json.JSONArray
 import org.json.JSONObject
 import org.rainbrook.rainbrook.ui.json
-import org.rainbrook.rainbrook.ui.withoutOldRowText
 import uniffi.musicindex_ffi.*
 import org.rainbrook.rainbrook.search.catalogFilter
 
@@ -413,9 +412,6 @@ class LibraryCasesTest {
     @Test fun sharedNewItemsCases() {
         for (case in newItemCases()) {
             replayNewItemsCase(case) { view, expected ->
-                expected.getJSONArray("sections").objects().forEach { section ->
-                    section.getJSONArray("rows").objects().forEach { it.withoutOldRowText("subtitle") }
-                }
                 val actual = obj(view)
                 check(normalized(actual) == normalized(expected)) { "${case.getString("name")}: $actual" }
             }
@@ -472,31 +468,25 @@ class LibraryCasesTest {
                     }
                     expected.optJSONObject("lists")?.let { lists ->
                         actual.put("lists", obj(v.lists))
-                        val publicRows = v.lists.publicRows.associateBy { it.id }
-                        lists.getJSONArray("public_rows").objects().forEach { row ->
-                            row.optJSONObject("curator")?.let { curator ->
-                                val parts = publicRows.getValue(row.getString("id")).lines.flatMap { it.parts }
-                                val count = parts.filterIsInstance<RowPart.Count>().singleOrNull()
-                                val date = parts.filterIsInstance<RowPart.Date>().singleOrNull()
-                                if (curator.has("count")) {
-                                    check(count?.value?.toLong() == (curator.optional("count") as? Number)?.toLong())
-                                    check(count?.text == curator.optional("count_text"))
-                                }
-                                if (curator.has("newest_playlist_at")) {
-                                    check(date?.unixSecs == (curator.optional("newest_playlist_at") as? Number)?.toLong())
-                                }
-                                curator.withoutOldRowText("label", "count", "count_text", "newest_playlist_at")
+                        fun addLines(key: String, lines: List<List<RowLine>>) {
+                            val expectedRows = lists.getJSONArray(key).objects()
+                            val actualRows = actual.getJSONObject("lists").getJSONArray(key).objects()
+                            check(expectedRows.size == lines.size) { "${c.getString("name")} step $index $key: $actualRows" }
+                            // Only some rows of the cases give their lines.
+                            lines.forEachIndexed { row, rowLines ->
+                                if (expectedRows[row].has("lines")) actualRows[row].put("lines", JSONArray(rowLines.map { it.json() }))
                             }
                         }
+                        addLines("public_rows", v.lists.publicRows.map { it.lines })
+                        addLines("artists", v.lists.artists.map { it.lines })
                         val artists = v.lists.artists.associateBy { it.id }
                         lists.getJSONArray("artists").objects().forEach { row ->
                             val artist = artists.getValue(row.getString("id"))
                             val dot = artist.lines.firstNotNullOfOrNull { it.dot }
                             when (row.optional("link_state")) {
                                 null, "name" -> check(dot == null)
-                                else -> check(dot == RowLineDot(RowDotColor.ARTIST, row.optBoolean("hollow", dot?.hollow == true)))
+                                else -> check(dot?.color == RowDotColor.ARTIST)
                             }
-                            row.withoutOldRowText("type_word", "hollow")
                             if (!row.has("cover_image_urls")) row.put("cover_image_urls", JSONArray())
                             if (!row.has("is_explicit")) row.put("is_explicit", false)
                         }

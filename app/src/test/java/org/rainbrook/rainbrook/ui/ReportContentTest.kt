@@ -126,7 +126,7 @@ class ReportContentTest {
 
     @Test fun aCuratorRowOfNewReportsItsPlaylist() {
         val open = FeedPageEvent.Open(FeedPageKind.PUBLIC_PLAYLIST, "playlist", null, MediumGroup.MUSIC)
-        val row = NewRow(isExplicit = false, id = "new", kind = NewRowKind.CURATOR, title = "Mix", subtitle = "Curator",
+        val row = NewRow(isExplicit = false, id = "new", kind = NewRowKind.CURATOR, title = "Mix",
             imageUrl = null, newCount = 1u, foundAt = 0, accessibilityLabel = "Mix", pageOpen = open,
             menu = listOf(TrackRowItem(TrackRowAction.REPORT, "Report This Content", false)))
         val reports = mutableListOf<ReportSubject>()

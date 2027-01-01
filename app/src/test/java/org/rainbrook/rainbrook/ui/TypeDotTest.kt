@@ -97,6 +97,6 @@ class TypeDotTest {
 
     private fun artist(hollow: Boolean) = LibraryArtistRow(id = "name:ada", title = "Ada", artworkUrl = null,
         kind = LibraryArtistKind.NAMES, route = null, sortDate = null, feedGuids = emptyList(), releaseIds = emptyList(),
-        singleTrackIds = emptyList(), isExplicit = false, typeWord = null, hollow = hollow, linkState = LinkState.CONFIRMED,
+        singleTrackIds = emptyList(), isExplicit = false, linkState = LinkState.CONFIRMED,
         lines = listOf(RowLine(RowLineDot(RowDotColor.ARTIST, hollow), emptyList())))
 }

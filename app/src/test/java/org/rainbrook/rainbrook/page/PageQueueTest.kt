@@ -12,8 +12,8 @@ class PageQueueTest {
         val item = FeedPageItem(group = MediumGroup.MUSIC, feedGuid = "feed", trackGuid = "track$id", title = "Title$id",
             artist = null, imageUrl = null, audioUrl = "https://audio.example/$id", candidates = emptyList(), durationSecs = 10,
             isExplicit = false, versions = emptyList())
-        return FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = id, title = item.title, titleIsFallback = false, artist = null, artistIsFallback = false,
-            durationSecs = 10, imageUrl = null, pending = false, item = item, queueIndex = index, isExplicit = item.isExplicit)
+        return FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = id, title = item.title, titleIsFallback = false, artist = null,
+            imageUrl = null, pending = false, item = item, queueIndex = index, isExplicit = item.isExplicit)
     }
 
     private fun refused(row: FeedPageRow): FeedPageRow {

@@ -7,9 +7,8 @@ import uniffi.musicindex_ffi.*
 
 class SearchSectionsTest {
     private fun row(id: String, entity: SearchRowEntity, dot: RowDotColor) = SearchListRow(false,
-        id = id, entity = entity, entityId = id, feedGuid = "feed:$id", feedTitle = null,
-        title = id, typeWord = null, dot = dot, hollow = false, subtitle = null,
-        subtitleIsFallback = false, imageUrl = null, pubDate = null, durationSecs = null,
+        id = id, entity = entity, entityId = id, feedGuid = "feed:$id",
+        title = id, dot = dot, imageUrl = null,
         target = SearchListRowTarget.Release("feed:$id", id),
     )
 

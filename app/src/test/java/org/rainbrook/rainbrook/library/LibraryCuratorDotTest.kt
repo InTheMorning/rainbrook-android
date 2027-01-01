@@ -31,10 +31,6 @@ class LibraryCuratorDotTest {
         roles = emptyList(),
         feedGuid = "curator-feed",
         title = "Curator",
-        label = "Curator",
         role = role,
-        count = null,
-        countText = null,
-        newestPlaylistAt = null,
     )
 }

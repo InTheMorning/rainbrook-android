@@ -276,13 +276,13 @@ class AccessibilityAuditTest {
     @Test fun newRows() {
         val releaseOpen = FeedPageEvent.Open(FeedPageKind.RELEASE, "release", null, MediumGroup.MUSIC)
         val trackOpen = FeedPageEvent.Open(FeedPageKind.RELEASE, "release", "track", MediumGroup.MUSIC)
-        val release = NewRow(false, "release:release", NewRowKind.RELEASE, "Low Tide", "", null, 2u, 0,
+        val release = NewRow(false, "release:release", NewRowKind.RELEASE, "Low Tide", null, 2u, 0,
             "Low Tide, Unknown artist · Album · 2 new tracks, New", releaseOpen,
             listOf(TrackRowItem(TrackRowAction.MARK_HEARD, "Mark as Heard", false),
                 TrackRowItem(TrackRowAction.REPORT, "Report This Content", false)),
             listOf(RowLine(null, listOf(RowPart.Credit("Unknown artist", true), RowPart.Type("Album"),
                 RowPart.Count(RowCountKind.TRACK, 2u, "2 new tracks")))))
-        val track = NewRow(false, "track:track", NewRowKind.TRACK, "T4", "", null, 1u, 0,
+        val track = NewRow(false, "track:track", NewRowKind.TRACK, "T4", null, 1u, 0,
             "T4, Mara Voss · New track in Low Tide, New", trackOpen, emptyList(),
             listOf(RowLine(null, listOf(RowPart.Credit("Mara Voss", false), RowPart.NewItem("New track in Low Tide")))))
         var dark by mutableStateOf(false)

@@ -60,7 +60,7 @@ fun FeedPageView.releaseState(stored: LibraryRelease?, showExplicit: Boolean, la
     val rows = stored.tracks.mapIndexed { index, track ->
         FeedPageRow(playBlock = playBlock(track.isExplicit, showExplicit), isExplicit = track.isExplicit, id = index.toULong(),
             feedGuid = track.feedGuid, trackGuid = track.trackGuid, title = track.title, titleIsFallback = false,
-            artist = track.artist.ifBlank { null }, artistIsFallback = false, durationSecs = track.durationSeconds,
+            artist = track.artist.ifBlank { null },
             imageUrl = track.artworkUrl, pending = false, item = track.playItem(), queueIndex = index.toULong(),
             lines = track.lines(RowList.ReleasePage, language))
     }

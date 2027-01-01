@@ -593,7 +593,7 @@ class LibraryContentTest {
                     rel = null)),
                 durationSecs = 60, isExplicit = false, versions = emptyList())
             FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = index.toULong(), title = item.title,
-                titleIsFallback = false, artist = null, artistIsFallback = false, durationSecs = 60,
+                titleIsFallback = false, artist = null,
                 imageUrl = null, pending = false, item = item, queueIndex = index.toULong(), isExplicit = false)
         }
         return FeedPageView(addReleaseReason = null, group = release.group, kind = FeedPageKind.RELEASE, state = ListState.Idle,

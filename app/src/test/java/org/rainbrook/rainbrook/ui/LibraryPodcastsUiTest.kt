@@ -568,7 +568,7 @@ class LibraryPodcastsUiTest {
                                         privateFeed = false), isExplicit = false)
                                 val pageState = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
                                     FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = track.title, titleIsFallback = false, artist = "Ada",
-                                        artistIsFallback = false, durationSecs = 30, imageUrl = null, pending = false,
+                                        imageUrl = null, pending = false,
                                         item = track, queueIndex = 0u, isExplicit = track.isExplicit,
                                         lines = rowLines(RowList.ReleasePage, RowItem(RowItemKind.TRACK, durationSecs = 30), "en"))),
                                     ListState.Idle, true, false)
@@ -587,8 +587,8 @@ class LibraryPodcastsUiTest {
                                     actions = pageActions(PageKind.RELEASE, MediumGroup.PODCAST, true, false, false,
                                         1u, true, null, null, privateFeed = false, language = "en"))
                                 val row = FeedPageRow(playBlock = null, feedGuid = track.feedGuid, trackGuid = track.trackGuid,
-                                    id = 0u, title = track.title, titleIsFallback = false, artist = null, artistIsFallback = false,
-                                    durationSecs = 120, imageUrl = null, pending = false, item = track, queueIndex = 0u,
+                                    id = 0u, title = track.title, titleIsFallback = false, artist = null,
+                                    imageUrl = null, pending = false, item = track, queueIndex = 0u,
                                     isExplicit = false, lines = rowLines(RowList.ShowPage, facts, "en"),
                                     listening = rowListeningLook(facts))
                                 val pageState = PageScreenState(CoverSource.Index, MediumGroup.PODCAST, header, listOf(row),

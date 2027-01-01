@@ -262,11 +262,11 @@ class PageSelectionUiTest {
             actions = pageActions(kind = PageKind.RELEASE, group = MediumGroup.MUSIC, canPlay = true, hasFunding = false, hasInformation = true, trackCount = 10u, completeTracks = true,
                 downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         val state = PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, listOf(
-            FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = "Playable", titleIsFallback = false, artist = "Artist", artistIsFallback = false,
-                durationSecs = 30, imageUrl = null, pending = false, item = track, queueIndex = 0u,
+            FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 0u, title = "Playable", titleIsFallback = false, artist = "Artist",
+                imageUrl = null, pending = false, item = track, queueIndex = 0u,
                 isExplicit = track.isExplicit),
-            FeedPageRow(playBlock = null, feedGuid = "feed", trackGuid = "two", id = 1u, title = "Unavailable", titleIsFallback = false, artist = null, artistIsFallback = false,
-                durationSecs = null, imageUrl = null, pending = false, item = null, queueIndex = null,
+            FeedPageRow(playBlock = null, feedGuid = "feed", trackGuid = "two", id = 1u, title = "Unavailable", titleIsFallback = false, artist = null,
+                imageUrl = null, pending = false, item = null, queueIndex = null,
                 isExplicit = false)), ListState.Idle, true, false)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val opened = mutableListOf<Triple<String, String, MediumGroup>>()
@@ -308,7 +308,7 @@ class PageSelectionUiTest {
                 title = "Song $number", artist = "Artist", imageUrl = null, audioUrl = "https://audio.example/$number",
                 candidates = emptyList(), durationSecs = 30, isExplicit = false, versions = emptyList())
             FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = number.toULong(), title = "Song $number", titleIsFallback = false, artist = "Artist",
-                artistIsFallback = false, durationSecs = 30, imageUrl = null, pending = false, item = track,
+                imageUrl = null, pending = false, item = track,
                 queueIndex = number.toULong(), isExplicit = track.isExplicit)
         }, ListState.Idle, true, false)
         var count by mutableStateOf(1)
@@ -971,7 +971,6 @@ class PageSelectionUiTest {
                 imageUrl = null, audioUrl = track.audioUrl, candidates = track.candidates, durationSecs = track.durationSeconds,
                     isExplicit = track.isExplicit, versions = track.versions)
             FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = index.toULong(), title = track.title, titleIsFallback = false, artist = track.artist,
-                artistIsFallback = false, durationSecs = track.durationSeconds,
                 imageUrl = null, pending = false, item = item, queueIndex = index.toULong(), isExplicit = item.isExplicit)
         }
         return PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, rows, ListState.Idle, true, false)

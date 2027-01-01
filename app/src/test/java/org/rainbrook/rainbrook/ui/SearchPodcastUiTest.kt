@@ -169,9 +169,8 @@ class SearchPodcastUiTest {
         val pubDate = 1_694_656_819L
         val date = PageDates.date(pubDate, Locale.US)
         val row = SearchListRow(isExplicit = false, id = "episode", entity = SearchRowEntity.TRACK, entityId = "e1",
-            feedGuid = "s1", feedTitle = "Homegrown Hits", title = title, typeWord = "Episode", dot = RowDotColor.TRACK,
-            hollow = false, subtitle = "DuhLaurien", subtitleIsFallback = false, imageUrl = null, pubDate = pubDate,
-            durationSecs = 6_130, target = SearchListRowTarget.Episode("s1", "e1", title),
+            feedGuid = "s1", title = title, dot = RowDotColor.TRACK,
+            imageUrl = null, target = SearchListRowTarget.Episode("s1", "e1", title),
             lines = rowLines(RowList.SearchPodcasts, RowItem(RowItemKind.EPISODE, feedTitle = show,
                 date = pubDate, durationSecs = 6_130), "en"))
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()

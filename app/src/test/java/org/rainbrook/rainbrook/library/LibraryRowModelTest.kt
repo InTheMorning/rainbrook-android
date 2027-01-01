@@ -487,10 +487,10 @@ class LibraryRowModelTest {
      * page in the group podcast. The Library keeps the show as a release.
      */
     @Test fun showAndEpisodeRowsOfPodcastSearchAddFromThePodcastGroup() = runTest {
-        val show = SearchListRow(false, "feed:s", SearchRowEntity.FEED, "s", null, null, "Show title", "Show",
-            RowDotColor.FEED, false, null, null, false, null, null, null, SearchListRowTarget.Show("s", "Show title"))
-        val episode = SearchListRow(false, "track:s:e", SearchRowEntity.TRACK, "e", "s", "Show title", "Episode one", "Episode",
-            RowDotColor.TRACK, false, null, null, false, null, null, null, SearchListRowTarget.Episode("s", "e", "Episode one"))
+        val show = SearchListRow(false, "feed:s", SearchRowEntity.FEED, "s", null, "Show title",
+            RowDotColor.FEED, null, null, SearchListRowTarget.Show("s", "Show title"))
+        val episode = SearchListRow(false, "track:s:e", SearchRowEntity.TRACK, "e", "s", "Episode one",
+            RowDotColor.TRACK, null, null, SearchListRowTarget.Episode("s", "e", "Episode one"))
         for (searchRow in listOf(show, episode)) {
             val dispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(dispatcher)

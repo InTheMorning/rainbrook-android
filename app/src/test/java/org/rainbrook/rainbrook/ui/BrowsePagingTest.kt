@@ -47,8 +47,7 @@ class BrowsePagingTest {
     private fun page(index: Int) = (0 until pageRows).map { row ->
         val id = "feed-${index * pageRows + row}"
         RecentFeedRow(isExplicit = false, id = id, feedGuid = id, title = "Release $id", imageUrl = null, releaseDate = null,
-            subtitle = "Artist", subtitleIsFallback = false, confirmedPublisher = null, unconfirmedPublisher = null,
-            typeWord = "Album")
+            confirmedPublisher = null, unconfirmedPublisher = null)
     }
 
     @Test fun pagesStopWithNoScrollAndContinueAtTheEnd() {
