@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -113,6 +114,7 @@ import uniffi.musicindex_ffi.RowItem
 import uniffi.musicindex_ffi.RowItemKind
 import uniffi.musicindex_ffi.RowList
 import uniffi.musicindex_ffi.rowLines
+import uniffi.musicindex_ffi.rowListeningLook
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w600dp-h900dp")
@@ -292,10 +294,10 @@ class LibraryPodcastsUiTest {
         val dateTop = compose.onAllNodes(hasText(date), useUnmergedTree = true)[0].getUnclippedBoundsInRoot().top
         val titleTop = compose.onNodeWithText(episode.title, useUnmergedTree = true).getUnclippedBoundsInRoot().top
         assertTrue(dateTop > titleTop)
-        compose.onNode(hasText(episode.title) and hasText(date) and hasClickAction()).assertExists()
+        compose.onNode(hasTestTag("episode-row") and hasText(episode.title) and hasText(date) and hasClickAction()).assertExists()
 
-        val undated = compose.onNode(hasText("B undated") and hasClickAction()).fetchSemanticsNode()
-        assertEquals(listOf("3", "B undated"), undated.config[SemanticsProperties.Text].map { it.text })
+        val undated = compose.onNode(hasTestTag("episode-row") and hasText("B undated") and hasClickAction()).fetchSemanticsNode()
+        assertEquals(listOf("B undated"), undated.config[SemanticsProperties.Text].map { it.text })
     }
 
     @Config(qualifiers = "en-rUS-w600dp-h900dp")
@@ -306,12 +308,20 @@ class LibraryPodcastsUiTest {
         await { library.views.value.lists.podcasts.view == PodcastView.EPISODES }
         val episode = library.views.value.lists.podcasts.episodes.single { it.title == "B two" }
         val date = PageDates.date(requireNotNull(episode.pubDate), Locale.US)
-        val dated = compose.onNode(hasText("B two") and hasClickAction()).fetchSemanticsNode()
+        val dated = compose.onNode(hasTestTag("episode-row") and hasText("B two") and hasClickAction()).fetchSemanticsNode()
         assertEquals(listOf("B two", "beta Talk", date), dated.config[SemanticsProperties.Text].map { it.text })
         // "B one" and "B two" have the same date.
         compose.onNode(hasText("B one") and hasText(date) and hasClickAction()).assertExists()
         val undated = compose.onNode(hasText("B undated") and hasClickAction()).fetchSemanticsNode()
         assertEquals(listOf("B undated", "beta Talk"), undated.config[SemanticsProperties.Text].map { it.text })
+    }
+
+    @Test fun thePodcastShowPageUsesTheEpisodeRowWithTheDateAndDuration() {
+        openLibrary(initialPage = Page.Podcast("show-b", null, "Evening Show"))
+        val date = PageDates.date(1_800_000_000, Locale.US)
+        compose.onNode(hasTestTag("episode-row") and hasText("The interview") and
+            hasText("$date, 2 minutes")).assertExists()
+        compose.onNodeWithText("$date · 2:00", useUnmergedTree = true).assertExists()
     }
 
     @Test fun playlistKeepsItsEpisode() {
@@ -320,6 +330,7 @@ class LibraryPodcastsUiTest {
         await { library.playlists.value.playlists.isNotEmpty() }
         compose.onNodeWithText("Saved for later").performClick()
         compose.onNodeWithText("P one").assertExists()
+        compose.onNodeWithTag("episode-row").assertDoesNotExist()
         val episode = library.playlists.value.playlists.single().entries.single().track
         assertEquals(MediumGroup.PODCAST, episode.group)
         assertEquals(300L, episode.pubDate)
@@ -479,7 +490,9 @@ class LibraryPodcastsUiTest {
     }
 
     private fun openLibrary(seedNew: Boolean = false, prepareSegment: Boolean = true,
-        network: MutableStateFlow<DownloadNetwork>? = null, seedPrivateShow: Boolean = false): LibraryContent {
+        network: MutableStateFlow<DownloadNetwork>? = null, seedPrivateShow: Boolean = false,
+        initialPage: Page? = null): LibraryContent {
+        if (initialPage != null) nav = nav.push(initialPage)
         val files = LibraryFiles(temporary.newFolder())
         val cases = File(requireNotNull(System.getProperty("musicindex.libraryPodcastCases"))).readText()
         val event = JSONObject(cases).getJSONArray("cases").getJSONObject(0)
@@ -561,6 +574,27 @@ class LibraryPodcastsUiTest {
                                     ListState.Idle, true, false)
                                 FeedPageScreen(pageState, back, {}, {}, {}, library, page.feedGuid, { _, _ -> },
                                     { _, _ -> }, onSearch = {}, boosts = boosts)
+                            }
+                            is Page.Podcast -> {
+                                val facts = RowItem(RowItemKind.EPISODE, feedTitle = page.title, date = 1_800_000_000, durationSecs = 120)
+                                val track = FeedPageItem(group = MediumGroup.PODCAST, feedGuid = page.feedGuid,
+                                    trackGuid = "episode", title = "The interview", artist = null, imageUrl = null,
+                                    audioUrl = "https://audio.example/episode", candidates = emptyList(), durationSecs = 120,
+                                    isExplicit = false, versions = emptyList(), pubDate = facts.date)
+                                val header = FeedPageHeader(information = null, kind = PageKind.RELEASE,
+                                    title = page.title, typeWord = null, metadataLine = null, description = null,
+                                    subtitle = null, imageUrl = null, fundingLinks = emptyList(), isExplicit = false,
+                                    actions = pageActions(PageKind.RELEASE, MediumGroup.PODCAST, true, false, false,
+                                        1u, true, null, null, privateFeed = false, language = "en"))
+                                val row = FeedPageRow(playBlock = null, feedGuid = track.feedGuid, trackGuid = track.trackGuid,
+                                    id = 0u, title = track.title, titleIsFallback = false, artist = null, artistIsFallback = false,
+                                    durationSecs = 120, imageUrl = null, pending = false, item = track, queueIndex = 0u,
+                                    isExplicit = false, lines = rowLines(RowList.ShowPage, facts, "en"),
+                                    listening = rowListeningLook(facts))
+                                val pageState = PageScreenState(CoverSource.Index, MediumGroup.PODCAST, header, listOf(row),
+                                    ListState.Idle, true, false)
+                                FeedPageScreen(pageState, back, {}, {}, {}, library, page.feedGuid, { _, _ -> },
+                                    { _, _ -> }, onSearch = {}, boosts = boosts, podcast = true)
                             }
                             else -> LibraryRoot(state, library, rememberLazyListState(), { state = it }, { nav = nav.push(it) })
                         }

@@ -24,6 +24,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import org.rainbrook.rainbrook.navigation.Page
 import uniffi.musicindex_ffi.LibraryRelease
+import uniffi.musicindex_ffi.LinkState
+import uniffi.musicindex_ffi.MediumGroup
+import uniffi.musicindex_ffi.RowListeningLook
+import uniffi.musicindex_ffi.SearchListRowTarget
 import uniffi.musicindex_ffi.RowLine
 import uniffi.musicindex_ffi.RowList
 import uniffi.musicindex_ffi.LibraryTrack
@@ -41,8 +45,46 @@ internal fun wrapsRowText(): Boolean = LocalDensity.current.fontScale >= WRAPPED
 
 @Composable
 fun SearchRow(row: SearchListRow, onClick: () -> Unit) {
-    EntityRow(row.title, row.lines, row.imageUrl, entity = row.dot, item = row.libraryItem(),
+    val item = row.libraryItem()
+    if (row.target is SearchListRowTarget.Episode) {
+        DiscoveryEpisodeRow(row.title, row.isExplicit, row.lines, row.listening,
+            row.imageUrl?.let { Cover(it, CoverSource.Index) }, item as? LibraryItem.Track,
+            linkState = row.linkState, onClick = onClick)
+    } else EntityRow(row.title, row.lines, row.imageUrl, entity = row.dot, item = item,
         isExplicit = row.isExplicit, linkState = row.linkState, onClick = onClick)
+}
+
+@Composable
+internal fun DiscoveryEpisodeRow(
+    title: String,
+    isExplicit: Boolean,
+    lines: List<RowLine>,
+    listening: RowListeningLook,
+    cover: Cover?,
+    item: LibraryItem.Track?,
+    privateMark: String? = null,
+    linkState: LinkState? = null,
+    playable: Boolean = true,
+    onClick: (() -> Unit)?,
+) {
+    val control = rememberRowState(item)
+    val block = item?.let { trackPlayBlock(isExplicit) }
+    val controls = item?.let { trackRowControls(it, playable, control = control, title = title, playBlock = block) }
+    val reason = trackWaitReason(item)
+    TrackRowSlide(controls?.actions, controls?.privateItem == true, { controls?.run?.invoke(it) }) { modifier ->
+        EpisodeRow(title, isExplicit, lines, listening, cover, EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
+            item, modifier, playing = playsNow(item?.feedGuid, item?.trackGuid), privateMark = privateMark,
+            linkState = linkState, waitReason = reason, playBlock = block,
+            stateIcon = {
+                control.state?.let { state ->
+                    Box {
+                        LibraryStateIcon(state, control.click, waitReason = reason, showLibrarySign = true)
+                        EntityStateMenu(control, item)
+                    }
+                }
+            },
+            more = { controls?.let { LibraryTrackMenu(title, it.actions, it.privateItem, it.run) } }, onClick = onClick)
+    }
 }
 
 @Composable
@@ -270,11 +312,16 @@ internal fun LibraryReleaseRow(row: LibraryRelease, list: RowList = RowList.Libr
 internal fun LibraryTrackRow(row: LibraryTrack, onClick: (() -> Unit)?) {
     val language = stringResource(R.string.language_tag)
     val text = privateTrackText(row, language)
-    EntityRow(text?.title ?: row.title, row.lines(RowList.SearchLibrary, language), row.artworkUrl,
-        entity = RowDotColor.TRACK, item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group),
-        coverSource = keyCoverSource(row.feedGuid), privateMark = text?.mark,
-        playable = row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), isExplicit = row.isExplicit,
-        onClick = onClick)
+    val title = text?.title ?: row.title
+    val lines = row.lines(RowList.SearchLibrary, language)
+    val item = LibraryItem.Track(row.feedGuid, row.trackGuid, row.group)
+    val source = keyCoverSource(row.feedGuid)
+    val playable = row.audioUrl.isNotBlank() || row.candidates.isNotEmpty()
+    if (row.group == MediumGroup.PODCAST) {
+        DiscoveryEpisodeRow(title, row.isExplicit, lines, notStartedEpisodeLook(),
+            row.artworkUrl?.let { Cover(it, source) }, item, privateMark = text?.mark, playable = playable, onClick = onClick)
+    } else EntityRow(title, lines, row.artworkUrl, entity = RowDotColor.TRACK, item = item,
+        coverSource = source, privateMark = text?.mark, playable = playable, isExplicit = row.isExplicit, onClick = onClick)
 }
 
 /** The TalkBack label of a release in a selection: the title and the second line of its row. */
@@ -309,11 +356,17 @@ internal fun LibraryTracksSegmentRow(row: LibraryTrack, list: RowList = RowList.
     val controls = trackRowControls(item, row.audioUrl.isNotBlank() || row.candidates.isNotEmpty(), title = title, playBlock = block,
         playlist = { playlists?.selectPlaylist(listOf(row)) })
     TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
-        PlaylistTrackRow(title, row.isExplicit, lines, row.artworkUrl,
-            keyCoverSource(row.feedGuid), EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme()),
-            playsNow(row.feedGuid, row.trackGuid), item, privateMark = text?.mark,
-            more = { LibraryTrackMenu(title, controls.actions, controls.privateItem, controls.run) }, modifier = modifier,
-            enabled = onClick != null, playBlock = block, onClick = { onClick?.invoke() })
+        val source = keyCoverSource(row.feedGuid)
+        val placeholder = EntityColors.color(RowDotColor.TRACK, isSystemInDarkTheme())
+        val playing = playsNow(row.feedGuid, row.trackGuid)
+        val more: @Composable () -> Unit = { LibraryTrackMenu(title, controls.actions, controls.privateItem, controls.run) }
+        if (list == RowList.LibraryEpisodes) {
+            EpisodeRow(title, row.isExplicit, lines, notStartedEpisodeLook(), row.artworkUrl?.let { Cover(it, source) },
+                placeholder, item, modifier, playing = playing, privateMark = text?.mark, inLibraryList = true,
+                playBlock = block, more = more, onClick = onClick)
+        } else PlaylistTrackRow(title, row.isExplicit, lines, row.artworkUrl, source, placeholder, playing, item,
+            privateMark = text?.mark, more = more, modifier = modifier, enabled = onClick != null, playBlock = block,
+            onClick = { onClick?.invoke() })
     }
 }
 

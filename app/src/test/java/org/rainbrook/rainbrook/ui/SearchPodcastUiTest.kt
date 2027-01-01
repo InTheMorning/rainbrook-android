@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -151,7 +152,7 @@ class SearchPodcastUiTest {
         compose.onNodeWithContentDescription(podcastsScope).performClick()
         await("the tab Podcasts") { shows("Show") && shows("Episode") }
         val date = PageDates.date(1_694_656_819L, Locale.US)
-        compose.onNode(hasText("Ho-Ho-Homegrown Hits") and hasText("Episode, Homegrown Hits") and hasText(date))
+        compose.onNode(hasTestTag("episode-row") and hasText("Ho-Ho-Homegrown Hits") and hasText("Episode, Homegrown Hits") and hasText(date))
             .assertExists()
         // R-PODSEARCH-1 item 5: a tap opens the show page and the episode page in the group podcast.
         compose.onNodeWithText(PodcastSearchCase.SHOW).performClick()
@@ -180,7 +181,7 @@ class SearchPodcastUiTest {
                     SearchRow(row) {}
                 }
             }
-            compose.onNodeWithText(title).assertExists()
+            compose.onNode(hasTestTag("episode-row") and hasText(title)).assertExists()
             compose.onNodeWithText("$date · 1:42:10", useUnmergedTree = true).assertExists()
             compose.onNodeWithTag("library-state-frame", useUnmergedTree = true).assertExists()
             compose.onNodeWithContentDescription("More, $title").assertExists()

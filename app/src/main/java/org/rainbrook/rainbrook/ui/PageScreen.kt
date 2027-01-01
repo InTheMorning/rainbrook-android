@@ -168,14 +168,15 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                         waitReason = library.downloads?.releaseWaitReason(trackGuids, language))
                 } } else null)
         }) {
-        if (tracks.isEmpty() && release?.isSavedShow() == true) item { NoEpisodes() }
+        val show = release?.isSavedShow() == true
+        if (tracks.isEmpty() && show) item { NoEpisodes() }
         // musicindex ADR 0141 R-TRACKROW-4: this page shows the tracks of one release.
-        val columnText = numberColumnText(1..tracks.size) ?: "00"
+        val columnText = if (show) null else numberColumnText(1..tracks.size) ?: "00"
         items(rowOrder(PageKind.RELEASE, tracks.size, reversed), key = { tracks[it].trackGuid }) { index ->
             val track = tracks[index]
             val item = org.rainbrook.rainbrook.library.LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
             val isNew = track.trackGuid in newTracks
-            val lines = track.lines(if (release?.isSavedShow() == true) RowList.ShowPage else RowList.ReleasePage, language)
+            val lines = track.lines(if (show) RowList.ShowPage else RowList.ReleasePage, language)
             val privateText = privateTrackText(track, language)
             val title = privateText?.title ?: track.title
             val label = listOfNotNull(title.withExplicitLabel(track.isExplicit), privateText?.mark, lines.spoken())
@@ -187,14 +188,21 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.selectPlaylist(listOf(track)) })
                 TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
-                    ReleaseTrackRow(title, track.isExplicit, lines, index + 1, columnText,
-                        playsNow(track.feedGuid, track.trackGuid),
-                        { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) },
-                            CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
-                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, privateMark = privateText?.mark, isNew = isNew, playBlock = block,
-                        more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
+                    val cover = track.artworkUrl?.let { Cover(it, CoverSource.PrivateFeed) }
+                    val playing = playsNow(track.feedGuid, track.trackGuid)
+                    val more: @Composable () -> Unit = {
+                        LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) { close ->
                             ActionMenuItem(stringResource(R.string.action_play), R.drawable.play_arrow_default) { close(); play(index) }
-                        } }, modifier = modifier) { play(index) }
+                        }
+                    }
+                    if (columnText == null) {
+                        EpisodeRow(title, track.isExplicit, lines, notStartedEpisodeLook(), cover, placeholder, item,
+                            modifier, playing = playing, privateMark = privateText?.mark, inLibraryList = true,
+                            isNew = isNew, playBlock = block, more = more) { play(index) }
+                    } else ReleaseTrackRow(title, track.isExplicit, lines, index + 1, columnText, playing,
+                        { edge -> TrackArtwork(cover, CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
+                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
+                        privateMark = privateText?.mark, isNew = isNew, playBlock = block, more = more, modifier = modifier) { play(index) }
                 }
             }
         }
@@ -277,7 +285,7 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
         earlyRows = remember(tracks, order) {
             order.map { index ->
                 val track = tracks[index]
-                earlyCoverRow(track.trackGuid, RELEASE_TRACK_COVER_SIZE) {
+                earlyCoverRow(track.trackGuid, EPISODE_COVER_SIZE) {
                     track.artworkUrl?.let { Cover(it, CoverSource.Index) }
                 }
             }
@@ -313,7 +321,6 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                 below = { RowFailureText(release, 0.dp) })
         }) {
         if (episodes?.isEmpty() == true) item { NoEpisodes() }
-        val columnText = numberColumnText(1..tracks.size) ?: "00"
         items(order, key = { tracks[it].trackGuid }) { index ->
             val track = tracks[index]
             val item = LibraryItem.Track(track.feedGuid, track.trackGuid, track.group)
@@ -326,13 +333,10 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
                     upNext = { onUpNext(listOf(items[index]), it) },
                     playlist = { library.selectPlaylist(listOf(track)) })
                 TrackRowSlide(controls.actions, controls.privateItem, controls.run) { modifier ->
-                    ReleaseTrackRow(track.title, track.isExplicit, lines, index + 1, columnText,
-                        playsNow(track.feedGuid, track.trackGuid),
-                        { edge -> TrackArtwork(track.artworkUrl?.let { Cover(it, CoverSource.Index) },
-                            CoverUse.Page, size = edge) { MarkPlaceholder(placeholder) } },
-                        item, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
-                        playBlock = block, more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) },
-                        modifier = modifier) { play(index) }
+                    EpisodeRow(track.title, track.isExplicit, lines, notStartedEpisodeLook(),
+                        track.artworkUrl?.let { Cover(it, CoverSource.Index) }, placeholder, item, modifier,
+                        playing = playsNow(track.feedGuid, track.trackGuid), inLibraryList = true, playBlock = block,
+                        more = { LibraryTrackMenu(track.title, controls.actions, controls.privateItem, controls.run) }) { play(index) }
                 }
             }
         }

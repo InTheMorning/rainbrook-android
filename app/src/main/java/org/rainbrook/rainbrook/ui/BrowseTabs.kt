@@ -86,7 +86,10 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
         BrowseTab.TRACKS -> {
             NeedAtEnd(tracksState, tracks.rows.lastOrNull()?.id, model::needTrackRows, model::releaseTrackRows)
             EarlyCovers(tracksState, remember(tracks.rows) {
-                tracks.rows.map { row -> earlyCoverRow(row.id) { row.imageUrl?.let { Cover(it, CoverSource.Index) } } }
+                tracks.rows.map { row ->
+                    val edge = if (row.target is SearchListRowTarget.Episode) EPISODE_COVER_SIZE else 48.dp
+                    earlyCoverRow(row.id, edge) { row.imageUrl?.let { Cover(it, CoverSource.Index) } }
+                }
             })
             LazyColumn(state = tracksState, modifier = Modifier.fillMaxSize()) {
                 tracks.filter.shownNote()?.let { note -> item(key = "filter") {
@@ -94,8 +97,7 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } }
                 items(tracks.rows, key = { it.id }) { row ->
-                    EntityRow(row.title, row.lines, row.imageUrl, entity = RowDotColor.TRACK,
-                        item = LibraryItem.Track(row.feedGuid, row.trackGuid), isExplicit = row.isExplicit) { row.target.open(onPage, onSearch) }
+                    BrowseTrackRow(row) { row.target.open(onPage, onSearch) }
                 }
                 item(key = endKey(tracks.rows.isEmpty())) { BrowseListEnd(tracks.state, model::retryTracks) }
             }
@@ -108,6 +110,16 @@ fun BrowseTabs(model: SearchModel, states: Map<BrowseTab, LazyListState>, onPage
             else CircularProgressIndicator(Modifier.padding(16.dp).loadingLabel())
         }
     }
+}
+
+@Composable
+internal fun BrowseTrackRow(row: RecentTrackRow, onClick: () -> Unit) {
+    if (row.target is SearchListRowTarget.Episode) {
+        DiscoveryEpisodeRow(row.title, row.isExplicit, row.lines, notStartedEpisodeLook(),
+            row.imageUrl?.let { Cover(it, CoverSource.Index) },
+            LibraryItem.Track(row.feedGuid, row.trackGuid, MediumGroup.PODCAST), onClick = onClick)
+    } else EntityRow(row.title, row.lines, row.imageUrl, entity = RowDotColor.TRACK,
+        item = LibraryItem.Track(row.feedGuid, row.trackGuid), isExplicit = row.isExplicit, onClick = onClick)
 }
 
 @Composable

@@ -510,7 +510,7 @@ private fun LibrarySegmentContent(
                                 earlyCoverRow(show.feedGuid) { show.artworkUrl?.let { Cover(it, CoverSource.Index) } }
                             }
                             PodcastView.EPISODES -> podcasts.episodes.map { episode ->
-                                earlyCoverRow(episode.trackGuid) {
+                                earlyCoverRow(episode.trackGuid, EPISODE_COVER_SIZE) {
                                     episode.artworkUrl?.let { Cover(it, keyCoverSource(episode.feedGuid)) }
                                 }
                             }

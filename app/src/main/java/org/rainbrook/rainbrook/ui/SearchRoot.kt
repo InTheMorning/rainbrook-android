@@ -87,6 +87,8 @@ import org.rainbrook.rainbrook.search.allSections
 import org.rainbrook.rainbrook.search.fieldPanelRows
 import org.rainbrook.rainbrook.search.isShownIn
 import org.rainbrook.rainbrook.search.open
+import uniffi.musicindex_ffi.MediumGroup
+import uniffi.musicindex_ffi.SearchListRowTarget
 import uniffi.musicindex_ffi.NodeOptionsState
 import uniffi.musicindex_ffi.ListMenu
 import uniffi.musicindex_ffi.ListLayout
@@ -293,7 +295,8 @@ fun SearchRoot(model: SearchModel, library: org.rainbrook.rainbrook.library.Libr
                     when (section) {
                         is AllSection.Library -> section.rows.map(::librarySearchEarlyRow)
                         is AllSection.Index -> section.rows.map { row ->
-                            earlyCoverRow(indexSearchKey(section.title, selected, row.id)) {
+                            val edge = if (row.target is SearchListRowTarget.Episode) EPISODE_COVER_SIZE else 48.dp
+                            earlyCoverRow(indexSearchKey(section.title, selected, row.id), edge) {
                                 row.imageUrl?.let { Cover(it, CoverSource.Index) }
                             }
                         }
@@ -371,10 +374,15 @@ private fun librarySearchKey(row: LibrarySearchRow) = when (row) {
     is LibrarySearchRow.Track -> row.id
 }
 
-private fun librarySearchEarlyRow(row: LibrarySearchRow) = earlyCoverRow(librarySearchKey(row)) {
-    when (row) {
-        is LibrarySearchRow.Release -> row.release.artworkUrl?.let { Cover(it, keyCoverSource(row.release.feedGuid)) }
-        is LibrarySearchRow.Track -> row.track.artworkUrl?.let { Cover(it, keyCoverSource(row.track.feedGuid)) }
+private fun librarySearchEarlyRow(row: LibrarySearchRow) = when (row) {
+    is LibrarySearchRow.Release -> earlyCoverRow(librarySearchKey(row)) {
+        row.release.artworkUrl?.let { Cover(it, keyCoverSource(row.release.feedGuid)) }
+    }
+    is LibrarySearchRow.Track -> {
+        val edge = if (row.track.group == MediumGroup.PODCAST) EPISODE_COVER_SIZE else 48.dp
+        earlyCoverRow(librarySearchKey(row), edge) {
+            row.track.artworkUrl?.let { Cover(it, keyCoverSource(row.track.feedGuid)) }
+        }
     }
 }
 

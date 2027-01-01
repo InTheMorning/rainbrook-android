@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,7 +27,7 @@ class RowLinesUiTest {
     @get:Rule val compose = createComposeRule()
 
     private data class TextPair(val shown: String, val spoken: String = shown)
-    private data class Example(val content: @Composable () -> Unit, val text: List<TextPair>)
+    private data class Example(val content: @Composable () -> Unit, val text: List<TextPair>, val episodeRow: Boolean = false)
 
     @Test fun storedRecordsDrawAndSpeakThePartsOfTheirList() {
         val release = LibraryModel().use { model ->
@@ -48,20 +49,25 @@ class RowLinesUiTest {
         val date = PageDates.date(requireNotNull(episode.pubDate), Locale.US)
         val dateAndTime = TextPair("$date · 3:45", "$date, 3 minutes 45 seconds")
         val releaseCredit = TextPair("Album · Ava Lark", "Album, Ava Lark")
+        val browseEpisode = RecentTrackRow(false, "episode", "show", "episode", episode.title, "", false, null, 225,
+            SearchListRowTarget.Episode("show", "episode", episode.title), episode.lines(RowList.LibraryEpisodes, "en"))
         val examples = listOf(
             Example({ LibraryTracksSegmentRow(track) {} }, listOf(creditAndTime)),
-            Example({ LibraryTracksSegmentRow(episode, RowList.LibraryEpisodes) {} }, listOf(TextPair("Evening Show"), dateAndTime)),
+            Example({ LibraryTracksSegmentRow(episode, RowList.LibraryEpisodes) {} }, listOf(TextPair("Evening Show"), dateAndTime), episodeRow = true),
             Example({ StoredTrackRow(track, RowList.ReleasePage) }, listOf(minutes)),
-            Example({ StoredTrackRow(episode, RowList.ShowPage) }, listOf(dateAndTime)),
+            Example({ StoredTrackRow(episode, RowList.ShowPage) }, listOf(dateAndTime), episodeRow = true),
             Example({ StoredTrackRow(track, RowList.PlaylistPage) }, listOf(creditAndTime)),
             Example({ StoredTrackRow(episode, RowList.PlaylistPage) }, listOf(creditAndTime)),
             Example({ LibraryTrackRow(track) {} }, listOf(TextPair("Track · Ava Lark · 3:45", "Track, Ava Lark, 3 minutes 45 seconds"))),
-            Example({ LibraryTrackRow(episode) {} }, listOf(TextPair("Episode · Evening Show", "Episode, Evening Show"), dateAndTime)),
+            Example({ LibraryTrackRow(episode) {} }, listOf(TextPair("Episode · Evening Show", "Episode, Evening Show"), dateAndTime), episodeRow = true),
+            Example({ BrowseTrackRow(browseEpisode) {} }, listOf(TextPair("Evening Show"), dateAndTime), episodeRow = true),
             Example({ LibraryReleaseRow(release) {} }, listOf(releaseCredit)),
             Example({ LibraryReleaseRow(release, RowList.SearchLibrary, "Matched song") {} }, listOf(releaseCredit, TextPair("Matched song"))),
             Example({ LibraryShowEntry(show) {} }, listOf(TextPair("Ava Lark"))),
             Example({ PersonalPlaylistRow(playlist) {} }, listOf(TextPair("1 track"))),
             Example({ QueueItemRow(queue) }, listOf(TextPair("Unknown artist"))),
+            Example({ QueueItemRow(queue.copy(group = MediumGroup.PODCAST, artist = "Evening Show")) },
+                listOf(TextPair("Evening Show"))),
             Example({ FeedLiveRowView(live, null, {}, {}) }, listOf(TextPair("Tonight's session"))),
         )
         val example = mutableStateOf(examples.first())
@@ -86,6 +92,7 @@ class RowLinesUiTest {
     }
 
     private fun assertExample(example: Example) {
+        compose.onAllNodes(hasTestTag("episode-row")).assertCountEquals(if (example.episodeRow) 1 else 0)
         for ((shown, spoken) in example.text) {
             assertTrue(shown, compose.onAllNodes(hasText(shown), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
             assertTrue(spoken, compose.onAllNodes(hasText(spoken)).fetchSemanticsNodes().isNotEmpty())
@@ -97,7 +104,10 @@ class RowLinesUiTest {
         val text = privateTrackText(track, "en")
         val title = text?.title ?: track.title
         val lines = track.lines(list, "en")
-        if (list == RowList.PlaylistPage) {
+        if (list == RowList.ShowPage) {
+            EpisodeRow(title, track.isExplicit, lines, notStartedEpisodeLook(), null, Color.Gray, null,
+                privateMark = text?.mark, more = {}, onClick = {})
+        } else if (list == RowList.PlaylistPage) {
             PlaylistTrackRow(title, false, lines, null, CoverSource.PrivateFeed, Color.Gray, false, null,
                 privateMark = text?.mark, more = {}, onClick = {})
         } else {

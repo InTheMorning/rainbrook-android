@@ -336,6 +336,10 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   saved item, a personal playlist, a queue item and a live row of a page, the functions `lines` of `RowLines.kt` give the
   facts to `rowLines`. TalkBack reads the spoken play time and a comma for each separator. The duration is a part of the
   line, and no list has a duration column. **New** and the station rows keep their own fields.
+- `EpisodeRow` draws each episode of the Library, a show page, Search and Browse (musicindex ADR 0178 R-EPISODEROW-1 to
+  R-EPISODEROW-4). It has the cover, the title on two lines, the show name and the date. It has no number column.
+  `rowListeningLook` of the binding gives the progress line of the cover and the **Played** state. The app has no store of
+  episode plays, so each row is `NotStarted`. The queue and the playlist pages keep their rows.
 - After a cold start, the Library opens on **New** when it has a row, and on **Artists** when it does not (musicindex
   ADR 0155 R-NEW-1 items 5 to 9). `LibraryContent.firstSegment` asks the binding one time after the load. Before the
   answer, the Library shows a progress indicator. `LibraryState` stores that the person selected a segment, and that

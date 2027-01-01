@@ -44,14 +44,16 @@ internal fun libraryTapLabel(tap: DownloadTap): String = stringResource(when (ta
     DownloadTap.RETRY_DOWNLOAD -> R.string.try_again
 })
 
+internal val LIBRARY_STATE_FRAME_SIZE = 48.dp
+
 @Composable
 fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?, tap: DownloadTap = libraryItemTap(state),
-    waitReason: String? = null) {
+    waitReason: String? = null, showLibrarySign: Boolean = false) {
     val description = libraryStateLabel(state, waitReason)
     val onClickLabel = libraryTapLabel(tap)
     Row(verticalAlignment = Alignment.CenterVertically) {
         LibraryPartlyCount(state)
-        Box(Modifier.size(48.dp).testTag("library-state-frame")
+        Box(Modifier.size(LIBRARY_STATE_FRAME_SIZE).testTag("library-state-frame")
             .then(if (onClick == null) Modifier else Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick))
             .semantics(mergeDescendants = true) {}
             .then(Modifier.clearAndSetSemantics {
@@ -61,7 +63,7 @@ fun LibraryStateIcon(state: LibraryItemState, onClick: (() -> Unit)?, tap: Downl
                     semanticsClick(label = onClickLabel) { onClick(); true }
                 }
             }), contentAlignment = Alignment.Center) {
-            LibraryStateSymbol(state, Modifier.size(24.dp).testTag("library-state-symbol"))
+            LibraryStateSymbol(state, Modifier.size(24.dp).testTag("library-state-symbol"), showLibrarySign = showLibrarySign)
         }
     }
 }
@@ -88,17 +90,18 @@ internal fun libraryStateDrawable(state: LibraryItemState): Int? = when (state) 
 
 /** A release button uses the Library sign and a ring with no square (musicindex ADR 0179 R-LIBRARY-7 item 5). */
 @Composable
-internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier, releaseButton: Boolean = false, tint: Color? = null) {
+internal fun LibraryStateSymbol(state: LibraryItemState, modifier: Modifier, releaseButton: Boolean = false, tint: Color? = null,
+    showLibrarySign: Boolean = releaseButton) {
     val color = tint ?: when (uniffi.musicindex_ffi.libraryItemColorRole(state)) {
         uniffi.musicindex_ffi.ItemColorRole.SECONDARY -> MaterialTheme.colorScheme.onSurfaceVariant
         uniffi.musicindex_ffi.ItemColorRole.WARNING -> SuiteColors.warning(isSystemInDarkTheme())
         uniffi.musicindex_ffi.ItemColorRole.ACCENT -> MaterialTheme.colorScheme.primary
     }
-    val drawable = if (releaseButton && state == LibraryItemState.InLibrary) R.drawable.library_music_fill1
+    val drawable = if (showLibrarySign && state == LibraryItemState.InLibrary) R.drawable.library_music_fill1
         else libraryStateDrawable(state)
     if (drawable != null) Icon(painterResource(drawable), null, modifier = modifier, tint = color)
     else Canvas(modifier) {
-        val stroke = 2.dp.toPx()
+        val stroke = if (state == LibraryItemState.Queued) size.minDimension * (80f / 960f) else 2.dp.toPx()
         val diameter = 20.dp.toPx() - stroke
         val start = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
         val ring = Size(diameter, diameter)

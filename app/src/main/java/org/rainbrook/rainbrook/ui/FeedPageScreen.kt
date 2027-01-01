@@ -112,15 +112,21 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
     val selectable = state.rows.filter { it.item != null }.map { it.id.toString() }.toSet()
     val selected = state.rows.filter { it.id.toString() in selection.value.selected }.mapNotNull { it.item }
     val manyReleases = header?.kind == PageKind.PUBLIC_PLAYLIST
+    val episodeRows = podcast && !episode && !manyReleases
     val episodes = state.source?.episodes
     val list = rememberLazyListState()
     val order = remember(episodes, kind, state.rows.size, reversed) {
         episodes?.order?.map(UInt::toInt) ?: rowOrder(kind, state.rows.size, reversed)
     }
-    val early = remember(order, state.rows, state.coverSource, manyReleases) {
+    val rowCoverSize = when {
+        episodeRows -> EPISODE_COVER_SIZE
+        manyReleases -> 48.dp
+        else -> RELEASE_TRACK_COVER_SIZE
+    }
+    val early = remember(order, state.rows, state.coverSource, rowCoverSize) {
         order.map { index ->
             val row = state.rows[index]
-            earlyCoverRow(row.id.toString(), if (manyReleases) 48.dp else RELEASE_TRACK_COVER_SIZE) {
+            earlyCoverRow(row.id.toString(), rowCoverSize) {
                 row.imageUrl?.let { Cover(it, state.coverSource) }
             }
         }
@@ -242,7 +248,12 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
                         menuControls.privateItem, menuControls.run, tint = titleColor)
                 }
                 TrackRowSlide(controls?.actions, controls?.privateItem == true, { controls?.run?.invoke(it) }) { modifier ->
-                    if (manyReleases) PlaylistTrackRow(row.title, row.isExplicit, row.lines,
+                    if (episodeRows) {
+                        EpisodeRow(row.title, row.isExplicit, row.lines, row.listening,
+                            row.imageUrl?.let { Cover(it, state.coverSource) }, entity, item, modifier,
+                            playing = playing, titleColor = titleColor, loading = state.showsLoading(row), isNew = isNew,
+                            playBlock = row.playBlock, more = more, onClick = play.takeIf { track != null })
+                    } else if (manyReleases) PlaylistTrackRow(row.title, row.isExplicit, row.lines,
                         row.imageUrl, state.coverSource, entity, playing, item, secondaryColor = secondary, titleColor = titleColor,
                         enabled = track != null, isNew = isNew, playBlock = row.playBlock, more = more, modifier = modifier, onClick = play)
                     else ReleaseTrackRow(row.title, row.isExplicit, row.lines, index + 1, columnText, playing,

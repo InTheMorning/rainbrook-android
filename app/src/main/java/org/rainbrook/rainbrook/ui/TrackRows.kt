@@ -124,18 +124,23 @@ internal fun trackWaitReason(item: LibraryItem?): String? {
 
 @Composable
 internal fun TrackWaitReasonText(reason: String?) {
-    if (reason != null) Text(reason, Modifier.clearAndSetSemantics {},
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (reason != null) Box(Modifier.clearAndSetSemantics {}) {
+        Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** The library state icon of a track row. A tap on the check opens a menu with Remove from Library. */
 @Composable
-internal fun TrackStateIcon(item: LibraryItem?, waitReason: String?) {
+internal fun TrackStateIcon(item: LibraryItem?, waitReason: String?, episode: Boolean = false, hideSaved: Boolean = false) {
     if (item == null) return
     val control = rememberRowState(item)
     val state = control.state ?: return
+    if (hideSaved && state == LibraryItemState.InLibrary) {
+        Spacer(Modifier.width(LIBRARY_STATE_FRAME_SIZE))
+        return
+    }
     Box {
-        LibraryStateIcon(state, control.click, waitReason = waitReason)
+        LibraryStateIcon(state, control.click, waitReason = waitReason, showLibrarySign = episode)
         DropdownMenu(control.menu, onDismissRequest = { control.menu = false }) {
             DownloadMenuItems(item) { control.menu = false }
             LibraryRemoveMenuItem(item) {
@@ -292,10 +297,10 @@ internal fun PlaylistTrackRow(
     }
 }
 
-/** The bars icon on a cover of 48 dp (musicindex ADR 0141 R-TRACKROW-3). */
+/** The bars icon on a cover (musicindex ADR 0141 R-TRACKROW-3). */
 @Composable
-internal fun ArtworkBars(description: String?) {
-    Box(Modifier.size(48.dp).background(Color.Black.copy(alpha = .45f), artShape(48.dp)),
+internal fun ArtworkBars(description: String?, size: Dp = 48.dp) {
+    Box(Modifier.size(size).background(Color.Black.copy(alpha = .45f), artShape(size)),
         contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.equalizer_default), description, Modifier.size(20.dp), tint = Color.White)
     }
@@ -363,7 +368,7 @@ internal fun NewTrackDot(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Modifier.newTrackLabel(isNew: Boolean, title: String, isExplicit: Boolean, lines: List<RowLine>,
+internal fun Modifier.newTrackLabel(isNew: Boolean, title: String, isExplicit: Boolean, lines: List<RowLine>,
     playing: Boolean, privateMark: String?, number: Int? = null): Modifier {
     if (!isNew) return this
     val label = listOfNotNull(
@@ -375,7 +380,7 @@ private fun Modifier.newTrackLabel(isNew: Boolean, title: String, isExplicit: Bo
     return semantics { contentDescription = label }
 }
 
-private fun Modifier.clearNewTrackText(isNew: Boolean): Modifier =
+internal fun Modifier.clearNewTrackText(isNew: Boolean): Modifier =
     if (isNew) clearAndSetSemantics {} else this
 
 @Composable
