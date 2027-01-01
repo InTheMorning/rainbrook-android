@@ -314,7 +314,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   tasks `look-task-001` and subsequent tasks change the screens from the Material 3 look. A new screen uses the look
   of ADR 0012.
 - `LibraryContent` owns one `LibraryModel` of the binding for the app (musicindex ADR 0117 and ADR 0125).
-  `LibraryBinding` uses `ListRunner` for requests and timers. `LibraryFiles` writes `library.json` and `follows.json`
+  `LibraryBinding` uses `ListRunner` for requests and timers. The runner makes a new Library view only when
+  `viewRevision` of the binding or the language changes. `LibraryFiles` writes `library.json` and `follows.json`
   atomically in `filesDir` (musicindex ADR 0121 R-IO-1).
 - The Library root shows the release, artist, track and public follow lists of `LibraryView` in model sequence.
   The model owns sorting. The Library shows each saved item. The saved filter applies only to Search, Browse, the

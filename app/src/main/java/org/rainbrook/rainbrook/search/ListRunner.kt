@@ -74,6 +74,7 @@ class ListRunner<E, V>(
     private val language: StateFlow<String>,
 ) {
     private var viewLanguage = language.value
+    private var viewRevision = list.viewRevision()
     private val state = MutableStateFlow(list.view(viewLanguage))
     val views: StateFlow<V> = state.asStateFlow()
     private val closed = AtomicBoolean(false)
@@ -135,7 +136,7 @@ class ListRunner<E, V>(
         list = replacement
         this@ListRunner.http = http
         list.update(initial).forEach(::perform)
-        loadNeeded()
+        loadNeeded(forceView = true)
     }
 
     /** Loads pages until the need ends. A subsequent need replaces this one. */
@@ -153,19 +154,23 @@ class ListRunner<E, V>(
     }
 
     // The views flow can skip a view, so the runner examines the need after each event and not in a collector.
-    private fun loadNeeded(): V {
+    private fun loadNeeded(forceView: Boolean = false): V {
         need?.let(list::next)?.let { list.update(it).forEach(::perform) }
-        return publishView(language.value)
+        val tag = language.value
+        val revision = list.viewRevision()
+        if (!forceView && revision != null && revision == viewRevision && tag == viewLanguage) return state.value
+        return publishView(tag, revision)
     }
 
     private fun currentView(): V {
         val tag = language.value
-        return if (viewLanguage == tag) state.value else publishView(tag)
+        return if (viewLanguage == tag) state.value else publishView(tag, list.viewRevision())
     }
 
-    private fun publishView(tag: String): V {
+    private fun publishView(tag: String, revision: ULong?): V {
         val view = list.view(tag)
         viewLanguage = tag
+        viewRevision = revision
         state.value = view
         return view
     }
@@ -236,6 +241,7 @@ interface ListBinding<E, V> {
     fun next(need: RowNeed): E? = null
     fun update(batch: List<E>): List<ListEffect> = batch.flatMap(::update)
     fun update(event: E): List<ListEffect>
+    fun viewRevision(): ULong? = null
     fun view(language: String): V
     fun close()
     fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong): E
@@ -353,6 +359,7 @@ class LibraryBinding(
         follows?.let(files::saveFollows)
         downloads.forEach(download)
     }
+    override fun viewRevision() = model.viewRevision()
     override fun view(language: String) = model.view(language)
     override fun close() = model.close()
     override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =

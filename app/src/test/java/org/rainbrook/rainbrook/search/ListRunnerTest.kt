@@ -10,7 +10,10 @@ import kotlinx.coroutines.test.*
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.ui.json
 import uniffi.musicindex_ffi.*
@@ -26,12 +29,14 @@ internal fun jsonValue(value: Any?): Any? = when (value) {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListRunnerTest {
+    @get:Rule val temporary = TemporaryFolder()
+
     private fun list() = SearchList("https://node.example", nodeOptions(0u, byteArrayOf()).list.copy(podcasts = false))
     private val empty = """{"data":[],"pagination":{"has_more":false},"meta":{"api_version":"v1","node_pubkey":"node"}}""".toByteArray()
 
     private data class CountedView(val language: String, val events: Int)
 
-    private class CountingBinding : ListBinding<Unit, CountedView> {
+    private open class CountingBinding : ListBinding<Unit, CountedView> {
         val made = mutableListOf<CountedView>()
         private var events = 0
 
@@ -45,10 +50,15 @@ class ListRunnerTest {
         override fun response(request: ULong, status: UShort, retryAfter: String?, body: ByteArray, nowMs: ULong) =
             error("Unexpected response")
         override fun networkFailed(request: ULong) = error("Unexpected network error")
-        override fun clock(nowMs: ULong) = error("Unexpected timer")
+        override fun clock(nowMs: ULong): Unit = error("Unexpected timer")
         override fun paused() = error("Unexpected pause")
         override fun resumed(nowMs: ULong) = error("Unexpected resume")
         override fun isClosed(event: Unit) = false
+    }
+
+    private open class RevisionBinding : CountingBinding() {
+        var revision = 0uL
+        override fun viewRevision(): ULong? = revision
     }
 
     private fun TestScope.countingRunner(
@@ -118,6 +128,144 @@ class ListRunnerTest {
 
         assertEquals(listOf(CountedView("en", 0), CountedView("fr", 0), CountedView("fr", 1)), binding.made)
         assertEquals(CountedView("fr", 1), runner.views.value)
+    }
+
+    @Test fun equalRevisionKeepsTheViewAndRunsEffects() = runTest {
+        var wakes = 0
+        val binding = object : RevisionBinding() {
+            override fun update(event: Unit): List<ListEffect> {
+                super.update(event)
+                return if (wakes == 0) listOf(ListEffect.WakeAt(1uL)) else emptyList()
+            }
+
+            override fun clock(nowMs: ULong) {
+                wakes++
+            }
+        }
+        val runner = countingRunner(binding, StandardTestDispatcher(testScheduler))
+        val published = runner.views.value
+
+        runner.send(Unit)
+        runCurrent()
+        assertEquals(1, binding.made.size)
+        assertSame(published, runner.views.value)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(1, wakes)
+        assertEquals(1, binding.made.size)
+
+        binding.revision++
+        runner.send(Unit)
+        runCurrent()
+        assertEquals(2, binding.made.size)
+        assertEquals(CountedView("en", 3), runner.views.value)
+        assertSame(binding.made.last(), runner.views.value)
+        runner.close()
+        runCurrent()
+    }
+
+    @Test fun equalRevisionGivesBothBatchCallbacksThePublishedView() = runTest {
+        val binding = RevisionBinding()
+        val runner = countingRunner(binding, StandardTestDispatcher(testScheduler))
+        val published = runner.views.value
+
+        runner.dispatch { view ->
+            assertSame(published, view)
+            listOf(Unit)
+        }
+        var afterCalled = false
+        runner.send(build = { view ->
+            assertSame(published, view)
+            listOf(Unit)
+        }, after = { before, after ->
+            assertSame(published, before)
+            assertSame(published, after)
+            afterCalled = true
+        })
+        runCurrent()
+
+        assertTrue(afterCalled)
+        assertEquals(1, binding.made.size)
+        assertSame(published, runner.views.value)
+    }
+
+    @Test fun languageChangeMakesOneViewWithAnEqualRevision() = runTest {
+        val binding = RevisionBinding()
+        val language = MutableStateFlow("en")
+        val runner = countingRunner(binding, StandardTestDispatcher(testScheduler), language)
+        runCurrent()
+
+        language.value = "fr"
+        runCurrent()
+        runner.send(Unit)
+        runCurrent()
+
+        assertEquals(listOf(CountedView("en", 0), CountedView("fr", 0)), binding.made)
+        assertSame(binding.made.last(), runner.views.value)
+    }
+
+    @Test fun replacementMakesAViewWithAnEqualRevision() = runTest {
+        val binding = RevisionBinding()
+        val runner = countingRunner(binding, StandardTestDispatcher(testScheduler))
+        val replacement = RevisionBinding()
+
+        runner.replace({ _, _, _ -> error("Unexpected request") }) { replacement to listOf(Unit) }
+        runner.send(Unit)
+        runCurrent()
+
+        assertEquals(1, binding.made.size)
+        assertEquals(CountedView("en", 1), replacement.made.single())
+        assertSame(replacement.made.single(), runner.views.value)
+    }
+
+    @Test fun changeDuringViewMakesAnotherViewOnTheNextEvent() = runTest {
+        val binding = object : RevisionBinding() {
+            override fun view(language: String): CountedView {
+                val view = super.view(language)
+                if (made.size == 2) revision++
+                return view
+            }
+        }
+        val runner = countingRunner(binding, StandardTestDispatcher(testScheduler))
+        binding.revision++
+
+        repeat(3) {
+            runner.send(Unit)
+            runCurrent()
+        }
+
+        assertEquals(listOf(CountedView("en", 0), CountedView("en", 1), CountedView("en", 2)), binding.made)
+        assertSame(binding.made.last(), runner.views.value)
+    }
+
+    @Test fun libraryKeepsTheViewUntilTheModelRevisionChanges() = runTest {
+        val track = LibraryModel().use { seed ->
+            val fixture = File(requireNotNull(System.getProperty("musicindex.iphoneLibrary")))
+            seed.update(LibraryEvent.Load(fixture.readBytes(), null))
+            seed.view("en").singleTracks.first()
+        }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val binding = LibraryBinding(LibraryModel(), LibraryFiles(temporary.newFolder()))
+        val runner = ListRunner(binding, { _, _, _ -> error("Unexpected request") }, { testScheduler.currentTime },
+            backgroundScope, dispatcher, dispatcher, MutableStateFlow("en"))
+        try {
+            val revision = runner.read(binding::viewRevision)
+            val published = runner.views.value
+
+            runner.send(LibraryEvent.RemoveTrack(track.trackGuid))
+            runCurrent()
+            assertEquals(revision, runner.read(binding::viewRevision))
+            assertSame(published, runner.views.value)
+
+            runner.send(LibraryEvent.AddTrack(track))
+            runCurrent()
+            assertNotEquals(revision, runner.read(binding::viewRevision))
+            assertNotSame(published, runner.views.value)
+            assertEquals(listOf(track.trackGuid), runner.views.value.singleTracks.map { it.trackGuid })
+        } finally {
+            runner.close()
+            runCurrent()
+        }
     }
 
     @Test fun languageChangePublishesAViewWithoutAnEventOrRequest() = runTest {
