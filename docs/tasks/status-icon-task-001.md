@@ -118,3 +118,10 @@ The main session runs the gate.
 - The main session corrected rule 3 after the run. The page of a private release and the page of a personal playlist are also
   Library lists. `PageSelectionUiTest` examines the two.
 - The gate and the look on the emulator are checks of the main session.
+- After the look on the emulator, the main session corrected four points:
+  - The menu of a release tile opened below the left tile. The tile is now the anchor of its menu.
+  - A release tile in a Library list had an empty area below its text. It now has no area for an icon that does not show.
+  - The ⋯ of a release row was horizontal. It is now the vertical ⋯ of the track rows.
+  - At font scale 2.0, a row cut the name of a playlist and a title of **New** after two lines. From scale 1.8, these texts
+    have no line limit (Rainbrook ADR 0044 item 51). `EpisodeRowUiTest` and
+    `LibraryPageCorrectionsTest` examine the playlist names. The **Add to Playlist** sheet keeps its two lines.

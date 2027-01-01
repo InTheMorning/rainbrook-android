@@ -118,6 +118,7 @@ class LibraryStatusIconTest {
     @Test fun longPressMenuRemovesOnlyTheSecondReleaseTile() {
         showReleaseTiles()
 
+        compose.onNodeWithTag("library-state-frame", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("More, Second Release", useUnmergedTree = true).assertDoesNotExist()
         val second = tile("Second Release")
         assertTrue(second.fetchSemanticsNode().config[SemanticsActions.CustomActions].any { it.label == remove })

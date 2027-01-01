@@ -123,6 +123,26 @@ class EpisodeRowUiTest {
         assertTrue(timeTop - showTop > 40.dp)
     }
 
+    @Test fun aPlaylistNameHasNoLineLimitAtLargeFontScale() {
+        val name = "The community radio social hour music playlist of the city and all the nearby towns"
+        val fontScale = mutableStateOf(1f)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale.value)) {
+                MaterialTheme {
+                    Box(Modifier.width(300.dp)) {
+                        EntityRow(name, emptyList(), null, RowDotColor.PLAYLIST, titleMaxLines = 2, onClick = {})
+                    }
+                }
+            }
+        }
+        assertEquals(2, layout(name).lineCount)
+
+        compose.runOnIdle { fontScale.value = 2f }
+        val large = layout(name)
+        assertTrue(large.lineCount > 2)
+        assertEquals(name.length, large.getLineEnd(large.lineCount - 1, visibleEnd = true))
+    }
+
     @Test fun theWaitReasonHasItsOwnLine() {
         val facts = RowItem(RowItemKind.EPISODE, feedTitle = "Evening Show", durationSecs = 120)
         compose.setContent {

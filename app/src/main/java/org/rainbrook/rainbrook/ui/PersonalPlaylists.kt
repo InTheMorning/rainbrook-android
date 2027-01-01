@@ -102,8 +102,8 @@ fun PlaylistPicker(library: LibraryContent, onPage: (Page) -> Unit) {
 }
 
 @Composable
-private fun PlaylistName(name: String) {
-    Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun PlaylistName(name: String, maxLines: Int = 2) {
+    Text(name, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -118,7 +118,7 @@ fun PersonalPlaylistRow(playlist: PersonalPlaylist, onClick: () -> Unit) {
             }
         }, supportingContent = if (lines.isEmpty()) null else { {
             Column { lines.forEach { RowTextLine(it) } }
-        } }) { PlaylistName(playlist.name) }
+        } }) { PlaylistName(playlist.name, if (wrapsRowText()) Int.MAX_VALUE else 2) }
 }
 
 /**

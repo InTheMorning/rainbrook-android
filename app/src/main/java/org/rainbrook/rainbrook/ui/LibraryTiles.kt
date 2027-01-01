@@ -45,6 +45,7 @@ import uniffi.musicindex_ffi.LibraryArtistRow
 import uniffi.musicindex_ffi.LibraryFollowRow
 import uniffi.musicindex_ffi.PersonalPlaylist
 import uniffi.musicindex_ffi.PlayBlock
+import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.LibraryTrack
 import uniffi.musicindex_ffi.RowDotColor
 import uniffi.musicindex_ffi.RowLine
@@ -143,15 +144,18 @@ internal fun LibraryReleaseTile(row: uniffi.musicindex_ffi.LibraryRelease, onCli
     val item = LibraryItem.Release(row.feedGuid, row.group)
     val control = rememberRowState(item)
     val actions = if (LocalSelecting.current) emptyList() else releaseStateActions(item, control)
-    LibraryTile(text?.title ?: row.title, row.lines(RowList.LibraryReleases, language),
-        row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.FEED, onClick, privateMark = text?.mark,
-        item = item, isExplicit = row.isExplicit,
-        releaseActions = actions.filter { it.enabled }.map { it.accessibilityAction() },
-        openReleaseMenu = { control.menu = true }) {
-        Box {
-            control.state?.let { LibraryStateIcon(it, control.click) }
-            ReleaseStateMenu(control, actions)
-        }
+    // The slot of a tile is a line of its own. It thus takes no space for the state that has no icon in a Library list.
+    val libraryList = LocalLibraryList.current
+    val state = control.state?.takeUnless { libraryList && it == LibraryItemState.InLibrary }
+    // The tile is the anchor of the menu, as for a track tile. The menu then opens at the tile of the long press.
+    Box {
+        LibraryTile(text?.title ?: row.title, row.lines(RowList.LibraryReleases, language),
+            row.artworkUrl?.let { Cover(it, keyCoverSource(row.feedGuid)) }, RowDotColor.FEED, onClick, privateMark = text?.mark,
+            item = item, isExplicit = row.isExplicit,
+            releaseActions = actions.filter { it.enabled }.map { it.accessibilityAction() },
+            openReleaseMenu = { control.menu = true },
+            stateIcon = state?.let { { LibraryStateIcon(it, control.click) } })
+        ReleaseStateMenu(control, actions)
     }
 }
 

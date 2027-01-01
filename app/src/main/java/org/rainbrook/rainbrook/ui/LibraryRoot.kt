@@ -687,10 +687,11 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
             },
         ) {
             Column(Modifier.clearAndSetSemantics {}) {
+                val titleLines = if (wrapsRowText()) Int.MAX_VALUE else 2
                 ExplicitTitle(row.title, row.isExplicit, style = MaterialTheme.typography.bodyLarge, color = titleColor,
-                    maxLines = 2) { titleModifier, onEnd ->
-                    WordWrapText(row.title, titleModifier, style = MaterialTheme.typography.bodyLarge, color = titleColor, maxLines = 2,
-                        onLastLineEnd = onEnd)
+                    maxLines = titleLines) { titleModifier, onEnd ->
+                    WordWrapText(row.title, titleModifier, style = MaterialTheme.typography.bodyLarge, color = titleColor,
+                        maxLines = titleLines, onLastLineEnd = onEnd)
                 }
                 WordWrapText(row.subtitle, style = MaterialTheme.typography.bodyMedium,
                     color = if (block != null) titleColor else MaterialTheme.colorScheme.onSurfaceVariant)

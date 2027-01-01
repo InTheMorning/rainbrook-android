@@ -49,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -476,7 +477,7 @@ class LibraryPageCorrectionsTest {
     }
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun longPlaylistNamesEndWithAnEllipsisInARowAndThePicker() {
+    @Test fun aLongPlaylistNameWrapsInARowAndEndsWithAnEllipsisInThePicker() {
         val files = LibraryFiles(temporary.root)
         val name = "Playlist title ".repeat(20).dropLast(1) + "!"
         savePlaylist(files, name, emptyList())
@@ -495,16 +496,23 @@ class LibraryPageCorrectionsTest {
         }
         val titles = compose.onAllNodesWithText(playlist.name, useUnmergedTree = true)
         assertEquals(1, titles.fetchSemanticsNodes().size)
-        assertTwoLines(titles[0])
+        // Rainbrook ADR 0044 item 51: from this text size, a row has no line limit.
+        val row = layout(titles[0])
+        assertTrue(row.lineCount > 2)
+        assertFalse(row.isLineEllipsized(row.lineCount - 1))
         compose.runOnIdle { library.selectPlaylist(listOf(privateTrack())) }
         assertEquals(2, titles.fetchSemanticsNodes().size)
         assertTwoLines(titles[1])
     }
 
-    private fun assertTwoLines(node: androidx.compose.ui.test.SemanticsNodeInteraction) {
+    private fun layout(node: androidx.compose.ui.test.SemanticsNodeInteraction): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
-        val layout = layouts.single()
+        return layouts.single()
+    }
+
+    private fun assertTwoLines(node: androidx.compose.ui.test.SemanticsNodeInteraction) {
+        val layout = layout(node)
         assertTrue(layout.lineCount in 1..2)
         assertTrue(layout.isLineEllipsized(layout.lineCount - 1))
     }

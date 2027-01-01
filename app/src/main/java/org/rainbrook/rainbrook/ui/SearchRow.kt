@@ -15,13 +15,11 @@ import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.ui.res.stringResource
 import org.rainbrook.rainbrook.R
 import org.rainbrook.rainbrook.library.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -123,9 +121,9 @@ fun EntityRow(
                 privateMark = privateMark, linkState = linkState,
                 more = if (releaseMore) { {
                     Box {
-                        IconButton(onClick = { control.menu = true }, Modifier.size(48.dp)) {
+                        AccentIconButton(onClick = { control.menu = true }) {
                             Icon(painterResource(R.drawable.more_vert_default), stringResource(R.string.more_named, title),
-                                Modifier.rotate(90f))
+                                tint = MaterialTheme.colorScheme.onSurface)
                         }
                         EntityStateMenu(control, item)
                     }
@@ -292,7 +290,7 @@ internal fun EntityRowContent(
     val state = state.takeUnless { selecting }
     val rowMore = more.takeUnless { selecting }
     val color = entity?.let { EntityColors.color(it, isSystemInDarkTheme()) }
-    val titleLines = if (wrapsRowText()) Int.MAX_VALUE else 1
+    val titleLines = if (wrapsRowText()) Int.MAX_VALUE else titleMaxLines ?: 1
     ListItem(
         modifier = if (selecting || (onClick == null && playBlock == null)) modifier
             else modifier.clickable(onClick = click).blockedTrackSemantics(playBlock),
@@ -320,7 +318,7 @@ internal fun EntityRowContent(
                 rowMore?.invoke()
             }
         } } else null,
-    ) { ExplicitTitle(title, isExplicit, color = muted, maxLines = titleMaxLines ?: titleLines) }
+    ) { ExplicitTitle(title, isExplicit, color = muted, maxLines = titleLines) }
 }
 
 /** The page of a Library record. A show of the group podcast opens the podcast page (musicindex ADR 0149 R-PODSEARCH-1). */
