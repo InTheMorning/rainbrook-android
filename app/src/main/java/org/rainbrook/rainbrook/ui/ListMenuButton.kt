@@ -49,6 +49,8 @@ internal fun ListMenuButton(menu: ListMenu?, onChoice: (ListMenuChoice) -> Unit)
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            // Only a group with a title has check marks. Its space then keeps the text of each entry at one position.
+            val hasCheckMarks = menu.groups.any { it.title != null }
             menu.groups.forEachIndexed { index, group ->
                 if (index > 0) HorizontalDivider()
                 val title = group.title
@@ -64,7 +66,7 @@ internal fun ListMenuButton(menu: ListMenu?, onChoice: (ListMenuChoice) -> Unit)
                             if (!entry.checked) onChoice(entry.choice)
                         },
                         modifier = if (title == null) Modifier else Modifier.semantics { selected = entry.checked },
-                        leadingIcon = if (title == null) null else {
+                        leadingIcon = if (!hasCheckMarks) null else {
                             {
                                 if (entry.checked) Icon(painterResource(R.drawable.check_default), null)
                                 else Spacer(Modifier.size(24.dp))

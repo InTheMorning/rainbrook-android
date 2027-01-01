@@ -1,6 +1,9 @@
 package org.rainbrook.rainbrook.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -8,11 +11,13 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,5 +57,18 @@ class ListMenuButtonTest {
         compose.onNodeWithText(select.label).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
             .performClick()
         compose.runOnIdle { assertEquals(listOf<ListMenuChoice>(ListMenuChoice.Select), choices) }
+    }
+
+    @Test fun selectStartsAtTheTextOfTheOtherEntriesOnlyInAMenuWithCheckMarks() {
+        val select = ListMenuGroup(null, listOf(ListMenuEntry(ListMenuChoice.Select, "Select", checked = false)))
+        val sort = ListMenuGroup("Sort", listOf(ListMenuEntry(ListMenuChoice.Sort(ListSort.NEWEST), "Newest", checked = true)))
+        var menu by mutableStateOf(ListMenu(listOf(sort, select), filterActive = false, accessibleName = "List Options"))
+        compose.setContent { MaterialTheme { ListMenuButton(menu) {} } }
+        fun left(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot().left
+        compose.onNodeWithContentDescription("List Options").performClick()
+        val withCheckMarks = left("Select")
+        assertEquals(left("Newest"), withCheckMarks)
+        compose.runOnIdle { menu = menu.copy(groups = listOf(select)) }
+        assertTrue(left("Select") < withCheckMarks)
     }
 }
