@@ -69,6 +69,7 @@ internal fun RowPart.text(locale: Locale, language: String, now: Long, zone: Tim
         is RowPart.Credit -> text
         is RowPart.FeedName -> text
         is RowPart.ItemTitle -> text
+        is RowPart.NewItem -> text
         is RowPart.Count -> text
         is RowPart.Duration -> playTimeText(secs.toDouble())
         is RowPart.TimeLeft -> text

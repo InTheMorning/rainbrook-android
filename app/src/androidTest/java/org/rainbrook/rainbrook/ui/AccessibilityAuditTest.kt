@@ -1,5 +1,6 @@
 package org.rainbrook.rainbrook.ui
 
+import android.content.res.Configuration
 import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,10 +8,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -53,6 +56,15 @@ import uniffi.musicindex_ffi.LibraryItemState
 import uniffi.musicindex_ffi.ManualBoostTarget
 import uniffi.musicindex_ffi.boostManualPreview
 import uniffi.musicindex_ffi.decodeLiveValue
+import uniffi.musicindex_ffi.FeedPageEvent
+import uniffi.musicindex_ffi.FeedPageKind
+import uniffi.musicindex_ffi.NewRow
+import uniffi.musicindex_ffi.NewRowKind
+import uniffi.musicindex_ffi.RowCountKind
+import uniffi.musicindex_ffi.RowLine
+import uniffi.musicindex_ffi.RowPart
+import uniffi.musicindex_ffi.TrackRowAction
+import uniffi.musicindex_ffi.TrackRowItem
 
 /**
  * musicindex ADR 0148 R-UICHECK-5 item 2: the accessibility checks of the UI tests. The checks run from the root
@@ -259,6 +271,38 @@ class AccessibilityAuditTest {
         var state by mutableStateOf(LibraryState().select(LibrarySegment.Releases))
         content { LibraryRoot(state, library, rememberLazyListState(), { state = it }, {}) }
         audit("LibraryRoot")
+    }
+
+    @Test fun newRows() {
+        val releaseOpen = FeedPageEvent.Open(FeedPageKind.RELEASE, "release", null, MediumGroup.MUSIC)
+        val trackOpen = FeedPageEvent.Open(FeedPageKind.RELEASE, "release", "track", MediumGroup.MUSIC)
+        val release = NewRow(false, "release:release", NewRowKind.RELEASE, "Low Tide", "", null, 2u, 0,
+            "Low Tide, Unknown artist · Album · 2 new tracks, New", releaseOpen,
+            listOf(TrackRowItem(TrackRowAction.MARK_HEARD, "Mark as Heard", false),
+                TrackRowItem(TrackRowAction.REPORT, "Report This Content", false)),
+            listOf(RowLine(null, listOf(RowPart.Credit("Unknown artist", true), RowPart.Type("Album"),
+                RowPart.Count(RowCountKind.TRACK, 2u, "2 new tracks")))))
+        val track = NewRow(false, "track:track", NewRowKind.TRACK, "T4", "", null, 1u, 0,
+            "T4, Mara Voss · New track in Low Tide, New", trackOpen, emptyList(),
+            listOf(RowLine(null, listOf(RowPart.Credit("Mara Voss", false), RowPart.NewItem("New track in Low Tide")))))
+        var dark by mutableStateOf(false)
+        compose.setContent {
+            val config = Configuration(LocalConfiguration.current).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            }
+            CompositionLocalProvider(LocalConfiguration provides config) {
+                RainbrookTheme {
+                    Column {
+                        LibraryNewRow(release, releaseOpen, null, {}, {})
+                        LibraryNewRow(track, trackOpen, null, {}, {})
+                    }
+                }
+            }
+        }
+        audit("NewRows dark=false")
+        dark = true
+        audit("NewRows dark=true")
     }
 
     private companion object {

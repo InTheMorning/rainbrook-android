@@ -16,6 +16,7 @@ import org.junit.rules.TemporaryFolder
 import org.rainbrook.rainbrook.library.LibraryFiles
 import org.rainbrook.rainbrook.relay.HttpResult
 import org.rainbrook.rainbrook.ui.json
+import org.rainbrook.rainbrook.ui.withoutOldRowText
 import uniffi.musicindex_ffi.*
 
 internal fun jsonValue(value: Any?): Any? = when (value) {
@@ -483,9 +484,8 @@ class ListRunnerTest {
             afterStep = { step, view, language -> kept = checkSingles(requireNotNull(list), step, view, kept, language) }) { view ->
             JSONObject().put("rows", org.json.JSONArray(view.rows.map { row ->
                 JSONObject().put("id", row.id).put("feed_guid", row.feedGuid).put("title", row.title)
-                    .put("type_word", row.typeWord ?: JSONObject.NULL)
                     .put("image_url", row.imageUrl ?: JSONObject.NULL).put("release_date", row.releaseDate ?: JSONObject.NULL)
-                    .put("subtitle", row.subtitle ?: JSONObject.NULL).put("subtitle_is_fallback", row.subtitleIsFallback)
+                    .put("lines", JSONArray(row.lines.map { it.json() }))
                     .put("confirmed_publisher", publisher(row.confirmedPublisher))
                     .put("unconfirmed_publisher", publisher(row.unconfirmedPublisher))
                     .put("newest_item_at", row.newestItemAt ?: JSONObject.NULL).put("kind", row.kind?.name?.lowercase() ?: JSONObject.NULL)
@@ -604,8 +604,8 @@ class ListRunnerTest {
             }).put("rows", org.json.JSONArray(view.rows.map { row ->
                 val target = row.target as SearchListRowTarget.Release
                 JSONObject().put("id", row.id).put("feed_guid", row.feedGuid).put("track_guid", row.trackGuid)
-                    .put("title", row.title).put("subtitle", row.subtitle).put("subtitle_is_fallback", row.subtitleIsFallback)
-                    .put("image_url", row.imageUrl ?: JSONObject.NULL).put("duration_secs", row.durationSecs ?: JSONObject.NULL)
+                    .put("title", row.title).put("image_url", row.imageUrl ?: JSONObject.NULL)
+                    .put("lines", JSONArray(row.lines.map { it.json() }))
                     .put("target", JSONObject().put("kind", "release").put("feed_guid", target.feedGuid).put("title", target.title))
             })).put("state", stateJson(view.state)).put("has_more", view.hasMore).put("can_load_more", view.canLoadMore)
         }
@@ -651,7 +651,8 @@ class ListRunnerTest {
                 .put("rows", org.json.JSONArray(view.rows.map { row ->
                     JSONObject().put("id", row.id).put("name", row.name).put("image_url", row.imageUrl ?: JSONObject.NULL)
                         .put("cover_image_urls", JSONArray(row.coverImageUrls))
-                        .put("dot", row.dot.name.lowercase()).put("hollow", row.hollow).put("subtitle", row.subtitle)
+                        .put("dot", row.dot.name.lowercase())
+                        .put("lines", JSONArray(row.lines.map { it.json() }))
                         .put("link_state", row.linkState?.name?.lowercase() ?: JSONObject.NULL)
                         .put("heading", row.heading ?: JSONObject.NULL).put("target", when (val target = row.target) {
                             is SearchListRowTarget.ArtistName -> JSONObject().put("kind", "artist_name")
@@ -973,12 +974,35 @@ class ListRunnerTest {
                     for (row in rows) {
                         val expected = expectedRows.optJSONObject(row.id) ?: continue
                         if (!expected.has("cover_image_urls")) expected.put("cover_image_urls", JSONArray())
-                        assertEquals("$context row ${row.id}", jsonValue(expected), jsonValue(searchRow(row)))
+                        checkSearchRowLines("$context row ${row.id}", expected, row.lines)
+                        expected.withoutOldRowText("feed_title", "type_word", "hollow", "subtitle",
+                            "subtitle_is_fallback", "pub_date", "duration_secs")
+                        val actual = searchRow(row)
+                        if (expected.has("lines")) actual.put("lines", JSONArray(row.lines.map { it.json() }))
+                        assertEquals("$context row ${row.id}", jsonValue(expected), jsonValue(actual))
                         seen.add(row.id)
                     }
                 }
             }
             assertEquals(case.getString("name"), expectedRows.keys().asSequence().toSet(), seen)
+        }
+    }
+
+    private fun checkSearchRowLines(context: String, expected: JSONObject, lines: List<RowLine>) {
+        val parts = lines.flatMap { it.parts }
+        when (expected.getString("entity")) {
+            "track" -> if (expected.nullableString("type_word") == "Episode") {
+                assertEquals(context, expected.nullableString("feed_title"), parts.filterIsInstance<RowPart.FeedName>().single().text)
+            } else if (expected.has("duration_secs")) {
+                val duration = if (expected.isNull("duration_secs")) null else RowPart.Duration(expected.getLong("duration_secs"))
+                assertEquals(context, listOfNotNull(duration), parts.filterIsInstance<RowPart.Duration>())
+                assertEquals(context, listOf(RowPart.Credit(expected.getString("subtitle"), expected.getBoolean("subtitle_is_fallback"))),
+                    parts.filterIsInstance<RowPart.Credit>())
+            }
+            "feed" -> if (expected.has("subtitle")) {
+                val credit = expected.nullableString("subtitle")?.let { RowPart.Credit(it, expected.getBoolean("subtitle_is_fallback")) }
+                assertEquals(context, listOfNotNull(credit), parts.filterIsInstance<RowPart.Credit>())
+            }
         }
     }
 
@@ -1044,9 +1068,8 @@ class ListRunnerTest {
     private fun searchRow(row: SearchListRow): JSONObject {
         return caseObject(
             "entity" to row.entity.name.lowercase(), "entity_id" to row.entityId, "feed_guid" to row.feedGuid,
-            "feed_title" to row.feedTitle, "title" to row.title, "type_word" to row.typeWord, "dot" to row.dot.name.lowercase(),
-            "hollow" to row.hollow, "subtitle" to row.subtitle, "subtitle_is_fallback" to row.subtitleIsFallback,
-            "image_url" to row.imageUrl, "pub_date" to row.pubDate, "duration_secs" to row.durationSecs, "target" to targetJson(row.target),
+            "title" to row.title, "dot" to row.dot.name.lowercase(),
+            "image_url" to row.imageUrl, "target" to targetJson(row.target),
             "cover_image_urls" to JSONArray(row.coverImageUrls), "link_state" to row.linkState?.name?.lowercase(),
         )
     }
@@ -1290,6 +1313,7 @@ class ListRunnerTest {
                             if (!rows.getJSONObject(rowIndex).has(key)) actual.getJSONArray("rows").optJSONObject(rowIndex)?.remove(key)
                         }
                     }
+                    checkBrowseRowLines(case.getString("name"), context, original, expected, actual)
                     if (original is FeedPageBinding) assertSubset(context, expected, actual)
                     else assertEquals(context, jsonValue(expected), jsonValue(actual))
                 }
@@ -1300,5 +1324,67 @@ class ListRunnerTest {
             }
         }
     }
+
+    private fun checkBrowseRowLines(
+        name: String, context: String, binding: ListBinding<*, *>, expected: JSONObject, actual: JSONObject,
+    ) {
+        if (binding !is RecentFeedsBinding && binding !is RecentTracksBinding && binding !is ArtistBrowseBinding) return
+        val rows = expected.optJSONArray("rows") ?: return
+        val actualRows = actual.getJSONArray("rows")
+        assertEquals(context, rows.length(), actualRows.length())
+        for (index in 0 until rows.length()) {
+            val row = rows.getJSONObject(index)
+            val result = actualRows.getJSONObject(index)
+            val lines = result.getJSONArray("lines")
+            if (row.has("lines")) {
+                assertEquals(context, jsonValue(row.getJSONArray("lines")), jsonValue(lines))
+            }
+            when (binding) {
+                is RecentFeedsBinding -> {
+                    if (row.has("subtitle") && (name == "Credit lines use the medium and source" ||
+                            name == "Playlist and publisher rows get no Unknown artist")) {
+                        val credit = row.nullableString("subtitle")
+                        assertEquals(context, listOfNotNull(credit), lineParts(lines, "credit").map { it.getString("text") })
+                    }
+                    if (name == "A release row gets the type word of release_type_word") {
+                        row.nullableString("type_word")?.let { type ->
+                            assertEquals(context, listOf(type), lineParts(lines, "type").map { it.getString("word") })
+                        }
+                    }
+                    row.withoutOldRowText("type_word", "subtitle", "subtitle_is_fallback")
+                }
+                is ArtistBrowseBinding -> {
+                    row.nullableString("subtitle")?.let { subtitle ->
+                        val count = subtitle.substringAfterLast(" · ").takeIf {
+                            it.endsWith(" release") || it.endsWith(" releases")
+                        }
+                        assertEquals(context, listOfNotNull(count), lineParts(lines, "count").map { it.getString("text") })
+                    }
+                    if (row.has("hollow") && row.nullableString("link_state") !in listOf(null, "name")) {
+                        val dot = lines.getJSONObject(0).getJSONObject("dot")
+                        assertEquals(context, row.getBoolean("hollow"), dot.getBoolean("hollow"))
+                    }
+                    row.withoutOldRowText("hollow", "subtitle")
+                }
+                is RecentTracksBinding -> {
+                    if (!row.has("lines") && row.has("subtitle")) {
+                        val credit = RowPart.Credit(row.getString("subtitle").removePrefix("Track · "),
+                            row.getBoolean("subtitle_is_fallback"))
+                        val duration = row.optLong("duration_secs").takeIf { it > 0 }?.let { RowPart.Duration(it) }
+                        val expectedLine = RowLine(null, listOfNotNull(credit, duration))
+                        assertEquals(context, jsonValue(JSONArray(listOf(expectedLine.json()))), jsonValue(lines))
+                    }
+                    row.withoutOldRowText("subtitle", "subtitle_is_fallback", "duration_secs")
+                }
+            }
+            if (!row.has("lines")) result.remove("lines")
+        }
+    }
+
+    private fun lineParts(lines: JSONArray, type: String): List<JSONObject> =
+        (0 until lines.length()).flatMap { index ->
+            val parts = lines.getJSONObject(index).getJSONArray("parts")
+            (0 until parts.length()).map { parts.getJSONObject(it) }.filter { it.getString("type") == type }
+        }
 
 }

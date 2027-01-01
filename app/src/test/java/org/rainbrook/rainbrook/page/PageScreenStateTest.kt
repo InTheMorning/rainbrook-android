@@ -54,7 +54,8 @@ class PageScreenStateTest {
                 downloads = null, library = null, language = "en", privateFeed = false), isExplicit = false)
         val rows = listOf(FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = 9u, title = "Bound row", titleIsFallback = true,
             artist = "An unusual artist fallback", artistIsFallback = true, durationSecs = 89,
-            imageUrl = "https://image.example/row", pending = false, item = null, queueIndex = null, isExplicit = false))
+            imageUrl = "https://image.example/row", pending = false, item = null, queueIndex = null, isExplicit = false,
+            lines = listOf(RowLine(null, listOf(RowPart.Credit("An unusual artist fallback", true), RowPart.Duration(89))))))
         val view = FeedPageView(addReleaseReason = null, group = MediumGroup.MUSIC, kind = FeedPageKind.RELEASE,
             state = ListState.Failed("Bound failure", uniffi.musicindex_ffi.ReadFailure.ANSWER), header = header, footer = null, release = null, rows = rows,
             canPlay = false, isWithheld = false, explicitNote = null, hiddenCount = 0u, explicitUnknown = false)
@@ -64,7 +65,7 @@ class PageScreenStateTest {
         assertEquals("Unexpected type", screen.header.typeWord)
         assertEquals(rows, screen.rows)
         assertTrue(screen.rows.first().titleIsFallback)
-        assertTrue(screen.rows.first().artistIsFallback)
+        assertEquals(rows.first().lines, screen.rows.first().lines)
         assertEquals("An unusual artist fallback", screen.rows.first().artist)
         assertEquals(view.state, screen.state)
         assertEquals(view.canPlay, screen.canPlay)

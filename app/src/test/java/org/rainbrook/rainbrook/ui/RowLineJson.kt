@@ -17,6 +17,7 @@ private fun RowPart.json(): JSONObject = when (this) {
     is RowPart.Credit -> part("credit").put("text", text).put("fallback", fallback)
     is RowPart.FeedName -> part("feed_name").put("text", text)
     is RowPart.ItemTitle -> part("item_title").put("text", text)
+    is RowPart.NewItem -> part("new_item").put("text", text)
     is RowPart.Count -> part("count").put("kind", kind.name.lowercase()).put("value", value.toLong()).put("text", text)
     is RowPart.Duration -> part("duration").put("secs", secs)
     is RowPart.TimeLeft -> part("time_left").put("text", text)
@@ -27,3 +28,8 @@ private fun RowPart.json(): JSONObject = when (this) {
 }
 
 private fun part(type: String) = JSONObject().put("type", type)
+
+// Row text task 005 lists these fields. Remove them from the expected test data.
+internal fun JSONObject.withoutOldRowText(vararg keys: String): JSONObject = apply {
+    keys.forEach { remove(it) }
+}

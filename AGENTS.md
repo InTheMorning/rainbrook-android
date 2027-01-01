@@ -24,7 +24,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   (Rainbrook ADR 0007 and ADR 0048).
   `WalletSecretStore` encrypts the connection with an Android Keystore key in `noBackupFilesDir` (ADR 0011).
   The app tests the connection through `NwcSessionDriver` and an OkHttp WebSocket.
-  The binding is at musicindex-lib `fba6f1ed3f799874af52fca7690dbda7fe6b9c5b`.
+  The binding is at musicindex-lib `dba9b96a99965b79fd6b0eff1fd9e82659276f51`.
   The **Test Connection** button shows an indicator and the result texts of the binding (Rainbrook ADR 0007 and ADR 0048).
 - The Settings root has five groups of Material 3 rows with an icon, and `SettingsRows` holds the groups (ADR 0013
   R-NAV-7 item 3, ADR 0012 R-LOOK-2 item 7). The pages below Settings show their rows in the cards of `CardRows.kt`
@@ -339,7 +339,7 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   the dates, the play times and the start times in the language of the labels. A row of the index has its `lines`. For a
   saved item, a personal playlist, a queue item and a live row of a page, the functions `lines` of `RowLines.kt` give the
   facts to `rowLines`. TalkBack reads the spoken play time and a comma for each separator. The duration is a part of the
-  line, and no list has a duration column. **New** and the station rows keep their own fields.
+  line, and no list has a duration column. A row of **New** also has its `lines`. The station rows keep their own fields.
 - `EpisodeRow` draws each episode of the Library, a show page, Search and Browse (musicindex ADR 0178 R-EPISODEROW-1 to
   R-EPISODEROW-4). It has the cover, the title on two lines, the show name and the date. It has no number column.
   `rowListeningLook` of the binding gives the progress line of the cover and the **Played** state. The app has no store of

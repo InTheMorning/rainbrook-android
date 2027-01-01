@@ -141,7 +141,9 @@ class SearchModelTest {
             model.submit("rain")
             runCurrent()
             val rows = model.views.value.scopes.first { it.scope == SearchListScope.BACKSTAGE }.rows.associateBy { it.title }
-            assertEquals(RowDotColor.NEUTRAL to "Record label", rows.getValue("two-words").let { it.dot to it.typeWord })
+            val label = rows.getValue("two-words")
+            assertEquals(RowDotColor.NEUTRAL, label.dot)
+            assertEquals(listOf(RowPart.Type("Record label")), label.lines.flatMap { it.parts }.filterIsInstance<RowPart.Type>())
             assertEquals(RowDotColor.LABEL, rows.getValue("one-word").dot)
         }
     }
@@ -587,7 +589,8 @@ class SearchModelTest {
             assertEquals(listOf(SearchListScope.RELEASES, SearchListScope.TRACKS, SearchListScope.ARTISTS,
                 SearchListScope.BACKSTAGE, SearchListScope.PODCASTS), view.scopes.map { it.scope })
             val rows = view.scopes.first { it.scope == SearchListScope.PODCASTS }.rows
-            assertEquals(listOf("Show", "Episode"), rows.map { it.typeWord })
+            val types = rows.map { row -> row.lines.flatMap { it.parts }.filterIsInstance<RowPart.Type>().single().word }
+            assertEquals(listOf("Show", "Episode"), types)
             assertEquals(SearchListRowTarget.Show("s1", PodcastSearchCase.SHOW), rows[0].target)
             assertEquals(SearchListRowTarget.Episode("s1", "e1", "Ho-Ho-Homegrown Hits"), rows[1].target)
             assertEquals(rows, view.all.podcasts)

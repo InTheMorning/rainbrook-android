@@ -642,7 +642,8 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
     onHeard: (String) -> Unit, onClick: () -> Unit) {
     val block = if (row.kind == NewRowKind.TRACK) trackPlayBlock(row.isExplicit || track?.isExplicit == true) else null
     val click = trackClick(block, onClick)
-    val titleColor = if (block != null) blockedTrackColor() else androidx.compose.ui.graphics.Color.Unspecified
+    val partColor = block?.let { blockedTrackColor() }
+    val titleColor = partColor ?: androidx.compose.ui.graphics.Color.Unspecified
     val controls = if (row.kind == NewRowKind.TRACK) {
         val item = LibraryItem.Track(open.feedGuid, requireNotNull(open.trackGuid), open.group)
         val playlists = LocalPlaylistContent.current
@@ -693,8 +694,7 @@ internal fun LibraryNewRow(row: NewRow, open: FeedPageEvent.Open, track: Library
                     WordWrapText(row.title, titleModifier, style = MaterialTheme.typography.bodyLarge, color = titleColor,
                         maxLines = titleLines, onLastLineEnd = onEnd)
                 }
-                WordWrapText(row.subtitle, style = MaterialTheme.typography.bodyMedium,
-                    color = if (block != null) titleColor else MaterialTheme.colorScheme.onSurfaceVariant)
+                row.lines.forEach { RowTextLine(it, style = MaterialTheme.typography.bodyMedium, partColor = partColor) }
             }
         }
     }

@@ -4,18 +4,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import java.io.File
 import java.util.Locale
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.rainbrook.rainbrook.cover.CoverSource
+import org.rainbrook.rainbrook.library.newItemsCaseView
 import org.rainbrook.rainbrook.page.PageDates
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -89,6 +96,38 @@ class RowLinesUiTest {
         compose.setContent { MaterialTheme { example.content() } }
         assertExample(example)
         compose.onNodeWithTag("type-dot", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun newTrackRowShowsTheGuestArtist() {
+        val view = newItemsCaseView("one new track")
+        val row = view.lists.new.sections.single().rows.single()
+        val track = view.allTracks.single()
+        compose.setContent {
+            RainbrookTheme { LibraryNewRow(row, row.pageOpen as FeedPageEvent.Open, track, {}, {}) }
+        }
+        compose.onNodeWithText("Mara Voss · New track in Low Tide", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Ava Lark", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("type-dot", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun newReleaseRowShowsUnknownArtistInTheOutlineColor() {
+        val view = newItemsCaseView("a release with no artist does not show the name of the follow")
+        val row = view.lists.new.sections.single().rows.single()
+        var outline = Color.Unspecified
+        compose.setContent {
+            RainbrookTheme {
+                outline = MaterialTheme.colorScheme.outline
+                LibraryNewRow(row, row.pageOpen as FeedPageEvent.Open, null, {}, {})
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText("Unknown artist · Album · 2 new tracks") and
+            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        val text = layouts.single().layoutInput.text
+        val span = text.spanStyles.single()
+        assertEquals("Unknown artist", text.text.substring(span.start, span.end))
+        assertEquals(outline, span.item.color)
     }
 
     private fun assertExample(example: Example) {

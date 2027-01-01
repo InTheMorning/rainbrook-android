@@ -197,6 +197,8 @@ android {
             it.inputs.file(ffi.file("cases/pill-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.rowLinesCases", ffi.file("cases/row-lines-cases.json").asFile.path)
             it.inputs.file(ffi.file("cases/row-lines-cases.json")).withPathSensitivity(PathSensitivity.NONE)
+            it.systemProperty("musicindex.newItemsCases", ffi.file("cases/new-items-cases.json").asFile.path)
+            it.inputs.file(ffi.file("cases/new-items-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.libraryCases", ffi.file("cases/library-cases.json").asFile.path)
             it.inputs.file(ffi.file("cases/library-cases.json")).withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("musicindex.libraryListCases", ffi.file("cases/library-list-cases.json").asFile.path)

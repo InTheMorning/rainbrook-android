@@ -24,10 +24,12 @@ class PrivateReleaseTypeWordTest {
         library.view("en").releases.single()
     }
 
-    @Test fun secondLineOfAPrivateReleaseHasNoTypeWord() {
+    @Test fun privateReleaseCreditHasNoTypeWord() {
         val release = release()
         assertTrue(release.typeWord.isNotEmpty())
-        assertFalse(privateReleaseRow(release, "en").secondLine.contains(release.typeWord))
+        val parts = release.lines(RowList.LibraryReleases, "en").flatMap { it.parts }
+        assertEquals(listOf(RowPart.Type(release.typeWord)), parts.filterIsInstance<RowPart.Type>())
+        assertTrue(parts.filterIsInstance<RowPart.Credit>().none { release.typeWord in it.text })
     }
 
     @Test fun privateReleaseRowAndTileShowTheTypeWordOnce() {

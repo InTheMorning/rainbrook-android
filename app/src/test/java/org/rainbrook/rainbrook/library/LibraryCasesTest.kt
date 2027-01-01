@@ -7,6 +7,8 @@ import org.junit.Test
 import org.junit.Assert.*
 import org.json.JSONArray
 import org.json.JSONObject
+import org.rainbrook.rainbrook.ui.json
+import org.rainbrook.rainbrook.ui.withoutOldRowText
 import uniffi.musicindex_ffi.*
 import org.rainbrook.rainbrook.search.catalogFilter
 
@@ -280,7 +282,6 @@ private fun obj(r: LibraryArtistRow): JSONObject = JSONObject().apply {
         is LibraryArtistRoute.Name -> JSONObject().put("Name", JSONObject().put("key", route.key).put("name", route.name))
         is LibraryArtistRoute.Publisher -> JSONObject().put("Publisher", JSONObject().put("feed_guid", route.feedGuid).put("name", route.name))
     })
-    put("type_word", r.typeWord ?: JSONObject.NULL); put("hollow", r.hollow)
     put("link_state", r.linkState?.name?.lowercase() ?: JSONObject.NULL)
     put("sort_date", r.sortDate ?: JSONObject.NULL)
     put("feed_guids", JSONArray(r.feedGuids)); put("release_ids", JSONArray(r.releaseIds)); put("single_track_ids", JSONArray(r.singleTrackIds))
@@ -329,7 +330,98 @@ private fun podcasts(model: LibraryModel, view: LibraryView, expected: JSONObjec
         }
 }
 
+private fun newItemCases(): List<JSONObject> =
+    JSONObject(File(requireNotNull(System.getProperty("musicindex.newItemsCases"))).readText())
+        .getJSONArray("cases").objects()
+
+internal fun newItemsCaseView(name: String): LibraryView =
+    replayNewItemsCase(newItemCases().single { it.getString("name") == name })
+
+private fun replayNewItemsCase(case: JSONObject, checkView: (NewView, JSONObject) -> Unit = { _, _ -> }): LibraryView =
+    LibraryModel.withBaseUrl("https://node.example").use { model ->
+        val name = case.getString("name")
+        val root = requireNotNull(File(requireNotNull(System.getProperty("musicindex.libraryCases"))).parentFile)
+        if (case.has("library") || case.has("follows")) {
+            model.update(LibraryEvent.Load(bytes(case, "library", root), bytes(case, "follows", root)))
+        }
+        val requests = mutableMapOf<String, ULong>()
+        val removed = mutableMapOf<String, LibraryRelease>()
+        for ((index, step) in case.getJSONArray("steps").objects().withIndex()) {
+            val context = "$name step $index"
+            val update = when (step.getString("type")) {
+                "read" -> LibraryEvent.ReadFollowedFeeds(step.getLong("now_ms").toULong(),
+                    step.getLong("unix_secs"), step.optBoolean("refresh"))
+                "response" -> {
+                    val url = step.getString("url")
+                    val request = checkNotNull(requests.remove(url)) { "$context has no request for $url" }
+                    LibraryEvent.Response(request, step.getInt("status").toUShort(),
+                        step.optional("retry_after") as? String, step.getJSONObject("body").toString().toByteArray(),
+                        step.getLong("now_ms").toULong())
+                }
+                "explicit_setting" -> LibraryEvent.Filter(ListFilter(step.getBoolean("show_explicit"), "",
+                    FilterFields(emptyMap(), mapOf("feeds/by-name" to mapOf("feed" to listOf("not_explicit"))))))
+                "played" -> LibraryEvent.Played(step.getString("track_guid"), step.getLong("played_ms").toULong(),
+                    (step.optional("duration_ms") as? Number)?.toLong()?.toULong())
+                "mark_heard" -> LibraryEvent.MarkHeard(step.getString("row_id"))
+                "undo_mark_heard" -> LibraryEvent.UndoMarkHeard(step.getString("row_id"))
+                "remove_release" -> {
+                    val guid = step.getString("feed_guid")
+                    removed[guid] = model.view("en").releases.single { it.feedGuid == guid }
+                    LibraryEvent.RemoveRelease(guid)
+                }
+                "add_release" -> LibraryEvent.AddRelease(removed.getValue(step.getString("feed_guid")))
+                "check" -> {
+                    checkView(model.view("en").lists.new, step.getJSONObject("new"))
+                    continue
+                }
+                "check_first_segment" -> {
+                    check(model.firstSegment()?.name?.lowercase() == step.optional("segment")) { context }
+                    continue
+                }
+                "check_saves" -> continue
+                else -> event(step, root)
+            }
+            for (effect in model.update(update).filterIsInstance<LibraryEffect.Send>()) {
+                check(requests.put(effect.url, effect.request) == null) { context }
+            }
+        }
+        check(requests.isEmpty()) { "$name has pending requests: $requests" }
+        val view = model.view("en")
+        case.optJSONObject("new")?.let { checkView(view.lists.new, it) }
+        view
+    }
+
+private fun obj(view: NewView): JSONObject = JSONObject()
+    .put("count", view.count.toLong()).put("badge_label", view.badgeLabel ?: JSONObject.NULL)
+    .put("new_track_guids", JSONArray(view.newTrackGuids))
+    .put("sections", JSONArray(view.sections.map { section ->
+        JSONObject().put("heading", section.heading.name.lowercase()).put("heading_text", section.headingText)
+            .put("rows", JSONArray(section.rows.map { row ->
+                val open = row.pageOpen as FeedPageEvent.Open
+                JSONObject().put("id", row.id).put("kind", row.kind.name.lowercase()).put("title", row.title)
+                    .put("is_explicit", row.isExplicit).put("image_url", row.imageUrl ?: JSONObject.NULL)
+                    .put("new_count", row.newCount.toLong()).put("found_at", row.foundAt)
+                    .put("accessibility_label", row.accessibilityLabel)
+                    .put("page_open", JSONObject().put("kind", open.kind.name.lowercase()).put("feed_guid", open.feedGuid)
+                        .put("track_guid", open.trackGuid ?: JSONObject.NULL).put("group", open.group.name.lowercase()))
+                    .put("menu", JSONArray(row.menu.map { it.action.name.lowercase() }))
+                    .put("lines", JSONArray(row.lines.map { it.json() }))
+            }))
+    }))
+
 class LibraryCasesTest {
+    @Test fun sharedNewItemsCases() {
+        for (case in newItemCases()) {
+            replayNewItemsCase(case) { view, expected ->
+                expected.getJSONArray("sections").objects().forEach { section ->
+                    section.getJSONArray("rows").objects().forEach { it.withoutOldRowText("subtitle") }
+                }
+                val actual = obj(view)
+                check(normalized(actual) == normalized(expected)) { "${case.getString("name")}: $actual" }
+            }
+        }
+    }
+
     @Test fun sharedModelAndAddCases() {
         check(libraryListSorts(LibraryList.ARTISTS).map(::sortText) == listOf("AToZ", "ZToA", "Newest", "Oldest"))
         for (list in listOf(LibraryList.RELEASES, LibraryList.TRACKS)) check(libraryListSorts(list).map(::sortText) == listOf("Newest", "Oldest", "AToZ", "ZToA"))
@@ -380,7 +472,31 @@ class LibraryCasesTest {
                     }
                     expected.optJSONObject("lists")?.let { lists ->
                         actual.put("lists", obj(v.lists))
+                        val publicRows = v.lists.publicRows.associateBy { it.id }
+                        lists.getJSONArray("public_rows").objects().forEach { row ->
+                            row.optJSONObject("curator")?.let { curator ->
+                                val parts = publicRows.getValue(row.getString("id")).lines.flatMap { it.parts }
+                                val count = parts.filterIsInstance<RowPart.Count>().singleOrNull()
+                                val date = parts.filterIsInstance<RowPart.Date>().singleOrNull()
+                                if (curator.has("count")) {
+                                    check(count?.value?.toLong() == (curator.optional("count") as? Number)?.toLong())
+                                    check(count?.text == curator.optional("count_text"))
+                                }
+                                if (curator.has("newest_playlist_at")) {
+                                    check(date?.unixSecs == (curator.optional("newest_playlist_at") as? Number)?.toLong())
+                                }
+                                curator.withoutOldRowText("label", "count", "count_text", "newest_playlist_at")
+                            }
+                        }
+                        val artists = v.lists.artists.associateBy { it.id }
                         lists.getJSONArray("artists").objects().forEach { row ->
+                            val artist = artists.getValue(row.getString("id"))
+                            val dot = artist.lines.firstNotNullOfOrNull { it.dot }
+                            when (row.optional("link_state")) {
+                                null, "name" -> check(dot == null)
+                                else -> check(dot == RowLineDot(RowDotColor.ARTIST, row.optBoolean("hollow", dot?.hollow == true)))
+                            }
+                            row.withoutOldRowText("type_word", "hollow")
                             if (!row.has("cover_image_urls")) row.put("cover_image_urls", JSONArray())
                             if (!row.has("is_explicit")) row.put("is_explicit", false)
                         }
@@ -637,9 +753,8 @@ private fun runAdds(cases: List<JSONObject>) {
 }
 
 private fun obj(v: LibraryCuratorData): JSONObject = JSONObject().apply {
-    put("roles", JSONArray(v.roles)); put("feed_guid", v.feedGuid); put("title", v.title); put("label", v.label)
-    put("role", v.role ?: JSONObject.NULL); put("count", v.count ?: JSONObject.NULL)
-    put("count_text", v.countText ?: JSONObject.NULL); put("newest_playlist_at", v.newestPlaylistAt ?: JSONObject.NULL)
+    put("roles", JSONArray(v.roles)); put("feed_guid", v.feedGuid); put("title", v.title)
+    put("role", v.role ?: JSONObject.NULL)
 }
 private fun obj(v: LibraryFollowRow): JSONObject = JSONObject().apply {
     put("id", v.id); put("follow", obj(v.follow)); put("title", v.title); put("sort_name", v.sortName)
