@@ -122,6 +122,121 @@ class PageSelectionUiTest {
     private fun item(title: String) = hasTestTag("library-select-item") and hasContentDescription(title, substring = true)
     private fun toggle(state: ToggleableState) = SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, state)
 
+    @Test fun releaseSelectAllSkipsTheGrayTrack() {
+        val library = library(explicitTrack = true)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example Album" }
+        val state = feedState(PageKind.RELEASE, release.tracks, showExplicit = false)
+        val boosts = boosts()
+        showMenu(library) {
+            FeedPageScreen(state, {}, {}, {}, {}, library, release.feedGuid, { _, _ -> }, { _, _ -> },
+                onSearch = {}, boosts = boosts)
+        }.use { assertSelectAllSkipsGrayTrack(release.tracks) }
+    }
+
+    @Test fun privateReleaseSelectAllSkipsTheGrayTrack() {
+        val library = library(privateRelease = true, explicitTrack = true, extraPrivateTrack = true)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example show" }
+        showMenu(library) {
+            PrivateReleaseScreen(Page.PrivateRelease(release.feedGuid, release.title), library, {}, {}, { _, _ -> })
+        }.use { assertSelectAllSkipsGrayTrack(release.tracks) }
+    }
+
+    @Test fun savedShowSelectAllSkipsTheGrayEpisode() {
+        val library = library(asPodcast = true, explicitTrack = true)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example Album" }
+        val boosts = boosts()
+        showMenu(library) {
+            LibraryShowScreen(Page.LibraryShow(release.feedGuid, release.title), library, boosts, {}, {}, { _, _ -> })
+        }.use { assertSelectAllSkipsGrayTrack(release.tracks) }
+    }
+
+    @Test fun personalPlaylistSelectAllSkipsTheGrayTrack() {
+        val library = library(explicitTrack = true)
+        await { library.views.value.releases.size == 3 }
+        val tracks = library.views.value.releases.first { it.title == "Example Album" }.tracks
+        library.playlistDraft = PlaylistSelection(tracks)
+        CoroutineScope(Dispatchers.Main).launch { library.createPlaylist("Selected playlist") }
+        await { library.playlists.value.playlists.isNotEmpty() }
+        val playlist = library.playlists.value.playlists.single()
+        showMenu(library) {
+            PersonalPlaylistScreen(Page.PersonalPlaylist(playlist.id, playlist.name), library, {}, {}, { _, _ -> })
+        }.use { assertSelectAllSkipsGrayTrack(tracks) }
+    }
+
+    private fun assertSelectAllSkipsGrayTrack(tracks: List<LibraryTrack>) {
+        compose.onNodeWithText("Select").performClick()
+        val blocked = compose.onNode(item(tracks.single { it.isExplicit }.title))
+        blocked.assertIsNotEnabled()
+        compose.onNodeWithText("Select all").performClick()
+        blocked.assert(toggle(ToggleableState.Off))
+        compose.onNode(item(tracks.single { !it.isExplicit }.title)).assert(toggle(ToggleableState.On))
+        compose.onNodeWithText("1 track").assertExists()
+    }
+
+    @Test fun aReleaseRowLeavesSelectionWhenItsPlayBlockChanges() {
+        val library = library(explicitTrack = true)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example Album" }
+        var state by mutableStateOf(feedState(PageKind.RELEASE, release.tracks))
+        val boosts = boosts()
+        showMenu(library) {
+            FeedPageScreen(state, {}, {}, {}, {}, library, release.feedGuid, { _, _ -> }, { _, _ -> },
+                onSearch = {}, boosts = boosts)
+        }.use {
+            compose.onNodeWithText("Select").performClick()
+            val row = compose.onNode(item(release.tracks.single { it.isExplicit }.title))
+            row.performClick()
+            compose.onNodeWithText("1 track").assertExists()
+
+            state = state.copy(rows = state.rows.map { it.copy(playBlock = playBlock(it.isExplicit, false)) })
+            compose.onNodeWithText("0 tracks").assertExists()
+            row.assertIsNotEnabled().assert(toggle(ToggleableState.Off))
+        }
+    }
+
+    @Test fun aPrivateReleaseRowLeavesSelectionWhenExplicitContentIsOff() {
+        val showExplicit = MutableStateFlow(true)
+        val library = library(privateRelease = true, explicitTrack = true, extraPrivateTrack = true,
+            showExplicit = showExplicit)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example show" }
+        showMenu(library) {
+            PrivateReleaseScreen(Page.PrivateRelease(release.feedGuid, release.title), library, {}, {}, { _, _ -> })
+        }.use {
+            compose.onNodeWithText("Select").performClick()
+            val row = compose.onNode(item(release.tracks.single { it.isExplicit }.title))
+            row.performClick()
+            compose.onNodeWithText("1 track").assertExists()
+
+            showExplicit.value = false
+            compose.onNodeWithText("0 tracks").assertExists()
+            row.assertIsNotEnabled().assert(toggle(ToggleableState.Off))
+        }
+    }
+
+    @Test fun aRemovedPrivateTrackLeavesTheSelectionActive() {
+        val library = library(privateRelease = true, extraPrivateTrack = true)
+        await { library.views.value.releases.size == 3 }
+        val release = library.views.value.releases.first { it.title == "Example show" }
+        val track = release.tracks.first()
+        showMenu(library) {
+            PrivateReleaseScreen(Page.PrivateRelease(release.feedGuid, release.title), library, {}, {}, { _, _ -> })
+        }.use {
+            compose.onNodeWithText("Select").performClick()
+            val row = compose.onNode(item(track.title))
+            row.performClick()
+            compose.onNodeWithText("1 track").assertExists()
+
+            library.removeTrack(track.trackGuid)
+            await { library.views.value.allTracks.none { it.trackGuid == track.trackGuid } }
+            row.assertDoesNotExist()
+            compose.onNodeWithText("0 tracks").assertExists()
+            compose.onNodeWithText("Done").assertExists()
+        }
+    }
 
     @Test fun personalPlaylistSelectionRemovesEntriesWithOnePill() {
         val library = library()
@@ -961,7 +1076,7 @@ class PageSelectionUiTest {
         BoostSettingsModel(BoostSettingsStore(it), SpendingLimitStore(it), BoostOverrideStore(it))
     }
 
-    private fun feedState(kind: PageKind, tracks: List<LibraryTrack>): PageScreenState {
+    private fun feedState(kind: PageKind, tracks: List<LibraryTrack>, showExplicit: Boolean = true): PageScreenState {
         val header = FeedPageHeader(information = null, kind = kind, title = "Feed page", typeWord = null, metadataLine = null, description = null,
             subtitle = null, imageUrl = null, fundingLinks = emptyList(),
             actions = pageActions(kind = kind, group = MediumGroup.MUSIC, canPlay = true, hasFunding = false, hasInformation = false, trackCount = tracks.size.toUInt(), completeTracks = true,
@@ -970,7 +1085,8 @@ class PageSelectionUiTest {
             val item = FeedPageItem(group = track.group, feedGuid = track.feedGuid, trackGuid = track.trackGuid, title = track.title, artist = track.artist,
                 imageUrl = null, audioUrl = track.audioUrl, candidates = track.candidates, durationSecs = track.durationSeconds,
                     isExplicit = track.isExplicit, versions = track.versions)
-            FeedPageRow(playBlock = null, feedGuid = null, trackGuid = null, id = index.toULong(), title = track.title, titleIsFallback = false, artist = track.artist,
+            FeedPageRow(playBlock = playBlock(track.isExplicit, showExplicit), feedGuid = null,
+                trackGuid = null, id = index.toULong(), title = track.title, titleIsFallback = false, artist = track.artist,
                 imageUrl = null, pending = false, item = item, queueIndex = index.toULong(), isExplicit = item.isExplicit)
         }
         return PageScreenState(CoverSource.Index, MediumGroup.MUSIC, header, rows, ListState.Idle, true, false)
@@ -1036,17 +1152,22 @@ class PageSelectionUiTest {
 
     /** Three releases: the fixture release, a copy with other keys, and a release with no tracks. */
     private fun library(privateRelease: Boolean = false, downloads: DownloadCenter? = null,
-        asPodcast: Boolean = false, explicitTrack: Boolean = false): LibraryContent {
+        asPodcast: Boolean = false, explicitTrack: Boolean = false, extraPrivateTrack: Boolean = false,
+        showExplicit: MutableStateFlow<Boolean> = MutableStateFlow(false)): LibraryContent {
         val files = LibraryFiles(temporary.newFolder())
         LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty(if (privateRelease) "musicindex.iphonePrivateLibrary" else "musicindex.iphoneLibrary"))).readBytes(), null))
             // No cover address, so the test sends no cover request.
             val release = seed.view("en").releases.first().let { release ->
                 val group = if (asPodcast) MediumGroup.PODCAST else release.group
-                release.copy(artworkUrl = null, group = group,
-                    tracks = release.tracks.mapIndexed { index, track ->
-                        track.copy(artworkUrl = null, group = group, isExplicit = (explicitTrack && index == 0) || track.isExplicit)
-                    })
+                val tracks = if (extraPrivateTrack) {
+                    val track = release.tracks.single()
+                    listOf(track, track.copy(trackGuid = "private:00000000-0000-0000-0000-000000000004",
+                        title = "Second episode", itemGuid = "second-item", match = "second-item"))
+                } else release.tracks
+                release.copy(artworkUrl = null, group = group, tracks = tracks.mapIndexed { index, track ->
+                    track.copy(artworkUrl = null, group = group, isExplicit = (explicitTrack && index == 0) || track.isExplicit)
+                })
             }
             LibraryModel().use { model ->
                 LibraryBinding(model, files).update(listOf(
@@ -1061,7 +1182,7 @@ class PageSelectionUiTest {
         return LibraryContent(files, { _, _, _ -> throw IOException("No network in the test") },
             { System.currentTimeMillis() }, { 1_800_000_000 }, Dispatchers.Main, Dispatchers.Main, lifecycle,
             MutableStateFlow(""), MutableStateFlow(null), privateHttp = { throw IOException("No network in the test") },
-            downloads = downloads, language = MutableStateFlow("en")
+            downloads = downloads, language = MutableStateFlow("en"), showExplicit = showExplicit
         ).also { store.put("library", it) }
     }
 }

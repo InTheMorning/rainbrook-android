@@ -134,7 +134,8 @@ fun PrivateReleaseScreen(page: Page.PrivateRelease, library: LibraryContent, onB
     val cover = (release?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl)?.let { Cover(it, CoverSource.PrivateFeed) }
     val selection = rememberPageSelection(page.feedGuid)
     var reversed by rememberSaveable(page.feedGuid) { mutableStateOf(false) }
-    val selectable = tracks.map { it.trackGuid }.toSet()
+    val selectable = tracks.filter { playBlock(it.isExplicit, showExplicit) == null }.map { it.trackGuid }.toSet()
+    KeepSelection(selection, selectable.takeIf { release != null })
     val selected = tracks.filter { it.trackGuid in selection.value.selected }
     PageScaffold(title, cover, pageSelectionBack(selection, onBack),
         selectionAction = if (selection.value.isActive) { { PageSelectAll(selection, selectable) } } else null,
@@ -278,7 +279,8 @@ fun LibraryShowScreen(page: Page.LibraryShow, library: LibraryContent, boosts: B
     val choice = boostState.overrides.firstOrNull { it.target == target }?.choice
     val overrideLabel = boostOverrideMenuLabel(androidx.compose.ui.platform.LocalResources.current, choice, language)
     val selection = rememberPageSelection(page.feedGuid)
-    val selectable = tracks.map { it.trackGuid }.toSet()
+    val selectable = tracks.filter { playBlock(it.isExplicit, showExplicit) == null }.map { it.trackGuid }.toSet()
+    KeepSelection(selection, selectable.takeIf { show != null && episodes != null })
     val selected = tracks.filter { it.trackGuid in selection.value.selected }
     PageScaffold(title, cover, pageSelectionBack(selection, onBack), list = list,
         listMenu = arrangement.menu?.let { menu -> {

@@ -188,7 +188,8 @@ fun PersonalPlaylistScreen(page: Page.PersonalPlaylist, library: LibraryContent,
         EntityCoverArt.Placeholder -> null
     }
     val selection = rememberPageSelection(page.id)
-    val selectable = entries.map { it.id }.toSet()
+    val selectable = entries.filter { playBlock(it.track.isExplicit, showExplicit) == null }.map { it.id }.toSet()
+    KeepSelection(selection, selectable.takeIf { playlist != null })
     val selected = entries.filter { it.id in selection.value.selected }
     val byId = remember(entries) { entries.associateBy { it.id } }
     val order = reorder.keys

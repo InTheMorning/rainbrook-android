@@ -109,7 +109,9 @@ internal fun FeedPageScreen(state: PageScreenState, onBack: () -> Unit, onRetry:
     val selection = rememberPageSelection(feedGuid ?: header?.title.orEmpty())
     var reversed by rememberSaveable(feedGuid ?: header?.title.orEmpty()) { mutableStateOf(false) }
     val kind = header?.kind ?: PageKind.RELEASE
-    val selectable = state.rows.filter { it.item != null }.map { it.id.toString() }.toSet()
+    val selectable = state.rows.filter { it.item != null && it.playBlock == null }.map { it.id.toString() }.toSet()
+    KeepSelection(selection, if (state.rows.isEmpty()) null else
+        selectable + state.rows.filter { it.pending }.map { it.id.toString() })
     val selected = state.rows.filter { it.id.toString() in selection.value.selected }.mapNotNull { it.item }
     val manyReleases = header?.kind == PageKind.PUBLIC_PLAYLIST
     val episodeRows = podcast && !episode && !manyReleases

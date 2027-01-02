@@ -4,6 +4,11 @@ package org.rainbrook.rainbrook.library
 data class LibrarySelection(val isActive: Boolean = false, val selected: Set<String> = emptySet()) {
     fun start() = copy(isActive = true)
     fun end() = LibrarySelection()
+    fun keep(ids: Set<String>): LibrarySelection {
+        if (ids.containsAll(selected)) return this
+        return copy(selected = selected intersect ids)
+    }
+
     fun toggle(id: String, selectable: Set<String>): LibrarySelection {
         if (!isActive || id !in selectable) return this
         return copy(selected = if (id in selected) selected - id else selected + id)

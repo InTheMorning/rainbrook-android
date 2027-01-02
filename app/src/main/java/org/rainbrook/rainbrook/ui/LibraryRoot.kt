@@ -69,6 +69,7 @@ import uniffi.musicindex_ffi.LibraryArtistRoute
 import uniffi.musicindex_ffi.MediumGroup
 import uniffi.musicindex_ffi.FollowKind
 import uniffi.musicindex_ffi.isPrivateKey
+import uniffi.musicindex_ffi.playBlock
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import uniffi.musicindex_ffi.PlaylistsSection
@@ -233,14 +234,23 @@ private fun LibrarySegmentContent(
     LaunchedEffect(content) { content.refreshPrivateFeeds() }
     LaunchedEffect(state.segment) { content.shown(state.segment) }
     // Rainbrook ADR 0044 items 17 to 24. A change of the segment or of Show ends the selection.
-    var selection by rememberPageSelection(state.segment, state.show)
+    val selectionState = rememberPageSelection(state.segment, state.show)
+    var selection by selectionState
     BackHandler(enabled = selection.isActive) { selection = selection.end() }
+    val showExplicit by content.showExplicit.collectAsState()
     val selectable: Set<String> = when (state.segment) {
         LibrarySegment.Releases -> releases.filter { it.tracks.isNotEmpty() }.map { it.feedGuid }.toSet()
         LibrarySegment.Artists -> rows.artists.filter { it.feedGuids.isNotEmpty() }.map { it.id }.toSet()
-        LibrarySegment.Tracks -> rows.tracks.map { it.trackGuid }.toSet()
+        LibrarySegment.Tracks -> rows.tracks.filter { playBlock(it.isExplicit, showExplicit) == null }
+            .map { it.trackGuid }.toSet()
         LibrarySegment.New, LibrarySegment.Playlists, LibrarySegment.Podcasts -> emptySet()
     }
+    KeepSelection(selectionState, when (state.segment) {
+        LibrarySegment.Releases -> selectable.takeIf { releases.isNotEmpty() }
+        LibrarySegment.Artists -> selectable.takeIf { rows.artists.isNotEmpty() }
+        LibrarySegment.Tracks -> selectable.takeIf { rows.tracks.isNotEmpty() }
+        LibrarySegment.New, LibrarySegment.Playlists, LibrarySegment.Podcasts -> null
+    })
     fun select(id: String, label: String) =
         ItemSelect(id in selection.selected, id in selectable, label) { selection = selection.toggle(id, selectable) }
     val letterSections = rows.sections.getOrNull(state.segment.listIndex).orEmpty()

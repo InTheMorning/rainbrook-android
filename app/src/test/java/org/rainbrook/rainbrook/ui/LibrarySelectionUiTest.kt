@@ -75,6 +75,50 @@ class LibrarySelectionUiTest {
 
     @Test fun selectionInTiles() = selection(LibraryLayout.Tiles)
 
+    @Test fun selectAllSkipsTheGrayTrack() {
+        val content = library(singleRelease = true, explicitTrack = true)
+        showTracks(content)
+        await { content.views.value.lists.tracks.size == 2 }
+        openListMenu()
+        compose.onNodeWithText("Select").performClick()
+
+        val blocked = compose.onNode(item("Track fixture-1"))
+        blocked.assertIsNotEnabled()
+        compose.onNodeWithText("Select all").performClick()
+        blocked.assert(toggle(ToggleableState.Off))
+        compose.onNode(item("Track fixture-2")).assert(toggle(ToggleableState.On))
+        compose.onNodeWithText("1 track").assertExists()
+    }
+
+    @Test fun aRemovedTrackStaysUnselectedAfterUndo() {
+        val content = library(singleRelease = true)
+        showTracks(content)
+        await { content.views.value.lists.tracks.size == 2 }
+        val track = content.views.value.lists.tracks.first()
+        openListMenu()
+        compose.onNodeWithText("Select").performClick()
+        val row = compose.onNode(item(track.title))
+        row.performClick().assert(toggle(ToggleableState.On))
+        compose.onNodeWithText("1 track").assertExists()
+
+        content.removeTrack(track.trackGuid)
+        await { content.pill.value?.undo != null && content.views.value.lists.tracks.size == 1 }
+        row.assertDoesNotExist()
+        compose.onNodeWithText("0 tracks").assertExists()
+
+        content.undo(requireNotNull(content.pill.value?.undo))
+        await { content.views.value.lists.tracks.size == 2 }
+        row.assert(toggle(ToggleableState.Off))
+        compose.onNodeWithText("0 tracks").assertExists()
+    }
+
+    private fun showTracks(content: LibraryContent) {
+        compose.setContent {
+            val state = LibraryState().select(LibrarySegment.Tracks)
+            MaterialTheme { LibraryRoot(state, content, rememberLazyListState(), {}, {}) }
+        }
+    }
+
     @Test @Config(qualifiers = "fr-rFR-w360dp-h780dp", fontScale = 2f)
     fun privateSelectionShowsAllActionsWithLargeFrenchText() {
         var removed = false
@@ -189,21 +233,24 @@ class LibrarySelectionUiTest {
     }
 
     /** Three releases: the fixture release, a copy with other keys, and a release with no tracks. */
-    private fun library(): LibraryContent {
+    private fun library(singleRelease: Boolean = false, explicitTrack: Boolean = false): LibraryContent {
         val files = LibraryFiles(temporary.newFolder())
         LibraryModel().use { seed ->
             seed.update(LibraryEvent.Load(File(requireNotNull(System.getProperty("musicindex.iphoneLibrary"))).readBytes(), null))
             // No cover address, so the test sends no cover request.
             val release = seed.view("en").releases.first().let { release ->
-                release.copy(artworkUrl = null, tracks = release.tracks.map { it.copy(artworkUrl = null) })
+                release.copy(artworkUrl = null, tracks = release.tracks.mapIndexed { index, track ->
+                    track.copy(artworkUrl = null, isExplicit = (explicitTrack && index == 0) || track.isExplicit)
+                })
             }
             LibraryModel().use { model ->
-                LibraryBinding(model, files).update(listOf(
-                    LibraryEvent.AddRelease(release),
-                    LibraryEvent.AddRelease(release.copy(feedGuid = "second-release", title = "Second Album",
-                        tracks = release.tracks.map { it.copy(feedGuid = "second-release", trackGuid = "second-" + it.trackGuid) })),
-                    LibraryEvent.AddRelease(release.copy(feedGuid = "empty-release", title = "Empty Album", tracks = emptyList())),
-                ))
+                LibraryBinding(model, files).update(buildList {
+                    add(LibraryEvent.AddRelease(release))
+                    if (singleRelease) return@buildList
+                    add(LibraryEvent.AddRelease(release.copy(feedGuid = "second-release", title = "Second Album",
+                        tracks = release.tracks.map { it.copy(feedGuid = "second-release", trackGuid = "second-" + it.trackGuid) })))
+                    add(LibraryEvent.AddRelease(release.copy(feedGuid = "empty-release", title = "Empty Album", tracks = emptyList())))
+                })
             }
         }
         val lifecycle = Owner().lifecycle.apply { handleLifecycleEvent(Lifecycle.Event.ON_START) }

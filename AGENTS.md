@@ -327,6 +327,8 @@ The app name is Rainbrook, with the application ID `org.musicindex.rainbrook` an
   **Select** in the list menu starts the selection of **Releases**, **Artists** or **Tracks** in **Rows** and in **Tiles**
   (Rainbrook ADR 0044 items 17 to 24). `LibrarySelection` keeps the selected ids, and the selection bar has
   **Download**, **Remove Download** and **Remove from Library**. A selection removal gives one undo pill with the count.
+  A gray track cannot be selected, and `KeepSelection` removes a row from the selection when it leaves the list or
+  becomes gray, also on the pages (item 17).
   In a Library list, the slot of the state icon is empty for an item that is "In the Library" (musicindex ADR 0179
   R-LIBRARY-1 item 4, `LocalLibraryList`). The Library lists are the segments, the Library page of a show, the page of a
   private release and the page of a personal playlist. A release row of the Library has ⋯, and a long press on a release

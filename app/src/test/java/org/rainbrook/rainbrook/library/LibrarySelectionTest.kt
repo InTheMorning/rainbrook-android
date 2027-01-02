@@ -2,6 +2,7 @@ package org.rainbrook.rainbrook.library
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,5 +34,14 @@ class LibrarySelectionTest {
         val ended = LibrarySelection().start().toggle("a", selectable).end()
         assertFalse(ended.isActive)
         assertEquals(emptySet<String>(), ended.selected)
+    }
+
+    @Test
+    fun keepRemovesMissingIdsAndKeepsSelectionActive() {
+        val active = LibrarySelection().start().toggleAll(selectable)
+        val remaining = active.keep(setOf("a", "c"))
+        assertEquals(setOf("a"), remaining.selected)
+        assertTrue(remaining.isActive)
+        assertSame(remaining, remaining.keep(setOf("a")))
     }
 }

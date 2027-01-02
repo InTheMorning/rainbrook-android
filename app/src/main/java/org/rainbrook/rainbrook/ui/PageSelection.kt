@@ -24,6 +24,14 @@ private val pageSelectionSaver = listSaver<LibrarySelection, String>(
 internal fun rememberPageSelection(vararg keys: Any?): MutableState<LibrarySelection> =
     rememberSaveable(*keys, stateSaver = pageSelectionSaver) { mutableStateOf(LibrarySelection()) }
 
+/** Keep the selected IDs that are in the loaded list (Rainbrook ADR 0044 item 17). */
+@Composable
+internal fun KeepSelection(selection: MutableState<LibrarySelection>, ids: Set<String>?) {
+    LaunchedEffect(ids) {
+        if (ids != null) selection.value = selection.value.keep(ids)
+    }
+}
+
 @Composable
 internal fun PageSelectAll(selection: MutableState<LibrarySelection>, selectable: Set<String>) {
     TextButton(onClick = { selection.value = selection.value.toggleAll(selectable) }) {
